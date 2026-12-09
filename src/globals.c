@@ -204,6 +204,7 @@ byte           g_cur_season       = 0;                       /* DGROUP 0x693a */
 word far       g_state_6a86       = 0;                       /* DGROUP 0x6a86 */
 word far       g_state_6a88       = 0;                       /* DGROUP 0x6a88 */
 byte far       g_suppress_msgs    = 0;                       /* DGROUP 0x7144 */
+byte far       g_last_build_reg   = 0xFF;                    /* DGROUP 0x74ac */
 byte           g_cursor_drawn     = 0;                       /* DGROUP 0x78e0 */
 byte           g_cursor_busy      = 1;                       /* DGROUP 0x78e1 */
 byte           g_mouse_clicked    = 0;                       /* DGROUP 0x78e2 */

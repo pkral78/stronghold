@@ -140,6 +140,7 @@ extern byte           g_cur_season;          /* DGROUP 0x693a */
 extern word far       g_state_6a86;          /* DGROUP 0x6a86 */
 extern word far       g_state_6a88;          /* DGROUP 0x6a88 */
 extern byte far       g_suppress_msgs;       /* DGROUP 0x7144 */
+extern byte far       g_last_build_reg;      /* DGROUP 0x74ac */
 extern byte           g_cursor_drawn;        /* DGROUP 0x78e0 */
 extern byte           g_cursor_busy;         /* DGROUP 0x78e1 */
 extern byte           g_mouse_clicked;       /* DGROUP 0x78e2 */
