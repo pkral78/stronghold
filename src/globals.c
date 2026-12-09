@@ -125,9 +125,11 @@ void far * far g_buf1             = NULL;                    /* DGROUP 0x07c2 */
 void far * far g_midi_adv_raw     = NULL;                    /* DGROUP 0x07c6 */
 void far * far g_midi_adv_aligned = NULL;                    /* DGROUP 0x07ca */
 void far * far g_midpak_ad_buf    = NULL;                    /* DGROUP 0x07ce */
+byte far       g_ent_step_flag    = 0;                       /* DGROUP 0x07e2 */
 void far * far g_temp_buf_7e3     = NULL;                    /* DGROUP 0x07e3 */
 void far * far g_temp_buf_7e7     = NULL;                    /* DGROUP 0x07e7 */
 byte far       g_entities_dirty   = 0;                       /* DGROUP 0x07eb */
+byte far       g_ent_frame_skip   = 0;                       /* DGROUP 0x07f6 */
 byte far       g_in_menu          = 0;                       /* DGROUP 0x0844 */
 byte far       g_fx_suppress_845  = 0;                       /* DGROUP 0x0845 */
 signed char far g_bldg_filter_type = -1;                     /* DGROUP 0x0862 */
@@ -301,8 +303,10 @@ DatEntry far * far g_drv_midpak_ad;
 DatEntry far * far g_midi_drv_entries[11];
 DatEntry far * far g_dig_drv_entries[11];
 byte far       g_combat_dirty;
+byte far       g_ent_anim_active;
 word far       g_combat_msg_seg;
 void far * far g_fli_buf;
+byte far       g_ent_map_dirty;
 byte far       g_entity_count;
 byte far       g_sun_anim_frame;
 dword far      g_pal_cycle_tick;
@@ -363,6 +367,7 @@ DatEntry far * far g_ui_strip_9122[7];
 DatEntry far * far g_ui_strip_913e[7];
 DatEntry far * far g_ui_strip_915a[17];
 DatEntry far * far g_ui_strip_919e[14];
+byte far       g_proj_active_91d6;
 word far       g_world_flag_91df;
 word far       g_world_state_91e2;
 word far       g_world_state_91e4;

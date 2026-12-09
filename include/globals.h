@@ -88,9 +88,11 @@ extern void far * far g_buf1;                /* DGROUP 0x07c2 (aligned CMIDPAK d
 extern void far * far g_midi_adv_raw;        /* DGROUP 0x07c6 */
 extern void far * far g_midi_adv_aligned;    /* DGROUP 0x07ca */
 extern void far * far g_midpak_ad_buf;       /* DGROUP 0x07ce */
+extern byte far       g_ent_step_flag;       /* DGROUP 0x07e2 */
 extern void far * far g_temp_buf_7e3;        /* DGROUP 0x07e3 */
 extern void far * far g_temp_buf_7e7;        /* DGROUP 0x07e7 */
 extern byte far       g_entities_dirty;      /* DGROUP 0x07eb */
+extern byte far       g_ent_frame_skip;      /* DGROUP 0x07f6 */
 extern byte far       g_in_menu;             /* DGROUP 0x0844 */
 extern byte far       g_fx_suppress_845;     /* DGROUP 0x0845 */
 extern signed char far g_bldg_filter_type;   /* DGROUP 0x0862 */
@@ -235,8 +237,10 @@ extern DatEntry far * far g_drv_midpak_ad;   /* DGROUP 0x8f98 */
 extern DatEntry far * far g_midi_drv_entries[11]; /* DGROUP 0x8f9c */
 extern DatEntry far * far g_dig_drv_entries[11];  /* DGROUP 0x8fc8 */
 extern byte far       g_combat_dirty;        /* DGROUP 0x8ff5 (DAT_2ca3_06c5) */
+extern byte far       g_ent_anim_active;     /* DGROUP 0x8ff6 (DAT_2ca3_06c6) */
 extern word far       g_combat_msg_seg;      /* DGROUP 0x8ff7 (DAT_2ca3_06c7) */
 extern void far * far g_fli_buf;             /* DGROUP 0x8ff9 */
+extern byte far       g_ent_map_dirty;       /* DGROUP 0x8ffd (DAT_2ca3_06cd) */
 extern byte far       g_entity_count;        /* DGROUP 0x8ffe */
 extern byte far       g_sun_anim_frame;      /* DGROUP 0x9000 (DAT_2ca3_06d0) */
 extern dword far      g_pal_cycle_tick;      /* DGROUP 0x9001 (DAT_2ca3_06d1) */
@@ -297,6 +301,7 @@ extern DatEntry far * far g_ui_strip_9122[7];  /* DGROUP 0x9122 */
 extern DatEntry far * far g_ui_strip_913e[7];  /* DGROUP 0x913e */
 extern DatEntry far * far g_ui_strip_915a[17]; /* DGROUP 0x915a */
 extern DatEntry far * far g_ui_strip_919e[14]; /* DGROUP 0x919e */
+extern byte far       g_proj_active_91d6;    /* DGROUP 0x91d6 (DAT_2ca3_08a6) */
 extern word far       g_world_flag_91df;     /* DGROUP 0x91df (DAT_2ca3_08af) */
 extern word far       g_world_state_91e2;    /* DGROUP 0x91e2 (DAT_2ca3_08b2) */
 extern word far       g_world_state_91e4;    /* DGROUP 0x91e4 (DAT_2ca3_08b4) */

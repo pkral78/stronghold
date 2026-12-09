@@ -5,21 +5,6 @@
 #include <stdio.h>
 #include "strong.h"
 
-/* OVR_12 */
-int         far ovr12_clamp_ent_x(int x) { return x; }
-void        far ovr12_reset_ent_anim(void far *ent) { (void)ent; }
-void        far ovr12_end_ent_attack(void far *ent) { (void)ent; }
-char far *  far ovr12_format_unit_title(void far *ent, char far *dst) { (void)ent; dst[0] = '\0'; return dst; }
-signed char far ovr12_get_stat_mod(byte reg_idx, byte stat_id) { (void)reg_idx; (void)stat_id; return 0; }
-signed char far ovr12_get_weapon_bonus(void far *ent) { (void)ent; return 0; }
-signed char far ovr12_get_armor_bonus(void far *ent) { (void)ent; return 0; }
-signed char far ovr12_get_ac_bonus(void far *unit) { (void)unit; return 0; }
-void        far ovr12_clear_ent_from_grid(int ent_id) { (void)ent_id; }
-void        far ovr12_shift_ent_grid(int min_id) { (void)min_id; }
-void        far ovr12_draw_entities(void) {}
-void        far ovr12_step_entities(void) {}
-byte        far ovr12_cleric_turn_rank(byte level) { return level; }
-
 /* OVR_14 */
 word  far ovr14_get_max_priority(byte party) { (void)party; return 0; }
 int   far ovr14_px_to_priority(int px, byte party) { (void)px; (void)party; return 0; }
@@ -40,6 +25,7 @@ void  far ovr14_on_unit_exit_view(void far *unit, byte flag) { (void)unit; (void
 void  far ovr14_sim_tick(void) {}
 void  far ovr14_on_entity_stoned(void) {}
 void  far ovr14_refresh_bottom_bar(void) {}
+byte  far ovr14_tile_passable(int x, int y) { (void)x; (void)y; return 0; }
 byte  far ovr14_tile_blocked(int x, int y, byte dir, byte flags)
 { (void)x; (void)y; (void)dir; (void)flags; return 0; }
 
@@ -51,6 +37,7 @@ void far       ovr21_roll_lord_stats(void far *reg) { (void)reg; }
 char far * far ovr21_ordinal_suffix(byte n) { (void)n; return "th"; }
 char far * far ovr21_get_lord_title(void far *reg) { (void)reg; return ""; }
 word far       ovr21_get_popularity(void) { return 0; }
+signed char far ovr21_wisdom_save_mod(byte stat_val) { (void)stat_val; return 0; }
 void far       ovr21_overview(void) {}
 byte far       ovr21_find_player_region(void) { return 0xFF; }
 void far       ovr21_show_leader(byte reg_idx) { (void)reg_idx; }
@@ -83,19 +70,6 @@ int  far ovr24_tile_to_map_x(int x) { return x; }
 void far ovr24_reset_world_sim(void) {}
 void far ovr24_tick_events(void) {}
 
-/* OVR_25 */
-void far ovr25_add_waypoint(byte reg_idx, byte kind, int x, int y)
-{ (void)reg_idx; (void)kind; (void)x; (void)y; }
-void far ovr25_on_unit_casualty(byte reg_idx) { (void)reg_idx; }
-int  far ovr25_monster_power(byte unit_type) { (void)unit_type; return 0; }
-
-/* OVR_27 */
-byte far ovr27_save_vs_breath(void far *ent) { (void)ent; return 0; }
-void far ovr27_resolve_spell_hit(void far *atk, int def_idx) { (void)atk; (void)def_idx; }
-byte far ovr27_saving_throw(void far *ent, int save_type) { (void)ent; (void)save_type; return 0; }
-byte far ovr27_drain_levels(void far *atk, void far *def, int levels)
-{ (void)atk; (void)def; (void)levels; return 0; }
-
 /* OVR_45 */
 byte far       ovr45_get_tile_bldg(int x, int y) { (void)x; (void)y; return 0; }
 word far       ovr45_get_tile_obj(int x, int y) { (void)x; (void)y; return 0; }
@@ -115,3 +89,4 @@ byte far ovr49_ent_collides(void far *ent) { (void)ent; return 0; }
 byte far ovr49_col_blocked(int col) { (void)col; return 0; }
 void far ovr49_mark_ent_grid(byte ent_id, void far *ent) { (void)ent_id; (void)ent; }
 void far ovr49_update_ent_screen(void far *ent) { (void)ent; }
+void far ovr49_render_entities(void) {}

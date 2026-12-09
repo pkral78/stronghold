@@ -397,20 +397,41 @@ void far ovr11_init_digpak(void);                                 /* thunk 01 @ 
 void far ovr11_init_midpak(void);                                 /* thunk 12 @ 0956 */
 int  far ovr11_screen_x_to_pan(int far *screen_x);                /* @ 0afd */
 
-/* OVR_12: Entity animation & stat helpers */
+/* OVR_12: Entity animation, targeting, depth-sorting & stat helpers */
+byte        far ovr12_any_anim_active(void);                      /* thunk 22 @ 0000 */
+word        far ovr12_get_terrain_y(int x);                       /* thunk 20 @ 0032 */
 int         far ovr12_clamp_ent_x(int x);                         /* thunk 05 @ 005e */
+byte        far ovr12_ent_blocked(void far *ent);                 /* thunk 19 @ 0079 */
+byte        far ovr12_target_nonzero(byte far *p);                /* thunk 18 @ 00b7 */
+byte        far ovr12_find_attack_target(void far *ent, byte far *out_id); /* thunk 17 @ 00ce */
+byte        far ovr12_find_heal_target(void far *ent, byte far *out_id, char self_idx); /* thunk 16 @ 0426 */
+byte        far ovr12_find_nearest_enemy(void far *ent, int far *dx_s, int far *dy_s, word far *dist); /* thunk 23 @ 093e */
 void        far ovr12_reset_ent_anim(void far *ent);              /* thunk 04 @ 0a53 */
+void        far ovr12_clear_ent_state(void far *ent);             /* thunk 24 @ 0a8d */
 void        far ovr12_end_ent_attack(void far *ent);              /* thunk 25 @ 0a9f */
 char far *  far ovr12_format_unit_title(void far *ent, char far *dst); /* thunk 03 @ 0ac0 */
 signed char far ovr12_get_stat_mod(byte reg_idx, byte stat_id);   /* thunk 06 @ 0c1e */
+signed char far ovr12_get_unit_weapon_bonus(void far *unit);      /* thunk 08 @ 0c7c */
 signed char far ovr12_get_weapon_bonus(void far *ent);            /* thunk 07 @ 0c9f */
-signed char far ovr12_get_armor_bonus(void far *ent);             /* thunk 10 @ 0cef */
 signed char far ovr12_get_ac_bonus(void far *unit);               /* thunk 11 @ 0cc6 */
+signed char far ovr12_get_armor_bonus(void far *ent);             /* thunk 10 @ 0cef */
+byte        far ovr12_ent_can_act(void far *ent);                 /* thunk 26 @ 0d1c */
+byte        far ovr12_ent_facing_other(void far *other, void far *ent); /* thunk 27 @ 0d4d */
+void        far ovr12_step_projectile(void far *ent, void far *spec, void far *frame); /* thunk 28 @ 0d82 */
+void        far ovr12_draw_ent_fx(byte ent_idx, RectSeg far *clip); /* thunk 29 @ 1035 */
+void        far ovr12_refresh_ent_fx(void far *ent);              /* thunk 14 @ 11c1 */
+void        far ovr12_reorder_ent_grid(int old_idx, int new_idx); /* thunk 30 @ 120b */
 void        far ovr12_clear_ent_from_grid(int ent_id);            /* thunk 31 @ 15bd */
 void        far ovr12_shift_ent_grid(int min_id);                 /* thunk 33 @ 16cd */
+byte        far ovr12_sort_ent_depth(int ent_idx);                /* thunk 21 @ 177f */
+void        far ovr12_notify_unit_moved(void far *unit);          /* thunk 02 @ 196b */
 void        far ovr12_draw_entities(void);                        /* thunk 01 @ 19e0 */
 void        far ovr12_step_entities(void);                        /* thunk 00 @ 1ad8 */
 byte        far ovr12_cleric_turn_rank(byte level);               /* thunk 09 @ 1bc1 */
+byte        far ovr12_can_turn_undead_hd(byte undead_hd, byte cleric_lv); /* thunk 32 @ 1bf5 */
+byte        far ovr12_find_turn_target(void far *ent, byte far *out_id); /* thunk 13 @ 1c26 */
+void        far ovr12_draw_sparkle(void);                         /* thunk 12 @ 1d0c */
+byte        far ovr12_weapon_hits_target(void far *atk, void far *def); /* thunk 15 @ 1da5 */
 
 /* OVR_13: 2D overview/minimap renderer, palette cycling & map click handlers */
 void far ovr13_step_sun_anim(void);                               /* thunk 05 @ 0000 */
@@ -451,6 +472,7 @@ void  far ovr14_on_unit_exit_view(void far *unit, byte flag);     /* thunk 11 @ 
 void  far ovr14_sim_tick(void);                                   /* thunk 03 @ 251d */
 void  far ovr14_on_entity_stoned(void);                           /* thunk 16 @ 26bd */
 void  far ovr14_refresh_bottom_bar(void);                         /* thunk 17 @ 2a09 */
+byte  far ovr14_tile_passable(int x, int y);                      /* thunk 15 @ 01ec */
 byte  far ovr14_tile_blocked(int x, int y, byte dir, byte flags); /* thunk 20 @ 027d */
 
 /* OVR_15: Unit animation table loader, unit/entity manager & D&D level/XP rules */
@@ -630,6 +652,7 @@ void far       ovr21_roll_lord_stats(void far *reg);              /* thunk 01 @ 
 char far * far ovr21_ordinal_suffix(byte n);                      /* thunk 02 @ 023a */
 char far * far ovr21_get_lord_title(void far *reg);               /* thunk 05 @ 03a4 */
 word far       ovr21_get_popularity(void);                        /* thunk 06 @ 044e */
+signed char far ovr21_wisdom_save_mod(byte stat_val);             /* thunk 12 @ 118b */
 void far       ovr21_overview(void);                              /* thunk 00 @ 1835 */
 byte far       ovr21_find_player_region(void);                    /* thunk 04 @ 1b1d */
 void far       ovr21_show_leader(byte reg_idx);                   /* thunk 03 @ 1bee */
@@ -659,20 +682,46 @@ int  far ovr24_tile_to_map_x(int x);                              /* thunk 07 @ 
 void far ovr24_reset_world_sim(void);                             /* thunk 00 @ 000e */
 void far ovr24_tick_events(void);                                 /* thunk 02 @ 112e */
 
-/* OVR_25: Casualties, waypoints & monster power */
+/* OVR_25: AI strategic commander, raid dispatch, dispersion & war declarations */
+int  far ovr25_find_raid_unit(byte reg_idx, int hx, int hy, int tx, int ty); /* thunk 07 @ 0000 */
+int  far ovr25_dispatch_raid(byte reg_idx, byte count, int tx, int ty, int hx, int hy); /* thunk 08 @ 00ff */
+byte far ovr25_find_nearest_unit(word far *out_idx, byte allow_busy, byte reg_idx, int tx, int ty); /* thunk 09 @ 028d */
+void far ovr25_dispatch_units(byte reg_idx, byte count, int tx, int ty, byte mark_busy); /* thunk 10 @ 038d */
 void far ovr25_add_waypoint(byte reg_idx, byte kind, int x, int y); /* thunk 00 @ 0530 */
+byte far ovr25_find_passable_near(int far *x, int far *y);        /* thunk 11 @ 0722 */
+void far ovr25_clear_busy_flags(byte reg_idx);                    /* thunk 12 @ 080f */
+void far ovr25_ai_strategic_tick(void);                           /* thunk 01 @ 085d */
+byte far ovr25_tile_has_bldg(int x, int y);                       /* thunk 13 @ 112d */
+int  far ovr25_count_tile_units(int x, int y, char is_enemy, byte far *has_home); /* thunk 14 @ 11cb */
+void far ovr25_disperse_crowds(void);                             /* thunk 06 @ 12de */
 void far ovr25_on_unit_casualty(byte reg_idx);                    /* thunk 02 @ 173b */
 int  far ovr25_monster_power(byte unit_type);                     /* thunk 04 @ 18cc */
+void far ovr25_check_war_trigger(byte reg_idx);                   /* thunk 05 @ 1929 */
+void far ovr25_tick_war_timer(int reg_idx);                       /* thunk 03 @ 1b48 */
 
 /* OVR_26: BFS pathfinding & wall/bridge breaching */
 void far ovr26_flood_fill(int start_x, int start_y, byte flags);  /* thunk 02 @ 0000 */
 byte far ovr26_find_path(int unit_idx);                           /* thunk 00 @ 031f */
 byte far ovr26_try_breach_wall(int unit_idx, void far *a, void far *b); /* thunk 01 @ 06f0 */
 
-/* OVR_27: Saving throws, spells & level drain */
+/* OVR_27: Spell casting, lightning/beam FX, saving throws & level drain */
+void far ovr27_draw_lightning(int x1, int y1, int x2, int y2, RectSeg far *clip, byte phase); /* thunk 12 @ 0000 */
+void far ovr27_draw_web_beam(int x1, int y1, int x2, int y2, RectSeg far *clip, byte phase); /* thunk 13 @ 01ac */
+byte far ovr27_can_cast_at(void far *caster, int target_idx);     /* thunk 03 @ 0404 */
+byte far ovr27_roll_cast_stat(void far *ent, byte stat_idx);      /* thunk 05 @ 04cd */
+byte far ovr27_spell_valid(void far *caster, SpellDef far *sp, int target_idx); /* thunk 14 @ 052d */
+byte far ovr27_level_cast_check(byte level, byte min_lvl);        /* thunk 15 @ 079d */
+byte far ovr27_should_cast_spell(void far *caster, int target_idx); /* thunk 04 @ 07d0 */
+byte far ovr27_pick_spell(void far *caster);                      /* thunk 16 @ 0960 */
+byte far ovr27_begin_spell_cast(int caster_idx);                  /* thunk 00 @ 0a05 */
+void far ovr27_step_spell_beam(int caster_idx, RectSeg far *clip);/* thunk 01 @ 0cc2 */
+byte far ovr27_save_vs_spell_half(void far *ent);                 /* thunk 17 @ 0fd2 */
 byte far ovr27_save_vs_breath(void far *ent);                     /* thunk 09 @ 105e */
 void far ovr27_resolve_spell_hit(void far *atk, int def_idx);     /* thunk 02 @ 10ea */
+void far * far ovr27_find_mass_target(void far *caster, byte spell_idx, byte max_hd, int far *cursor); /* thunk 11 @ 1beb */
 byte far ovr27_saving_throw(void far *ent, int save_type);        /* thunk 06 @ 1c94 */
+byte far ovr27_unit_saving_throw(void far *unit, byte save_type); /* thunk 07 @ 1d8e */
+byte far ovr27_drain_unit_levels(void far *unit, byte levels);    /* thunk 10 @ 1eb7 */
 byte far ovr27_drain_levels(void far *atk, void far *def, int levels); /* thunk 08 @ 1fe1 */
 
 /* OVR_31: DOS setup wizard, game.cfg I/O & conventional memory check */
@@ -866,6 +915,7 @@ byte far ovr49_ent_collides(void far *ent);                       /* thunk 02 @ 
 byte far ovr49_col_blocked(int col);                              /* thunk 03 @ 0849 */
 void far ovr49_mark_ent_grid(byte ent_id, void far *ent);         /* thunk 00 @ 1753 */
 void far ovr49_update_ent_screen(void far *ent);                  /* thunk 01 @ 18c4 */
+void far ovr49_render_entities(void);                             /* thunk 05 @ 1e09 */
 
 /* OVR_50: In-game help / manual viewer */
 void far ovr50_print_help(char *text);
