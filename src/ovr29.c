@@ -9,7 +9,7 @@ void far ovr29_init(void)
     }
 }
 
-void far ovr29_draw(int slot, byte anim_type, int a3, int a4, int a5, int a6)
+void far ovr29_draw(int slot, byte anim_type, int x, int y, RectSeg far *clip)
 {
     byte frame;
 
@@ -17,7 +17,7 @@ void far ovr29_draw(int slot, byte anim_type, int a3, int a4, int a5, int a6)
     if (frame >= g_anim_counts[anim_type - 1]) {
         frame = 0;
     }
-    ovr06_blit(g_anim_ptrs[anim_type - 1][frame], a3, a4, a5, a6, 16, 0);
+    ovr06_blit(g_anim_ptrs[anim_type - 1][frame], x, y, clip, 16, 0);
     frame++;
     g_slot_frame[slot] = frame;
     g_anim_dirty = 1;
