@@ -126,6 +126,7 @@ extern byte far       g_unit_lvl_min[12];    /* DGROUP 0x4aee */
 extern byte far       g_unit_lvl_max[12];    /* DGROUP 0x4afa */
 extern signed char far g_unit_filter_mode;   /* DGROUP 0x4b6d */
 extern signed char far g_unit_filter_reg;    /* DGROUP 0x4b6e */
+extern word far       g_econ_unit_cursor;    /* DGROUP 0x55d6 */
 extern byte far       g_clear_ents_on_draw;  /* DGROUP 0x564c */
 extern byte far       g_unit_card_hotkeys;   /* DGROUP 0x5ce4 */
 extern RectSeg far    g_side_panel_rect;     /* DGROUP 0x5ce5 */
@@ -238,6 +239,7 @@ extern DatEntry far * far g_drv_cmidpak;     /* DGROUP 0x8f94 */
 extern DatEntry far * far g_drv_midpak_ad;   /* DGROUP 0x8f98 */
 extern DatEntry far * far g_midi_drv_entries[11]; /* DGROUP 0x8f9c */
 extern DatEntry far * far g_dig_drv_entries[11];  /* DGROUP 0x8fc8 */
+extern byte far       g_battle_both_sides;   /* DGROUP 0x8ff4 (DAT_2ca3_06c4) */
 extern byte far       g_combat_dirty;        /* DGROUP 0x8ff5 (DAT_2ca3_06c5) */
 extern byte far       g_ent_anim_active;     /* DGROUP 0x8ff6 (DAT_2ca3_06c6) */
 extern word far       g_combat_msg_seg;      /* DGROUP 0x8ff7 (DAT_2ca3_06c7) */
@@ -303,6 +305,7 @@ extern byte far       g_world_flag_90e3;     /* DGROUP 0x90e3 (DAT_2ca3_07b3) */
 extern byte far       g_world_flag_90e4;     /* DGROUP 0x90e4 (DAT_2ca3_07b4) */
 extern byte far       g_world_flag_90e5;     /* DGROUP 0x90e5 (DAT_2ca3_07b5) */
 extern byte far       g_temp_alloc_count;    /* DGROUP 0x90e6 (DAT_2ca3_07b6) */
+extern byte far       g_has_xp_bldg;         /* DGROUP 0x90e8 (DAT_2ca3_07b8) */
 extern byte far       g_view_build_cont[4];  /* DGROUP 0x90ea (-0x6f16) */
 extern DatEntry far * far g_ui_strip_90ee[5];  /* DGROUP 0x90ee */
 extern DatEntry far * far g_ui_strip_9102[8];  /* DGROUP 0x9102 */

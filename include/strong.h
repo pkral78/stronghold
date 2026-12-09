@@ -986,11 +986,11 @@ void far ovr47_inspect_bldg(byte slot, byte far *dirty_ptr, int unit_idx, int ma
 void far ovr47_loot_stronghold(byte fallen_reg, int unit_idx);    /* thunk 03 @ 2b4c */
 byte far ovr47_bldg_needs_guard(int tile_idx);                    /* thunk 04 @ 2e8e */
 
-/* OVR_49: Entity screen projection & collision grid */
+/* OVR_49: Entity AI, collision grid, animation selection & battle renderer */
 byte far ovr49_ent_collides(void far *ent);                       /* thunk 02 @ 06dc */
 byte far ovr49_col_blocked(int col);                              /* thunk 03 @ 0849 */
 void far ovr49_mark_ent_grid(byte ent_id, void far *ent);         /* thunk 00 @ 1753 */
-void far ovr49_update_ent_screen(void far *ent);                  /* thunk 01 @ 18c4 */
+byte far ovr49_update_ent_screen(void far *ent);                  /* thunk 01 @ 18c4 */
 void far ovr49_render_entities(void);                             /* thunk 05 @ 1e09 */
 
 /* OVR_50: In-game help / manual viewer */

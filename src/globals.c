@@ -184,6 +184,7 @@ byte far       g_unit_lvl_max[12] = {                        /* DGROUP 0x4afa */
 };
 signed char far g_unit_filter_mode = -1;                     /* DGROUP 0x4b6d */
 signed char far g_unit_filter_reg = -1;                      /* DGROUP 0x4b6e */
+word far       g_econ_unit_cursor = 0;                       /* DGROUP 0x55d6 */
 byte far       g_clear_ents_on_draw = 0;                     /* DGROUP 0x564c */
 byte far       g_unit_card_hotkeys = 0;                      /* DGROUP 0x5ce4 */
 RectSeg far    g_side_panel_rect  = { 230, 57, 319, 199, VGA_SEG }; /* DGROUP 0x5ce5 */
@@ -304,6 +305,7 @@ DatEntry far * far g_drv_cmidpak;
 DatEntry far * far g_drv_midpak_ad;
 DatEntry far * far g_midi_drv_entries[11];
 DatEntry far * far g_dig_drv_entries[11];
+byte far       g_battle_both_sides;
 byte far       g_combat_dirty;
 byte far       g_ent_anim_active;
 word far       g_combat_msg_seg;
@@ -369,6 +371,7 @@ byte far       g_world_flag_90e3;
 byte far       g_world_flag_90e4;
 byte far       g_world_flag_90e5;
 byte far       g_temp_alloc_count;
+byte far       g_has_xp_bldg;
 byte far       g_view_build_cont[4];
 DatEntry far * far g_ui_strip_90ee[5];
 DatEntry far * far g_ui_strip_9102[8];
