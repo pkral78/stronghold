@@ -14,8 +14,8 @@ AFLAGS := /ml /m2
         verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 verify-ovr10 \
-        verify-ovr11 verify-ovr15 verify-ovr17 verify-ovr20 \
-        verify-ovr29 verify-ovr31 verify-ovr32 verify-ovr33 \
+        verify-ovr11 verify-ovr15 verify-ovr16 verify-ovr17 verify-ovr19 verify-ovr20 \
+        verify-ovr28 verify-ovr29 verify-ovr31 verify-ovr32 verify-ovr33 \
         verify-ovr37 verify-ovr40 verify-ovr41 verify-ovr42 verify-ovr43 \
         verify-ovr44 verify-ovr46 verify-ovr48 verify-ovr50
 
@@ -24,8 +24,8 @@ OBJS := build/RES00.OBJ build/MAIN.OBJ build/RES02.OBJ build/RES03.OBJ \
         build/DAT12.OBJ build/DAT13.OBJ build/DAT15.OBJ build/DAT16.OBJ build/DAT18.OBJ \
         build/OVR00.OBJ build/OVR01.OBJ build/OVR02.OBJ build/OVR03.OBJ build/OVR04.OBJ \
         build/OVR06.OBJ build/OVR07.OBJ build/OVR08.OBJ build/OVR09.OBJ build/OVR10.OBJ \
-        build/OVR11.OBJ build/OVR15.OBJ build/OVR17.OBJ build/OVR20.OBJ \
-        build/OVR29.OBJ build/OVR31.OBJ build/OVR32.OBJ build/OVR33.OBJ \
+        build/OVR11.OBJ build/OVR15.OBJ build/OVR16.OBJ build/OVR17.OBJ build/OVR19.OBJ build/OVR20.OBJ \
+        build/OVR28.OBJ build/OVR29.OBJ build/OVR31.OBJ build/OVR32.OBJ build/OVR33.OBJ \
         build/OVR37.OBJ build/OVR40.OBJ build/OVR41.OBJ build/OVR42.OBJ build/OVR43.OBJ \
         build/OVR44.OBJ build/OVR46.OBJ build/OVR48.OBJ build/OVR50.OBJ \
         build/STUBS.OBJ
@@ -108,11 +108,20 @@ build/OVR11.OBJ: src/ovr11.c include/strong.h include/globals.h
 build/OVR15.OBJ: src/ovr15.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR15.C'
 
+build/OVR16.OBJ: src/ovr16.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR16.C'
+
 build/OVR17.OBJ: src/ovr17.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR17.C'
 
+build/OVR19.OBJ: src/ovr19.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR19.C'
+
 build/OVR20.OBJ: src/ovr20.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR20.C'
+
+build/OVR28.OBJ: src/ovr28.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR28.C'
 
 build/OVR29.OBJ: src/ovr29.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR29.C'
@@ -202,11 +211,20 @@ verify-ovr11: build/OVR11.OBJ
 verify-ovr15: build/OVR15.OBJ
 	$(DIFF) build/OVR15.OBJ $(EXE) $(SEGMAP) --ovr 15 | head -n 6
 
+verify-ovr16: build/OVR16.OBJ
+	$(DIFF) build/OVR16.OBJ $(EXE) $(SEGMAP) --ovr 16 | head -n 6
+
 verify-ovr17: build/OVR17.OBJ
 	$(DIFF) build/OVR17.OBJ $(EXE) $(SEGMAP) --ovr 17 | head -n 6
 
+verify-ovr19: build/OVR19.OBJ
+	$(DIFF) build/OVR19.OBJ $(EXE) $(SEGMAP) --ovr 19 | head -n 6
+
 verify-ovr20: build/OVR20.OBJ
 	$(DIFF) build/OVR20.OBJ $(EXE) $(SEGMAP) --ovr 20 | head -n 6
+
+verify-ovr28: build/OVR28.OBJ
+	$(DIFF) build/OVR28.OBJ $(EXE) $(SEGMAP) --ovr 28 | head -n 6
 
 verify-ovr29: build/OVR29.OBJ
 	$(DIFF) build/OVR29.OBJ $(EXE) $(SEGMAP) --ovr 29
@@ -259,8 +277,8 @@ link: build/STRONG.EXE
 verify: verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 verify-ovr10 \
-        verify-ovr11 verify-ovr15 verify-ovr17 verify-ovr20 \
-        verify-ovr29 verify-ovr31 verify-ovr32 verify-ovr33 \
+        verify-ovr11 verify-ovr15 verify-ovr16 verify-ovr17 verify-ovr19 verify-ovr20 \
+        verify-ovr28 verify-ovr29 verify-ovr31 verify-ovr32 verify-ovr33 \
         verify-ovr37 verify-ovr40 verify-ovr41 verify-ovr42 verify-ovr43 \
         verify-ovr44 verify-ovr46 verify-ovr48 verify-ovr50 \
         verify-data link

@@ -859,7 +859,7 @@ void far ovr33_inspect_entity(byte ent_idx)
             if (ENT_DEF(&g_entities[ent_idx])[0] == 0) {
                 g_unit_card_hotkeys = 1;
             }
-            choice = ovr28_run_menu(menu_items, count, 0, 0, 0);
+            choice = ovr28_run_menu(menu_items, count, NULL, 0);
             g_unit_card_hotkeys = 0;
 
             if (choice > 0 && choice < 10) {

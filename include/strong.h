@@ -464,10 +464,28 @@ byte far            ovr15_select_next_ent(void);                  /* thunk 15 @ 
 byte far            ovr15_select_prev_ent(void);                  /* thunk 16 @ 2c18 */
 word far            ovr15_pick_cull_unit(void);                   /* thunk 21 @ 2d75 */
 
-/* OVR_16: Dialog & text input UI */
+/* OVR_16: Dialog, text input, system menu & save/load UI */
+word far       ovr16_poll_input(void);                            /* thunk 07 @ 0000 */
+void far       ovr16_draw_dialog_sparkle(void);                   /* thunk 08 @ 01b2 */
+byte far       ovr16_hit_test_dialog(char far * far *items, int count, int offset); /* thunk 09 @ 0404 */
 void far       ovr16_clear_dialog(void);                          /* thunk 01 @ 0533 */
-char far * far ovr16_prompt_text(int a, int b, int max_len, char far *hint); /* thunk 03 @ 0c98 */
+void far       ovr16_draw_input_line(void far *bg, char far *text, word far *cursor_x, int row); /* thunk 10 @ 055b */
+void far       ovr16_draw_dialog_items(char far * far *items, int count); /* thunk 11 @ 0664 */
+byte far       ovr16_run_dialog_menu(char far *title, char far * far *items, int count, byte init_sel); /* thunk 12 @ 0706 */
+char far * far ovr16_prompt_text(char far *title, int row, char far *initial_buf); /* thunk 03 @ 0c98 */
+byte far       ovr16_run_dialog_menu_1(char far *title, char far * far *items, int count); /* thunk 02 @ 10a8 */
+void far       ovr16_write_line(int fd, char far *str);           /* thunk 05 @ 10c5 */
+char far * far ovr16_read_line(int fd);                           /* thunk 04 @ 1104 */
+int  far       ovr16_load_save_list(char far * far *list);        /* thunk 13 @ 1175 */
+void far       ovr16_write_save_list(char far * far *list, word count); /* thunk 14 @ 120d */
+void far       ovr16_free_save_list(char far * far *list, word count);  /* thunk 15 @ 1288 */
+void far       ovr16_change_msg_delay(void);                      /* thunk 16 @ 1303 */
+void far       ovr16_clear_msg_bar(void);                         /* thunk 17 @ 144e */
+void far       ovr16_draw_cancel_bar(void);                       /* thunk 18 @ 1470 */
 void far       ovr16_run_menu_dialog(void);                       /* thunk 00 @ 14b1 */
+void far       ovr16_new_world_dialog(void);                      /* thunk 06 @ 1ae8 */
+int  far       ovr16_parse_digits(char far *str);                 /* thunk 20 @ 1d0f */
+int  far       ovr16_prompt_num(char far *title, int row);        /* thunk 19 @ 1d55 */
 
 /* OVR_17: File I/O, XMS/EMS backing store, LRU cache & allocator */
 int  far       ovr17_open_file(int file_id);                      /* @ 0000 */
@@ -510,12 +528,19 @@ void far       ovr32_dump_free(void);                             /* @ 05aa */
 void far       ovr32_free(void far *ptr);                         /* thunk 05 @ 0600 */
 
 /* OVR_18: Building placement & nav updates */
+void far ovr18_draw_msg_frame(void);                              /* thunk 07 @ 0027 */
 void far ovr18_update_nav_nodes(void);                            /* thunk 00 @ 0051 */
 void far ovr18_place_bldg(int x, int y, byte bldg_id, byte region_idx); /* thunk 04 @ 0bf4 */
 
 /* OVR_19: Save / Load */
-void far ovr19_load_save(int slot);                               /* thunk 00 @ 081e */
-void far ovr19_auto_save(int slot);                               /* thunk 01 @ 090f */
+byte far ovr19_read_exact(int fd, void far *buf, word len);       /* thunk 04 @ 0000 */
+void far ovr19_post_load_fixup(void);                             /* thunk 05 @ 0035 */
+byte far ovr19_load_from_fd(int fd);                              /* thunk 06 @ 01da */
+byte far ovr19_load_save(byte slot);                              /* thunk 00 @ 081e */
+byte far ovr19_load_demo_world(void);                             /* thunk 03 @ 0863 */
+byte far ovr19_write_exact(int fd, void far *buf, word len);      /* thunk 07 @ 08da */
+byte far ovr19_auto_save(byte slot);                              /* thunk 01 @ 090f */
+void far ovr19_delete_save(byte slot);                            /* thunk 02 @ 0f26 */
 
 /* OVR_20: Asset packer, STRONG.DAT builder & runtime asset bootstrap */
 void far            ovr20_remap_lbm_palette(LbmImage far *lbm);   /* @ 0000 */
@@ -591,6 +616,7 @@ byte far ovr22_reveal_tile(byte x, byte y);                       /* thunk 01 @ 
 void far ovr23_refresh_build_sprites(void);                       /* thunk 01 @ 0000 */
 byte far ovr23_tile_in_view(int x, int y);                        /* thunk 04 @ 05db */
 byte far ovr23_edge_steep(int x, int y, byte dir);                /* thunk 08 @ 0af5 */
+void far ovr23_update_wall_tile(int x, int y);                    /* thunk 07 @ 0f39 */
 void far ovr23_finish_build(int x, int y, byte bldg_id, byte reg_idx); /* thunk 10 @ 1005 */
 byte far ovr23_check_build_special(int x, int y, byte bldg_id, byte reg_idx); /* thunk 11 @ 2b9e */
 int  far ovr23_tile_region_owner(int x, int y);                   /* thunk 13 @ 2da3 */
@@ -623,13 +649,20 @@ void far ovr31_detect_env(void);                                  /* thunk 00 @ 
 void far ovr31_check_memory(void);                                /* thunk 02 @ 0a81 */
 
 /* OVR_28: Menu / Pause / Controls */
-byte far ovr28_run_menu(void *items, int count, int a, int b, int c);
-void far ovr28_toggle_pause(void);                                /* thunk 03 @ 03d3 */
 void far ovr28_step_time(int steps);                              /* thunk 08 @ 0000 */
+void far ovr28_clear_menu_bar(void);                              /* thunk 09 @ 0048 */
 void far ovr28_update_pause_btn(void);                            /* thunk 10 @ 007e */
 void far ovr28_toggle_view_btn(void);                             /* thunk 05 @ 0176 */
 void far ovr28_draw_view_btn(void);                               /* thunk 04 @ 01af */
 void far ovr28_redraw_world(void);                                /* thunk 11 @ 0251 */
+void far ovr28_toggle_pause(void);                                /* thunk 03 @ 03d3 */
+void far ovr28_draw_gold_box(byte reg_idx);                       /* thunk 07 @ 0634 */
+void far ovr28_flash_button(int x, int y, char far *label);       /* thunk 02 @ 0813 */
+void far ovr28_draw_menu_sparkle(void);                           /* thunk 12 @ 0aef */
+byte far ovr28_hit_test_menu(char far * far *items, int count);   /* thunk 13 @ 0c76 */
+byte far ovr28_run_menu(char far * far *items, int count, char far *prompt, byte flags); /* thunk 00 @ 0f29 */
+byte far ovr28_run_paged_menu(char far * far *items, int count, char far *prompt, byte far *page_ptr); /* thunk 06 @ 1398 */
+byte far ovr28_run_paged_menu_0(char far * far *items, int count, char far *prompt); /* thunk 01 @ 1527 */
 
 /* OVR_29: Animation frame helper */
 void far ovr29_init(void);
@@ -749,7 +782,8 @@ byte far ovr43_play_fli(DatEntry far *entry, byte far *pal, int delay_ticks);   
 byte far ovr43_play_intro_anim(int res_id, byte far *pal);                                /* thunk 01 @ 035f */
 
 /* OVR_45: Text fitting / region helpers */
-void far ovr45_click_viewport(int x, int y);                      /* thunk 02 @ 21f1 */
+dword far      ovr45_get_region_fund(byte reg_idx);               /* thunk 04 @ 0904 */
+void far       ovr45_click_viewport(int x, int y);                /* thunk 02 @ 21f1 */
 char far * far ovr45_fit_text(char far *dst, char far *src, void far *font, int max_w, int mode); /* thunk 05 @ 226e */
 
 /* OVR_47: Inspector tabs (F5..F8) */

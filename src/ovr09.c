@@ -1082,7 +1082,7 @@ void far ovr09_check_manual(void)
         hint[0] = g_cp_words[idx][0];
         hint[1] = '\0';
 
-        input = ovr16_prompt_text(0, 0, 6, hint);
+        input = ovr16_prompt_text(NULL, 6, hint);
         ovr09_normalize_answer(input);
 
         if (g_dialog_cancelled != 0) {

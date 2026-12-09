@@ -48,20 +48,11 @@ void  far ovr14_sim_tick(void) {}
 void  far ovr14_on_entity_stoned(void) {}
 void  far ovr14_refresh_bottom_bar(void) {}
 
-/* OVR_16 */
-void far       ovr16_clear_dialog(void) {}
-char far * far ovr16_prompt_text(int a, int b, int max_len, char far *hint)
-{ (void)a; (void)b; (void)max_len; (void)hint; return NULL; }
-void far       ovr16_run_menu_dialog(void) {}
-
 /* OVR_18 */
+void far ovr18_draw_msg_frame(void) {}
 void far ovr18_update_nav_nodes(void) {}
 void far ovr18_place_bldg(int x, int y, byte bldg_id, byte region_idx)
 { (void)x; (void)y; (void)bldg_id; (void)region_idx; }
-
-/* OVR_19 */
-void far ovr19_load_save(int slot) { (void)slot; }
-void far ovr19_auto_save(int slot) { (void)slot; }
 
 /* OVR_21 */
 void far       ovr21_reset_kingdom_ui(void) {}
@@ -83,6 +74,7 @@ byte far ovr22_reveal_tile(byte x, byte y) { (void)x; (void)y; return 0; }
 void far ovr23_refresh_build_sprites(void) {}
 byte far ovr23_tile_in_view(int x, int y) { (void)x; (void)y; return 0; }
 byte far ovr23_edge_steep(int x, int y, byte dir) { (void)x; (void)y; (void)dir; return 0; }
+void far ovr23_update_wall_tile(int x, int y) { (void)x; (void)y; }
 void far ovr23_finish_build(int x, int y, byte bldg_id, byte reg_idx)
 { (void)x; (void)y; (void)bldg_id; (void)reg_idx; }
 byte far ovr23_check_build_special(int x, int y, byte bldg_id, byte reg_idx)
@@ -105,16 +97,6 @@ byte far ovr27_saving_throw(void far *ent, int save_type) { (void)ent; (void)sav
 byte far ovr27_drain_levels(void far *atk, void far *def, int levels)
 { (void)atk; (void)def; (void)levels; return 0; }
 
-/* OVR_28 */
-byte far ovr28_run_menu(void *items, int count, int a, int b, int c)
-{ (void)items; (void)count; (void)a; (void)b; (void)c; return 0; }
-void far ovr28_toggle_pause(void) {}
-void far ovr28_step_time(int steps) { (void)steps; }
-void far ovr28_update_pause_btn(void) {}
-void far ovr28_toggle_view_btn(void) {}
-void far ovr28_draw_view_btn(void) {}
-void far ovr28_redraw_world(void) {}
-
 /* OVR_30 */
 byte far ovr30_get_enemy_slot(byte monster_id) { (void)monster_id; return 0xFF; }
 byte far ovr30_create_lord(byte unit_id, byte flag1, byte flag2, int gold)
@@ -133,7 +115,8 @@ void far ovr38_enter_victory(void) {}
 void far ovr39_draw_banner_crest(byte reg_idx) { (void)reg_idx; }
 
 /* OVR_45 */
-void far ovr45_click_viewport(int x, int y) { (void)x; (void)y; }
+dword far      ovr45_get_region_fund(byte reg_idx) { (void)reg_idx; return 0UL; }
+void far       ovr45_click_viewport(int x, int y) { (void)x; (void)y; }
 char far * far ovr45_fit_text(char far *dst, char far *src, void far *font, int max_w, int mode)
 { (void)font; (void)max_w; (void)mode; (void)src; return dst; }
 

@@ -14,6 +14,9 @@ word far       g_mouse_view_x     = 0xFFFFU;                 /* DGROUP 0x00e4 */
 word far       g_mouse_view_y     = 0xFFFFU;                 /* DGROUP 0x00e6 */
 int  far       g_mouse_drag       = 0;                       /* DGROUP 0x00e8 */
 byte far       g_mouse_pixel      = 0;                       /* DGROUP 0x00ea */
+char far * far g_class_names[7]   = {                        /* DGROUP 0x00eb */
+    "Fighter", "Mage", "Cleric", "Thief", "Dwarf", "Elf", "Halfling"
+};
 char far * far g_class_plural[7]  = {                        /* DGROUP 0x0107 */
     "fighters", "mages", "clerics", "thieves", "dwarves", "elves", "halflings"
 };
@@ -31,6 +34,7 @@ byte far       g_force_season_flag = 0;                      /* DGROUP 0x0166 */
 int  far       g_promo_reentry    = 0;                       /* DGROUP 0x0167 */
 byte far       g_font_mode        = 0;                       /* DGROUP 0x02f2 */
 byte far       g_msg_delay        = 3;                       /* DGROUP 0x02f3 */
+byte far       g_msg_flag_2f4     = 15;                      /* DGROUP 0x02f4 */
 
 char *err_msgs[5] = {                                        /* DGROUP 0x033e */
     "Bad 'game.cfg' file. Please reconfigure.",
@@ -120,6 +124,8 @@ void far * far g_midpak_ad_buf    = NULL;                    /* DGROUP 0x07ce */
 void far * far g_temp_buf_7e3     = NULL;                    /* DGROUP 0x07e3 */
 void far * far g_temp_buf_7e7     = NULL;                    /* DGROUP 0x07e7 */
 byte far       g_entities_dirty   = 0;                       /* DGROUP 0x07eb */
+byte far       g_in_menu          = 0;                       /* DGROUP 0x0844 */
+word far       g_seg11_count      = 0;                       /* DGROUP 0x0881 */
 
 signed char far g_dir_dx[4]       = {  0,  1,  0, -1 };      /* DGROUP 0x0885 */
 signed char far g_dir_dy[4]       = { -1,  0,  1,  0 };      /* DGROUP 0x0889 */
@@ -159,6 +165,9 @@ word far       g_state_4a14       = 0;                       /* DGROUP 0x4a14 */
 byte far       g_clear_ents_on_draw = 0;                     /* DGROUP 0x564c */
 byte far       g_unit_card_hotkeys = 0;                      /* DGROUP 0x5ce4 */
 RectSeg far    g_side_panel_rect  = { 230, 57, 319, 199, VGA_SEG }; /* DGROUP 0x5ce5 */
+byte far       g_menu_gold_reg    = 0xFF;                    /* DGROUP 0x5cef */
+byte far       g_menu_allow_map_click = 0;                   /* DGROUP 0x5cf0 */
+byte far       g_menu_open_snd    = 0;                       /* DGROUP 0x5cf1 */
 
 byte g_anim_counts[44] = {                                   /* DGROUP 0x5dc8 */
     5, 7, 7, 0, 2, 3, 5, 5, 1, 3, 4, 0, 1, 2, 4, 3,
@@ -297,7 +306,9 @@ AnimTable far * far g_fx_anim_table;
 byte far       g_world_flag_9096;
 word far       g_unit_count;
 byte far       g_world_flag_909b;
-word far       g_difficulty;
+byte far       g_input_cancelled;
+byte far       g_difficulty;
+byte far       g_world_id;
 void far * far g_hud_frame_sprite;
 void far * far g_hud_overlay_sprite;
 DatEntry far * far g_res_90a8;
@@ -341,6 +352,7 @@ word far       g_lru_min_seg;
 void far * far g_glyph_7f_sprite;
 DatEntry far * far g_res_926c[7];
 DatEntry far * far g_res_929c[3];
+word far       g_world_arr_92bc[5];
 word far       g_world_state_92c6;
 word far       g_world_state_92c8;
 word far       g_world_state_92ca;

@@ -44,7 +44,7 @@ void far ovr50_help_menu(void)
     do {
         ovr21_clear_help();
         ovr50_show_page(page);
-        choice = ovr28_run_menu(items, 9, 0, 0, 0);
+        choice = ovr28_run_menu(items, 9, NULL, 0);
         if (choice == 9 || !choice) {
             done = 1;
         } else {

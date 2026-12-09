@@ -29,6 +29,9 @@ DisplayEntity far g_entities[24];
 byte far          g_ent_grid_air[10][105];
 byte far          g_ent_grid_gnd[10][105];
 
+/* seg[11] (07f8:0000, 5,700 bytes = 300 * 19) */
+byte far          g_seg11_items[300][19];
+
 /* seg[14] (117a:0000, 320 bytes) */
 void far * far g_temp_allocs[80];
 

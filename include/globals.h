@@ -16,6 +16,7 @@ extern word far       g_mouse_view_x;        /* DGROUP 0x00e4 */
 extern word far       g_mouse_view_y;        /* DGROUP 0x00e6 */
 extern int  far       g_mouse_drag;          /* DGROUP 0x00e8 */
 extern byte far       g_mouse_pixel;         /* DGROUP 0x00ea */
+extern char far * far g_class_names[7];      /* DGROUP 0x00eb */
 extern char far * far g_class_plural[7];     /* DGROUP 0x0107 */
 extern char far * far g_class_singular[7];   /* DGROUP 0x0123 */
 extern dword far * far g_bios_ticks;         /* DGROUP 0x015b -> 0040:006c */
@@ -29,6 +30,7 @@ extern byte far       g_force_season_flag;   /* DGROUP 0x0166 */
 extern int  far       g_promo_reentry;       /* DGROUP 0x0167 */
 extern byte far       g_font_mode;           /* DGROUP 0x02f2 */
 extern byte far       g_msg_delay;           /* DGROUP 0x02f3 */
+extern byte far       g_msg_flag_2f4;        /* DGROUP 0x02f4 */
 extern char          *err_msgs[5];           /* DGROUP 0x033e (5 far ptrs) */
 extern word far       g_text_x;              /* DGROUP 0x042c */
 extern word far       g_text_y;              /* DGROUP 0x042e */
@@ -88,6 +90,8 @@ extern void far * far g_midpak_ad_buf;       /* DGROUP 0x07ce */
 extern void far * far g_temp_buf_7e3;        /* DGROUP 0x07e3 */
 extern void far * far g_temp_buf_7e7;        /* DGROUP 0x07e7 */
 extern byte far       g_entities_dirty;      /* DGROUP 0x07eb */
+extern byte far       g_in_menu;             /* DGROUP 0x0844 */
+extern word far       g_seg11_count;         /* DGROUP 0x0881 */
 extern signed char far g_dir_dx[4];          /* DGROUP 0x0885 */
 extern signed char far g_dir_dy[4];          /* DGROUP 0x0889 */
 extern void far * far g_temp_buf_1d05;       /* DGROUP 0x1d05 */
@@ -112,6 +116,9 @@ extern word far       g_state_4a14;          /* DGROUP 0x4a14 */
 extern byte far       g_clear_ents_on_draw;  /* DGROUP 0x564c */
 extern byte far       g_unit_card_hotkeys;   /* DGROUP 0x5ce4 */
 extern RectSeg far    g_side_panel_rect;     /* DGROUP 0x5ce5 */
+extern byte far       g_menu_gold_reg;       /* DGROUP 0x5cef */
+extern byte far       g_menu_allow_map_click;/* DGROUP 0x5cf0 */
+extern byte far       g_menu_open_snd;       /* DGROUP 0x5cf1 */
 extern byte           g_anim_counts[44];     /* DGROUP 0x5dc8 */
 extern int  far       g_spawn_y;             /* DGROUP 0x5df4 */
 extern int  far       g_spawn_x;             /* DGROUP 0x5df6 */
@@ -242,7 +249,9 @@ extern AnimTable far * far g_fx_anim_table;  /* DGROUP 0x9092 (DAT_2ca3_0762) */
 extern byte far       g_world_flag_9096;     /* DGROUP 0x9096 (DAT_2ca3_0766) */
 extern word far       g_unit_count;          /* DGROUP 0x9097 (DAT_2ca3_0767) */
 extern byte far       g_world_flag_909b;     /* DGROUP 0x909b (DAT_2ca3_076b) */
-extern word far       g_difficulty;          /* DGROUP 0x909d (DAT_2ca3_076d) */
+extern byte far       g_input_cancelled;     /* DGROUP 0x909c (DAT_2ca3_076c) */
+extern byte far       g_difficulty;          /* DGROUP 0x909d (DAT_2ca3_076d) */
+extern byte far       g_world_id;            /* DGROUP 0x909e (DAT_2ca3_076e) */
 extern void far * far g_hud_frame_sprite;    /* DGROUP 0x909f (DAT_2ca3_076f) */
 extern void far * far g_hud_overlay_sprite;  /* DGROUP 0x90a3 (DAT_2ca3_0773) */
 extern DatEntry far * far g_res_90a8;        /* DGROUP 0x90a8 */
@@ -286,6 +295,7 @@ extern word far       g_lru_min_seg;         /* DGROUP 0x9266 (DAT_2ca3_0936) */
 extern void far * far g_glyph_7f_sprite;     /* DGROUP 0x9268 */
 extern DatEntry far * far g_res_926c[7];     /* DGROUP 0x926c */
 extern DatEntry far * far g_res_929c[3];     /* DGROUP 0x929c */
+extern word far       g_world_arr_92bc[5];   /* DGROUP 0x92bc */
 extern word far       g_world_state_92c6;    /* DGROUP 0x92c6 (DAT_2ca3_0996) */
 extern word far       g_world_state_92c8;    /* DGROUP 0x92c8 (DAT_2ca3_0998) */
 extern word far       g_world_state_92ca;    /* DGROUP 0x92ca (DAT_2ca3_099a) */
@@ -314,6 +324,7 @@ extern void far * far    g_snd_entries[138];            /* seg[9]  0703:0000 */
 extern DisplayEntity far g_entities[24];                /* seg[10] 0726:0000 */
 extern byte far          g_ent_grid_air[10][105];       /* seg[10] 0726:04e0 */
 extern byte far          g_ent_grid_gnd[10][105];       /* seg[10] 0726:08fa */
+extern byte far          g_seg11_items[300][19];        /* seg[11] 07f8:0000 */
 extern byte far          g_bldg_hdr[270];               /* seg[12] 095d:0000 */
 extern BldgDef far       g_bldg_defs[248];              /* seg[12] 095d:010e */
 extern UnitDef far       g_unit_defs[42];               /* seg[12] 095d:26d6 */
