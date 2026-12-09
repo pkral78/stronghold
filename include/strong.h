@@ -187,6 +187,7 @@ word far ovr00_bswap16(word val);                                 /* thunk 09 @ 
 void far ovr00_mouse_shutdown(void);                              /* thunk 04 @ 017a */
 word far ovr00_mouse_status(void);                                /* thunk 02 @ 0190 */
 void far ovr00_mouse_set_pos(int raw_x, int raw_y);               /* thunk 08 @ 01a7 */
+void far ovr00_fn_01bf(byte far *pal, int start, int count);      /* thunk 50 @ 01bf */
 void far ovr00_set_palette(byte far *pal);                        /* thunk 51 @ 01df */
 int  far ovr00_fn_0203(byte far *rle_src, byte far *row_buf, int width); /* thunk 55: rle_decode_row */
 int  far ovr00_fn_0241(byte far *rle_src, byte far *vga_dst, int width); /* thunk 54: rle_blit_row */
@@ -214,6 +215,13 @@ void far ovr00_midi_set_vol(int vol, int ms);                     /* thunk 28 @ 
 void far ovr00_fill_tri_fast(int x1, int y1, int x2, int y2, int x3, int y3, word color, word dst_seg); /* thunk 26 @ 0846 */
 void far ovr00_hline_clip(int x1, int x2, int y, word color, RectSeg far *clip); /* thunk 25 @ 09c9 */
 byte far ovr00_detect_cpu_speed(void);                            /* thunk 24 @ 0a18 */
+void far ovr00_fn_0aac(byte far *src, byte far *dst, int rows);   /* thunk 20 @ 0aac (FLI_BRUN) */
+void far ovr00_fn_0af7(byte far *src, byte far *dst);             /* thunk 19 @ 0af7 (FLI_LC) */
+void far ovr00_vga_wait_vsync(void);                              /* thunk 18 @ 0b8b */
+void far * far ovr00_fn_0b94(void far *ptr);                      /* thunk 15 @ 0b94 (norm ptr) */
+void far ovr00_fn_0bad(void far *src, void far *dst, word words); /* thunk 17 @ 0bad (FLI_COPY) */
+void far ovr00_fn_0bc8(void far *dst, word words);                /* thunk 21 @ 0bc8 (FLI_BLACK) */
+void far ovr00_fn_0bde(byte far *src, byte far *pal);             /* thunk 16 @ 0bde (FLI_COLOR) */
 
 /* OVR_01: Main input / viewport / party panel */
 void far ovr01_tick_anim(void);                                   /* thunk 00 @ 046b */
@@ -221,7 +229,9 @@ byte far ovr01_check_input(void);                                 /* thunk 04 @ 
 void far ovr01_clear_card_bg(void);                               /* thunk 05 @ 1662 */
 void far ovr01_step_anim_tick(void);                              /* thunk 06 @ 0938 */
 void far ovr01_set_priority(int level, word vga_seg);             /* thunk 07 @ 0098 */
+void far ovr01_draw_party_btn(int party, word vga_seg);           /* thunk 08 @ 0000 */
 word far ovr01_wait_debug_key(void);                              /* thunk 18 @ 0adf */
+void far ovr01_update_party_slot(int party);                      /* thunk 19 @ 0efd */
 int  far ovr01_poll_event(void);                                  /* thunk 10 @ 0d35 */
 void far ovr01_handle_click(void);                                /* thunk 11 @ 17b3 */
 void far ovr01_redraw_panel(void);                                /* thunk 12 @ 130a */
@@ -342,7 +352,11 @@ int  far ovr11_screen_x_to_pan(int far *screen_x);                /* @ 0afd */
 
 /* OVR_12: Entity animation & stat helpers */
 int         far ovr12_clamp_ent_x(int x);                         /* thunk 05 @ 005e */
+char far *  far ovr12_format_unit_title(void far *ent, char far *dst); /* thunk 03 @ 0ac0 */
 signed char far ovr12_get_stat_mod(byte reg_idx, byte stat_id);   /* thunk 06 @ 0c1e */
+signed char far ovr12_get_weapon_bonus(void far *ent);            /* thunk 07 @ 0c9f */
+signed char far ovr12_get_armor_bonus(void far *ent);             /* thunk 10 @ 0cef */
+signed char far ovr12_get_ac_bonus(void far *unit);               /* thunk 11 @ 0cc6 */
 void        far ovr12_shift_ent_grid(int min_id);                 /* thunk 33 @ 16cd */
 void        far ovr12_step_entities(void);                        /* thunk 00 @ 1ad8 */
 
@@ -351,8 +365,10 @@ void  far ovr14_init_regions(void);                               /* thunk 02 @ 
 void  far ovr14_main_menu(void);                                  /* thunk 00 @ 0685 */
 dword far ovr14_elapsed_ticks(dword start_tick);                  /* thunk 04 @ 082f */
 void  far ovr14_update_region_unit(int x, int y, byte reg_idx, byte a, byte b); /* thunk 26 @ 0941 */
+void  far ovr14_update_unit_order(int unit_idx, int a, int b, void far *tmp); /* thunk 18 @ 0ade */
 void  far ovr14_recount_units(void);                              /* thunk 19 @ 0c2a */
 void  far ovr14_focus_party(byte party, int flag);                /* thunk 05 @ 18fe */
+void  far ovr14_refresh_bottom_bar(void);                         /* thunk 17 @ 2a09 */
 
 /* OVR_15: Unit animation table loader, unit/entity manager & D&D level/XP rules */
 AnimTable far * far ovr15_slice_anim_table(byte far *pixels, AnimSpec far *specs, word count); /* thunk 19 @ 0000 */
@@ -492,16 +508,20 @@ void far            ovr48_load_bldg_col1(int base_row);           /* thunk 02 @ 
 
 /* OVR_21: Kingdom UI */
 void far       ovr21_reset_kingdom_ui(void);                      /* thunk 09 @ 0000 */
+void far       ovr21_enter_card_mode(void);                       /* thunk 08 @ 0081 */
 byte far       ovr21_roll_dice(int num, int sides);               /* thunk 11 @ 01a3 */
+char far * far ovr21_ordinal_suffix(byte n);                      /* thunk 02 @ 023a */
 word far       ovr21_get_popularity(void);                        /* thunk 06 @ 044e */
 void far       ovr21_overview(void);                              /* thunk 00 @ 1835 */
 byte far       ovr21_find_player_region(void);                    /* thunk 04 @ 1b1d */
+void far       ovr21_show_leader(byte reg_idx);                   /* thunk 03 @ 1bee */
 char far * far ovr21_fmt_commas(char far *buf, dword val);        /* thunk 07 @ 217a */
 void far       ovr21_clear_help(void);
 
 /* OVR_23: Map slope & combat queries */
 byte far ovr23_tile_in_view(int x, int y);                        /* thunk 04 @ 05db */
 byte far ovr23_edge_steep(int x, int y, byte dir);                /* thunk 08 @ 0af5 */
+int  far ovr23_wrap_map_x(int x, int y);                          /* thunk 14 @ 2e2b */
 
 /* OVR_24: World simulation reset */
 int  far ovr24_tile_to_map_x(int x);                              /* thunk 07 @ 0000 */
@@ -534,9 +554,32 @@ void far ovr29_draw(int slot, byte anim_type, int x, int y, RectSeg far *clip);
 byte far ovr30_get_enemy_slot(byte monster_id);                   /* thunk 01 @ 031d */
 byte far ovr30_create_lord(byte unit_id, byte flag1, byte flag2, int gold); /* thunk 02 @ 05a5 */
 
-/* OVR_33: Victory screen & unit info card */
-void far ovr33_victory_screen(void);                              /* thunk 04 @ 00f8 */
-void far ovr33_draw_unit_card(void far *card, byte far *pal);     /* thunk 01 @ 06cd */
+/* OVR_33: Unit info / character sheet card & interactive inspection */
+char far        ovr33_rank_letter(void far *ent);                 /* thunk 10 @ 0000 */
+byte far        ovr33_capped_level(void far *ent);                /* thunk 11 @ 0088 */
+void far        ovr33_draw_card_bg(void);                         /* thunk 04 @ 00f8 */
+byte far        ovr33_has_rank_letter(void far *ent);             /* thunk 12 @ 013d */
+void far        ovr33_draw_portrait(void far *unit_def, byte slot, byte far *pal_out); /* thunk 07 @ 01a4 */
+char far * far  ovr33_pick_csv_item(byte idx, char far *dst, char far *csv); /* thunk 13 @ 02db */
+char far * far  ovr33_format_weapon(char far *dst, byte unit_id, signed char bonus, byte weapon_idx, void far *ent); /* thunk 14 @ 0367 */
+char far * far  ovr33_format_armor(char far *dst, byte unit_id, signed char base_ac, signed char ac_bonus); /* thunk 15 @ 0411 */
+signed char far ovr33_calc_ac(void far *unit);                    /* thunk 08 @ 05d3 */
+char far * far  ovr33_fmt_xp(char far *dst, long val);            /* thunk 16 @ 065c */
+void far        ovr33_draw_unit_card(void far *card, byte far *pal); /* thunk 01 @ 06cd */
+char far * far  ovr33_format_ready_status(byte ent_idx, char far *dst); /* thunk 17 @ 12b7 */
+void far        ovr33_clear_region_ready(signed char reg_idx);    /* thunk 18 @ 1353 */
+void far        ovr33_toggle_ready(byte ent_idx);                 /* thunk 19 @ 13a1 */
+byte far        ovr33_is_home(int unit_idx);                      /* thunk 09 @ 1572 */
+void far        ovr33_set_home(byte ent_idx);                     /* thunk 20 @ 16a2 */
+void far        ovr33_clear_home(byte ent_idx);                   /* thunk 21 @ 1837 */
+byte far        ovr33_next_entity(byte ent_idx);                  /* thunk 22 @ 1997 */
+byte far        ovr33_prev_entity(byte ent_idx);                  /* thunk 23 @ 1a19 */
+void far        ovr33_split_entity(byte ent_idx);                 /* thunk 24 @ 1a9b */
+void far        ovr33_open_card_view(int ent_idx);                /* thunk 05 @ 1abe */
+void far        ovr33_inspect_entity(byte ent_idx);               /* thunk 02 @ 1c9f */
+byte far        ovr33_click_entity(int x, int y);                 /* thunk 00 @ 22fd */
+void far        ovr33_close_card(void);                           /* thunk 06 @ 232d */
+void far        ovr33_card_msg(char far *msg);                    /* thunk 03 @ 24c2 */
 
 /* OVR_34: Region command UI */
 void far ovr34_command_region(byte party);                        /* thunk 01 @ 0689 */
@@ -545,14 +588,22 @@ void far ovr34_command_region(byte party);                        /* thunk 01 @ 
 void far ovr38_leave_victory(void);                               /* thunk 01 @ 0148 */
 void far ovr38_enter_victory(void);                               /* thunk 00 @ 03fc */
 
-/* OVR_40: Palette fades & promotion banner */
+/* OVR_39: Banner / heraldry rendering */
+void far ovr39_draw_banner_crest(byte reg_idx);                   /* thunk 00 @ 0180 */
+
+/* OVR_40: Palette fades & parallax cutscene/promotion banner */
+void far ovr40_draw_banner_line(char far *text, char far *short_text, byte line, byte color); /* thunk 05 @ 0000 */
 void far ovr40_fade_out(byte far *pal);                           /* thunk 02 @ 011e */
 void far ovr40_fade_in(byte far *pal);                            /* thunk 01 @ 01ac */
+byte far * far ovr40_load_scene_pal(byte scene);                  /* thunk 06 @ 023a */
 void far ovr40_fade_game(int dir);                                /* thunk 03 @ 0317 */
-byte far ovr40_show_promotion(int mode, char far *lord_name, char far *title, byte is_growth); /* thunk 00 @ 04c6 */
+void far ovr40_draw_parallax(byte scene, int scroll_x, RectSeg far *rect); /* thunk 07 @ 0373 */
+void far ovr40_flush_input(void);                                 /* thunk 04 @ 047f */
+byte far ovr40_show_promotion(int scene, char far *lord_name, char far *title, byte mode); /* thunk 00 @ 04c6 */
 
 /* OVR_41: Map scroll, view toggle & HUD refresh */
 char far * far ovr41_plural_s(int count);                         /* thunk 05 @ 0000 */
+void far ovr41_level_up_unit(void far *unit);                     /* thunk 04 @ 002e */
 void far ovr41_remove_entity(int ent_idx, int flag);              /* thunk 09 @ 0256 */
 void far ovr41_update_party_ui(byte party);                       /* thunk 12 @ 04c0 */
 void far ovr41_draw_sky(int flag);                                /* thunk 17 @ 11d2 */
@@ -560,6 +611,7 @@ void far ovr41_scroll_map(int dir, int fast);                     /* thunk 19 @ 
 void far ovr41_toggle_view(void);                                 /* thunk 20 @ 1847 */
 void far ovr41_redraw_all(void);                                  /* thunk 21 @ 18c6 */
 void far ovr41_refresh_hud(void);                                 /* thunk 22 @ 199c */
+dword far ovr41_get_monster_xp(void far *unit);                   /* thunk 34 @ 29ea */
 
 /* OVR_42: Title screen / Demo / Intro showcase */
 byte far ovr42_wait_abort(dword ticks);                           /* thunk 04 @ 0000 */
@@ -576,8 +628,14 @@ byte far ovr42_title_screen(void);                                /* thunk 00 @ 
 void far ovr42_position_demo_entities(void);                      /* thunk 03 @ 1f25 */
 
 /* OVR_43: FLI video player */
-byte far ovr43_play_fli(DatEntry far *entry, byte far *pal, int flags); /* thunk 00 @ 0322 */
-byte far ovr43_play_intro_anim(int res_id, byte far *pal);        /* thunk 01 @ 035f */
+void far ovr43_decode_frame(void far *frame_hdr, byte far *chunk_ptr, byte far *pal_out); /* @ 0000 */
+void far ovr43_read_frame(byte far *pal_out, int file_id, byte far *buf);                 /* @ 013a */
+byte far ovr43_play_stream(int file_id, byte far *pal_out, byte delay_ticks);             /* @ 01a9 */
+byte far ovr43_play_fli(DatEntry far *entry, byte far *pal, int delay_ticks);             /* thunk 00 @ 0322 */
+byte far ovr43_play_intro_anim(int res_id, byte far *pal);                                /* thunk 01 @ 035f */
+
+/* OVR_45: Text fitting / region helpers */
+char far * far ovr45_fit_text(char far *dst, char far *src, void far *font, int max_w, int mode); /* thunk 05 @ 226e */
 
 /* OVR_47: Inspector tabs (F5..F8) */
 void far ovr47_open_tab(int tab);                                 /* thunk 00 @ 004b */

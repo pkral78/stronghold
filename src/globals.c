@@ -12,6 +12,7 @@ word far       g_mouse_view_x     = 0xFFFFU;                 /* DGROUP 0x00e4 */
 word far       g_mouse_view_y     = 0xFFFFU;                 /* DGROUP 0x00e6 */
 dword far * far g_bios_ticks      = (dword far *)0x0040006CUL; /* DGROUP 0x015b */
 byte far       g_pass_time_flag   = 0;                       /* DGROUP 0x0161 */
+byte far       g_debug_level_up   = 0;                       /* DGROUP 0x0163 */
 byte far       g_force_season_flag = 0;                      /* DGROUP 0x0166 */
 byte far       g_font_mode        = 0;                       /* DGROUP 0x02f2 */
 byte far       g_msg_delay        = 3;                       /* DGROUP 0x02f3 */
@@ -103,6 +104,7 @@ signed char far g_dir_dx[4]       = {  0,  1,  0, -1 };      /* DGROUP 0x0885 */
 signed char far g_dir_dy[4]       = { -1,  0,  1,  0 };      /* DGROUP 0x0889 */
 
 void far * far g_temp_buf_1d05    = NULL;                    /* DGROUP 0x1d05 */
+byte far       g_card_mode        = 0;                       /* DGROUP 0x26a8 */
 byte far       g_allow_oom_null   = 0;                       /* DGROUP 0x2a4e */
 dword far      g_xms_bytes        = 0;                       /* DGROUP 0x2a4f */
 dword far      g_ems_bytes        = 0;                       /* DGROUP 0x2a53 */
@@ -114,6 +116,10 @@ byte far       g_loading_flag     = 0;                       /* DGROUP 0x4757 */
 DatEntry far * far g_lru_head     = NULL;                    /* DGROUP 0x47f6 */
 DatEntry far * far g_lru_tail     = NULL;                    /* DGROUP 0x47fa */
 dword far      g_dat_write_pos    = 0;                       /* DGROUP 0x47fe */
+byte far       g_force_exit_card  = 0;                       /* DGROUP 0x4926 */
+char far * far g_align_names[3]   = {                        /* DGROUP 0x4927 */
+    "Lawful", "Neutral", "Chaotic"
+};
 char far * far g_castle_titles[10][2] = {                    /* DGROUP 0x4955 */
     { "CON",       "CHA"          },
     { "Baron ",    "Baroness "    },
@@ -128,6 +134,8 @@ char far * far g_castle_titles[10][2] = {                    /* DGROUP 0x4955 */
 };
 word far       g_state_4a12       = 0;                       /* DGROUP 0x4a12 */
 word far       g_state_4a14       = 0;                       /* DGROUP 0x4a14 */
+byte far       g_unit_card_hotkeys = 0;                      /* DGROUP 0x5ce4 */
+RectSeg far    g_side_panel_rect  = { 230, 57, 319, 199, VGA_SEG }; /* DGROUP 0x5ce5 */
 
 byte g_anim_counts[44] = {                                   /* DGROUP 0x5dc8 */
     5, 7, 7, 0, 2, 3, 5, 5, 1, 3, 4, 0, 1, 2, 4, 3,
@@ -151,6 +159,8 @@ byte           g_mouse_clicked    = 0;                       /* DGROUP 0x78e2 */
 DatEntry far * far g_res_8938;
 byte far       g_sel_entity;
 byte far       g_party_mode;
+byte far       g_saved_party_mode;
+byte far       g_saved_active_party;
 char far * far g_argv1;
 char far * far g_argv0;
 byte far       g_game_started;
@@ -229,6 +239,7 @@ DatEntry far * far g_drv_cmidpak;
 DatEntry far * far g_drv_midpak_ad;
 DatEntry far * far g_midi_drv_entries[11];
 DatEntry far * far g_dig_drv_entries[11];
+void far * far g_fli_buf;
 byte far       g_entity_count;
 byte far       g_bar_state_9016;
 DatEntry far * far g_res_9017;

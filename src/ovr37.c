@@ -71,7 +71,7 @@ byte far ovr37_promote_castle(byte is_growth)
         ovr11_play_music(0x54, 0);
         ovr38_enter_victory();
         ovr08_hide_cursor(&g_screen_rect);
-        ovr33_victory_screen();
+        ovr33_draw_card_bg();
         ovr02_show_msg_vga("Your may continue playing, but your score will not be recorded.");
         ovr38_leave_victory();
         ovr28_redraw_world();
