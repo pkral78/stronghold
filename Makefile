@@ -14,22 +14,22 @@ AFLAGS := /ml /m2
         verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 verify-ovr10 \
-        verify-ovr11 verify-ovr12 verify-ovr13 verify-ovr15 verify-ovr16 verify-ovr17 verify-ovr18 verify-ovr19 verify-ovr20 \
+        verify-ovr11 verify-ovr12 verify-ovr13 verify-ovr15 verify-ovr16 verify-ovr17 verify-ovr18 verify-ovr19 verify-ovr20 verify-ovr21 \
         verify-ovr24 verify-ovr25 verify-ovr26 verify-ovr27 verify-ovr28 verify-ovr29 verify-ovr30 verify-ovr31 verify-ovr32 \
         verify-ovr33 verify-ovr34 verify-ovr35 verify-ovr36 verify-ovr37 verify-ovr38 verify-ovr39 \
         verify-ovr40 verify-ovr41 verify-ovr42 verify-ovr43 \
-        verify-ovr44 verify-ovr45 verify-ovr46 verify-ovr48 verify-ovr50
+        verify-ovr44 verify-ovr45 verify-ovr46 verify-ovr47 verify-ovr48 verify-ovr50
 
 OBJS := build/RES00.OBJ build/MAIN.OBJ build/RES02.OBJ build/RES03.OBJ \
         build/GLOBALS.OBJ build/FARBSS.OBJ \
         build/DAT12.OBJ build/DAT13.OBJ build/DAT15.OBJ build/DAT16.OBJ build/DAT18.OBJ \
         build/OVR00.OBJ build/OVR01.OBJ build/OVR02.OBJ build/OVR03.OBJ build/OVR04.OBJ \
         build/OVR06.OBJ build/OVR07.OBJ build/OVR08.OBJ build/OVR09.OBJ build/OVR10.OBJ \
-        build/OVR11.OBJ build/OVR12.OBJ build/OVR13.OBJ build/OVR15.OBJ build/OVR16.OBJ build/OVR17.OBJ build/OVR18.OBJ build/OVR19.OBJ build/OVR20.OBJ \
+        build/OVR11.OBJ build/OVR12.OBJ build/OVR13.OBJ build/OVR15.OBJ build/OVR16.OBJ build/OVR17.OBJ build/OVR18.OBJ build/OVR19.OBJ build/OVR20.OBJ build/OVR21.OBJ \
         build/OVR24.OBJ build/OVR25.OBJ build/OVR26.OBJ build/OVR27.OBJ build/OVR28.OBJ build/OVR29.OBJ build/OVR30.OBJ build/OVR31.OBJ build/OVR32.OBJ \
         build/OVR33.OBJ build/OVR34.OBJ build/OVR35.OBJ build/OVR36.OBJ build/OVR37.OBJ build/OVR38.OBJ build/OVR39.OBJ \
         build/OVR40.OBJ build/OVR41.OBJ build/OVR42.OBJ build/OVR43.OBJ \
-        build/OVR44.OBJ build/OVR45.OBJ build/OVR46.OBJ build/OVR48.OBJ build/OVR50.OBJ \
+        build/OVR44.OBJ build/OVR45.OBJ build/OVR46.OBJ build/OVR47.OBJ build/OVR48.OBJ build/OVR50.OBJ \
         build/STUBS.OBJ
 
 all: verify
@@ -131,6 +131,9 @@ build/OVR19.OBJ: src/ovr19.c include/strong.h include/globals.h
 build/OVR20.OBJ: src/ovr20.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR20.C'
 
+build/OVR21.OBJ: src/ovr21.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR21.C'
+
 build/OVR24.OBJ: src/ovr24.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR24.C'
 
@@ -199,6 +202,9 @@ build/OVR45.OBJ: src/ovr45.c include/strong.h include/globals.h
 
 build/OVR46.OBJ: src/ovr46.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR46.C'
+
+build/OVR47.OBJ: src/ovr47.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR47.C'
 
 build/OVR48.OBJ: src/ovr48.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR48.C'
@@ -276,6 +282,9 @@ verify-ovr19: build/OVR19.OBJ
 verify-ovr20: build/OVR20.OBJ
 	$(DIFF) build/OVR20.OBJ $(EXE) $(SEGMAP) --ovr 20 | head -n 6
 
+verify-ovr21: build/OVR21.OBJ
+	$(DIFF) build/OVR21.OBJ $(EXE) $(SEGMAP) --ovr 21 | head -n 6
+
 verify-ovr24: build/OVR24.OBJ
 	$(DIFF) build/OVR24.OBJ $(EXE) $(SEGMAP) --ovr 24 | head -n 6
 
@@ -345,6 +354,9 @@ verify-ovr45: build/OVR45.OBJ
 verify-ovr46: build/OVR46.OBJ
 	$(DIFF) build/OVR46.OBJ $(EXE) $(SEGMAP) --ovr 46 | head -n 6
 
+verify-ovr47: build/OVR47.OBJ
+	$(DIFF) build/OVR47.OBJ $(EXE) $(SEGMAP) --ovr 47 | head -n 6
+
 verify-ovr48: build/OVR48.OBJ
 	$(DIFF) build/OVR48.OBJ $(EXE) $(SEGMAP) --ovr 48 | head -n 6
 
@@ -363,11 +375,11 @@ link: build/STRONG.EXE
 verify: verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 verify-ovr10 \
-        verify-ovr11 verify-ovr12 verify-ovr13 verify-ovr15 verify-ovr16 verify-ovr17 verify-ovr18 verify-ovr19 verify-ovr20 \
+        verify-ovr11 verify-ovr12 verify-ovr13 verify-ovr15 verify-ovr16 verify-ovr17 verify-ovr18 verify-ovr19 verify-ovr20 verify-ovr21 \
         verify-ovr24 verify-ovr25 verify-ovr26 verify-ovr27 verify-ovr28 verify-ovr29 verify-ovr30 verify-ovr31 verify-ovr32 \
         verify-ovr33 verify-ovr34 verify-ovr35 verify-ovr36 verify-ovr37 verify-ovr38 verify-ovr39 \
         verify-ovr40 verify-ovr41 verify-ovr42 verify-ovr43 \
-        verify-ovr44 verify-ovr45 verify-ovr46 verify-ovr48 verify-ovr50 \
+        verify-ovr44 verify-ovr45 verify-ovr46 verify-ovr47 verify-ovr48 verify-ovr50 \
         verify-data link
 
 clean:

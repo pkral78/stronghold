@@ -173,7 +173,7 @@ char far * far g_castle_titles[10][2] = {                    /* DGROUP 0x4955 */
     { "King ",     "Queen "       },
     { "Emperor ",  "Emperess "    }
 };
-word far       g_state_4a12       = 0;                       /* DGROUP 0x4a12 */
+dword far      g_state_4a12       = 0;                       /* DGROUP 0x4a12 */
 word far       g_state_4a14       = 0;                       /* DGROUP 0x4a14 */
 byte far       g_unit_lvl_min[12] = {                        /* DGROUP 0x4aee */
     0, 2, 3, 4, 5, 6, 11, 16, 20, 26, 31, 36
@@ -357,6 +357,8 @@ DatEntry far * far g_font_entry_2;
 DatEntry far * far g_font_entry_1;
 DatEntry far * far g_pal_hdr_entry;
 DatEntry far * far g_pal_entry;
+int far        g_saved_map_x;
+int far        g_saved_map_y;
 signed char far g_party_exists[5];
 byte far       g_world_flag_90e3;
 byte far       g_world_flag_90e4;
@@ -369,6 +371,7 @@ DatEntry far * far g_ui_strip_913e[7];
 DatEntry far * far g_ui_strip_915a[17];
 DatEntry far * far g_ui_strip_919e[14];
 byte far       g_proj_active_91d6;
+int far        g_view_build_slots[4];
 word far       g_world_flag_91df;
 word far       g_world_state_91e2;
 word far       g_world_state_91e4;

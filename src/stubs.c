@@ -30,22 +30,6 @@ byte  far ovr14_tile_passable(int x, int y) { (void)x; (void)y; return 0; }
 byte  far ovr14_tile_blocked(int x, int y, byte dir, byte flags)
 { (void)x; (void)y; (void)dir; (void)flags; return 0; }
 
-/* OVR_21 */
-void far       ovr21_reset_kingdom_ui(void) {}
-void far       ovr21_enter_card_mode(void) {}
-byte far       ovr21_roll_dice(int num, int sides) { (void)num; (void)sides; return 1; }
-void far       ovr21_roll_lord_stats(void far *reg) { (void)reg; }
-char far * far ovr21_ordinal_suffix(byte n) { (void)n; return "th"; }
-char far * far ovr21_get_lord_title(void far *reg) { (void)reg; return ""; }
-word far       ovr21_get_popularity(void) { return 0; }
-signed char far ovr21_wisdom_save_mod(byte stat_val) { (void)stat_val; return 0; }
-void far       ovr21_overview(void) {}
-byte far       ovr21_find_player_region(void) { return 0xFF; }
-void far       ovr21_show_leader(byte reg_idx) { (void)reg_idx; }
-void far       ovr21_click_lord_row(byte reg_idx) { (void)reg_idx; }
-char far * far ovr21_fmt_commas(char far *buf, dword val) { (void)val; return buf; }
-void far       ovr21_clear_help(void) {}
-
 /* OVR_22 */
 char far * far ovr22_get_region_class_name(byte reg_idx) { (void)reg_idx; return ""; }
 int  far ovr22_calc_bldg_food(byte bldg_id, byte reg_idx, int x, int y)
@@ -64,6 +48,7 @@ byte far ovr23_edge_steep(int x, int y, byte dir) { (void)x; (void)y; (void)dir;
 void far ovr23_update_wall_tile(int x, int y) { (void)x; (void)y; }
 void far ovr23_finish_build(int x, int y, byte bldg_id, byte reg_idx)
 { (void)x; (void)y; (void)bldg_id; (void)reg_idx; }
+void far ovr23_cancel_build(int queue_idx) { (void)queue_idx; }
 void far ovr23_start_build(byte bldg_id, int x, int y, void far *a, byte reg_idx, char flag)
 { (void)bldg_id; (void)x; (void)y; (void)a; (void)reg_idx; (void)flag; }
 void far ovr23_queue_build(byte bldg_id, int x, int y, void far *a, byte reg_idx)
@@ -73,10 +58,6 @@ byte far ovr23_check_build_special(int x, int y, byte bldg_id, byte reg_idx)
 { (void)x; (void)y; (void)bldg_id; (void)reg_idx; return 0; }
 int  far ovr23_tile_region_owner(int x, int y) { (void)x; (void)y; return -1; }
 int  far ovr23_wrap_map_x(int x, int y) { (void)y; return x; }
-
-/* OVR_47 */
-void far ovr47_debug_info(void) {}
-void far ovr47_open_tab(int tab) { (void)tab; }
 
 /* OVR_49 */
 byte far ovr49_ent_collides(void far *ent) { (void)ent; return 0; }

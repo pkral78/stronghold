@@ -646,20 +646,40 @@ void far            ovr48_pack_bldg_col1(int base_row, int lbm1, int lbm2); /* t
 void far            ovr48_load_bldg_col1(int base_row);           /* thunk 02 @ 43f1 */
 
 /* OVR_21: Kingdom UI */
-void far       ovr21_reset_kingdom_ui(void);                      /* thunk 09 @ 0000 */
-void far       ovr21_enter_card_mode(void);                       /* thunk 08 @ 0081 */
-byte far       ovr21_roll_dice(int num, int sides);               /* thunk 11 @ 01a3 */
-void far       ovr21_roll_lord_stats(void far *reg);              /* thunk 01 @ 01d4 */
-char far * far ovr21_ordinal_suffix(byte n);                      /* thunk 02 @ 023a */
-char far * far ovr21_get_lord_title(void far *reg);               /* thunk 05 @ 03a4 */
-word far       ovr21_get_popularity(void);                        /* thunk 06 @ 044e */
-signed char far ovr21_wisdom_save_mod(byte stat_val);             /* thunk 12 @ 118b */
-void far       ovr21_overview(void);                              /* thunk 00 @ 1835 */
-byte far       ovr21_find_player_region(void);                    /* thunk 04 @ 1b1d */
-void far       ovr21_show_leader(byte reg_idx);                   /* thunk 03 @ 1bee */
-void far       ovr21_click_lord_row(byte reg_idx);                /* thunk 10 @ 17c7 */
-char far * far ovr21_fmt_commas(char far *buf, dword val);        /* thunk 07 @ 217a */
-void far       ovr21_clear_help(void);
+void far        ovr21_reset_kingdom_ui(void);                      /* thunk 09 @ 0000 */
+void far        ovr21_enter_card_mode(void);                       /* thunk 08 @ 0081 */
+void far        ovr21_clear_input_area(void);                      /* @ 0166 */
+byte far        ovr21_roll_dice(int num, int sides);               /* thunk 11 @ 01a3 */
+void far        ovr21_roll_lord_stats(void far *reg);              /* thunk 01 @ 01d4 */
+char far * far  ovr21_ordinal_suffix(byte n);                      /* thunk 02 @ 023a */
+byte far        ovr21_capped_lord_lvl(void far *reg);              /* @ 029d */
+byte far        ovr21_lord_has_rank(void far *reg);                /* @ 02f1 */
+char far        ovr21_lord_rank_letter(void far *reg);             /* @ 0340 */
+char far * far  ovr21_get_lord_title(void far *reg);               /* thunk 05 @ 03a4 */
+word far        ovr21_get_popularity(void);                        /* thunk 06 @ 044e */
+void far        ovr21_draw_rjust(char far *str, int right_x);      /* @ 04c6 */
+void far        ovr21_draw_rjust_col(char far *str, int right_x, byte color); /* @ 0519 */
+void far        ovr21_draw_lord_sheet(void far *reg);              /* @ 056e */
+int  far        ovr21_can_raise_stat(byte stat_idx, void far *reg); /* @ 0d7b */
+int  far        ovr21_adjust_stats_ui(void far *reg);              /* @ 0dbe */
+int  far        ovr21_pick_alignment_ui(void far *reg);            /* @ 1095 */
+int  far        ovr21_pick_gender_ui(void far *reg);               /* @ 1146 */
+signed char far ovr21_wisdom_save_mod(byte stat_val);              /* thunk 12 @ 118b */
+void far        ovr21_roll_lord_hp(void far *reg);                 /* @ 11cb */
+byte far        ovr21_class_to_unit_type(byte cls);                /* @ 125c */
+void far * far  ovr21_create_lord(void);                           /* @ 1296 */
+void far        ovr21_click_lord_row(byte reg_idx);                /* thunk 10 @ 17c7 */
+void far        ovr21_overview(void);                              /* thunk 00 @ 1835 */
+byte far        ovr21_find_player_region(void);                    /* thunk 04 @ 1b1d */
+byte far        ovr21_find_next_leader(byte cur_reg);              /* @ 1b51 */
+void far        ovr21_show_leader(byte reg_idx);                   /* thunk 03 @ 1bee */
+char far * far  ovr21_fmt_commas(char far *buf, dword val);        /* thunk 07 @ 217a */
+void far        ovr21_count_units_band(char reg_idx, byte min_lvl, byte max_lvl, int far *out_units, int far *out_pop); /* @ 22b3 */
+int  far        ovr21_count_bldg_group(char reg_idx, byte grp, int far *l1, int far *l2, int far *l3, int far *btot, int far *bl1, int far *bl2, int far *bl3); /* @ 23fc */
+void far        ovr21_show_property(byte reg_idx);                 /* @ 26f6 */
+void far        ovr21_highlight_property(char reg_idx, int grp);   /* @ 2bc4 */
+void far        ovr21_show_census(byte reg_idx);                   /* @ 2d79 */
+void far        ovr21_highlight_census(char reg_idx, int band, char far *label); /* @ 330c */
 
 /* OVR_22: Tile/map visibility updates */
 char far * far ovr22_get_region_class_name(byte reg_idx);         /* thunk 06 @ 0119 */
@@ -676,6 +696,7 @@ byte far ovr23_tile_in_view(int x, int y);                        /* thunk 04 @ 
 byte far ovr23_edge_steep(int x, int y, byte dir);                /* thunk 08 @ 0af5 */
 void far ovr23_update_wall_tile(int x, int y);                    /* thunk 07 @ 0f39 */
 void far ovr23_finish_build(int x, int y, byte bldg_id, byte reg_idx); /* thunk 10 @ 1005 */
+void far ovr23_cancel_build(int queue_idx);                       /* thunk 03 @ 1803 */
 void far ovr23_start_build(byte bldg_id, int x, int y, void far *a, byte reg_idx, char flag); /* thunk 06 @ 184e */
 void far ovr23_queue_build(byte bldg_id, int x, int y, void far *a, byte reg_idx); /* thunk 02 @ 1e87 */
 int  far ovr23_find_build_at(int x, int y);                       /* thunk 05 @ 2937 */
@@ -929,7 +950,7 @@ void far       ovr45_spend_gold(byte reg_idx, dword amount);      /* thunk 14 @ 
 byte far       ovr45_is_clear_land(int x, int y);                 /* thunk 15 @ 0aea */
 byte far       ovr45_next_outpost_rank(void);                     /* thunk 16 @ 0bc1 */
 byte far       ovr45_arena_exists(byte bldg_id);                  /* thunk 29 @ 0c36 */
-void far       ovr45_build_menu(int x, int y, word unit_idx, byte multi, char class_mask); /* thunk 17 @ 0d61 */
+void far       ovr45_build_menu(int x, int y, word unit_idx, char class_mask, byte multi); /* thunk 17 @ 0d61 */
 byte far       ovr45_roll_excavate(int unit_idx);                 /* thunk 18 @ 16b2 */
 void far       ovr45_excavate_menu(byte multi, byte bldg_id, int unit_idx, int x, byte far *flag_ptr); /* thunk 19 @ 1754 */
 byte far       ovr45_is_plural_people(int count);                 /* thunk 20 @ 1ba2 */
@@ -946,6 +967,10 @@ byte far       ovr45_wall_water_blocked(byte mode, int x, int y); /* thunk 27 @ 
 /* OVR_47: Inspector tabs (F5..F8) */
 void far ovr47_debug_info(void);                                  /* thunk 01 @ 0000 */
 void far ovr47_open_tab(int tab);                                 /* thunk 00 @ 004b */
+int  far ovr47_arena_bonus_pct(void);                             /* thunk 05 @ 0b40 */
+void far ovr47_inspect_bldg(byte slot, byte far *dirty_ptr, int unit_idx, int map_x, int map_y, byte multi); /* thunk 02 @ 0b9c */
+void far ovr47_loot_stronghold(byte fallen_reg, int unit_idx);    /* thunk 03 @ 2b4c */
+byte far ovr47_bldg_needs_guard(int tile_idx);                    /* thunk 04 @ 2e8e */
 
 /* OVR_49: Entity screen projection & collision grid */
 byte far ovr49_ent_collides(void far *ent);                       /* thunk 02 @ 06dc */

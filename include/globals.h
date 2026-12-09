@@ -119,7 +119,7 @@ extern dword far          g_dat_write_pos;   /* DGROUP 0x47fe */
 extern byte far           g_force_exit_card; /* DGROUP 0x4926 */
 extern char far * far     g_align_names[3];  /* DGROUP 0x4927 */
 extern char far * far g_castle_titles[10][2]; /* DGROUP 0x4955 */
-extern word far       g_state_4a12;          /* DGROUP 0x4a12 */
+extern dword far      g_state_4a12;          /* DGROUP 0x4a12 */
 extern word far       g_state_4a14;          /* DGROUP 0x4a14 */
 extern byte far       g_unit_lvl_min[12];    /* DGROUP 0x4aee */
 extern byte far       g_unit_lvl_max[12];    /* DGROUP 0x4afa */
@@ -291,6 +291,8 @@ extern DatEntry far * far g_font_entry_2;    /* DGROUP 0x90c4 */
 extern DatEntry far * far g_font_entry_1;    /* DGROUP 0x90c8 */
 extern DatEntry far * far g_pal_hdr_entry;   /* DGROUP 0x90cc */
 extern DatEntry far * far g_pal_entry;       /* DGROUP 0x90d0 */
+extern int far        g_saved_map_x;         /* DGROUP 0x90d8 (DAT_2ca3_07a8) */
+extern int far        g_saved_map_y;         /* DGROUP 0x90da (DAT_2ca3_07aa) */
 extern signed char far g_party_exists[5];    /* DGROUP 0x90de */
 extern byte far       g_world_flag_90e3;     /* DGROUP 0x90e3 (DAT_2ca3_07b3) */
 extern byte far       g_world_flag_90e4;     /* DGROUP 0x90e4 (DAT_2ca3_07b4) */
@@ -303,6 +305,7 @@ extern DatEntry far * far g_ui_strip_913e[7];  /* DGROUP 0x913e */
 extern DatEntry far * far g_ui_strip_915a[17]; /* DGROUP 0x915a */
 extern DatEntry far * far g_ui_strip_919e[14]; /* DGROUP 0x919e */
 extern byte far       g_proj_active_91d6;    /* DGROUP 0x91d6 (DAT_2ca3_08a6) */
+extern int far        g_view_build_slots[4]; /* DGROUP 0x91d7 (-0x6e29) */
 extern word far       g_world_flag_91df;     /* DGROUP 0x91df (DAT_2ca3_08af) */
 extern word far       g_world_state_91e2;    /* DGROUP 0x91e2 (DAT_2ca3_08b2) */
 extern word far       g_world_state_91e4;    /* DGROUP 0x91e4 (DAT_2ca3_08b4) */

@@ -403,7 +403,7 @@ byte far ovr45_arena_exists(byte bldg_id)
  * ovr45_build_menu @ 736c:0d61 (thunk 17)
  * Interactive building placement menu for tile (x, y).
  * ------------------------------------------------------------------------- */
-void far ovr45_build_menu(int x, int y, word unit_idx, byte multi, char class_mask)
+void far ovr45_build_menu(int x, int y, word unit_idx, char class_mask, byte multi)
 {
     byte sub_x = (byte)(x - (ovr24_tile_to_map_x(x) - 2));
     byte done;

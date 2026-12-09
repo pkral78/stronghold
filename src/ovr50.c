@@ -42,7 +42,7 @@ void far ovr50_help_menu(void)
 
     page = 0;
     do {
-        ovr21_clear_help();
+        ovr21_enter_card_mode();
         ovr50_show_page(page);
         choice = ovr28_run_menu(items, 9, NULL, 0);
         if (choice == 9 || !choice) {
