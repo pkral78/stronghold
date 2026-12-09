@@ -10,7 +10,7 @@ CFLAGS := -ml -2 -Y -G -c -IC:\INCLUDE -ID:\INCLUDE -nC:\BUILD
 RFLAGS := -ml -2 -G -c -IC:\INCLUDE -ID:\INCLUDE -nC:\BUILD
 AFLAGS := /ml /m2
 
-.PHONY: all verify verify-data link clean \
+.PHONY: all verify verify-data link run play clean \
         verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 verify-ovr10 \
@@ -390,6 +390,9 @@ build/STRONG.EXE: $(OBJS) tools/link.rsp
 	python3 -c 'import struct; b=open("build/STRONG.EXE","rb").read(); cblp,cp=struct.unpack_from("<HH",b,2); mz=(cp-1)*512+cblp if cblp else cp*512; assert b[:2]==b"MZ" and b[mz:mz+4]==b"FBOV"; print(f"LINKED build/STRONG.EXE: {len(b):,} B (MZ={mz:,} B + FBOV overlay={len(b)-mz:,} B)")'
 
 link: build/STRONG.EXE
+
+run play: build/STRONG.EXE
+	./tools/run_dosbox.sh
 
 verify: verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
