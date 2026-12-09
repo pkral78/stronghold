@@ -99,6 +99,7 @@ extern signed char far g_bldg_filter_type;   /* DGROUP 0x0862 */
 extern signed char far g_bldg_filter_reg;    /* DGROUP 0x0863 */
 extern byte far       g_default_stance[19];  /* DGROUP 0x086e */
 extern word far       g_seg11_count;         /* DGROUP 0x0881 */
+extern word far       g_seg11_cur_idx;       /* DGROUP 0x0883 */
 extern signed char far g_dir_dx[4];          /* DGROUP 0x0885 */
 extern signed char far g_dir_dy[4];          /* DGROUP 0x0889 */
 extern void far * far g_temp_buf_1d05;       /* DGROUP 0x1d05 */
@@ -251,6 +252,8 @@ extern int  far       g_mini_2d_y;           /* DGROUP 0x900a (DAT_2ca3_06da) */
 extern int  far       g_mini_2d_x;           /* DGROUP 0x900c (DAT_2ca3_06dc) */
 extern int  far       g_view_2d_y;           /* DGROUP 0x900e (DAT_2ca3_06de) */
 extern int  far       g_view_2d_x;           /* DGROUP 0x9010 (DAT_2ca3_06e0) */
+extern word far       g_focus_last_prio;     /* DGROUP 0x9012 (DAT_2ca3_06e2) */
+extern word far       g_focus_max_prio;      /* DGROUP 0x9014 (DAT_2ca3_06e4) */
 extern byte far       g_bar_state_9016;      /* DGROUP 0x9016 (DAT_2ca3_06e6) */
 extern DatEntry far * far g_res_9017;        /* DGROUP 0x9017 */
 extern void far * far g_ui_sprites_901b[6];  /* DGROUP 0x901b (-0x6fe5) */
@@ -264,6 +267,8 @@ extern byte far       g_world_state_906d;    /* DGROUP 0x906d (DAT_2ca3_073d) */
 extern byte far       g_world_state_906e;    /* DGROUP 0x906e (DAT_2ca3_073e) */
 extern byte far       g_world_state_906f;    /* DGROUP 0x906f (DAT_2ca3_073f) */
 extern dword far      g_sim_last_tick;       /* DGROUP 0x9070 (DAT_2ca3_0740) */
+extern int  far       g_cur_stance_x;        /* DGROUP 0x9074 (19-byte tile order block) */
+extern int  far       g_cur_stance_y;        /* DGROUP 0x9076 */
 extern signed char far g_party_stance_x[5];  /* DGROUP 0x9078 */
 extern signed char far g_party_stance_y[5];  /* DGROUP 0x907d */
 extern byte far       g_party_priority[5];   /* DGROUP 0x9082 */
@@ -298,6 +303,7 @@ extern byte far       g_world_flag_90e3;     /* DGROUP 0x90e3 (DAT_2ca3_07b3) */
 extern byte far       g_world_flag_90e4;     /* DGROUP 0x90e4 (DAT_2ca3_07b4) */
 extern byte far       g_world_flag_90e5;     /* DGROUP 0x90e5 (DAT_2ca3_07b5) */
 extern byte far       g_temp_alloc_count;    /* DGROUP 0x90e6 (DAT_2ca3_07b6) */
+extern byte far       g_view_build_cont[4];  /* DGROUP 0x90ea (-0x6f16) */
 extern DatEntry far * far g_ui_strip_90ee[5];  /* DGROUP 0x90ee */
 extern DatEntry far * far g_ui_strip_9102[8];  /* DGROUP 0x9102 */
 extern DatEntry far * far g_ui_strip_9122[7];  /* DGROUP 0x9122 */

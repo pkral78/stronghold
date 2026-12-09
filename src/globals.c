@@ -138,6 +138,7 @@ byte far       g_default_stance[19] = {                      /* DGROUP 0x086e */
     0, 0, 0, 0, 28, 28, 28, 28, 28, 14, 14, 14, 14, 14, 0, 0, 0, 0, 0
 };
 word far       g_seg11_count      = 0;                       /* DGROUP 0x0881 */
+word far       g_seg11_cur_idx    = 0;                       /* DGROUP 0x0883 */
 
 signed char far g_dir_dx[4]       = {  0,  1,  0, -1 };      /* DGROUP 0x0885 */
 signed char far g_dir_dy[4]       = { -1,  0,  1,  0 };      /* DGROUP 0x0889 */
@@ -317,6 +318,8 @@ int  far       g_mini_2d_y;
 int  far       g_mini_2d_x;
 int  far       g_view_2d_y;
 int  far       g_view_2d_x;
+word far       g_focus_last_prio;
+word far       g_focus_max_prio;
 byte far       g_bar_state_9016;
 DatEntry far * far g_res_9017;
 void far * far g_ui_sprites_901b[6];
@@ -330,6 +333,8 @@ byte far       g_world_state_906d;
 byte far       g_world_state_906e;
 byte far       g_world_state_906f;
 dword far      g_sim_last_tick;
+int  far       g_cur_stance_x;
+int  far       g_cur_stance_y;
 signed char far g_party_stance_x[5];
 signed char far g_party_stance_y[5];
 byte far       g_party_priority[5];
@@ -364,6 +369,7 @@ byte far       g_world_flag_90e3;
 byte far       g_world_flag_90e4;
 byte far       g_world_flag_90e5;
 byte far       g_temp_alloc_count;
+byte far       g_view_build_cont[4];
 DatEntry far * far g_ui_strip_90ee[5];
 DatEntry far * far g_ui_strip_9102[8];
 DatEntry far * far g_ui_strip_9122[7];

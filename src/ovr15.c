@@ -391,7 +391,7 @@ void far ovr15_remove_unit(word unit_idx)
 
     g_unit_count--;
     if (is_monster == 0 && (tx != 0 || ty != 0)) {
-        ovr14_update_region_unit(tx, ty, reg_idx, 0, 0);
+        ovr14_update_region_unit(tx, ty, reg_idx, NULL);
     }
     ovr14_recount_units();
 }

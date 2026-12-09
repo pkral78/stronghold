@@ -455,26 +455,35 @@ void far ovr13_click_minimap(int x, int y, int btn);              /* thunk 03 @ 
 void far ovr13_refresh_minimap_2d(void);                          /* thunk 04 @ 1abd */
 void far ovr13_draw_overview_bldgs(void);                         /* thunk 07 @ 1b3b */
 
-/* OVR_14: Main menu, unit focus & timer diff */
+/* OVR_14: Tile passability, unit orders, sim tick & status bar */
+byte  far ovr14_tile_has_water(int x, int y);                     /* thunk 13 @ 0000 */
+byte  far ovr14_tile_dry_south(int x, int y);                     /* thunk 14 @ 007e */
+byte  far ovr14_tile_slope_ok(int x, int y);                      /* thunk 22 @ 00d8 */
+byte  far ovr14_tile_passable(int x, int y);                      /* thunk 15 @ 01ec */
+byte  far ovr14_tile_blocked(int x, int y, byte dir, byte flags); /* thunk 20 @ 027d */
+byte  far ovr14_tile_blocked_fly(int x, int y, byte dir, byte is_enemy, byte can_fly); /* thunk 23 @ 0362 */
 word  far ovr14_get_max_priority(byte party);                     /* thunk 08 @ 0451 */
 int   far ovr14_px_to_priority(int px, byte party);               /* thunk 07 @ 0540 */
 void  far ovr14_init_regions(void);                               /* thunk 02 @ 057a */
+byte far * far ovr14_find_tile_orders(int x, int y);              /* thunk 12 @ 0585 */
 void  far ovr14_draw_party_names(void);                           /* thunk 01 @ 05df */
 void  far ovr14_main_menu(void);                                  /* thunk 00 @ 0685 */
 dword far ovr14_elapsed_ticks(dword start_tick);                  /* thunk 04 @ 082f */
-void  far ovr14_update_region_unit(int x, int y, byte reg_idx, byte a, byte b); /* thunk 26 @ 0941 */
-void  far ovr14_update_unit_order(int unit_idx, int a, int b, void far *tmp); /* thunk 18 @ 0ade */
+void  far ovr14_dec_byte(byte far *p);                            /* thunk 24 @ 0880 */
+int   far ovr14_missing_view_ents(int unit_idx);                  /* thunk 25 @ 0894 */
+void  far ovr14_update_region_unit(int x, int y, byte reg_idx, byte far *dirty_arr); /* thunk 26 @ 0941 */
+void  far ovr14_update_unit_order(int unit_idx, int tx, int ty, void far *dirty_arr); /* thunk 18 @ 0ade */
 void  far ovr14_recount_units(void);                              /* thunk 19 @ 0c2a */
+void  far ovr14_tick_units(void);                                 /* thunk 27 @ 1082 */
 void  far ovr14_focus_party(byte party, int flag);                /* thunk 05 @ 18fe */
+void  far ovr14_apply_tile_orders(byte far *order_rec);           /* thunk 21 @ 1db1 */
 byte  far ovr14_get_priority_px(byte party);                      /* thunk 06 @ 21ef */
 void  far ovr14_get_stance_pcts(byte party, byte far *build, byte far *train, byte far *recruit); /* thunk 09 @ 2252 */
+void  far ovr14_calc_stance_pcts(byte far *order_rec, byte party, byte far *build, byte far *train, byte far *recruit); /* thunk 10 @ 2303 */
 void  far ovr14_on_unit_exit_view(void far *unit, byte flag);     /* thunk 11 @ 2430 */
 void  far ovr14_sim_tick(void);                                   /* thunk 03 @ 251d */
 void  far ovr14_on_entity_stoned(void);                           /* thunk 16 @ 26bd */
 void  far ovr14_refresh_bottom_bar(void);                         /* thunk 17 @ 2a09 */
-byte  far ovr14_tile_has_water(int x, int y);                     /* thunk 13 @ 0000 */
-byte  far ovr14_tile_passable(int x, int y);                      /* thunk 15 @ 01ec */
-byte  far ovr14_tile_blocked(int x, int y, byte dir, byte flags); /* thunk 20 @ 027d */
 
 /* OVR_15: Unit animation table loader, unit/entity manager & D&D level/XP rules */
 AnimTable far * far ovr15_slice_anim_table(byte far *pixels, AnimSpec far *specs, word count); /* thunk 19 @ 0000 */
@@ -681,18 +690,22 @@ void far        ovr21_highlight_property(char reg_idx, int grp);   /* @ 2bc4 */
 void far        ovr21_show_census(byte reg_idx);                   /* @ 2d79 */
 void far        ovr21_highlight_census(char reg_idx, int band, char far *label); /* @ 330c */
 
-/* OVR_22: Tile/map visibility updates */
+/* OVR_22: Tile/map visibility updates, economy & seasonal tick */
 char far * far ovr22_get_region_class_name(byte reg_idx);         /* thunk 06 @ 0119 */
 int  far ovr22_calc_bldg_food(byte bldg_id, byte reg_idx, int x, int y); /* thunk 11 @ 0234 */
 int  far ovr22_calc_bldg_income(byte bldg_id, byte reg_idx, int x, int y); /* thunk 12 @ 0411 */
 void far ovr22_init_region_ai(byte reg_idx);                      /* thunk 03 @ 056e */
 signed char far ovr22_wrap_mod6(signed char val);                 /* thunk 04 @ 197d */
+void far ovr22_economy_tick(void);                                /* thunk 02 @ 1d7d */
 void far ovr22_expand_border(byte reg_idx, byte far *flag_ptr);   /* thunk 05 @ 4975 */
+void far ovr22_season_tick(void);                                 /* thunk 00 @ 4dd9 */
 byte far ovr22_reveal_tile(byte x, byte y);                       /* thunk 01 @ 503d */
 
-/* OVR_23: Map slope & combat queries */
+/* OVR_23: Construction queue, 3D scaffolding, walls, bridges & flooding */
 void far ovr23_refresh_build_sprites(void);                       /* thunk 01 @ 0000 */
+byte far ovr23_advance_build_at(int x, int y, byte side);         /* thunk 12 @ 0487 */
 byte far ovr23_tile_in_view(int x, int y);                        /* thunk 04 @ 05db */
+void far ovr23_draw_3d_overlays(RectSeg far *clip);               /* thunk 00 @ 0863 */
 byte far ovr23_edge_steep(int x, int y, byte dir);                /* thunk 08 @ 0af5 */
 void far ovr23_update_wall_tile(int x, int y);                    /* thunk 07 @ 0f39 */
 void far ovr23_finish_build(int x, int y, byte bldg_id, byte reg_idx); /* thunk 10 @ 1005 */
@@ -700,6 +713,7 @@ void far ovr23_cancel_build(int queue_idx);                       /* thunk 03 @ 
 void far ovr23_start_build(byte bldg_id, int x, int y, void far *a, byte reg_idx, char flag); /* thunk 06 @ 184e */
 void far ovr23_queue_build(byte bldg_id, int x, int y, void far *a, byte reg_idx); /* thunk 02 @ 1e87 */
 int  far ovr23_find_build_at(int x, int y);                       /* thunk 05 @ 2937 */
+void far ovr23_update_build_state(void);                          /* thunk 09 @ 2b82 */
 byte far ovr23_check_build_special(int x, int y, byte bldg_id, byte reg_idx); /* thunk 11 @ 2b9e */
 int  far ovr23_tile_region_owner(int x, int y);                   /* thunk 13 @ 2da3 */
 int  far ovr23_wrap_map_x(int x, int y);                          /* thunk 14 @ 2e2b */
