@@ -232,6 +232,8 @@ extern byte far       g_bar_state_9016;      /* DGROUP 0x9016 (DAT_2ca3_06e6) */
 extern DatEntry far * far g_res_9017;        /* DGROUP 0x9017 */
 extern void far * far g_ui_sprites_901b[6];  /* DGROUP 0x901b (-0x6fe5) */
 extern void far * far g_ui_sprites_9033[12]; /* DGROUP 0x9033 (-0x6fcd) */
+extern word far       g_path_fail_cnt;       /* DGROUP 0x9063 (DAT_2ca3_0733) */
+extern word far       g_path_req_cnt;        /* DGROUP 0x9065 (DAT_2ca3_0735) */
 extern word far       g_world_state_9067;    /* DGROUP 0x9067 (DAT_2ca3_0737) */
 extern word far       g_world_state_9069;    /* DGROUP 0x9069 (DAT_2ca3_0739) */
 extern word far       g_world_state_906b;    /* DGROUP 0x906b (DAT_2ca3_073b) */

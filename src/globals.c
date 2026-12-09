@@ -289,6 +289,8 @@ byte far       g_bar_state_9016;
 DatEntry far * far g_res_9017;
 void far * far g_ui_sprites_901b[6];
 void far * far g_ui_sprites_9033[12];
+word far       g_path_fail_cnt;
+word far       g_path_req_cnt;
 word far       g_world_state_9067;
 word far       g_world_state_9069;
 word far       g_world_state_906b;

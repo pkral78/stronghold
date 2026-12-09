@@ -47,18 +47,25 @@ void  far ovr14_on_unit_exit_view(void far *unit, byte flag) { (void)unit; (void
 void  far ovr14_sim_tick(void) {}
 void  far ovr14_on_entity_stoned(void) {}
 void  far ovr14_refresh_bottom_bar(void) {}
+byte  far ovr14_tile_blocked(int x, int y, byte dir, byte flags)
+{ (void)x; (void)y; (void)dir; (void)flags; return 0; }
 
 /* OVR_18 */
 void far ovr18_draw_msg_frame(void) {}
 void far ovr18_update_nav_nodes(void) {}
+void far ovr18_spawn_wave_unit(byte reg_idx, int x, int y, int type)
+{ (void)reg_idx; (void)x; (void)y; (void)type; }
 void far ovr18_place_bldg(int x, int y, byte bldg_id, byte region_idx)
 { (void)x; (void)y; (void)bldg_id; (void)region_idx; }
+byte far ovr18_tile_occupied(int x, int y) { (void)x; (void)y; return 0; }
 
 /* OVR_21 */
 void far       ovr21_reset_kingdom_ui(void) {}
 void far       ovr21_enter_card_mode(void) {}
 byte far       ovr21_roll_dice(int num, int sides) { (void)num; (void)sides; return 1; }
+void far       ovr21_roll_lord_stats(void far *reg) { (void)reg; }
 char far * far ovr21_ordinal_suffix(byte n) { (void)n; return "th"; }
+char far * far ovr21_get_lord_title(void far *reg) { (void)reg; return ""; }
 word far       ovr21_get_popularity(void) { return 0; }
 void far       ovr21_overview(void) {}
 byte far       ovr21_find_player_region(void) { return 0xFF; }
@@ -68,6 +75,7 @@ char far * far ovr21_fmt_commas(char far *buf, dword val) { (void)val; return bu
 void far       ovr21_clear_help(void) {}
 
 /* OVR_22 */
+void far ovr22_init_region_ai(byte reg_idx) { (void)reg_idx; }
 byte far ovr22_reveal_tile(byte x, byte y) { (void)x; (void)y; return 0; }
 
 /* OVR_23 */
@@ -77,6 +85,9 @@ byte far ovr23_edge_steep(int x, int y, byte dir) { (void)x; (void)y; (void)dir;
 void far ovr23_update_wall_tile(int x, int y) { (void)x; (void)y; }
 void far ovr23_finish_build(int x, int y, byte bldg_id, byte reg_idx)
 { (void)x; (void)y; (void)bldg_id; (void)reg_idx; }
+void far ovr23_queue_build(byte bldg_id, int x, int y, void far *a, byte reg_idx)
+{ (void)bldg_id; (void)x; (void)y; (void)a; (void)reg_idx; }
+int  far ovr23_find_build_at(int x, int y) { (void)x; (void)y; return -1; }
 byte far ovr23_check_build_special(int x, int y, byte bldg_id, byte reg_idx)
 { (void)x; (void)y; (void)bldg_id; (void)reg_idx; return 0; }
 int  far ovr23_tile_region_owner(int x, int y) { (void)x; (void)y; return -1; }
@@ -88,7 +99,10 @@ void far ovr24_reset_world_sim(void) {}
 void far ovr24_tick_events(void) {}
 
 /* OVR_25 */
+void far ovr25_add_waypoint(byte reg_idx, byte kind, int x, int y)
+{ (void)reg_idx; (void)kind; (void)x; (void)y; }
 void far ovr25_on_unit_casualty(byte reg_idx) { (void)reg_idx; }
+int  far ovr25_monster_power(byte unit_type) { (void)unit_type; return 0; }
 
 /* OVR_27 */
 byte far ovr27_save_vs_breath(void far *ent) { (void)ent; return 0; }
@@ -97,25 +111,16 @@ byte far ovr27_saving_throw(void far *ent, int save_type) { (void)ent; (void)sav
 byte far ovr27_drain_levels(void far *atk, void far *def, int levels)
 { (void)atk; (void)def; (void)levels; return 0; }
 
-/* OVR_30 */
-byte far ovr30_get_enemy_slot(byte monster_id) { (void)monster_id; return 0xFF; }
-byte far ovr30_create_lord(byte unit_id, byte flag1, byte flag2, int gold)
-{ (void)unit_id; (void)flag1; (void)flag2; (void)gold; return 0; }
-void far ovr30_debug_spawn(int x, int y) { (void)x; (void)y; }
-
 /* OVR_34 */
 void far ovr34_clear_command_mode(void) {}
 void far ovr34_command_region(byte party) { (void)party; }
 
-/* OVR_38 */
-void far ovr38_leave_victory(void) {}
-void far ovr38_enter_victory(void) {}
-
-/* OVR_39 */
-void far ovr39_draw_banner_crest(byte reg_idx) { (void)reg_idx; }
-
 /* OVR_45 */
+byte far       ovr45_get_tile_bldg(int x, int y) { (void)x; (void)y; return 0; }
+word far       ovr45_get_tile_obj(int x, int y) { (void)x; (void)y; return 0; }
 dword far      ovr45_get_region_fund(byte reg_idx) { (void)reg_idx; return 0UL; }
+long far       ovr45_get_avail_gold(byte reg_idx) { (void)reg_idx; return 0L; }
+byte far       ovr45_is_clear_land(int x, int y) { (void)x; (void)y; return 0; }
 void far       ovr45_click_viewport(int x, int y) { (void)x; (void)y; }
 char far * far ovr45_fit_text(char far *dst, char far *src, void far *font, int max_w, int mode)
 { (void)font; (void)max_w; (void)mode; (void)src; return dst; }
