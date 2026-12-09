@@ -392,7 +392,7 @@ void far ovr02_show_msg_modal(char *msg, word vga_seg)
 
     ovr02_wait_ticks((dword)((word)g_msg_delay << 1));
     g_msg_start_tick = *g_bios_ticks;
-    g_draw_seg = vga_seg;
+    g_msg_rect.seg = vga_seg;
     need_hide = (g_cursor_busy == 0);
     if (need_hide) {
         ovr08_hide_cursor(&g_msg_rect);
@@ -405,5 +405,5 @@ void far ovr02_show_msg_modal(char *msg, word vga_seg)
         ovr10_copy_rect(&g_msg_rect);
         ovr08_flush_cursor();
     }
-    g_draw_seg = 0xA000U;
+    g_msg_rect.seg = 0xA000U;
 }

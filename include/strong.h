@@ -103,6 +103,33 @@ typedef struct {
     byte            pad_2a[0x0a];
 } DisplayEntity;
 
+/* Building / terrain tile definition in seg[12] (39 = 0x27 bytes, 248 entries) */
+typedef struct {
+    char far *name;               /* +0x00 */
+    char far *desc;               /* +0x04 */
+    char far *action;             /* +0x08 */
+    byte      field_0c;           /* +0x0c */
+    byte      tile_class;         /* +0x0d */
+    byte      props[25];          /* +0x0e..+0x26 */
+} BldgDef;
+
+/* Unit / monster definition in seg[12] (149 = 0x95 bytes, 42 entries) */
+typedef struct {
+    byte          stats[36];      /* +0x00..+0x23 */
+    char far     *name;           /* +0x24 */
+    AnimSpec far *anims;          /* +0x28 */
+    byte          extra[100];     /* +0x2c..+0x8f */
+    char far     *weapon;         /* +0x90 */
+    byte          tail;           /* +0x94 */
+} UnitDef;
+
+/* Spell definition in seg[18] (33 = 0x21 bytes, 15 entries) */
+typedef struct {
+    char far *name;               /* +0x00 */
+    char far *prep;               /* +0x04 */
+    byte      props[25];          /* +0x08..+0x20 */
+} SpellDef;
+
 /* -------------------------------------------------------------------------
  * Resident seg[0] hardware drivers (0000:0264..0802, src/res00.asm)
  * ------------------------------------------------------------------------- */

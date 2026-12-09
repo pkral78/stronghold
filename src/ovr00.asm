@@ -19,6 +19,7 @@
         PUBLIC  _ovr00_fn_005d
         PUBLIC  _ovr00_vga_blit_rect
         PUBLIC  _ovr00_fn_00aa
+        PUBLIC  _ovr00_planar_to_chunky
         PUBLIC  _ovr00_lbm_planar_to_chunky
         PUBLIC  _ovr00_fn_00eb
         PUBLIC  _ovr00_bswap32
@@ -29,12 +30,16 @@
         PUBLIC  _ovr00_fn_017a
         PUBLIC  _ovr00_mouse_shutdown
         PUBLIC  _ovr00_fn_0190
+        PUBLIC  _ovr00_mouse_status
         PUBLIC  _ovr00_fn_01a7
+        PUBLIC  _ovr00_mouse_set_pos
         PUBLIC  _ovr00_fn_01bf
         PUBLIC  _ovr00_fn_01df
+        PUBLIC  _ovr00_set_palette
         PUBLIC  _ovr00_fn_0203
         PUBLIC  _ovr00_fn_0241
         PUBLIC  _ovr00_fn_0292
+        PUBLIC  _ovr00_replace_color
         PUBLIC  _ovr00_fn_02b5
         PUBLIC  _ovr00_fn_02fe
         PUBLIC  _ovr00_fn_032d
@@ -42,29 +47,46 @@
         PUBLIC  _ovr00_fn_03fc
         PUBLIC  _ovr00_fn_044e
         PUBLIC  _ovr00_fn_04b7
+        PUBLIC  _ovr00_draw_line_raw
         PUBLIC  _ovr00_fn_05a9
         PUBLIC  _ovr00_fn_05e5
+        PUBLIC  _ovr00_fill_rect
         PUBLIC  _ovr00_fn_0652
         PUBLIC  _ovr00_fn_0687
         PUBLIC  _ovr00_fn_06bf
+        PUBLIC  _ovr00_dig_status
         PUBLIC  _ovr00_fn_06d1
+        PUBLIC  _ovr00_dig_play
         PUBLIC  _ovr00_fn_06e6
         PUBLIC  _ovr00_fn_06fb
+        PUBLIC  _ovr00_dig_stop
         PUBLIC  _ovr00_fn_070d
+        PUBLIC  _ovr00_dig_post_audio
         PUBLIC  _ovr00_fn_071e
+        PUBLIC  _ovr00_dig_installed
         PUBLIC  _ovr00_fn_075f
+        PUBLIC  _ovr00_midi_play_seq
         PUBLIC  _ovr00_fn_0774
         PUBLIC  _ovr00_fn_078c
+        PUBLIC  _ovr00_midi_register_xmi
         PUBLIC  _ovr00_fn_07aa
         PUBLIC  _ovr00_sound_shutdown
         PUBLIC  _ovr00_fn_07bc
+        PUBLIC  _ovr00_midi_status
         PUBLIC  _ovr00_fn_07ce
+        PUBLIC  _ovr00_midi_installed
         PUBLIC  _ovr00_fn_07fb
+        PUBLIC  _ovr00_midi_init_drv
         PUBLIC  _ovr00_fn_0819
+        PUBLIC  _ovr00_dig_set_pan
         PUBLIC  _ovr00_fn_082e
+        PUBLIC  _ovr00_midi_set_vol
         PUBLIC  _ovr00_fn_0846
+        PUBLIC  _ovr00_fill_tri_fast
         PUBLIC  _ovr00_fn_09c9
+        PUBLIC  _ovr00_hline_clip
         PUBLIC  _ovr00_fn_0a18
+        PUBLIC  _ovr00_detect_cpu_speed
         PUBLIC  _ovr00_detect_windows
         PUBLIC  _ovr00_fn_0a24
         PUBLIC  _ovr00_fn_0a67
@@ -214,6 +236,7 @@ _ovr00_fn_005d ENDP
 
 ; --- thunk[12] +00aa (_ovr00_lbm_planar_to_chunky) ---
 _ovr00_lbm_planar_to_chunky LABEL FAR
+_ovr00_planar_to_chunky LABEL FAR
 _ovr00_fn_00aa PROC FAR
         push    bp
         mov     bp, sp
@@ -371,6 +394,7 @@ _ovr00_fn_017a PROC FAR
 _ovr00_fn_017a ENDP
 
 ; --- thunk[02] +0190 ---
+_ovr00_mouse_status LABEL FAR
 _ovr00_fn_0190 PROC FAR
         push    bp
         mov     bp, sp
@@ -391,6 +415,7 @@ _ovr00_fn_0190 PROC FAR
 _ovr00_fn_0190 ENDP
 
 ; --- thunk[08] +01a7 ---
+_ovr00_mouse_set_pos LABEL FAR
 _ovr00_fn_01a7 PROC FAR
         push    bp
         mov     bp, sp
@@ -438,6 +463,7 @@ L_01d3:
 _ovr00_fn_01bf ENDP
 
 ; --- thunk[51] +01df ---
+_ovr00_set_palette LABEL FAR
 _ovr00_fn_01df PROC FAR
         push    bp
         mov     bp, sp
@@ -565,6 +591,7 @@ L_0283:
 _ovr00_fn_0241 ENDP
 
 ; --- thunk[47] +0292 ---
+_ovr00_replace_color LABEL FAR
 _ovr00_fn_0292 PROC FAR
         push    bp
         mov     bp, sp
@@ -930,6 +957,7 @@ L_04b1:
 _ovr00_fn_044e ENDP
 
 ; --- thunk[45] +04b7 ---
+_ovr00_draw_line_raw LABEL FAR
 _ovr00_fn_04b7 PROC FAR
         push    bp
         mov     bp, sp
@@ -1099,6 +1127,7 @@ L_05c4:
 _ovr00_fn_05a9 ENDP
 
 ; --- thunk[42] +05e5 ---
+_ovr00_fill_rect LABEL FAR
 _ovr00_fn_05e5 PROC FAR
         push    bp
         mov     bp, sp
@@ -1224,6 +1253,7 @@ _ovr00_fn_0687 PROC FAR
 _ovr00_fn_0687 ENDP
 
 ; --- thunk[31] +06bf ---
+_ovr00_dig_status LABEL FAR
 _ovr00_fn_06bf PROC FAR
         push    bp
         mov     bp, sp
@@ -1242,6 +1272,7 @@ _ovr00_fn_06bf PROC FAR
 _ovr00_fn_06bf ENDP
 
 ; --- thunk[37] +06d1 ---
+_ovr00_dig_play LABEL FAR
 _ovr00_fn_06d1 PROC FAR
         push    bp
         mov     bp, sp
@@ -1280,6 +1311,7 @@ _ovr00_fn_06e6 PROC FAR
 _ovr00_fn_06e6 ENDP
 
 ; --- thunk[39] +06fb ---
+_ovr00_dig_stop LABEL FAR
 _ovr00_fn_06fb PROC FAR
         push    bp
         mov     bp, sp
@@ -1298,6 +1330,7 @@ _ovr00_fn_06fb PROC FAR
 _ovr00_fn_06fb ENDP
 
 ; --- thunk[36] +070d ---
+_ovr00_dig_post_audio LABEL FAR
 _ovr00_fn_070d PROC FAR
         push    bp
         mov     bp, sp
@@ -1313,6 +1346,7 @@ _ovr00_fn_070d PROC FAR
 _ovr00_fn_070d ENDP
 
 ; --- thunk[35] +071e ---
+_ovr00_dig_installed LABEL FAR
 _ovr00_fn_071e PROC FAR
         push    ds
         push    si
@@ -1349,6 +1383,7 @@ L_075b:
 _ovr00_fn_071e ENDP
 
 ; --- thunk[33] +075f ---
+_ovr00_midi_play_seq LABEL FAR
 _ovr00_fn_075f PROC FAR
         push    bp
         mov     bp, sp
@@ -1388,6 +1423,7 @@ _ovr00_fn_0774 PROC FAR
 _ovr00_fn_0774 ENDP
 
 ; --- thunk[27] +078c ---
+_ovr00_midi_register_xmi LABEL FAR
 _ovr00_fn_078c PROC FAR
         push    bp
         mov     bp, sp
@@ -1429,6 +1465,7 @@ _ovr00_fn_07aa PROC FAR
 _ovr00_fn_07aa ENDP
 
 ; --- thunk[29] +07bc ---
+_ovr00_midi_status LABEL FAR
 _ovr00_fn_07bc PROC FAR
         push    bp
         mov     bp, sp
@@ -1447,6 +1484,7 @@ _ovr00_fn_07bc PROC FAR
 _ovr00_fn_07bc ENDP
 
 ; --- thunk[30] +07ce ---
+_ovr00_midi_installed LABEL FAR
 _ovr00_fn_07ce PROC FAR
         push    bp
         mov     bp, sp
@@ -1475,6 +1513,7 @@ L_07f7:
 _ovr00_fn_07ce ENDP
 
 ; --- thunk[34] +07fb ---
+_ovr00_midi_init_drv LABEL FAR
 _ovr00_fn_07fb PROC FAR
         push    bp
         mov     bp, sp
@@ -1497,6 +1536,7 @@ _ovr00_fn_07fb PROC FAR
 _ovr00_fn_07fb ENDP
 
 ; --- thunk[41] +0819 ---
+_ovr00_dig_set_pan LABEL FAR
 _ovr00_fn_0819 PROC FAR
         push    bp
         mov     bp, sp
@@ -1516,6 +1556,7 @@ _ovr00_fn_0819 PROC FAR
 _ovr00_fn_0819 ENDP
 
 ; --- thunk[28] +082e ---
+_ovr00_midi_set_vol LABEL FAR
 _ovr00_fn_082e PROC FAR
         push    bp
         mov     bp, sp
@@ -1536,6 +1577,7 @@ _ovr00_fn_082e PROC FAR
 _ovr00_fn_082e ENDP
 
 ; --- thunk[26] +0846 ---
+_ovr00_fill_tri_fast LABEL FAR
 _ovr00_fn_0846 PROC FAR
         push    bp
         mov     bp, sp
@@ -1723,6 +1765,7 @@ L_09c5:
 _ovr00_fn_0846 ENDP
 
 ; --- thunk[25] +09c9 ---
+_ovr00_hline_clip LABEL FAR
 _ovr00_fn_09c9 PROC FAR
         push    bp
         mov     bp, sp
@@ -1772,6 +1815,7 @@ _ovr00_fn_09c9 ENDP
 
 ; --- thunk[24] +0a18 (_ovr00_detect_windows) ---
 _ovr00_detect_windows LABEL FAR
+_ovr00_detect_cpu_speed LABEL FAR
 _ovr00_fn_0a18 PROC FAR
         push    bp
         mov     bp, sp

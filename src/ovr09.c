@@ -473,7 +473,7 @@ void far ovr09_gen_map(void)
                 ovr10_tile_slope_class(x, y) == 2) {
                 obj_id = g_map_objs[(x - 2) * MAP_H + y];
                 tile_type = g_tile_defs[obj_id * 9];
-                if (g_tile_class_tbl[(word)tile_type * 0x27] < 2 &&
+                if (g_bldg_defs[tile_type].tile_class < 2 &&
                     ovr10_tile_slope_class(x, y) < 3) {
                     g_map_objs[(x - 1) * MAP_H + y] = (word)(ovr17_rand_range(5) + 0x92);
                     g_map_objs[x * MAP_H + y]       = 0;

@@ -10,13 +10,22 @@ CFLAGS := -ml -2 -Y -G -c -IC:\INCLUDE -ID:\INCLUDE -nC:\BUILD
 RFLAGS := -ml -2 -G -c -IC:\INCLUDE -ID:\INCLUDE -nC:\BUILD
 AFLAGS := /ml /m2
 
-.PHONY: all verify clean \
+.PHONY: all verify verify-data link clean \
         verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
         verify-ovr11 verify-ovr17 verify-ovr20 verify-ovr29 \
         verify-ovr31 verify-ovr32 verify-ovr44 verify-ovr46 \
         verify-ovr48 verify-ovr50
+
+OBJS := build/RES00.OBJ build/MAIN.OBJ build/RES02.OBJ build/RES03.OBJ \
+        build/GLOBALS.OBJ build/FARBSS.OBJ \
+        build/DAT12.OBJ build/DAT13.OBJ build/DAT15.OBJ build/DAT16.OBJ build/DAT18.OBJ \
+        build/OVR00.OBJ build/OVR02.OBJ build/OVR03.OBJ build/OVR04.OBJ \
+        build/OVR06.OBJ build/OVR07.OBJ build/OVR08.OBJ build/OVR09.OBJ \
+        build/OVR11.OBJ build/OVR17.OBJ build/OVR20.OBJ build/OVR29.OBJ \
+        build/OVR31.OBJ build/OVR32.OBJ build/OVR44.OBJ build/OVR46.OBJ \
+        build/OVR48.OBJ build/OVR50.OBJ build/STUBS.OBJ
 
 all: verify
 
@@ -32,6 +41,32 @@ build/RES02.OBJ: src/res02.asm
 
 build/RES03.OBJ: src/res03.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(RFLAGS) C:\SRC\RES03.C'
+
+# --- Static data & DGROUP modules (seg[6..19], seg[80]) ---
+build/GLOBALS.OBJ: src/globals.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\GLOBALS.C'
+
+build/FARBSS.OBJ: src/farbss.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\FARBSS.C'
+
+build/DAT12.OBJ: src/dat12.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\DAT12.C'
+
+build/DAT13.OBJ: src/dat13.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\DAT13.C'
+
+build/DAT15.OBJ: src/dat15.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\DAT15.C'
+
+build/DAT16.OBJ: src/dat16.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\DAT16.C'
+
+build/DAT18.OBJ: src/dat18.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\DAT18.C'
+
+# --- Temporary overlay stubs (removed as remaining overlays are reconstructed) ---
+build/STUBS.OBJ: src/stubs.c include/strong.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\STUBS.C'
 
 # --- Overlay modules (OVR_00..OVR_50) ---
 build/OVR00.OBJ: src/ovr00.asm
@@ -155,12 +190,21 @@ verify-ovr48: build/OVR48.OBJ
 verify-ovr50: build/OVR50.OBJ
 	$(DIFF) build/OVR50.OBJ $(EXE) $(SEGMAP) --ovr 50 | head -n 6
 
+verify-data: build/DAT12.OBJ build/DAT13.OBJ build/DAT15.OBJ build/DAT16.OBJ build/DAT18.OBJ
+	python3 tools/verify_data.py
+
+build/STRONG.EXE: $(OBJS) tools/link.rsp
+	$(BCC) 'TLINK /c /s @C:\TOOLS\LINK.RSP'
+	python3 -c 'import struct; b=open("build/STRONG.EXE","rb").read(); cblp,cp=struct.unpack_from("<HH",b,2); mz=(cp-1)*512+cblp if cblp else cp*512; assert b[:2]==b"MZ" and b[mz:mz+4]==b"FBOV"; print(f"LINKED build/STRONG.EXE: {len(b):,} B (MZ={mz:,} B + FBOV overlay={len(b)-mz:,} B)")'
+
+link: build/STRONG.EXE
+
 verify: verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
         verify-ovr11 verify-ovr17 verify-ovr20 verify-ovr29 \
         verify-ovr31 verify-ovr32 verify-ovr44 verify-ovr46 \
-        verify-ovr48 verify-ovr50
+        verify-ovr48 verify-ovr50 verify-data link
 
 clean:
-	rm -rf build/*.OBJ build/*.obj build/*.LOG build/*.TXT build/*.BAT build/*.CONF
+	rm -rf build/*.OBJ build/*.obj build/*.EXE build/*.exe build/*.MAP build/*.map build/*.LOG build/*.TXT build/*.BAT build/*.CONF

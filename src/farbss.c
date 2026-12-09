@@ -1,0 +1,32 @@
+/*
+ * FARBSS: Uninitialized far data arrays (seg[6..10, 14, 19]).
+ * Reconstructed from original STRONG.EXE far BSS layout.
+ */
+#include "strong.h"
+#include "globals.h"
+
+/* seg[6] (0529:0000, 256 bytes) */
+byte far g_noise_lut[256];
+
+/* seg[7] (0539:0000, 6,048 bytes) */
+word far g_proj_sq_side[432];
+int  far g_proj_sq_col[432];
+int  far g_proj_sq_x2[432];
+int  far g_proj_sq_x1[432];
+int  far g_proj_sq_y2[432];
+int  far g_proj_sq_y1[432];
+
+/* seg[8] (06b3:034c, 422 bytes) */
+word far g_terrain_y[211];
+
+/* seg[9] (0703:0000, 552 bytes) */
+void far * far g_snd_entries[138];
+
+/* seg[10] (0726:0000, 3,328 bytes) */
+DisplayEntity far g_entities[64];
+
+/* seg[14] (117a:0000, 320 bytes) */
+void far * far g_temp_allocs[80];
+
+/* seg[19] (124a:0000, 289 bytes) */
+byte far g_cursor_save_buf[289];
