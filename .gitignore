@@ -1,0 +1,41 @@
+# Original copyrighted game files (never commit!)
+stronghold_1993.zip
+*.zip
+original/
+*.EXE
+*.exe
+*.DAT
+*.dat
+*.SAV/
+*.OVR
+*.ovr
+
+# Reverse engineering tool projects / caches
+ghidra_proj/
+*.gpr
+*.rep/
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+*.idb
+*.i64
+.r2/
+
+# Extracted / generated analysis artifacts
+extracted/
+build/
+dist/
+*.obj
+*.OBJ
+*.map
+*.MAP
+
+# Python / OS / Editor
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+.vscode/
+.idea/
