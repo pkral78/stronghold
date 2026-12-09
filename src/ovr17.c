@@ -260,9 +260,13 @@ char far * far ovr17_fmt_temp(char far *fmt, ...)
     return g_temp_strs[g_temp_str_idx];
 }
 
-char far * far ovr17_vsprintf_ret(char far *dst, char far *fmt, void far *ap)
+char far * far ovr17_vsprintf_ret(char far *dst, char far *fmt, ...)
 {
-    vsprintf(dst, fmt, (va_list)ap);
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsprintf(dst, fmt, ap);
+    va_end(ap);
     return dst;
 }
 

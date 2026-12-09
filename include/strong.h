@@ -77,7 +77,14 @@ typedef struct {
     DatEntry far *frames[22]; /* +0x58..+0xaf */
 } AnimTable;
 
-/* Sprite descriptor referenced by mouse hit-testing (seg[3]) */
+/* DIGPAK / MIDPAK sound resource header (13 = 0x0d bytes) */
+typedef struct {
+    byte      type;       /* +0x00: 3 = sound (.VOC / .XMI) */
+    void far *sound;      /* +0x01..+0x04: pointer to PCM/XMI payload (+0x0d) */
+    word      sndlen;     /* +0x05..+0x06: payload length in bytes */
+    int far  *isplaying;  /* +0x07..+0x0a: pointer to playing flag (g_dig_playing) */
+    word      frequency;  /* +0x0b..+0x0c: Hz sample rate (0 for XMI) */
+} SoundHdr;
 typedef struct {
     byte  pad_00[0x0d];
     int   height;       /* +0x0d */
@@ -143,11 +150,16 @@ void far mouse_isr_update(int raw_x, int raw_y, byte buttons);    /* 03aa:0372 *
 /* OVR_00: VGA / BIOS / Mouse / LBM assembly primitives */
 void far * far ovr00_norm_ptr(void far *ptr);                     /* thunk 01 @ 0000 */
 void far ovr00_set_video_mode(int mode);                          /* thunk 03 @ 0016 */
-void far ovr00_wait_key(void);                                    /* thunk 11 @ 0030 */
+word far ovr00_wait_key(void);                                    /* thunk 11 @ 0030 */
 int  far ovr00_kbhit(void);                                       /* thunk 12 @ 0039 */
 word far ovr00_mouse_buttons(void);                               /* thunk 00 @ 004a */
 void far ovr00_vga_blit_rect(int x1, int y1, int x2, int y2, word src_seg, word dst_seg); /* thunk 07 @ 005d */
+void far ovr00_planar_to_chunky(byte far *src, byte far *dst, word count, byte planes, word row_bytes); /* thunk 12 @ 00aa */
+dword far ovr00_bswap32(dword val);                               /* thunk 10 @ 00eb */
+word far ovr00_bswap16(word val);                                 /* thunk 09 @ 00fc */
 void far ovr00_mouse_shutdown(void);                              /* thunk 04 @ 017a */
+word far ovr00_mouse_status(void);                                /* thunk 02 @ 0190 */
+void far ovr00_mouse_set_pos(int raw_x, int raw_y);               /* thunk 08 @ 01a7 */
 void far ovr00_set_palette(byte far *pal);                        /* thunk 51 @ 01df */
 int  far ovr00_fn_0203(byte far *rle_src, byte far *row_buf, int width); /* thunk 55: rle_decode_row */
 int  far ovr00_fn_0241(byte far *rle_src, byte far *vga_dst, int width); /* thunk 54: rle_blit_row */
@@ -157,8 +169,24 @@ int  far ovr00_fn_032d(byte far *src, byte far *dst, int width);  /* thunk 49: r
 int  far ovr00_fn_03b6(byte far *rle_src, byte far *row_buf, int width); /* thunk 53: rle_decode_row_flip */
 int  far ovr00_fn_03fc(byte far *rle_src, byte far *vga_dst, int width); /* thunk 48: rle_blit_row_flip */
 void far ovr00_fn_044e(byte far *row_buf, int width, int color, int thresh, byte far *noise, int seed); /* thunk 56: dither_row */
+void far ovr00_draw_line_raw(int x1, int y1, int x2, int y2, byte color, word dst_seg); /* thunk 45 @ 04b7 */
 void far ovr00_fill_rect(int x1, int y1, int x2, int y2, int color, word dst_seg); /* thunk 42 @ 05e5 */
+byte far ovr00_dig_status(void);                                  /* thunk 31 @ 06bf */
+void far ovr00_dig_play(void far *snd_struc);                     /* thunk 37 @ 06d1 */
+void far ovr00_dig_stop(void);                                    /* thunk 39 @ 06fb */
+void far ovr00_dig_post_audio(void far *snd_struc);               /* thunk 36 @ 070d */
+byte far ovr00_dig_installed(void);                               /* thunk 35 @ 071e */
+void far ovr00_midi_play_seq(int seq);                            /* thunk 33 @ 075f */
+byte far ovr00_midi_register_xmi(void far *xmi, word len, int flags); /* thunk 27 @ 078c */
 void far ovr00_sound_shutdown(void);                              /* thunk 38 @ 07aa */
+int  far ovr00_midi_status(void);                                 /* thunk 29 @ 07bc */
+int  far ovr00_midi_installed(void);                              /* thunk 30 @ 07ce */
+void far ovr00_midi_init_drv(void far *adv, void far *ad);        /* thunk 34 @ 07fb */
+void far ovr00_dig_set_pan(word pan);                             /* thunk 41 @ 0819 */
+void far ovr00_midi_set_vol(int vol, int ms);                     /* thunk 28 @ 082e */
+void far ovr00_fill_tri_fast(int x1, int y1, int x2, int y2, int x3, int y3, word color, word dst_seg); /* thunk 26 @ 0846 */
+void far ovr00_hline_clip(int x1, int x2, int y, word color, RectSeg far *clip); /* thunk 25 @ 09c9 */
+byte far ovr00_detect_cpu_speed(void);                            /* thunk 24 @ 0a18 */
 
 /* OVR_01: Main input / viewport / party panel */
 void far ovr01_tick_anim(void);                                   /* thunk 00 @ 046b */
@@ -212,34 +240,89 @@ void far ovr06_blit_slanted(void far *sprite, int x1, int y1, byte s1, int x2, i
 void far ovr06_init_noise(void);                                  /* @ 11f0 */
 void far ovr06_blit_foliage_line(void far *spr1, void far *spr2, int x1, int y1, byte s1, int x2, int y2, byte s2, RectSeg far *clip, byte ratio); /* @ 1240 */
 
-/* OVR_07: Geometry & line helpers */
-void far ovr07_draw_line(int x1, int y1, int x2, int y2, byte color, RectSeg far *clip); /* thunk 02 @ 0466 */
+/* OVR_07: Geometry, triangles, rectangles & Cohen-Sutherland clipped lines */
+void far ovr07_swap(int far *a, int far *b);                      /* @ 0000 */
 int  far ovr07_sign(int val);                                     /* thunk 03 @ 0026 */
+void far ovr07_fill_triangle(int x1, int y1, int x2, int y2, int x3, int y3, word color, RectSeg far *clip); /* @ 0044 */
+void far ovr07_fill_rect(int x1, int y1, int x2, int y2, word color, RectSeg far *clip); /* @ 03c4 */
+void far ovr07_draw_line(int x1, int y1, int x2, int y2, byte color, RectSeg far *clip); /* thunk 02 @ 0466 */
 
-/* OVR_08: Cursor hide/show / rect helpers */
+/* OVR_08: Mouse cursor hide/show, save-under sync & input polling */
 void far ovr08_hide_cursor(RectSeg far *rect);                    /* thunk 00 @ 0000 */
-void far ovr08_show_cursor(RectSeg far *rect);                    /* thunk 01 @ 0256 */
+void far ovr08_update_save_under(word cx, word cy, RectSeg far *rect); /* @ 00fe */
 void far ovr08_flush_cursor(void);                                /* thunk 07 @ 0225 */
+void far ovr08_show_cursor(RectSeg far *rect);                    /* thunk 01 @ 0256 */
+void far ovr08_init_mouse(void);                                  /* @ 034a */
+byte far ovr08_poll_mouse(int far *out_x, int far *out_y);        /* @ 0388 */
+void far ovr08_clear_mouse_buttons(void);                         /* @ 0401 */
+word far ovr08_read_mouse_buttons(void);                          /* @ 0415 */
+void far ovr08_reset_cursor_drawn(void);                          /* @ 043e */
 
-/* OVR_09: Startup / Config / Cleanup */
-void far ovr09_init(void);                                        /* thunk 01 @ 0579 */
-void far ovr09_cleanup(char far *path);                           /* thunk 05 @ 016c */
+/* OVR_09: Startup, config (game.cfg), world/terrain generation & cleanup */
+void far       ovr09_draw_backdrop(void);                         /* @ 0000 */
+char far * far ovr09_replace_fname(char far *path, char far *fname); /* @ 009a */
+char far * far ovr09_strip_slash(char far *path);                 /* @ 00fe */
+char far * far ovr09_add_slash(char far *path);                   /* @ 0132 */
+void far       ovr09_cleanup(char far *path);                     /* thunk 05 @ 016c */
+void far       ovr09_setup_dirs(void);                            /* @ 01c8 */
+void far       ovr09_enable_mouse(void);                          /* @ 023c */
+void far       ovr09_load_config(void);                           /* @ 024d */
+void far       ovr09_init(void);                                  /* thunk 01 @ 0579 */
+void far       ovr09_mark_water_tris(void);                       /* @ 0693 */
+void far       ovr09_gen_map(void);                               /* @ 08dc */
+void far       ovr09_init_tile_defs(void);                        /* @ 1697 */
+void far       ovr09_alloc_world(void);                           /* @ 16ef */
+void far       ovr09_build_proj_tables(void);                     /* @ 17e8 */
+byte far       ovr09_tile_is_land(int x, int y);                  /* @ 1f1d */
+void far       ovr09_clear_units(void);                           /* @ 1fa9 */
+void far       ovr09_free_temp_buffers(void);                     /* @ 1fba */
+void far       ovr09_reset_session(void);                         /* @ 20ee */
+void far       ovr09_new_game_world(void);                        /* @ 2101 */
+byte far       ovr09_get_elev(int x, int y);                      /* @ 233e */
+void far       ovr09_set_elev(int x, int y, byte val);            /* @ 237a */
+byte far       ovr09_get_water_mask(int x, int y);                /* @ 23b5 */
+int  far       ovr09_quad_elev_sum(int x, int y);                 /* @ 23f9 */
+int  far       ovr09_river_dir_clear(int x, int y, byte dir);     /* @ 2452 */
+byte far       ovr09_pick_river_dir(int x, int y, char prev_dir, byte far *turn_dir, byte far *turn_cnt); /* @ 24c3 */
+void far       ovr09_mark_water_cell(int x, int y);               /* @ 2651 */
+void far       ovr09_carve_rivers(void);                          /* @ 2883 */
+void far       ovr09_mark_slopes(void);                           /* @ 2d36 */
+void far       ovr09_build_remap_lut(void);                       /* @ 2d9e */
+void far       ovr09_normalize_answer(char far *str);             /* @ 2e9a */
+void far       ovr09_check_manual(void);                          /* @ 2ee2 */
 
-/* OVR_10: Map/screen sync */
+/* OVR_10: Map/screen sync & terrain queries */
+byte far ovr10_tile_flat(int x, int y);                           /* thunk 02 @ 306b */
 void far ovr10_copy_rect(RectSeg far *rect);                      /* thunk 06 @ 0313 */
+byte far ovr10_tile_slope_class(int x, int y);                    /* thunk 13 @ 3172 */
 
-/* OVR_11: MIDI / Sound */
-void far ovr11_play_music(int track, int loop_flag);              /* thunk 00 @ 0633 */
-byte far ovr11_purge_sound(int force);                            /* thunk 05 @ 026f */
+/* OVR_11: DIGPAK / MIDPAK audio & music driver manager */
+void far ovr11_poll_sound(void);                                  /* thunk 06 @ 0000 */
+byte far ovr11_purge_sound(char force);                           /* thunk 05 @ 026f */
+void far ovr11_stop_all(void);                                    /* @ 032e */
+int  far ovr11_any_playing(void);                                 /* @ 034e */
 byte far ovr11_sound_playing(void);                               /* thunk 07 @ 037e */
+void far ovr11_play_sound_pan(byte snd_id, int mode, word pan);   /* @ 039a */
+void far ovr11_play_music(byte track, int loop_flag);             /* thunk 00 @ 0633 */
+void far ovr11_play_midi(byte snd_id, int mode);                  /* @ 0648 */
+void far * far ovr11_align_copy(void far *ptr, dword size);       /* @ 0761 */
+void far ovr11_patch_irq(byte far *drv, char irq_hex);            /* @ 07c2 */
+void far ovr11_init_digpak(void);                                 /* thunk 01 @ 081e */
+void far ovr11_init_midpak(void);                                 /* thunk 12 @ 0956 */
+int  far ovr11_screen_x_to_pan(int far *screen_x);                /* @ 0afd */
 
 /* OVR_14: Main menu, unit focus & timer diff */
+void  far ovr14_init_regions(void);                               /* thunk 02 @ 057a */
 void  far ovr14_main_menu(void);                                  /* thunk 00 @ 0685 */
 dword far ovr14_elapsed_ticks(dword start_tick);                  /* thunk 04 @ 082f */
 void  far ovr14_focus_party(byte party, int flag);                /* thunk 05 @ 18fe */
 
 /* OVR_15: Combat checks */
 byte far ovr15_battle_active(void);                               /* thunk 11 @ 288b */
+
+/* OVR_16: Dialog & text input UI */
+void far       ovr16_clear_dialog(void);                          /* thunk 01 @ 0533 */
+char far * far ovr16_prompt_text(int a, int b, int max_len, char far *hint); /* thunk 03 @ 0c98 */
 
 /* OVR_17: File I/O, XMS/EMS backing store, LRU cache & allocator */
 int  far       ovr17_open_file(int file_id);                      /* @ 0000 */
@@ -253,7 +336,7 @@ void far * far ovr17_alloc(dword size);                           /* @ 075a */
 void far * far ovr17_realloc(void far *ptr, dword new_size);      /* @ 0822 */
 void far * far ovr17_alloc_cache(dword size);                     /* @ 08d1 */
 char far * far ovr17_fmt_temp(char far *fmt, ...);                /* @ 0953 */
-char far * far ovr17_vsprintf_ret(char far *dst, char far *fmt, void far *ap); /* @ 09df */
+char far * far ovr17_vsprintf_ret(char far *dst, char far *fmt, ...); /* @ 09df */
 void far       ovr17_flush_msg(void);                             /* @ 0a10 */
 void far       ovr17_reset_file_sizes(void);                      /* @ 0a6a */
 dword far      ovr17_get_file_size(int file_id);                  /* @ 0aa7 */
@@ -269,14 +352,21 @@ byte far       ovr17_evict_one(void);                             /* @ 1196 */
 void far       ovr17_evict_all(void);                             /* @ 1254 */
 byte far       ovr17_evict_for_size(dword size);                  /* @ 12dc */
 
-/* OVR_32: Debug / custom heap manager */
+/* OVR_32: Paragraph-aligned split-direction custom heap manager */
+byte far       ovr32_check_ptr(void far *ptr);                    /* @ 0000 */
+void far       ovr32_memcpy_huge(void far *dst, void far *src, dword len); /* @ 0039 */
+void far       ovr32_init_heap(void);                             /* thunk 00 @ 00b1 */
+word far       ovr32_next_block(word seg);                        /* @ 0121 */
+void far       ovr32_fixup_next_prev(word seg);                   /* @ 01b9 */
 void far * far ovr32_malloc(dword size);                          /* thunk 01 @ 01ed */
-void far * far ovr32_malloc_high(dword size);                     /* thunk 02 @ 04ec */
 void far * far ovr32_realloc(void far *ptr, dword size);          /* thunk 03 @ 02a4 */
+void far * far ovr32_malloc_high(dword size);                     /* thunk 02 @ 04ec */
+void far       ovr32_dump_free(void);                             /* @ 05aa */
 void far       ovr32_free(void far *ptr);                         /* thunk 05 @ 0600 */
 
 /* OVR_19: Save / Load */
 void far ovr19_load_save(int slot);                               /* thunk 00 @ 081e */
+void far ovr19_auto_save(int slot);                               /* thunk 01 @ 090f */
 
 /* OVR_20: Asset packer, STRONG.DAT builder & runtime asset bootstrap */
 void far            ovr20_remap_lbm_palette(LbmImage far *lbm);   /* @ 0000 */
@@ -306,12 +396,33 @@ void far            ovr20_pack_bldg_pair(int lbm1_id, int lbm2_id, int base_row)
 /* OVR_37: Palette & stat helpers */
 DatEntry far * far  ovr37_unpack_palette(void far *src, byte far *pal_out); /* thunk 03 @ 058d */
 
-/* OVR_44: STRONG.DAT sequential directory cursor */
+/* OVR_44: STRONG.DAT sequential directory cursor & asset manifest */
 DatEntry far * far  ovr44_next_dat_entry(void);                   /* thunk 00 @ 0000 */
+void far            ovr44_init_dat(char pack_mode);               /* thunk 01 @ 02f7 */
 
 /* OVR_21: Kingdom UI */
-void far ovr21_overview(void);                                    /* thunk 00 @ 1835 */
-void far ovr21_clear_help(void);
+void far       ovr21_reset_kingdom_ui(void);                      /* thunk 09 @ 0000 */
+void far       ovr21_overview(void);                              /* thunk 00 @ 1835 */
+char far * far ovr21_fmt_commas(char far *buf, dword val);        /* thunk 07 @ 217a */
+void far       ovr21_clear_help(void);
+
+/* OVR_23: Map slope & combat queries */
+byte far ovr23_edge_steep(int x, int y, byte dir);                /* thunk 08 @ 0af5 */
+
+/* OVR_24: World simulation reset */
+void far ovr24_reset_world_sim(void);                             /* thunk 00 @ 000e */
+
+/* OVR_31: DOS setup wizard, game.cfg I/O & conventional memory check */
+int  far ovr31_dos_creat(char far *path);                         /* @ 0000 */
+int  far ovr31_dos_open(char far *path);                          /* @ 003b */
+byte far ovr31_file_exists(char far *path);                       /* @ 0077 */
+byte far ovr31_write_cfg(char dig_ch, char midi_ch, char irq_ch); /* @ 009f */
+char far ovr31_read_cfg_char(int fd);                             /* thunk 01 @ 01cc */
+byte far ovr31_valid_path_char(char far *buf, char ch);           /* @ 021e */
+void far ovr31_read_path_line(char far *buf);                     /* @ 029f */
+byte far ovr31_find_or_prompt_cfg(void);                          /* @ 0345 */
+void far ovr31_detect_env(void);                                  /* thunk 00 @ 046a */
+void far ovr31_check_memory(void);                                /* thunk 02 @ 0a81 */
 
 /* OVR_28: Menu / Pause / Controls */
 byte far ovr28_run_menu(void *items, int count, int a, int b, int c);

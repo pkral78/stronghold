@@ -12,8 +12,10 @@ AFLAGS := /ml /m2
 
 .PHONY: all verify clean \
         verify-res00 verify-main verify-res02 verify-res03 \
-        verify-ovr00 verify-ovr02 verify-ovr04 verify-ovr06 \
-        verify-ovr17 verify-ovr20 verify-ovr29 verify-ovr50
+        verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
+        verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
+        verify-ovr11 verify-ovr17 verify-ovr20 verify-ovr29 \
+        verify-ovr31 verify-ovr32 verify-ovr50
 
 all: verify
 
@@ -37,11 +39,26 @@ build/OVR00.OBJ: src/ovr00.asm
 build/OVR02.OBJ: src/ovr02.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR02.C'
 
+build/OVR03.OBJ: src/ovr03.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR03.C'
+
 build/OVR04.OBJ: src/ovr04.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR04.C'
 
 build/OVR06.OBJ: src/ovr06.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR06.C'
+
+build/OVR07.OBJ: src/ovr07.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR07.C'
+
+build/OVR08.OBJ: src/ovr08.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR08.C'
+
+build/OVR09.OBJ: src/ovr09.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR09.C'
+
+build/OVR11.OBJ: src/ovr11.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR11.C'
 
 build/OVR17.OBJ: src/ovr17.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR17.C'
@@ -51,6 +68,12 @@ build/OVR20.OBJ: src/ovr20.c include/strong.h include/globals.h
 
 build/OVR29.OBJ: src/ovr29.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR29.C'
+
+build/OVR31.OBJ: src/ovr31.c include/strong.h include/globals.h
+	$(BCC) 'BCC -ml -Y -G -c -IC:\INCLUDE -ID:\INCLUDE -nC:\BUILD C:\SRC\OVR31.C'
+
+build/OVR32.OBJ: src/ovr32.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR32.C'
 
 build/OVR50.OBJ: src/ovr50.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) -O C:\SRC\OVR50.C'
@@ -74,11 +97,26 @@ verify-ovr00: build/OVR00.OBJ
 verify-ovr02: build/OVR02.OBJ
 	$(DIFF) build/OVR02.OBJ $(EXE) $(SEGMAP) --ovr 2 | head -n 6
 
+verify-ovr03: build/OVR03.OBJ
+	$(DIFF) build/OVR03.OBJ $(EXE) $(SEGMAP) --ovr 3 | head -n 6
+
 verify-ovr04: build/OVR04.OBJ
 	$(DIFF) build/OVR04.OBJ $(EXE) $(SEGMAP) --ovr 4
 
 verify-ovr06: build/OVR06.OBJ
 	$(DIFF) build/OVR06.OBJ $(EXE) $(SEGMAP) --ovr 6 | head -n 6
+
+verify-ovr07: build/OVR07.OBJ
+	$(DIFF) build/OVR07.OBJ $(EXE) $(SEGMAP) --ovr 7 | head -n 6
+
+verify-ovr08: build/OVR08.OBJ
+	$(DIFF) build/OVR08.OBJ $(EXE) $(SEGMAP) --ovr 8 | head -n 6
+
+verify-ovr09: build/OVR09.OBJ
+	$(DIFF) build/OVR09.OBJ $(EXE) $(SEGMAP) --ovr 9 | head -n 6
+
+verify-ovr11: build/OVR11.OBJ
+	$(DIFF) build/OVR11.OBJ $(EXE) $(SEGMAP) --ovr 11 | head -n 6
 
 verify-ovr17: build/OVR17.OBJ
 	$(DIFF) build/OVR17.OBJ $(EXE) $(SEGMAP) --ovr 17 | head -n 6
@@ -89,12 +127,20 @@ verify-ovr20: build/OVR20.OBJ
 verify-ovr29: build/OVR29.OBJ
 	$(DIFF) build/OVR29.OBJ $(EXE) $(SEGMAP) --ovr 29
 
+verify-ovr31: build/OVR31.OBJ
+	$(DIFF) build/OVR31.OBJ $(EXE) $(SEGMAP) --ovr 31 | head -n 6
+
+verify-ovr32: build/OVR32.OBJ
+	$(DIFF) build/OVR32.OBJ $(EXE) $(SEGMAP) --ovr 32 | head -n 6
+
 verify-ovr50: build/OVR50.OBJ
 	$(DIFF) build/OVR50.OBJ $(EXE) $(SEGMAP) --ovr 50 | head -n 6
 
 verify: verify-res00 verify-main verify-res02 verify-res03 \
-        verify-ovr00 verify-ovr02 verify-ovr04 verify-ovr06 \
-        verify-ovr17 verify-ovr20 verify-ovr29 verify-ovr50
+        verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
+        verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
+        verify-ovr11 verify-ovr17 verify-ovr20 verify-ovr29 \
+        verify-ovr31 verify-ovr32 verify-ovr50
 
 clean:
 	rm -rf build/*.OBJ build/*.obj build/*.LOG build/*.TXT build/*.BAT build/*.CONF
