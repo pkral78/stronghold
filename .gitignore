@@ -1,7 +1,9 @@
-# Original copyrighted game files (never commit!)
+# Original copyrighted game files & DOS toolchain (never commit!)
 stronghold_1993.zip
 *.zip
+*.ZIP
 original/
+toolchain/
 *.EXE
 *.exe
 *.DAT

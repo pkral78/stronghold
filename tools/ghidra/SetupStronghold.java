@@ -1,6 +1,7 @@
 // Ghidra pre-analysis script for flattened Stronghold (1993, SSI) STRONG_FLAT.EXE.
-// Sets DS = DGROUP (Borland C++ 3.0 Large Model) on all code segments and creates
-// functions + linked thunks for all 756 INT 3Fh overlay entry points BEFORE auto-analysis.
+// 1. Sets DS = DGROUP (Borland C++ 3.0/3.1 Large Model) on all code segments.
+// 2. Applies all matched Borland CRT & OVERLAY.LIB symbols from docs/crt_symbols.json.
+// 3. Creates functions + linked thunks for all 756 INT 3Fh overlay entry points.
 //
 // @category Stronghold
 
@@ -33,10 +34,11 @@ public class SetupStronghold extends GhidraScript {
     protected void run() throws Exception {
         String[] args = getScriptArgs();
         if (args.length < 1) {
-            printerr("Usage: SetupStronghold.java <path/to/flat_map.json>");
+            printerr("Usage: SetupStronghold.java <path/to/flat_map.json> [path/to/crt_symbols.json]");
             return;
         }
         File mapFile = new File(args[0]);
+        File crtFile = args.length >= 2 ? new File(args[1]) : null;
 
         Gson gson = new Gson();
         Map<String, Object> flatMap;
@@ -81,6 +83,50 @@ public class SetupStronghold extends GhidraScript {
             } catch (Exception e) {
                 println("Warning: could not set DS on resident seg " + Integer.toHexString(seg) + ": " + e.getMessage());
             }
+        }
+
+        // Apply Borland CRT & OVERLAY.LIB symbols if provided
+        int labeledCrt = 0;
+        if (crtFile != null && crtFile.exists()) {
+            List<Map<String, Object>> crtSyms;
+            try (FileReader fr = new FileReader(crtFile)) {
+                crtSyms = gson.fromJson(fr, new TypeToken<List<Map<String, Object>>>() {}.getType());
+            }
+            Namespace crtNs = st.getNamespace("CRT", currentProgram.getGlobalNamespace());
+            if (crtNs == null) {
+                crtNs = st.createNameSpace(currentProgram.getGlobalNamespace(), "CRT", SourceType.USER_DEFINED);
+            }
+            for (Map<String, Object> sym : crtSyms) {
+                int relSeg = ((Number) sym.get("rel_seg")).intValue();
+                int offset = ((Number) sym.get("offset")).intValue();
+                String rawName = (String) sym.get("name");
+                // Strip leading underscore for cleaner C names, keep @ helpers intact
+                String name = rawName.startsWith("_") && !rawName.startsWith("__")
+                        ? rawName.substring(1) : rawName;
+                Address addr = segSpace.getAddress(baseSeg + relSeg, offset);
+
+                // Skip known data labels in code segments (___first, ___last, ___rover, __OVRGROUP, __DGROUP)
+                if (rawName.startsWith("___") || rawName.equals("__OVRGROUP") || rawName.equals("__DGROUP")) {
+                    createLabel(addr, rawName, true, SourceType.USER_DEFINED);
+                    continue;
+                }
+                disassemble(addr);
+                Function fn = fm.getFunctionAt(addr);
+                if (fn == null) {
+                    fn = createFunction(addr, name);
+                }
+                if (fn != null) {
+                    try {
+                        fn.setName(name, SourceType.USER_DEFINED);
+                        fn.setParentNamespace(crtNs);
+                        labeledCrt++;
+                    } catch (Exception ignored) {
+                    }
+                } else {
+                    createLabel(addr, name, true, SourceType.USER_DEFINED);
+                }
+            }
+            println(String.format("Labeled %d Borland CRT/OVERLAY functions from %s", labeledCrt, crtFile.getName()));
         }
 
         // Process all 51 overlays
@@ -157,7 +203,7 @@ public class SetupStronghold extends GhidraScript {
             }
         }
 
-        println(String.format("SetupStronghold pre-analysis complete: createdFuncs=%d, linkedThunks=%d, totalFunctions=%d",
-                createdFuncs, createdThunks, fm.getFunctionCount()));
+        println(String.format("SetupStronghold pre-analysis complete: crt=%d, createdFuncs=%d, linkedThunks=%d, totalFunctions=%d",
+                labeledCrt, createdFuncs, createdThunks, fm.getFunctionCount()));
     }
 }
