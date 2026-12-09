@@ -16,7 +16,9 @@ int  far g_proj_sq_x1[432];
 int  far g_proj_sq_y2[432];
 int  far g_proj_sq_y1[432];
 
-/* seg[8] (06b3:034c, 422 bytes) */
+/* seg[8] (06b3:0000, 1,266 bytes = 3 * 211 * 2) */
+word far g_terrain_land[211];
+int  far g_terrain_slope[211];
 word far g_terrain_y[211];
 
 /* seg[9] (0703:0000, 552 bytes) */
@@ -29,6 +31,9 @@ byte far          g_ent_grid_gnd[10][105];
 
 /* seg[14] (117a:0000, 320 bytes) */
 void far * far g_temp_allocs[80];
+
+/* seg[17] (11f2:0000, 900 bytes = 50 * 18) */
+BuildQueueEntry far g_build_queue[50];
 
 /* seg[19] (124a:0000, 289 bytes) */
 byte far g_cursor_save_buf[289];

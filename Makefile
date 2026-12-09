@@ -12,21 +12,21 @@ AFLAGS := /ml /m2
 
 .PHONY: all verify verify-data link clean \
         verify-res00 verify-main verify-res02 verify-res03 \
-        verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
-        verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
+        verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
+        verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 verify-ovr10 \
         verify-ovr11 verify-ovr15 verify-ovr17 verify-ovr20 \
         verify-ovr29 verify-ovr31 verify-ovr32 verify-ovr33 \
-        verify-ovr37 verify-ovr40 verify-ovr42 verify-ovr43 \
+        verify-ovr37 verify-ovr40 verify-ovr41 verify-ovr42 verify-ovr43 \
         verify-ovr44 verify-ovr46 verify-ovr48 verify-ovr50
 
 OBJS := build/RES00.OBJ build/MAIN.OBJ build/RES02.OBJ build/RES03.OBJ \
         build/GLOBALS.OBJ build/FARBSS.OBJ \
         build/DAT12.OBJ build/DAT13.OBJ build/DAT15.OBJ build/DAT16.OBJ build/DAT18.OBJ \
-        build/OVR00.OBJ build/OVR02.OBJ build/OVR03.OBJ build/OVR04.OBJ \
-        build/OVR06.OBJ build/OVR07.OBJ build/OVR08.OBJ build/OVR09.OBJ \
+        build/OVR00.OBJ build/OVR01.OBJ build/OVR02.OBJ build/OVR03.OBJ build/OVR04.OBJ \
+        build/OVR06.OBJ build/OVR07.OBJ build/OVR08.OBJ build/OVR09.OBJ build/OVR10.OBJ \
         build/OVR11.OBJ build/OVR15.OBJ build/OVR17.OBJ build/OVR20.OBJ \
         build/OVR29.OBJ build/OVR31.OBJ build/OVR32.OBJ build/OVR33.OBJ \
-        build/OVR37.OBJ build/OVR40.OBJ build/OVR42.OBJ build/OVR43.OBJ \
+        build/OVR37.OBJ build/OVR40.OBJ build/OVR41.OBJ build/OVR42.OBJ build/OVR43.OBJ \
         build/OVR44.OBJ build/OVR46.OBJ build/OVR48.OBJ build/OVR50.OBJ \
         build/STUBS.OBJ
 
@@ -75,6 +75,9 @@ build/STUBS.OBJ: src/stubs.c include/strong.h
 build/OVR00.OBJ: src/ovr00.asm
 	$(BCC) 'TASM $(AFLAGS) C:\SRC\OVR00.ASM C:\BUILD\OVR00.OBJ'
 
+build/OVR01.OBJ: src/ovr01.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR01.C'
+
 build/OVR02.OBJ: src/ovr02.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR02.C'
 
@@ -95,6 +98,9 @@ build/OVR08.OBJ: src/ovr08.c include/strong.h include/globals.h
 
 build/OVR09.OBJ: src/ovr09.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR09.C'
+
+build/OVR10.OBJ: src/ovr10.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR10.C'
 
 build/OVR11.OBJ: src/ovr11.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR11.C'
@@ -125,6 +131,9 @@ build/OVR37.OBJ: src/ovr37.c include/strong.h include/globals.h
 
 build/OVR40.OBJ: src/ovr40.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR40.C'
+
+build/OVR41.OBJ: src/ovr41.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR41.C'
 
 build/OVR42.OBJ: src/ovr42.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR42.C'
@@ -160,6 +169,9 @@ verify-res03: build/RES03.OBJ
 verify-ovr00: build/OVR00.OBJ
 	$(DIFF) build/OVR00.OBJ $(EXE) $(SEGMAP) --ovr 0
 
+verify-ovr01: build/OVR01.OBJ
+	$(DIFF) build/OVR01.OBJ $(EXE) $(SEGMAP) --ovr 1 | head -n 6
+
 verify-ovr02: build/OVR02.OBJ
 	$(DIFF) build/OVR02.OBJ $(EXE) $(SEGMAP) --ovr 2 | head -n 6
 
@@ -180,6 +192,9 @@ verify-ovr08: build/OVR08.OBJ
 
 verify-ovr09: build/OVR09.OBJ
 	$(DIFF) build/OVR09.OBJ $(EXE) $(SEGMAP) --ovr 9 | head -n 6
+
+verify-ovr10: build/OVR10.OBJ
+	$(DIFF) build/OVR10.OBJ $(EXE) $(SEGMAP) --ovr 10 | head -n 6
 
 verify-ovr11: build/OVR11.OBJ
 	$(DIFF) build/OVR11.OBJ $(EXE) $(SEGMAP) --ovr 11 | head -n 6
@@ -211,6 +226,9 @@ verify-ovr37: build/OVR37.OBJ
 verify-ovr40: build/OVR40.OBJ
 	$(DIFF) build/OVR40.OBJ $(EXE) $(SEGMAP) --ovr 40 | head -n 6
 
+verify-ovr41: build/OVR41.OBJ
+	$(DIFF) build/OVR41.OBJ $(EXE) $(SEGMAP) --ovr 41 | head -n 6
+
 verify-ovr42: build/OVR42.OBJ
 	$(DIFF) build/OVR42.OBJ $(EXE) $(SEGMAP) --ovr 42 | head -n 6
 
@@ -239,11 +257,11 @@ build/STRONG.EXE: $(OBJS) tools/link.rsp
 link: build/STRONG.EXE
 
 verify: verify-res00 verify-main verify-res02 verify-res03 \
-        verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
-        verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
+        verify-ovr00 verify-ovr01 verify-ovr02 verify-ovr03 verify-ovr04 \
+        verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 verify-ovr10 \
         verify-ovr11 verify-ovr15 verify-ovr17 verify-ovr20 \
         verify-ovr29 verify-ovr31 verify-ovr32 verify-ovr33 \
-        verify-ovr37 verify-ovr40 verify-ovr42 verify-ovr43 \
+        verify-ovr37 verify-ovr40 verify-ovr41 verify-ovr42 verify-ovr43 \
         verify-ovr44 verify-ovr46 verify-ovr48 verify-ovr50 \
         verify-data link
 

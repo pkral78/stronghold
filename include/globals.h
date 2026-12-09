@@ -9,13 +9,24 @@
  */
 
 /* --- DGROUP (seg[80], 1410:0000) --- */
+extern byte far       g_compass_dir;         /* DGROUP 0x00d8 */
 extern byte far       g_msg_active;          /* DGROUP 0x00d9 */
+extern int  far       g_party_bar_y[5];      /* DGROUP 0x00da */
 extern word far       g_mouse_view_x;        /* DGROUP 0x00e4 */
 extern word far       g_mouse_view_y;        /* DGROUP 0x00e6 */
+extern int  far       g_mouse_drag;          /* DGROUP 0x00e8 */
+extern byte far       g_mouse_pixel;         /* DGROUP 0x00ea */
+extern char far * far g_class_plural[7];     /* DGROUP 0x0107 */
+extern char far * far g_class_singular[7];   /* DGROUP 0x0123 */
 extern dword far * far g_bios_ticks;         /* DGROUP 0x015b -> 0040:006c */
+extern byte far       g_sparkle_frame;       /* DGROUP 0x015f */
+extern byte far       g_in_tick_anim;        /* DGROUP 0x0160 */
 extern byte far       g_pass_time_flag;      /* DGROUP 0x0161 */
 extern byte far       g_debug_level_up;      /* DGROUP 0x0163 */
+extern byte far       g_debug_flag_164;      /* DGROUP 0x0164 */
+extern byte far       g_debug_flag_165;      /* DGROUP 0x0165 */
 extern byte far       g_force_season_flag;   /* DGROUP 0x0166 */
+extern int  far       g_promo_reentry;       /* DGROUP 0x0167 */
 extern byte far       g_font_mode;           /* DGROUP 0x02f2 */
 extern byte far       g_msg_delay;           /* DGROUP 0x02f3 */
 extern char          *err_msgs[5];           /* DGROUP 0x033e (5 far ptrs) */
@@ -27,7 +38,9 @@ extern void far * far g_temp_buf_434;        /* DGROUP 0x0434 */
 extern byte far       g_debug_flag;          /* DGROUP 0x0438 */
 extern byte far       g_paused;              /* DGROUP 0x0439 */
 extern byte far       g_anim_enabled;        /* DGROUP 0x043a */
+extern RectSeg far    g_view_rect;           /* DGROUP 0x0440 */
 extern RectSeg far    g_screen_rect;         /* DGROUP 0x044a */
+extern RectSeg far    g_mini_rect;           /* DGROUP 0x045e */
 extern RectSeg far    g_msg_rect;            /* DGROUP 0x0468 */
 extern word           g_scale_masks[17];     /* DGROUP 0x0470 (indexed by scale 1..16) */
 extern int  far       g_cursor_dirty;        /* DGROUP 0x04b8 */
@@ -45,7 +58,11 @@ extern byte far       g_cp_pages[25];        /* DGROUP 0x051a */
 extern byte far       g_cp_lines[25];        /* DGROUP 0x0533 */
 extern char far * far g_cp_words[25];        /* DGROUP 0x054c */
 extern byte far       g_proj_y_tbl[10];      /* DGROUP 0x0728 */
+extern byte far       g_elev_scale[10];      /* DGROUP 0x0732 */
+extern byte far       g_bldg_y_bias[6];      /* DGROUP 0x073c */
+extern int  far       g_cam_base_elev;       /* DGROUP 0x0742 */
 extern byte far       g_season_idx;          /* DGROUP 0x0744 */
+extern byte far       g_row_scales[6];       /* DGROUP 0x0745 */
 extern byte far       g_mini_y_tbl[10];      /* DGROUP 0x074b */
 extern void far * far g_snd_buf_1;           /* DGROUP 0x079e (DIGPAK PCM buf) */
 extern void far * far g_snd_buf_2;           /* DGROUP 0x07a2 (MIDPAK XMI buf) */
@@ -75,6 +92,7 @@ extern signed char far g_dir_dx[4];          /* DGROUP 0x0885 */
 extern signed char far g_dir_dy[4];          /* DGROUP 0x0889 */
 extern void far * far g_temp_buf_1d05;       /* DGROUP 0x1d05 */
 extern byte far       g_card_mode;           /* DGROUP 0x26a8 */
+extern dword far      g_world_seed;          /* DGROUP 0x26df */
 extern byte far       g_allow_oom_null;      /* DGROUP 0x2a4e */
 extern dword far      g_xms_bytes;           /* DGROUP 0x2a4f */
 extern dword far      g_ems_bytes;           /* DGROUP 0x2a53 */
@@ -91,6 +109,7 @@ extern char far * far     g_align_names[3];  /* DGROUP 0x4927 */
 extern char far * far g_castle_titles[10][2]; /* DGROUP 0x4955 */
 extern word far       g_state_4a12;          /* DGROUP 0x4a12 */
 extern word far       g_state_4a14;          /* DGROUP 0x4a14 */
+extern byte far       g_clear_ents_on_draw;  /* DGROUP 0x564c */
 extern byte far       g_unit_card_hotkeys;   /* DGROUP 0x5ce4 */
 extern RectSeg far    g_side_panel_rect;     /* DGROUP 0x5ce5 */
 extern byte           g_anim_counts[44];     /* DGROUP 0x5dc8 */
@@ -105,7 +124,14 @@ extern byte far       g_suppress_msgs;       /* DGROUP 0x7144 */
 extern byte           g_cursor_drawn;        /* DGROUP 0x78e0 */
 extern byte           g_cursor_busy;         /* DGROUP 0x78e1 */
 extern byte           g_mouse_clicked;       /* DGROUP 0x78e2 */
+extern dword far      g_build_last_tick;     /* DGROUP 0x8934 */
 extern DatEntry far * far g_res_8938;        /* DGROUP 0x8938 */
+extern byte far       g_nav_up[12];          /* DGROUP 0x893c */
+extern byte far       g_nav_down[12];        /* DGROUP 0x8948 */
+extern byte far       g_nav_left[12];        /* DGROUP 0x8954 */
+extern byte far       g_nav_right[12];       /* DGROUP 0x8960 */
+extern byte far       g_sparkle_suppress;    /* DGROUP 0x896c */
+extern byte far       g_sel_slot;            /* DGROUP 0x896d */
 extern byte far       g_sel_entity;          /* DGROUP 0x896e */
 extern byte far       g_party_mode;          /* DGROUP 0x896f */
 extern byte far       g_saved_party_mode;    /* DGROUP 0x8970 */
@@ -113,6 +139,7 @@ extern byte far       g_saved_active_party;  /* DGROUP 0x8971 */
 extern char far * far g_argv1;               /* DGROUP 0x8972 */
 extern char far * far g_argv0;               /* DGROUP 0x8976 */
 extern byte far       g_game_started;        /* DGROUP 0x897a */
+extern byte far       g_sparkle_tick;        /* DGROUP 0x897b */
 extern int  far       g_sel_ent_y;           /* DGROUP 0x897c */
 extern int  far       g_sel_ent_x;           /* DGROUP 0x897e */
 extern byte far       g_active_party;        /* DGROUP 0x8980 */
@@ -181,13 +208,17 @@ extern word far       g_proj_row_start[9];   /* DGROUP 0x8eea (DAT_2ca3_05ba) */
 extern int  far       g_proj_y_top[9];       /* DGROUP 0x8efc (DAT_2ca3_05cc) */
 extern int  far       g_proj_y_bot[9];       /* DGROUP 0x8f0e (-0x70f2) */
 extern word far       g_proj_sq_count;       /* DGROUP 0x8f20 (DAT_2ca3_05f0) */
+extern word far       g_tile_bldg_stage;     /* DGROUP 0x8f22 (DAT_2ca3_05f2) */
 extern DatEntry far * far g_season_pals[9];  /* DGROUP 0x8f24 */
 extern DatEntry far * far g_sky_banners[18]; /* DGROUP 0x8f48 */
+extern word far       g_flat_fail_reason;    /* DGROUP 0x8f90 (DAT_2ca3_0660) */
 extern int  far       g_dig_playing;         /* DGROUP 0x8f92 */
 extern DatEntry far * far g_drv_cmidpak;     /* DGROUP 0x8f94 */
 extern DatEntry far * far g_drv_midpak_ad;   /* DGROUP 0x8f98 */
 extern DatEntry far * far g_midi_drv_entries[11]; /* DGROUP 0x8f9c */
 extern DatEntry far * far g_dig_drv_entries[11];  /* DGROUP 0x8fc8 */
+extern byte far       g_combat_dirty;        /* DGROUP 0x8ff5 (DAT_2ca3_06c5) */
+extern word far       g_combat_msg_seg;      /* DGROUP 0x8ff7 (DAT_2ca3_06c7) */
 extern void far * far g_fli_buf;             /* DGROUP 0x8ff9 */
 extern byte far       g_entity_count;        /* DGROUP 0x8ffe */
 extern byte far       g_bar_state_9016;      /* DGROUP 0x9016 (DAT_2ca3_06e6) */
@@ -200,6 +231,9 @@ extern word far       g_world_state_906b;    /* DGROUP 0x906b (DAT_2ca3_073b) */
 extern byte far       g_world_state_906d;    /* DGROUP 0x906d (DAT_2ca3_073d) */
 extern byte far       g_world_state_906e;    /* DGROUP 0x906e (DAT_2ca3_073e) */
 extern byte far       g_world_state_906f;    /* DGROUP 0x906f (DAT_2ca3_073f) */
+extern dword far      g_sim_last_tick;       /* DGROUP 0x9070 (DAT_2ca3_0740) */
+extern signed char far g_party_stance_x[5];  /* DGROUP 0x9078 */
+extern signed char far g_party_stance_y[5];  /* DGROUP 0x907d */
 extern byte far       g_party_priority[5];   /* DGROUP 0x9082 */
 extern word far       g_anim_table_count;    /* DGROUP 0x9088 */
 extern AnimTable far * far g_anim_tables;    /* DGROUP 0x908a */
@@ -234,7 +268,7 @@ extern DatEntry far * far g_ui_strip_9122[7];  /* DGROUP 0x9122 */
 extern DatEntry far * far g_ui_strip_913e[7];  /* DGROUP 0x913e */
 extern DatEntry far * far g_ui_strip_915a[17]; /* DGROUP 0x915a */
 extern DatEntry far * far g_ui_strip_919e[14]; /* DGROUP 0x919e */
-extern byte far       g_world_flag_91df;     /* DGROUP 0x91df (DAT_2ca3_08af) */
+extern word far       g_world_flag_91df;     /* DGROUP 0x91df (DAT_2ca3_08af) */
 extern word far       g_world_state_91e2;    /* DGROUP 0x91e2 (DAT_2ca3_08b2) */
 extern word far       g_world_state_91e4;    /* DGROUP 0x91e4 (DAT_2ca3_08b4) */
 extern word far       g_world_state_91e6;    /* DGROUP 0x91e6 (DAT_2ca3_08b6) */
@@ -273,6 +307,8 @@ extern int  far          g_proj_sq_x2[432];             /* seg[7]  0539:06c0 */
 extern int  far          g_proj_sq_x1[432];             /* seg[7]  0539:0a20 */
 extern int  far          g_proj_sq_y2[432];             /* seg[7]  0539:0d80 */
 extern int  far          g_proj_sq_y1[432];             /* seg[7]  0539:1440 */
+extern word far          g_terrain_land[211];           /* seg[8]  06b3:0000 */
+extern int  far          g_terrain_slope[211];          /* seg[8]  06b3:01a6 */
 extern word far          g_terrain_y[211];              /* seg[8]  06b3:034c */
 extern void far * far    g_snd_entries[138];            /* seg[9]  0703:0000 */
 extern DisplayEntity far g_entities[24];                /* seg[10] 0726:0000 */
@@ -294,6 +330,7 @@ extern void far * far    g_temp_allocs[80];             /* seg[14] 117a:0000 */
 extern int  far          g_snd_file_ids[138];           /* seg[15] 118e:0000 */
 extern int  far          g_snd_is_voc[138];             /* seg[15] 118e:0114 */
 extern dword far         g_xp_tables[7][37];            /* seg[16] 11b1:0000 */
+extern BuildQueueEntry far g_build_queue[50];           /* seg[17] 11f2:0000 */
 extern SpellDef far      g_spells[15];                  /* seg[18] 122b:0000 */
 extern byte far          g_cursor_save_buf[289];        /* seg[19] 124a:0000 (17x17) */
 
