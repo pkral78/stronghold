@@ -12,6 +12,7 @@ word far       g_mouse_view_x     = 0xFFFFU;                 /* DGROUP 0x00e4 */
 word far       g_mouse_view_y     = 0xFFFFU;                 /* DGROUP 0x00e6 */
 dword far * far g_bios_ticks      = (dword far *)0x0040006CUL; /* DGROUP 0x015b */
 byte far       g_pass_time_flag   = 0;                       /* DGROUP 0x0161 */
+byte far       g_force_season_flag = 0;                      /* DGROUP 0x0166 */
 byte far       g_font_mode        = 0;                       /* DGROUP 0x02f2 */
 byte far       g_msg_delay        = 3;                       /* DGROUP 0x02f3 */
 
@@ -96,6 +97,7 @@ void far * far g_midi_adv_aligned = NULL;                    /* DGROUP 0x07ca */
 void far * far g_midpak_ad_buf    = NULL;                    /* DGROUP 0x07ce */
 void far * far g_temp_buf_7e3     = NULL;                    /* DGROUP 0x07e3 */
 void far * far g_temp_buf_7e7     = NULL;                    /* DGROUP 0x07e7 */
+byte far       g_entities_dirty   = 0;                       /* DGROUP 0x07eb */
 
 signed char far g_dir_dx[4]       = {  0,  1,  0, -1 };      /* DGROUP 0x0885 */
 signed char far g_dir_dy[4]       = { -1,  0,  1,  0 };      /* DGROUP 0x0889 */
@@ -112,6 +114,18 @@ byte far       g_loading_flag     = 0;                       /* DGROUP 0x4757 */
 DatEntry far * far g_lru_head     = NULL;                    /* DGROUP 0x47f6 */
 DatEntry far * far g_lru_tail     = NULL;                    /* DGROUP 0x47fa */
 dword far      g_dat_write_pos    = 0;                       /* DGROUP 0x47fe */
+char far * far g_castle_titles[10][2] = {                    /* DGROUP 0x4955 */
+    { "CON",       "CHA"          },
+    { "Baron ",    "Baroness "    },
+    { "Viscount ", "Viscountess " },
+    { "Count ",    "Countess "    },
+    { "Marquis ",  "Marquise "    },
+    { "Duke ",     "Duchess "     },
+    { "Archduke ", "Archduchess " },
+    { "Prince ",   "Princess "    },
+    { "King ",     "Queen "       },
+    { "Emperor ",  "Emperess "    }
+};
 word far       g_state_4a12       = 0;                       /* DGROUP 0x4a12 */
 word far       g_state_4a14       = 0;                       /* DGROUP 0x4a14 */
 
@@ -121,8 +135,11 @@ byte g_anim_counts[44] = {                                   /* DGROUP 0x5dc8 */
     3, 5, 7, 7, 0, 5, 9, 0, 4, 8, 255, 255
 };
 
+int  far       g_spawn_y          = 0;                       /* DGROUP 0x5df4 */
+int  far       g_spawn_x          = 0;                       /* DGROUP 0x5df6 */
 byte far       g_use_custom_heap  = 0;                       /* DGROUP 0x61b0 */
-word far       g_state_693a       = 0x4300U;                 /* DGROUP 0x693a */
+byte far       g_units_dirty      = 0;                       /* DGROUP 0x648e */
+byte           g_cur_season       = 0;                       /* DGROUP 0x693a */
 word far       g_state_6a86       = 0;                       /* DGROUP 0x6a86 */
 word far       g_state_6a88       = 0;                       /* DGROUP 0x6a88 */
 byte far       g_suppress_msgs    = 0;                       /* DGROUP 0x7144 */
@@ -132,10 +149,13 @@ byte           g_mouse_clicked    = 0;                       /* DGROUP 0x78e2 */
 
 /* --- Uninitialized globals (originally DGROUP _BSS 0x8938..0x9499) --- */
 DatEntry far * far g_res_8938;
+byte far       g_sel_entity;
 byte far       g_party_mode;
 char far * far g_argv1;
 char far * far g_argv0;
 byte far       g_game_started;
+int  far       g_sel_ent_y;
+int  far       g_sel_ent_x;
 byte far       g_active_party;
 dword far      g_last_font_size;
 dword far      g_last_anim_tick;
@@ -224,6 +244,7 @@ byte far       g_party_priority[5];
 word far       g_anim_table_count;
 AnimTable far * far g_anim_tables;
 void far * far g_units;
+AnimTable far * far g_fx_anim_table;
 byte far       g_world_flag_9096;
 word far       g_unit_count;
 byte far       g_world_flag_909b;

@@ -22,8 +22,10 @@ word far g_terrain_y[211];
 /* seg[9] (0703:0000, 552 bytes) */
 void far * far g_snd_entries[138];
 
-/* seg[10] (0726:0000, 3,328 bytes) */
-DisplayEntity far g_entities[64];
+/* seg[10] (0726:0000, 3,348 bytes = 24*52 + 10*105 + 10*105) */
+DisplayEntity far g_entities[24];
+byte far          g_ent_grid_air[10][105];
+byte far          g_ent_grid_gnd[10][105];
 
 /* seg[14] (117a:0000, 320 bytes) */
 void far * far g_temp_allocs[80];

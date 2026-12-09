@@ -760,7 +760,7 @@ void far ovr09_new_game_world(void)
     g_common_fund      = 0;
     g_state_8991       = 0;
     g_hud_dirty        = 0;
-    g_state_693a       = 0;
+    g_cur_season       = 0;
     g_world_state_92c8 = 0;
 
     if (g_difficulty > 2) {
