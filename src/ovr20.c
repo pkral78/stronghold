@@ -218,12 +218,7 @@ DatEntry far * far ovr20_pack_raw(void far *buf, dword size)
 {
     DatEntry far *entry;
 
-    if (g_dat_count < 0xd93U) {
-        entry = (DatEntry far *)ovr00_norm_ptr(
-            (byte far *)g_dat_entries + (dword)(g_dat_count++) * (dword)sizeof(DatEntry));
-    } else {
-        fatal_error(0x24);
-    }
+    entry = ovr44_next_dat_entry();
 
     entry->size   = size;
     entry->flag   = 0;
@@ -267,12 +262,7 @@ DatEntry far * far ovr20_pack_typed(void far *buf)
             return (DatEntry far *)buf;
     }
 
-    if (g_dat_count < 0xd93U) {
-        entry = (DatEntry far *)ovr00_norm_ptr(
-            (byte far *)g_dat_entries + (dword)(g_dat_count++) * (dword)sizeof(DatEntry));
-    } else {
-        fatal_error(0x24);
-    }
+    entry = ovr44_next_dat_entry();
 
     entry->size   = size;
     entry->flag   = 0;
@@ -362,12 +352,7 @@ DatEntry far * far ovr20_alloc_dat_entry(dword size)
 {
     DatEntry far *entry;
 
-    if (g_dat_count < 0xd93U) {
-        entry = (DatEntry far *)ovr00_norm_ptr(
-            (byte far *)g_dat_entries + (dword)(g_dat_count++) * (dword)sizeof(DatEntry));
-    } else {
-        fatal_error(0x24);
-    }
+    entry = ovr44_next_dat_entry();
 
     entry->size   = size;
     entry->flag   = 0;

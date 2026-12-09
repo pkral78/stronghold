@@ -1071,9 +1071,6 @@ void far ovr14_sim_tick(void)
             }
         }
         g_world_state_9069++;
-        if (g_world_state_9069 == 0) {
-            g_world_state_906b++;
-        }
         g_sim_last_tick = *g_bios_ticks;
     }
 }

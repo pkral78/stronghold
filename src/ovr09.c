@@ -729,8 +729,7 @@ void far ovr09_new_game_world(void)
     g_world_state_906f = 0;
     g_world_state_906e = 0;
     g_world_state_906d = 0;
-    g_world_state_906b = 0;
-    g_world_state_9069 = 0;
+    g_world_state_9069 = 0UL;
     g_world_flag_9210  = 0;
 
     g_season_idx = (byte)(ovr17_rand_range(4) * 3);
@@ -749,16 +748,14 @@ void far ovr09_new_game_world(void)
     g_map_seed_y       = 0x48;
     g_map_seed_x       = 0x1e;
     g_game_in_progress = 1;
-    g_state_4a14       = 0;
-    g_state_4a12       = 0;
+    g_state_4a12       = 0UL;
     g_world_state_9067 = 0;
     memset(g_world_arr_92cd, 0, 2);
     g_world_state_92cc = 0;
     g_state_6a86       = 0;
     g_state_6a88       = 0;
     g_world_state_92ca = 0;
-    g_common_fund      = 0;
-    g_state_8991       = 0;
+    g_state_8991       = 0L;
     g_hud_dirty        = 0;
     g_cur_season       = 0;
     g_world_state_92c8 = 0;

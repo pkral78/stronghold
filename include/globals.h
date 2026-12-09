@@ -9,6 +9,15 @@
  */
 
 /* --- DGROUP (seg[80], 1410:0000) --- */
+/* Current 19-byte tile-order record (must remain contiguous in memory) */
+typedef struct {
+    int         x;                /* +0x00 (DGROUP 0x9074) */
+    int         y;                /* +0x02 (DGROUP 0x9076) */
+    signed char stance_x[5];      /* +0x04 (DGROUP 0x9078) */
+    signed char stance_y[5];      /* +0x09 (DGROUP 0x907d) */
+    byte        priority[5];      /* +0x0e (DGROUP 0x9082) */
+} TileOrderRec;
+
 extern byte far       g_compass_dir;         /* DGROUP 0x00d8 */
 extern byte far       g_msg_active;          /* DGROUP 0x00d9 */
 extern int  far       g_party_bar_y[5];      /* DGROUP 0x00da */
@@ -120,8 +129,7 @@ extern dword far          g_dat_write_pos;   /* DGROUP 0x47fe */
 extern byte far           g_force_exit_card; /* DGROUP 0x4926 */
 extern char far * far     g_align_names[3];  /* DGROUP 0x4927 */
 extern char far * far g_castle_titles[10][2]; /* DGROUP 0x4955 */
-extern dword far      g_state_4a12;          /* DGROUP 0x4a12 */
-extern word far       g_state_4a14;          /* DGROUP 0x4a14 */
+extern dword far      g_state_4a12;          /* DGROUP 0x4a12..0x4a15 */
 extern byte far       g_unit_lvl_min[12];    /* DGROUP 0x4aee */
 extern byte far       g_unit_lvl_max[12];    /* DGROUP 0x4afa */
 extern signed char far g_unit_filter_mode;   /* DGROUP 0x4b6d */
@@ -170,8 +178,7 @@ extern dword far      g_last_anim_tick;      /* DGROUP 0x8986 */
 extern dword far      g_msg_start_tick;      /* DGROUP 0x898a */
 extern int            g_sub_err;             /* DGROUP 0x898e */
 extern byte far       g_hud_dirty;           /* DGROUP 0x8990 */
-extern word far       g_state_8991;          /* DGROUP 0x8991 */
-extern word far       g_common_fund;         /* DGROUP 0x8993 */
+extern long far       g_state_8991;          /* DGROUP 0x8991..0x8994 (common fund) */
 extern byte far * far g_tile_defs;           /* DGROUP 0x8995 (DAT_2ca3_0065) */
 extern word far       g_tile_def_count;      /* DGROUP 0x8999 (DAT_2ca3_0069) */
 extern int  far       g_map_seed_x;          /* DGROUP 0x899d */
@@ -263,17 +270,17 @@ extern void far * far g_ui_sprites_9033[12]; /* DGROUP 0x9033 (-0x6fcd) */
 extern word far       g_path_fail_cnt;       /* DGROUP 0x9063 (DAT_2ca3_0733) */
 extern word far       g_path_req_cnt;        /* DGROUP 0x9065 (DAT_2ca3_0735) */
 extern word far       g_world_state_9067;    /* DGROUP 0x9067 (DAT_2ca3_0737) */
-extern word far       g_world_state_9069;    /* DGROUP 0x9069 (DAT_2ca3_0739) */
-extern word far       g_world_state_906b;    /* DGROUP 0x906b (DAT_2ca3_073b) */
+extern dword far      g_world_state_9069;    /* DGROUP 0x9069..0x906c (DAT_2ca3_0739) */
 extern byte far       g_world_state_906d;    /* DGROUP 0x906d (DAT_2ca3_073d) */
 extern byte far       g_world_state_906e;    /* DGROUP 0x906e (DAT_2ca3_073e) */
 extern byte far       g_world_state_906f;    /* DGROUP 0x906f (DAT_2ca3_073f) */
 extern dword far      g_sim_last_tick;       /* DGROUP 0x9070 (DAT_2ca3_0740) */
-extern int  far       g_cur_stance_x;        /* DGROUP 0x9074 (19-byte tile order block) */
-extern int  far       g_cur_stance_y;        /* DGROUP 0x9076 */
-extern signed char far g_party_stance_x[5];  /* DGROUP 0x9078 */
-extern signed char far g_party_stance_y[5];  /* DGROUP 0x907d */
-extern byte far       g_party_priority[5];   /* DGROUP 0x9082 */
+extern TileOrderRec far g_cur_stance;        /* DGROUP 0x9074..0x9086 (19-byte tile order block) */
+#define g_cur_stance_x   (g_cur_stance.x)
+#define g_cur_stance_y   (g_cur_stance.y)
+#define g_party_stance_x (g_cur_stance.stance_x)
+#define g_party_stance_y (g_cur_stance.stance_y)
+#define g_party_priority (g_cur_stance.priority)
 extern word far       g_anim_table_count;    /* DGROUP 0x9088 */
 extern AnimTable far * far g_anim_tables;    /* DGROUP 0x908a */
 extern void far * far g_units;               /* DGROUP 0x908e (DAT_2ca3_075e) */

@@ -928,19 +928,25 @@ void far ovr44_init_dat(char pack_mode)
 void far ovr44_init_lru_list(void)
 {
     word i;
-    DatEntry far *e;
+    DatEntry far *prev_e;
+    DatEntry far *cur_e;
+    DatEntry far *next_e;
 
-    g_lru_tail = g_dat_entries;
-    g_dat_entries->next = NULL;
-    g_dat_entries->prev = (DatEntry far *)ovr00_norm_ptr((byte far *)g_dat_entries + sizeof(DatEntry));
+    g_lru_tail = (DatEntry far *)ovr00_norm_ptr(g_dat_entries);
+    g_lru_tail->next = NULL;
+    cur_e = (DatEntry far *)ovr00_norm_ptr((byte far *)g_lru_tail + sizeof(DatEntry));
+    g_lru_tail->prev = cur_e;
 
+    prev_e = g_lru_tail;
     for (i = 1; i < g_dat_count - 1; i++) {
-        e = (DatEntry far *)ovr00_norm_ptr((byte far *)g_dat_entries + (dword)i * (dword)sizeof(DatEntry));
-        e->prev = (DatEntry far *)ovr00_norm_ptr((byte far *)g_dat_entries + (dword)(i + 1) * (dword)sizeof(DatEntry));
-        e->next = (DatEntry far *)ovr00_norm_ptr((byte far *)g_dat_entries + (dword)(i - 1) * (dword)sizeof(DatEntry));
+        next_e = (DatEntry far *)ovr00_norm_ptr((byte far *)cur_e + sizeof(DatEntry));
+        cur_e->prev = next_e;
+        cur_e->next = prev_e;
+        prev_e = cur_e;
+        cur_e = next_e;
     }
 
-    g_lru_head = (DatEntry far *)ovr00_norm_ptr((byte far *)g_dat_entries + (dword)(g_dat_count - 1) * (dword)sizeof(DatEntry));
+    g_lru_head = cur_e;
     g_lru_head->prev = NULL;
-    g_lru_head->next = (DatEntry far *)ovr00_norm_ptr((byte far *)g_dat_entries + (dword)(g_dat_count - 2) * (dword)sizeof(DatEntry));
+    g_lru_head->next = prev_e;
 }

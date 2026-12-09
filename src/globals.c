@@ -56,6 +56,8 @@ void far * far g_temp_buf_434     = NULL;                    /* DGROUP 0x0434 */
 byte far       g_debug_flag       = 0;                       /* DGROUP 0x0438 */
 byte far       g_paused           = 0;                       /* DGROUP 0x0439 */
 byte far       g_anim_enabled     = 0;                       /* DGROUP 0x043a */
+unsigned       _ovrbuffer         = 0x1100U;                 /* DGROUP 0x043b (69,632 B VROOMM buffer) */
+unsigned       _stklen            = 0x1400U;                 /* DGROUP 0x043d (5,120 B stack) */
 
 RectSeg far    g_view_rect        = { 12,   7, 222, 150, 0xA000U }; /* DGROUP 0x0440 */
 RectSeg far    g_screen_rect      = {  0,   0, 319, 199, 0xA000U }; /* DGROUP 0x044a */
@@ -174,8 +176,7 @@ char far * far g_castle_titles[10][2] = {                    /* DGROUP 0x4955 */
     { "King ",     "Queen "       },
     { "Emperor ",  "Emperess "    }
 };
-dword far      g_state_4a12       = 0;                       /* DGROUP 0x4a12 */
-word far       g_state_4a14       = 0;                       /* DGROUP 0x4a14 */
+dword far      g_state_4a12       = 0;                       /* DGROUP 0x4a12..0x4a15 */
 byte far       g_unit_lvl_min[12] = {                        /* DGROUP 0x4aee */
     0, 2, 3, 4, 5, 6, 11, 16, 20, 26, 31, 36
 };
@@ -236,8 +237,7 @@ dword far      g_last_anim_tick;
 dword far      g_msg_start_tick;
 int            g_sub_err;
 byte far       g_hud_dirty;
-word far       g_state_8991;
-word far       g_common_fund;
+long far       g_state_8991;                                 /* DGROUP 0x8991..0x8994 */
 byte far * far g_tile_defs;
 word far       g_tile_def_count;
 int  far       g_map_seed_x;
@@ -329,17 +329,12 @@ void far * far g_ui_sprites_9033[12];
 word far       g_path_fail_cnt;
 word far       g_path_req_cnt;
 word far       g_world_state_9067;
-word far       g_world_state_9069;
-word far       g_world_state_906b;
+dword far      g_world_state_9069;                           /* DGROUP 0x9069..0x906c */
 byte far       g_world_state_906d;
 byte far       g_world_state_906e;
 byte far       g_world_state_906f;
 dword far      g_sim_last_tick;
-int  far       g_cur_stance_x;
-int  far       g_cur_stance_y;
-signed char far g_party_stance_x[5];
-signed char far g_party_stance_y[5];
-byte far       g_party_priority[5];
+TileOrderRec far g_cur_stance;
 word far       g_anim_table_count;
 AnimTable far * far g_anim_tables;
 void far * far g_units;
