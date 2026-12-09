@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Compare a compiled Borland C++ 3.1 OMF .OBJ file against an original overlay
-(or resident segment) from STRONG.EXE, masking out OMF FIXUPP relocation bytes.
+Compare a compiled Borland C++ 3.1 / TASM OMF .OBJ file against an original
+overlay (--ovr) or resident code segment (--res) from STRONG.EXE, masking out
+OMF FIXUPP relocation bytes.
 
 Usage:
     python3 tools/diff_obj.py build/OVR04.OBJ original/STRONG.EXE docs/segment_map.json --ovr 4
-    python3 tools/diff_obj.py build/OVR04.OBJ original/STRONG.EXE docs/segment_map.json --ovr 4 --disasm
+    python3 tools/diff_obj.py build/RES03.OBJ original/STRONG.EXE docs/segment_map.json --res 3
+    python3 tools/diff_obj.py build/RES00.OBJ original/STRONG.EXE docs/segment_map.json --res 0 --slice 0x260:0x81a
 """
 
 import argparse
@@ -38,23 +40,44 @@ def extract_obj_code(obj_path: Path) -> tuple[bytes, bytes, list[tuple[int, str]
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Diff compiled BCC .OBJ against STRONG.EXE overlay")
+    parser = argparse.ArgumentParser(description="Diff compiled BCC/TASM .OBJ against STRONG.EXE")
     parser.add_argument("obj", type=Path, help="Compiled OMF .OBJ file")
     parser.add_argument("exe", type=Path, help="Original STRONG.EXE")
     parser.add_argument("seg_map", type=Path, help="docs/segment_map.json")
-    parser.add_argument("--ovr", type=int, required=True, help="Overlay ID (0..50)")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--ovr", type=int, help="Overlay ID (0..50)")
+    group.add_argument("--res", type=int, help="Resident segment index (0..4)")
+    parser.add_argument("--slice", type=str, default=None, help="Optional hex byte range start:end within segment")
     parser.add_argument("--disasm", action="store_true", help="Show side-by-side disassembly diff")
     args = parser.parse_args()
 
     exe = args.exe.read_bytes()
     smap = json.loads(args.seg_map.read_text())
-    ovr = smap["overlays"][args.ovr]
-    orig = exe[ovr["file_offset"] : ovr["file_offset"] + ovr["code_size"]]
+    hdr = smap["mz"]["hdr_size"]
+
+    if args.ovr is not None:
+        ovr = smap["overlays"][args.ovr]
+        orig = exe[ovr["file_offset"] : ovr["file_offset"] + ovr["code_size"]]
+        label = f"OVR_{args.ovr:02d}"
+    else:
+        seg = smap["segments"][args.res]
+        base_off = hdr + seg["seg"] * 16 + seg["extra"]
+        orig = exe[base_off : base_off + seg["size"]]
+        label = f"RES_seg[{args.res}]"
+
+    if args.slice:
+        s_str, e_str = args.slice.split(":")
+        s_i = int(s_str, 0) if s_str else 0
+        e_i = int(e_str, 0) if e_str else len(orig)
+        orig = orig[s_i:e_i]
+        label += f"[{s_i:#x}:{e_i:#x}]"
 
     comp, mask, pubs = extract_obj_code(args.obj)
-    print(f"Overlay OVR_{args.ovr:02d}: original={len(orig)} bytes, compiled={len(comp)} bytes (delta={len(comp) - len(orig):+d})")
+    print(f"{label}: original={len(orig)} bytes, compiled={len(comp)} bytes (delta={len(comp) - len(orig):+d})")
     if pubs:
-        print("  Compiled publics:", ", ".join(f"{sym}@+{off:04x}" for off, sym in pubs))
+        print("  Compiled publics:", ", ".join(f"{sym}@+{off:04x}" for off, sym in pubs[:12]))
+        if len(pubs) > 12:
+            print(f"  ... and {len(pubs) - 12} more publics")
 
     min_len = min(len(orig), len(comp))
     fixed_total = 0
@@ -77,7 +100,7 @@ def main() -> None:
     if args.disasm or mismatches or len(orig) != len(comp):
         d_orig = disasm16(orig)
         d_comp = disasm16(comp)
-        diff = list(difflib.unified_diff(d_orig, d_comp, fromfile=f"orig_ovr{args.ovr:02d}", tofile=args.obj.name, lineterm=""))
+        diff = list(difflib.unified_diff(d_orig, d_comp, fromfile=f"orig_{label}", tofile=args.obj.name, lineterm=""))
         if diff:
             print("\n--- Disassembly diff (first 80 lines) ---")
             for line in diff[:80]:

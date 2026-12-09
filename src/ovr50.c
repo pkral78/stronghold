@@ -1,26 +1,9 @@
 #include <string.h>
+#include "globals.h"
 
-typedef unsigned char byte;
-
-typedef struct {
-    byte flag;
-    unsigned long offset;
-    int size;
-} DatEntry;
-
-extern unsigned far g_text_x;
-extern unsigned far g_text_y;
-extern void far * far g_font;
-extern DatEntry far * far g_help_entries[];
-
-extern unsigned far ovr02_draw_line(char *text, void far *font, int w, int color);
-extern void far * far ovr17_load_res(DatEntry far *entry);
-extern void far ovr21_clear_help(void);
-extern byte far ovr28_run_menu(void *items, int count, int a, int b, int c);
-
-void ovr50_print_help(char *text)
+void far ovr50_print_help(char *text)
 {
-    unsigned n;
+    word n;
 
     g_text_x = 19;
     g_text_y = 12;
@@ -35,7 +18,7 @@ void ovr50_print_help(char *text)
     }
 }
 
-void ovr50_show_page(byte page)
+void far ovr50_show_page(byte page)
 {
     char *text;
     void far *raw;
@@ -50,7 +33,7 @@ void ovr50_show_page(byte page)
     }
 }
 
-void ovr50_help_menu(void)
+void far ovr50_help_menu(void)
 {
     byte choice;
     byte done;

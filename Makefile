@@ -1,0 +1,73 @@
+# Stronghold (1993, SSI) — Phase 1 Borland C++ 3.1 / TASM Build & Verification Harness
+# Compiles/assembles reconstructed modules headlessly in DOSBox-X and verifies
+# masked machine-code bytes against original/STRONG.EXE.
+
+BCC    := tools/bcc31.sh
+DIFF   := python3 tools/diff_obj.py
+EXE    := original/STRONG.EXE
+SEGMAP := docs/segment_map.json
+CFLAGS := -ml -2 -Y -G -c -IC:\INCLUDE -ID:\INCLUDE -nC:\BUILD
+RFLAGS := -ml -2 -G -c -IC:\INCLUDE -ID:\INCLUDE -nC:\BUILD
+AFLAGS := /ml /m2
+
+.PHONY: all verify clean \
+        verify-res00 verify-main verify-res02 verify-res03 \
+        verify-ovr00 verify-ovr04 verify-ovr29 verify-ovr50
+
+all: verify
+
+# --- Resident modules (seg[0..3]) ---
+build/RES00.OBJ: src/res00.asm
+	$(BCC) 'TASM $(AFLAGS) C:\SRC\RES00.ASM C:\BUILD\RES00.OBJ'
+
+build/MAIN.OBJ: src/main.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\MAIN.C'
+
+build/RES02.OBJ: src/res02.asm
+	$(BCC) 'TASM $(AFLAGS) C:\SRC\RES02.ASM C:\BUILD\RES02.OBJ'
+
+build/RES03.OBJ: src/res03.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(RFLAGS) C:\SRC\RES03.C'
+
+# --- Overlay modules (OVR_00..OVR_50) ---
+build/OVR00.OBJ: src/ovr00.asm
+	$(BCC) 'TASM $(AFLAGS) C:\SRC\OVR00.ASM C:\BUILD\OVR00.OBJ'
+
+build/OVR04.OBJ: src/ovr04.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR04.C'
+
+build/OVR29.OBJ: src/ovr29.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR29.C'
+
+build/OVR50.OBJ: src/ovr50.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) -O C:\SRC\OVR50.C'
+
+# --- Verification targets ---
+verify-res00: build/RES00.OBJ
+	$(DIFF) build/RES00.OBJ $(EXE) $(SEGMAP) --res 0 --slice 0x264:0x803
+
+verify-main: build/MAIN.OBJ
+	$(DIFF) build/MAIN.OBJ $(EXE) $(SEGMAP) --res 1 --slice 0:0x8c6 | head -n 6
+
+verify-res02: build/RES02.OBJ
+	$(DIFF) build/RES02.OBJ $(EXE) $(SEGMAP) --res 2 --slice 0:0x1c9
+
+verify-res03: build/RES03.OBJ
+	$(DIFF) build/RES03.OBJ $(EXE) $(SEGMAP) --res 3 --slice 0:0x587 | head -n 6
+
+verify-ovr00: build/OVR00.OBJ
+	$(DIFF) build/OVR00.OBJ $(EXE) $(SEGMAP) --ovr 0
+
+verify-ovr04: build/OVR04.OBJ
+	$(DIFF) build/OVR04.OBJ $(EXE) $(SEGMAP) --ovr 4
+
+verify-ovr29: build/OVR29.OBJ
+	$(DIFF) build/OVR29.OBJ $(EXE) $(SEGMAP) --ovr 29
+
+verify-ovr50: build/OVR50.OBJ
+	$(DIFF) build/OVR50.OBJ $(EXE) $(SEGMAP) --ovr 50 | head -n 6
+
+verify: verify-res00 verify-main verify-res02 verify-res03 verify-ovr00 verify-ovr04 verify-ovr29 verify-ovr50
+
+clean:
+	rm -rf build/*.OBJ build/*.obj build/*.LOG build/*.TXT build/*.BAT build/*.CONF

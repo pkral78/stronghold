@@ -1,23 +1,15 @@
-typedef unsigned char byte;
+#include "globals.h"
 
-extern byte g_anim_counts[];
-extern byte g_slot_frame[];
-extern byte g_anim_dirty;
-extern void far * far * far g_anim_ptrs[];
-
-extern void far * far ovr17_alloc(unsigned long size);
-extern void far ovr06_blit(void far *sprite, int a3, int a4, int a5, int a6, int a7, int a8);
-
-void ovr29_init(void)
+void far ovr29_init(void)
 {
     int i;
 
     for (i = 0; i < 3; i++) {
-        g_anim_ptrs[i] = (void far * far *)ovr17_alloc((unsigned long)((unsigned)g_anim_counts[i] * 4));
+        g_anim_ptrs[i] = (void far * far *)ovr17_alloc((dword)((word)g_anim_counts[i] * 4));
     }
 }
 
-void ovr29_draw(int slot, byte anim_type, int a3, int a4, int a5, int a6)
+void far ovr29_draw(int slot, byte anim_type, int a3, int a4, int a5, int a6)
 {
     byte frame;
 
