@@ -23,6 +23,10 @@ char far * far g_class_plural[7]  = {                        /* DGROUP 0x0107 */
 char far * far g_class_singular[7] = {                       /* DGROUP 0x0123 */
     "fighter", "mage", "cleric", "thief", "dwarf", "elf", "halfling"
 };
+char far * far g_class_unit_names[7] = {                     /* DGROUP 0x013f */
+    "fighter unit", "mage unit", "clerical unit", "thief unit",
+    "dwarf unit", "elf unit", "halfling unit"
+};
 dword far * far g_bios_ticks      = (dword far *)0x0040006CUL; /* DGROUP 0x015b */
 byte far       g_sparkle_frame    = 0;                       /* DGROUP 0x015f */
 byte far       g_in_tick_anim     = 0;                       /* DGROUP 0x0160 */
@@ -125,6 +129,12 @@ void far * far g_temp_buf_7e3     = NULL;                    /* DGROUP 0x07e3 */
 void far * far g_temp_buf_7e7     = NULL;                    /* DGROUP 0x07e7 */
 byte far       g_entities_dirty   = 0;                       /* DGROUP 0x07eb */
 byte far       g_in_menu          = 0;                       /* DGROUP 0x0844 */
+byte far       g_fx_suppress_845  = 0;                       /* DGROUP 0x0845 */
+signed char far g_bldg_filter_type = -1;                     /* DGROUP 0x0862 */
+signed char far g_bldg_filter_reg = -1;                      /* DGROUP 0x0863 */
+byte far       g_default_stance[19] = {                      /* DGROUP 0x086e */
+    0, 0, 0, 0, 28, 28, 28, 28, 28, 14, 14, 14, 14, 14, 0, 0, 0, 0, 0
+};
 word far       g_seg11_count      = 0;                       /* DGROUP 0x0881 */
 
 signed char far g_dir_dx[4]       = {  0,  1,  0, -1 };      /* DGROUP 0x0885 */
@@ -139,6 +149,7 @@ dword far      g_ems_bytes        = 0;                       /* DGROUP 0x2a53 */
 void far * far g_scratch_64k      = NULL;                    /* DGROUP 0x2a57 */
 char far *     g_temp_strs[8]     = { NULL };                /* DGROUP 0x2a5b */
 byte           g_temp_str_idx     = 0;                       /* DGROUP 0x2a7b */
+byte far       g_suppress_nav_msg = 0;                       /* DGROUP 0x45b8 */
 byte far       g_game_in_progress = 0;                       /* DGROUP 0x4756 */
 byte far       g_loading_flag     = 0;                       /* DGROUP 0x4757 */
 DatEntry far * far g_lru_head     = NULL;                    /* DGROUP 0x47f6 */
@@ -162,6 +173,14 @@ char far * far g_castle_titles[10][2] = {                    /* DGROUP 0x4955 */
 };
 word far       g_state_4a12       = 0;                       /* DGROUP 0x4a12 */
 word far       g_state_4a14       = 0;                       /* DGROUP 0x4a14 */
+byte far       g_unit_lvl_min[12] = {                        /* DGROUP 0x4aee */
+    0, 2, 3, 4, 5, 6, 11, 16, 20, 26, 31, 36
+};
+byte far       g_unit_lvl_max[12] = {                        /* DGROUP 0x4afa */
+    1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 255
+};
+signed char far g_unit_filter_mode = -1;                     /* DGROUP 0x4b6d */
+signed char far g_unit_filter_reg = -1;                      /* DGROUP 0x4b6e */
 byte far       g_clear_ents_on_draw = 0;                     /* DGROUP 0x564c */
 byte far       g_unit_card_hotkeys = 0;                      /* DGROUP 0x5ce4 */
 RectSeg far    g_side_panel_rect  = { 230, 57, 319, 199, VGA_SEG }; /* DGROUP 0x5ce5 */
@@ -285,6 +304,14 @@ byte far       g_combat_dirty;
 word far       g_combat_msg_seg;
 void far * far g_fli_buf;
 byte far       g_entity_count;
+byte far       g_sun_anim_frame;
+dword far      g_pal_cycle_tick;
+byte far       g_pal_cycle_toggle;
+dword far      g_sun_anim_tick;
+int  far       g_mini_2d_y;
+int  far       g_mini_2d_x;
+int  far       g_view_2d_y;
+int  far       g_view_2d_x;
 byte far       g_bar_state_9016;
 DatEntry far * far g_res_9017;
 void far * far g_ui_sprites_901b[6];

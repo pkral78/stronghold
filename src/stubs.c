@@ -20,13 +20,6 @@ void        far ovr12_draw_entities(void) {}
 void        far ovr12_step_entities(void) {}
 byte        far ovr12_cleric_turn_rank(byte level) { return level; }
 
-/* OVR_13 */
-void far ovr13_tick_fx(void) {}
-void far ovr13_draw_minimap_2d(void) {}
-void far ovr13_draw_overview_map(void) {}
-void far ovr13_click_overview(int x, int y, int btn) { (void)x; (void)y; (void)btn; }
-void far ovr13_click_minimap(int x, int y, int btn) { (void)x; (void)y; (void)btn; }
-
 /* OVR_14 */
 word  far ovr14_get_max_priority(byte party) { (void)party; return 0; }
 int   far ovr14_px_to_priority(int px, byte party) { (void)px; (void)party; return 0; }
@@ -50,15 +43,6 @@ void  far ovr14_refresh_bottom_bar(void) {}
 byte  far ovr14_tile_blocked(int x, int y, byte dir, byte flags)
 { (void)x; (void)y; (void)dir; (void)flags; return 0; }
 
-/* OVR_18 */
-void far ovr18_draw_msg_frame(void) {}
-void far ovr18_update_nav_nodes(void) {}
-void far ovr18_spawn_wave_unit(byte reg_idx, int x, int y, int type)
-{ (void)reg_idx; (void)x; (void)y; (void)type; }
-void far ovr18_place_bldg(int x, int y, byte bldg_id, byte region_idx)
-{ (void)x; (void)y; (void)bldg_id; (void)region_idx; }
-byte far ovr18_tile_occupied(int x, int y) { (void)x; (void)y; return 0; }
-
 /* OVR_21 */
 void far       ovr21_reset_kingdom_ui(void) {}
 void far       ovr21_enter_card_mode(void) {}
@@ -76,6 +60,7 @@ void far       ovr21_clear_help(void) {}
 
 /* OVR_22 */
 void far ovr22_init_region_ai(byte reg_idx) { (void)reg_idx; }
+void far ovr22_expand_border(byte reg_idx, byte far *flag_ptr) { (void)reg_idx; (void)flag_ptr; }
 byte far ovr22_reveal_tile(byte x, byte y) { (void)x; (void)y; return 0; }
 
 /* OVR_23 */
@@ -110,10 +95,6 @@ void far ovr27_resolve_spell_hit(void far *atk, int def_idx) { (void)atk; (void)
 byte far ovr27_saving_throw(void far *ent, int save_type) { (void)ent; (void)save_type; return 0; }
 byte far ovr27_drain_levels(void far *atk, void far *def, int levels)
 { (void)atk; (void)def; (void)levels; return 0; }
-
-/* OVR_34 */
-void far ovr34_clear_command_mode(void) {}
-void far ovr34_command_region(byte party) { (void)party; }
 
 /* OVR_45 */
 byte far       ovr45_get_tile_bldg(int x, int y) { (void)x; (void)y; return 0; }
