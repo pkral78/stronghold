@@ -317,7 +317,9 @@ void  far ovr14_main_menu(void);                                  /* thunk 00 @ 
 dword far ovr14_elapsed_ticks(dword start_tick);                  /* thunk 04 @ 082f */
 void  far ovr14_focus_party(byte party, int flag);                /* thunk 05 @ 18fe */
 
-/* OVR_15: Combat checks */
+/* OVR_15: Combat checks & unit animation table loader */
+void far ovr15_alloc_anim_tables(void);                           /* thunk 08 @ 0462 */
+void far ovr15_load_unit_anims(char pack_mode);                   /* thunk 09 @ 047b */
 byte far ovr15_battle_active(void);                               /* thunk 11 @ 288b */
 
 /* OVR_16: Dialog & text input UI */
@@ -396,9 +398,21 @@ void far            ovr20_pack_bldg_pair(int lbm1_id, int lbm2_id, int base_row)
 /* OVR_37: Palette & stat helpers */
 DatEntry far * far  ovr37_unpack_palette(void far *src, byte far *pal_out); /* thunk 03 @ 058d */
 
-/* OVR_44: STRONG.DAT sequential directory cursor & asset manifest */
+/* OVR_44: STRONG.DAT sequential directory cursor & master asset manifest */
 DatEntry far * far  ovr44_next_dat_entry(void);                   /* thunk 00 @ 0000 */
+void far            ovr44_load_bldg_a(int base_row);              /* thunk 03 @ 009b */
+void far            ovr44_load_bldg_ab(int base_row);             /* thunk 02 @ 01c5 */
 void far            ovr44_init_dat(char pack_mode);               /* thunk 01 @ 02f7 */
+void far            ovr44_init_lru_list(void);                    /* thunk 04 @ 733c */
+
+/* OVR_46: Building sprite asset manifest (part 2) */
+void far            ovr46_load_buildings(char pack_mode);         /* thunk 00 @ 0000 */
+
+/* OVR_48: Help text, UI, terrain & audio asset manifest (part 3) */
+void far            ovr48_load_help_texts(char pack_mode);        /* thunk 03 @ 0000 */
+void far            ovr48_load_assets(char pack_mode);            /* thunk 00 @ 0086 */
+void far            ovr48_pack_bldg_col1(int base_row, int lbm1, int lbm2); /* thunk 01 @ 3e84 */
+void far            ovr48_load_bldg_col1(int base_row);           /* thunk 02 @ 43f1 */
 
 /* OVR_21: Kingdom UI */
 void far       ovr21_reset_kingdom_ui(void);                      /* thunk 09 @ 0000 */

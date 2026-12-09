@@ -94,6 +94,7 @@ extern byte far       g_suppress_msgs;       /* DGROUP 0x7144 */
 extern byte           g_cursor_drawn;        /* DGROUP 0x78e0 */
 extern byte           g_cursor_busy;         /* DGROUP 0x78e1 */
 extern byte           g_mouse_clicked;       /* DGROUP 0x78e2 */
+extern DatEntry far * far g_res_8938;        /* DGROUP 0x8938 */
 extern byte far       g_party_mode;          /* DGROUP 0x896f */
 extern char far * far g_argv1;               /* DGROUP 0x8972 */
 extern char far * far g_argv0;               /* DGROUP 0x8976 */
@@ -112,18 +113,28 @@ extern word far       g_tile_def_count;      /* DGROUP 0x8999 (DAT_2ca3_0069) */
 extern int  far       g_map_seed_x;          /* DGROUP 0x899d */
 extern int  far       g_map_seed_y;          /* DGROUP 0x899f */
 extern byte far       g_pal_hdr[8];          /* DGROUP 0x89a1 */
+extern DatEntry far * far g_res_89a9[9];     /* DGROUP 0x89a9 */
 extern byte far       g_party_flag_9b;       /* DGROUP 0x899b */
 extern byte far       g_map_overlay_mode;    /* DGROUP 0x899c */
 extern void far * far g_backdrop_sprite;     /* DGROUP 0x89cd (DAT_2ca3_009d) */
+extern void far * far g_portrait_sprites[8]; /* DGROUP 0x89d1 (-0x762f) */
 extern void far * far g_bottom_bar_sprite;   /* DGROUP 0x89f1 (DAT_2ca3_00c1) */
+extern DatEntry far * far g_res_89f5[3];     /* DGROUP 0x89f5 */
 extern void far * far g_msg_box_sprite;      /* DGROUP 0x8a01 */
 extern signed char far * far g_map_elev;     /* DGROUP 0x8a05 (DAT_2ca3_00d5) */
 extern word far * far g_map_flags;           /* DGROUP 0x8a09 (DAT_2ca3_00d9) */
 extern word far * far g_map_objs;            /* DGROUP 0x8a0d (DAT_2ca3_00dd) */
+extern DatEntry far * far g_res_8a11;        /* DGROUP 0x8a11 */
 extern void far * far g_font_4;              /* DGROUP 0x8a19 */
 extern void far * far g_font_3;              /* DGROUP 0x8a1d */
 extern void far * far g_font_2;              /* DGROUP 0x8a21 */
 extern void far * far g_font;                /* DGROUP 0x8a25 */
+extern DatEntry far * far g_ui_strip_8a29[32]; /* DGROUP 0x8a29 */
+extern DatEntry far * far g_ui_strip_8aa9[24]; /* DGROUP 0x8aa9 */
+extern DatEntry far * far g_ui_strip_8b09[23]; /* DGROUP 0x8b09 */
+extern DatEntry far * far g_ui_strip_8b65[4];  /* DGROUP 0x8b65 */
+extern DatEntry far * far g_ui_strip_8b75[4];  /* DGROUP 0x8b75 */
+extern DatEntry far * far g_res_8b85;        /* DGROUP 0x8b85 */
 extern int  far       g_mouse_y;             /* DGROUP 0x8b8a */
 extern int  far       g_mouse_x;             /* DGROUP 0x8b8c */
 extern byte far * far g_cursor_sprites[4];   /* DGROUP 0x8b8e */
@@ -155,6 +166,8 @@ extern word far       g_proj_row_start[9];   /* DGROUP 0x8eea (DAT_2ca3_05ba) */
 extern int  far       g_proj_y_top[9];       /* DGROUP 0x8efc (DAT_2ca3_05cc) */
 extern int  far       g_proj_y_bot[9];       /* DGROUP 0x8f0e (-0x70f2) */
 extern word far       g_proj_sq_count;       /* DGROUP 0x8f20 (DAT_2ca3_05f0) */
+extern DatEntry far * far g_season_pals[9];  /* DGROUP 0x8f24 */
+extern DatEntry far * far g_sky_banners[18]; /* DGROUP 0x8f48 */
 extern int  far       g_dig_playing;         /* DGROUP 0x8f92 */
 extern DatEntry far * far g_drv_cmidpak;     /* DGROUP 0x8f94 */
 extern DatEntry far * far g_drv_midpak_ad;   /* DGROUP 0x8f98 */
@@ -162,6 +175,9 @@ extern DatEntry far * far g_midi_drv_entries[11]; /* DGROUP 0x8f9c */
 extern DatEntry far * far g_dig_drv_entries[11];  /* DGROUP 0x8fc8 */
 extern byte far       g_entity_count;        /* DGROUP 0x8ffe */
 extern byte far       g_bar_state_9016;      /* DGROUP 0x9016 (DAT_2ca3_06e6) */
+extern DatEntry far * far g_res_9017;        /* DGROUP 0x9017 */
+extern void far * far g_ui_sprites_901b[6];  /* DGROUP 0x901b (-0x6fe5) */
+extern void far * far g_ui_sprites_9033[12]; /* DGROUP 0x9033 (-0x6fcd) */
 extern word far       g_world_state_9067;    /* DGROUP 0x9067 (DAT_2ca3_0737) */
 extern word far       g_world_state_9069;    /* DGROUP 0x9069 (DAT_2ca3_0739) */
 extern word far       g_world_state_906b;    /* DGROUP 0x906b (DAT_2ca3_073b) */
@@ -178,9 +194,12 @@ extern byte far       g_world_flag_909b;     /* DGROUP 0x909b (DAT_2ca3_076b) */
 extern word far       g_difficulty;          /* DGROUP 0x909d (DAT_2ca3_076d) */
 extern void far * far g_hud_frame_sprite;    /* DGROUP 0x909f (DAT_2ca3_076f) */
 extern void far * far g_hud_overlay_sprite;  /* DGROUP 0x90a3 (DAT_2ca3_0773) */
+extern DatEntry far * far g_res_90a8;        /* DGROUP 0x90a8 */
 extern byte far       g_overview_unlocked;   /* DGROUP 0x90ae */
+extern DatEntry far * far g_demo_save_entry; /* DGROUP 0x90b0 */
 extern int  far       g_dat_out_fd;          /* DGROUP 0x90b4 */
 extern word far       g_dat_count;           /* DGROUP 0x90b6 */
+extern DatEntry far * far g_dat_cursor;      /* DGROUP 0x90b8 */
 extern DatEntry far * far g_dat_entries;     /* DGROUP 0x90bc */
 extern DatEntry far * far g_font_entry_3;    /* DGROUP 0x90c0 */
 extern DatEntry far * far g_font_entry_2;    /* DGROUP 0x90c4 */
@@ -192,11 +211,18 @@ extern byte far       g_world_flag_90e3;     /* DGROUP 0x90e3 (DAT_2ca3_07b3) */
 extern byte far       g_world_flag_90e4;     /* DGROUP 0x90e4 (DAT_2ca3_07b4) */
 extern byte far       g_world_flag_90e5;     /* DGROUP 0x90e5 (DAT_2ca3_07b5) */
 extern byte far       g_temp_alloc_count;    /* DGROUP 0x90e6 (DAT_2ca3_07b6) */
+extern DatEntry far * far g_ui_strip_90ee[5];  /* DGROUP 0x90ee */
+extern DatEntry far * far g_ui_strip_9102[8];  /* DGROUP 0x9102 */
+extern DatEntry far * far g_ui_strip_9122[7];  /* DGROUP 0x9122 */
+extern DatEntry far * far g_ui_strip_913e[7];  /* DGROUP 0x913e */
+extern DatEntry far * far g_ui_strip_915a[17]; /* DGROUP 0x915a */
+extern DatEntry far * far g_ui_strip_919e[14]; /* DGROUP 0x919e */
 extern byte far       g_world_flag_91df;     /* DGROUP 0x91df (DAT_2ca3_08af) */
 extern word far       g_world_state_91e2;    /* DGROUP 0x91e2 (DAT_2ca3_08b2) */
 extern word far       g_world_state_91e4;    /* DGROUP 0x91e4 (DAT_2ca3_08b4) */
 extern word far       g_world_state_91e6;    /* DGROUP 0x91e6 (DAT_2ca3_08b6) */
 extern void far * far g_map_extra;           /* DGROUP 0x91e8 (DAT_2ca3_08b8) */
+extern DatEntry far * far g_ui_strip_91ec[4];  /* DGROUP 0x91ec */
 extern byte far       g_dialog_cancelled;    /* DGROUP 0x91fc (DAT_2ca3_08cc) */
 extern byte far       g_world_flag_9210;     /* DGROUP 0x9210 (DAT_2ca3_08e0) */
 extern char far       g_orig_cwd[80];        /* DGROUP 0x9212 */
@@ -207,11 +233,17 @@ extern word far       g_heap_end;            /* DGROUP 0x9262 (DAT_2ca3_0932) */
 extern word far       g_heap_start;          /* DGROUP 0x9264 (DAT_2ca3_0934) */
 extern word far       g_lru_min_seg;         /* DGROUP 0x9266 (DAT_2ca3_0936) */
 extern void far * far g_glyph_7f_sprite;     /* DGROUP 0x9268 */
+extern DatEntry far * far g_res_926c[7];     /* DGROUP 0x926c */
+extern DatEntry far * far g_res_929c[3];     /* DGROUP 0x929c */
 extern word far       g_world_state_92c6;    /* DGROUP 0x92c6 (DAT_2ca3_0996) */
 extern word far       g_world_state_92c8;    /* DGROUP 0x92c8 (DAT_2ca3_0998) */
 extern word far       g_world_state_92ca;    /* DGROUP 0x92ca (DAT_2ca3_099a) */
 extern byte far       g_world_state_92cc;    /* DGROUP 0x92cc (DAT_2ca3_099c) */
 extern byte far       g_world_arr_92cd[2];   /* DGROUP 0x92cd */
+extern DatEntry far * far g_scene_sprites[31]; /* DGROUP 0x92d0 */
+extern DatEntry far * far g_res_9358[5];     /* DGROUP 0x9358 */
+extern DatEntry far * far g_res_9374;        /* DGROUP 0x9374 */
+extern DatEntry far * far g_res_937c[3];     /* DGROUP 0x937c */
 extern int            g_click_y;             /* DGROUP 0x938c */
 extern int            g_click_x;             /* DGROUP 0x938e */
 extern DatEntry far * far g_help_entries[];  /* DGROUP 0x9390 */
@@ -228,6 +260,7 @@ extern word far          g_terrain_y[];                 /* seg[8]  06b3:034c */
 extern void far * far    g_snd_entries[138];            /* seg[9]  06f4:0000 */
 extern DisplayEntity far g_entities[];                  /* seg[10] 0726:0000 */
 extern byte far          g_tile_class_tbl[];            /* seg[12] 095d:011b (stride 0x27) */
+extern byte far          g_bldg_anim_flags[248][3];     /* seg[12] 095d:3f48 (0x2e8 bytes) */
 extern void far * far    g_bldg_sprites_b[][3];         /* seg[12] 095d:4230 */
 extern void far * far    g_bldg_sprites_a[][3];         /* seg[12] 095d:4dd0 */
 extern char far * far    g_file_names[544];             /* seg[13] 0ef4:0000 */

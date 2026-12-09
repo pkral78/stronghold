@@ -15,7 +15,8 @@ AFLAGS := /ml /m2
         verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
         verify-ovr11 verify-ovr17 verify-ovr20 verify-ovr29 \
-        verify-ovr31 verify-ovr32 verify-ovr50
+        verify-ovr31 verify-ovr32 verify-ovr44 verify-ovr46 \
+        verify-ovr48 verify-ovr50
 
 all: verify
 
@@ -75,6 +76,15 @@ build/OVR31.OBJ: src/ovr31.c include/strong.h include/globals.h
 build/OVR32.OBJ: src/ovr32.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR32.C'
 
+build/OVR44.OBJ: src/ovr44.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR44.C'
+
+build/OVR46.OBJ: src/ovr46.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR46.C'
+
+build/OVR48.OBJ: src/ovr48.c include/strong.h include/globals.h
+	$(BCC) 'BCC $(CFLAGS) C:\SRC\OVR48.C'
+
 build/OVR50.OBJ: src/ovr50.c include/strong.h include/globals.h
 	$(BCC) 'BCC $(CFLAGS) -O C:\SRC\OVR50.C'
 
@@ -133,6 +143,15 @@ verify-ovr31: build/OVR31.OBJ
 verify-ovr32: build/OVR32.OBJ
 	$(DIFF) build/OVR32.OBJ $(EXE) $(SEGMAP) --ovr 32 | head -n 6
 
+verify-ovr44: build/OVR44.OBJ
+	$(DIFF) build/OVR44.OBJ $(EXE) $(SEGMAP) --ovr 44 | head -n 6
+
+verify-ovr46: build/OVR46.OBJ
+	$(DIFF) build/OVR46.OBJ $(EXE) $(SEGMAP) --ovr 46 | head -n 6
+
+verify-ovr48: build/OVR48.OBJ
+	$(DIFF) build/OVR48.OBJ $(EXE) $(SEGMAP) --ovr 48 | head -n 6
+
 verify-ovr50: build/OVR50.OBJ
 	$(DIFF) build/OVR50.OBJ $(EXE) $(SEGMAP) --ovr 50 | head -n 6
 
@@ -140,7 +159,8 @@ verify: verify-res00 verify-main verify-res02 verify-res03 \
         verify-ovr00 verify-ovr02 verify-ovr03 verify-ovr04 \
         verify-ovr06 verify-ovr07 verify-ovr08 verify-ovr09 \
         verify-ovr11 verify-ovr17 verify-ovr20 verify-ovr29 \
-        verify-ovr31 verify-ovr32 verify-ovr50
+        verify-ovr31 verify-ovr32 verify-ovr44 verify-ovr46 \
+        verify-ovr48 verify-ovr50
 
 clean:
 	rm -rf build/*.OBJ build/*.obj build/*.LOG build/*.TXT build/*.BAT build/*.CONF
