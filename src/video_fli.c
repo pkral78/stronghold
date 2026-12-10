@@ -112,7 +112,7 @@ u8 video_fli_play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
     for (frame = 0; frame < (u16)(hdr.frames - 1U); frame++) {
         for (;;) {
             if (plat_kbhit()) {
-                key = ovr01_wait_debug_key();
+                key = input_wait_debug_key();
                 if (key == 0x011BU) {
                     aborted = 2;
                 }

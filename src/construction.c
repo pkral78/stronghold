@@ -71,8 +71,8 @@ void build_refresh_sprites(void)
             i8 amb;
 
             for (i = -2; i <= 1; i++) {
-                obj = ovr45_get_tile_obj((i16)(g_map_seed_y + i), g_map_seed_x);
-                bldg_id = ovr45_get_tile_bldg((i16)(g_map_seed_y + i), g_map_seed_x);
+                obj = build_menu_get_tile_obj((i16)(g_map_seed_y + i), g_map_seed_x);
+                bldg_id = build_menu_get_tile_bldg((i16)(g_map_seed_y + i), g_map_seed_x);
                 owner = g_tile_defs[obj].region_idx;
                 if (obj >= 0xF8U && owner != 0xFFU &&
                     g_regions[owner]->side == 0 &&
@@ -456,7 +456,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
             build_flood_tile(x, y);
         }
         if (g_bldg_defs[old_bldg].wall_flags == 4) {
-            if (ovr45_get_tile_bldg((i16)(x - 1), y) == 0 &&
+            if (build_menu_get_tile_bldg((i16)(x - 1), y) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 8U) != 0) {
                 build_mark_view_ents_dirty((i16)(x - 1), y);
                 build_flood_tile((i16)(x - 1), y);
@@ -464,7 +464,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
                 build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
                 build_update_wall_tile((i16)(x - 2), y);
             }
-            if (ovr45_get_tile_bldg((i16)(x + 1), y) == 0 &&
+            if (build_menu_get_tile_bldg((i16)(x + 1), y) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 0x10U) != 0) {
                 build_mark_view_ents_dirty((i16)(x + 1), y);
                 build_flood_tile((i16)(x + 1), y);
@@ -473,7 +473,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
                 build_update_wall_tile((i16)(x + 2), y);
             }
         } else if (g_bldg_defs[old_bldg].wall_flags == 8) {
-            if (ovr45_get_tile_bldg(x, (i16)(y - 1)) == 0 &&
+            if (build_menu_get_tile_bldg(x, (i16)(y - 1)) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 8U) != 0) {
                 build_mark_view_ents_dirty(x, (i16)(y - 1));
                 build_flood_tile(x, (i16)(y - 1));
@@ -481,7 +481,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
                 build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
                 build_update_wall_tile(x, (i16)(y - 2));
             }
-            if (ovr45_get_tile_bldg(x, (i16)(y + 1)) == 0 &&
+            if (build_menu_get_tile_bldg(x, (i16)(y + 1)) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 0x10U) != 0) {
                 build_mark_view_ents_dirty(x, (i16)(y + 1));
                 build_flood_tile(x, (i16)(y + 1));
@@ -873,40 +873,40 @@ u8 build_check_special(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
         return 0;
     }
     if (prop == 1) {
-        nb = ovr45_get_tile_bldg(x, (i16)(y - 1));
+        nb = build_menu_get_tile_bldg(x, (i16)(y - 1));
         if (g_bldg_defs[nb].wall_flags == 2) {
             build_finish(x, y, (u8)(bldg_id + 2U), reg_idx);
         } else {
             build_finish(x, y, bldg_id, reg_idx);
         }
-        nb = ovr45_get_tile_bldg((i16)(x - 1), y);
+        nb = build_menu_get_tile_bldg((i16)(x - 1), y);
         if (g_bldg_defs[nb].wall_flags == 2) {
             build_finish((i16)(x - 1), y, (u8)(nb + 1U), reg_idx);
         }
         return 1;
     }
     if (prop == 2) {
-        nb = ovr45_get_tile_bldg((i16)(x + 1), y);
+        nb = build_menu_get_tile_bldg((i16)(x + 1), y);
         if (g_bldg_defs[nb].wall_flags == 1) {
             build_finish(x, y, (u8)(bldg_id + 1U), reg_idx);
         } else {
             build_finish(x, y, bldg_id, reg_idx);
         }
-        nb = ovr45_get_tile_bldg(x, (i16)(y + 1));
+        nb = build_menu_get_tile_bldg(x, (i16)(y + 1));
         if (g_bldg_defs[nb].wall_flags == 1) {
             build_finish(x, (i16)(y + 1), (u8)(nb + 2U), reg_idx);
         }
         return 1;
     }
     if (prop == 0x21U) {
-        nb = ovr45_get_tile_bldg((i16)(x - 1), y);
+        nb = build_menu_get_tile_bldg((i16)(x - 1), y);
         if (g_bldg_defs[nb].wall_flags == 2) {
             build_finish((i16)(x - 1), y, (u8)(nb + 1U), reg_idx);
         }
         return 0;
     }
     if (prop == 0x22U) {
-        nb = ovr45_get_tile_bldg(x, (i16)(y + 1));
+        nb = build_menu_get_tile_bldg(x, (i16)(y + 1));
         if (g_bldg_defs[nb].wall_flags == 1) {
             build_finish(x, (i16)(y + 1), (u8)(nb + 2U), reg_idx);
         }

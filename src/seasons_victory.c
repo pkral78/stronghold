@@ -30,7 +30,7 @@ u8 victory_promote_castle(u8 is_growth)
     u8 won;
     u8 reg_idx;
 
-    reg_idx = ovr21_find_player_region();
+    reg_idx = kingdom_find_player_region();
     if (reg_idx == 0xFFU) {
         return 0;
     }
@@ -67,12 +67,12 @@ u8 victory_promote_castle(u8 is_growth)
         audio_stop_all();
         g_midi_loop_track = 0x54;
         audio_play_music(0x54, 0);
-        ovr38_enter_victory();
+        highscores_record();
         cursor_hide(&g_screen_rect);
-        ovr33_draw_card_bg();
+        unit_card_draw_bg();
         msg_show_vga("Your may continue playing, but your score will not be recorded.");
-        ovr38_leave_victory();
-        ovr28_redraw_world();
+        highscores_show();
+        menu_redraw_world();
         view_redraw_all();
         cursor_show(&g_screen_rect);
         audio_stop_all();
@@ -140,9 +140,9 @@ void victory_check_castle_growth(void)
     u8 reg_idx;
 
     victory_count_player_buildings();
-    reg_idx = ovr21_find_player_region();
+    reg_idx = kingdom_find_player_region();
     if (reg_idx != 0xFFU && g_regions[reg_idx]->castle_rank < 9) {
-        if ((u16)victory_needed_popularity() <= ovr21_get_popularity()) {
+        if ((u16)victory_needed_popularity() <= kingdom_get_popularity()) {
             if (victory_needed_buildings() <= g_player_bldg_count) {
                 if (victory_promote_castle(1)) {
                     g_growth_promotions++;
@@ -157,7 +157,7 @@ u16 victory_needed_buildings(void)
 {
     u8 reg_idx;
 
-    reg_idx = ovr21_find_player_region();
+    reg_idx = kingdom_find_player_region();
     if (reg_idx == 0xFFU) {
         return 0;
     }
@@ -174,7 +174,7 @@ u8 victory_needed_popularity(void)
     Region *reg;
     u8 lvl;
 
-    reg_idx = ovr21_find_player_region();
+    reg_idx = kingdom_find_player_region();
     if (reg_idx == 0xFFU) {
         return 100;
     }

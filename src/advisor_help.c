@@ -10,7 +10,7 @@ static const char *s_all_well_fmt =
     "We thank you for all you have done to help your people.";
 
 /* Loads and NUL-terminates help/speech text `idx` from STRONG.DAT. */
-char *ovr39_load_help_text(u8 idx)
+char *advisor_load_text(u8 idx)
 {
     void *src;
     char *dst;
@@ -33,11 +33,11 @@ char *ovr39_load_help_text(u8 idx)
 }
 
 /* Returns "lord" or "lady" according to the player's gender. */
-char *ovr39_lord_title(void)
+char *advisor_lord_title(void)
 {
     u8 reg_idx;
 
-    reg_idx = ovr21_find_player_region();
+    reg_idx = kingdom_find_player_region();
     if (reg_idx == 0xFFU || g_regions[reg_idx]->gender == 0) {
         return "lord";
     }
@@ -45,15 +45,15 @@ char *ovr39_lord_title(void)
 }
 
 /* Scans up to 4 tiles left to locate a multi-tile building object. */
-u16 ovr39_find_tile_bldg(i16 x, i16 y)
+u16 advisor_find_tile_bldg(i16 x, i16 y)
 {
     u8 off;
     u8 bldg_id;
 
     for (off = 0; off <= 3U; off++) {
-        bldg_id = ovr45_get_tile_bldg((i16)(x - (i16)off), y);
+        bldg_id = build_menu_get_tile_bldg((i16)(x - (i16)off), y);
         if (bldg_id != 0 && off < g_bldg_defs[bldg_id].width_tiles) {
-            return ovr45_get_tile_obj((i16)(x - (i16)off), y);
+            return build_menu_get_tile_obj((i16)(x - (i16)off), y);
         }
     }
     return 0;
@@ -61,7 +61,7 @@ u16 ovr39_find_tile_bldg(i16 x, i16 y)
 
 /* Evaluates local neighborhood tiles and region housing/food/jobs/
  * gold deficits to display a citizen feedback message on the card. */
-void ovr39_draw_banner_crest(u8 reg_idx)
+void advisor_speak_neighborhood(u8 reg_idx)
 {
     char msg[701];
     char *fmt;
@@ -91,7 +91,7 @@ void ovr39_draw_banner_crest(u8 reg_idx)
     for (pass = 0; pass < 4U; pass++) {
         for (dx = -2; dx < 2; dx++) {
             if (build_find_at((i16)(map_x + dx), g_map_seed_x) == -1) {
-                obj = ovr39_find_tile_bldg((i16)(map_x + dx), g_map_seed_x);
+                obj = advisor_find_tile_bldg((i16)(map_x + dx), g_map_seed_x);
                 td = &g_tile_defs[obj];
                 bldg_id = td->bldg_id;
                 owner = td->region_idx;
@@ -102,31 +102,31 @@ void ovr39_draw_banner_crest(u8 reg_idx)
                     g_regions[owner]->side == 0 &&
                     td->condition < 8) {
                     if ((g_bldg_defs[bldg_id].flags & 0x80U) == 0) {
-                        fmt = ovr39_load_help_text(8);
+                        fmt = advisor_load_text(8);
                     } else {
-                        fmt = ovr39_load_help_text(9);
+                        fmt = advisor_load_text(9);
                     }
-                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
                     return;
                 }
                 if (pass == 1 && obj < 0xF8U &&
                     (g_bldg_defs[bldg_id].flags & 0x02U) != 0) {
-                    fmt = ovr39_load_help_text(10);
-                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                    fmt = advisor_load_text(10);
+                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
                     return;
                 }
                 if (pass == 2 && obj < 0xF8U &&
                     (g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
-                    fmt = ovr39_load_help_text(11);
-                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                    fmt = advisor_load_text(11);
+                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
                     return;
                 }
-                if (pass == 3 && ovr45_is_clear_land((i16)(map_x + dx), g_map_seed_x)) {
-                    fmt = ovr39_load_help_text(12);
-                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                if (pass == 3 && build_menu_is_clear_land((i16)(map_x + dx), g_map_seed_x)) {
+                    fmt = advisor_load_text(12);
+                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
                     return;
                 }
@@ -234,25 +234,25 @@ void ovr39_draw_banner_crest(u8 reg_idx)
     }
 
     if (housing_need != 0 && housing_need >= jobs_need && housing_need >= food_need) {
-        fmt = ovr39_load_help_text((u8)(housing_need + 18));
-        ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+        fmt = advisor_load_text((u8)(housing_need + 18));
+        unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
         res_free(fmt);
     } else if (jobs_need != 0 && jobs_need >= food_need) {
-        fmt = ovr39_load_help_text((u8)(jobs_need + 13));
-        ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+        fmt = advisor_load_text((u8)(jobs_need + 13));
+        unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
         res_free(fmt);
     } else if (food_need != 0) {
-        fmt = ovr39_load_help_text((u8)(food_need + 23));
-        ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+        fmt = advisor_load_text((u8)(food_need + 23));
+        unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
         res_free(fmt);
     } else {
-        ovr33_card_msg(res_sprintf(msg, s_all_well_fmt, ovr39_lord_title()));
+        unit_card_msg(res_sprintf(msg, s_all_well_fmt, advisor_lord_title()));
     }
 }
 
 /* --- In-game help / manual viewer --- */
 
-void ovr50_print_help(char *text)
+void help_print_text(char *text)
 {
     u16 n;
 
@@ -271,7 +271,7 @@ void ovr50_print_help(char *text)
     plat_video_present();
 }
 
-void ovr50_show_page(u8 page)
+void help_show_page(u8 page)
 {
     char *text;
     void *raw;
@@ -282,11 +282,11 @@ void ovr50_show_page(u8 page)
     text = (char *)raw;
     if (len != 0U) {
         text[len - 1U] = '\0';
-        ovr50_print_help(text);
+        help_print_text(text);
     }
 }
 
-void ovr50_help_menu(void)
+void help_run_menu(void)
 {
     u8 choice;
     u8 done;
@@ -295,9 +295,9 @@ void ovr50_help_menu(void)
 
     page = 0;
     do {
-        ovr21_enter_card_mode();
-        ovr50_show_page(page);
-        choice = ovr28_run_menu(items, 9, NULL, 0);
+        kingdom_enter_card_mode();
+        help_show_page(page);
+        choice = menu_run(items, 9, NULL, 0);
         if (choice == 9 || choice == 0) {
             done = 1;
         } else {

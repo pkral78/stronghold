@@ -953,7 +953,7 @@ u8 unit_roll_level_hp(Unit *unit)
     }
 
     if (unit->level <= 9) {
-        hp = (i16)((i16)ovr21_roll_dice(1, (i16)die) + (i16)ent_get_stat_mod(unit->region_idx, 4));
+        hp = (i16)((i16)lord_roll_dice(1, (i16)die) + (i16)ent_get_stat_mod(unit->region_idx, 4));
     } else {
         hp = (i16)post9;
     }

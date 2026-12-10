@@ -12,7 +12,7 @@
 static char *s_people_word[2] = { "person", "people" };
 static u8 s_train_max_lvl[3] = { 8, 12, 36 };
 
-void ovr47_debug_info(void)
+void inspector_debug_expand_all(void)
 {
     u8 reg;
     u8 dirty;
@@ -29,7 +29,7 @@ void ovr47_debug_info(void)
     }
 }
 
-void ovr47_open_tab(i16 tab)
+void inspector_open_tab(i16 tab)
 {
     char *done_item[1];
     char *confirm_items[2];
@@ -74,8 +74,8 @@ void ovr47_open_tab(i16 tab)
     build_slot = 0xFF;
     owner_reg = 0xFF;
     x = (i16)(g_map_seed_y + (int)slot - 2);
-    bldg_id = ovr45_find_bldg_origin(&x);
-    tile_idx = ovr45_get_tile_obj(x, g_map_seed_x);
+    bldg_id = build_menu_find_bldg_origin(&x);
+    tile_idx = build_menu_get_tile_obj(x, g_map_seed_x);
     td = &g_tile_defs[tile_idx];
     if (td->region_idx != 0xFF) {
         owner_reg = td->region_idx;
@@ -95,7 +95,7 @@ void ovr47_open_tab(i16 tab)
         audio_play_music((u8)(res_rand_range(2) + 0x3FU), 0);
     }
 
-    builder_res = (i8)ovr45_find_builder_party(g_map_seed_y, g_map_seed_x,
+    builder_res = (i8)build_menu_find_builder_party(g_map_seed_y, g_map_seed_x,
                                                &unit_idx, &multi, (char)owner_reg);
     if (builder_res == -1) {
         view_refresh_panels();
@@ -106,7 +106,7 @@ void ovr47_open_tab(i16 tab)
         if (build_slot == 0xFF) {
             if (td->region_idx == 0xFF) {
                 if (bldg_id == 0) {
-                    water_kind = ovr45_tile_water_class(x, g_map_seed_x);
+                    water_kind = build_menu_tile_water_class(x, g_map_seed_x);
                 } else {
                     water_kind = 0;
                 }
@@ -128,10 +128,10 @@ void ovr47_open_tab(i16 tab)
                 strcpy(msg_buf,
                        res_fmt_temp("%s (%u/%u): Held by %s.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                      (unsigned)ovr45_scale_eighth(td->condition, g_bldg_defs[bldg_id].durability),
+                                      (unsigned)build_menu_scale_eighth(td->condition, g_bldg_defs[bldg_id].durability),
                                       (unsigned)g_bldg_defs[bldg_id].durability,
                                       g_regions[td->region_idx]->name));
-                if (ovr47_bldg_needs_guard((i16)tile_idx) != 0) {
+                if (inspector_bldg_needs_guard((i16)tile_idx) != 0) {
                     strcat(msg_buf, " Home a unit here to halt damage.");
                 }
             }
@@ -143,21 +143,21 @@ void ovr47_open_tab(i16 tab)
                    res_fmt_temp("%s: %d%% complete. Owned by %s.",
                                   unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                   pct,
-                                  ovr45_fit_text(owner_buf, g_regions[q->region_idx]->name,
+                                  build_menu_fit_text(owner_buf, g_regions[q->region_idx]->name,
                                                  g_font, 185, 2)));
         }
-        choice = ovr28_run_paged_menu_0(done_item, 1, msg_buf);
+        choice = menu_run_paged_0(done_item, 1, msg_buf);
         (void)choice;
     } else if (build_slot == 0xFF) {
         if ((g_bldg_defs[bldg_id].flags & 0x0002U) != 0 && tile_idx < 0xF8U) {
-            ovr45_excavate_menu(multi, bldg_id, (i16)unit_idx, x, &dirty);
+            build_menu_excavate(multi, bldg_id, (i16)unit_idx, x, &dirty);
         } else if ((g_bldg_defs[bldg_id].flags & 0x0020U) != 0 && tile_idx < 0xF8U) {
-            ovr45_forest_menu(multi, bldg_id, (i16)unit_idx, x, &dirty);
+            build_menu_forest(multi, bldg_id, (i16)unit_idx, x, &dirty);
         } else if (bldg_id == 0) {
-            ovr45_build_menu((i16)(g_map_seed_y + (int)slot - 2), g_map_seed_x,
+            build_menu_open((i16)(g_map_seed_y + (int)slot - 2), g_map_seed_x,
                              unit_idx, (char)builder_res, multi);
         } else {
-            ovr47_inspect_bldg((u8)slot, &dirty, (i16)unit_idx, x, g_map_seed_x, multi);
+            inspector_inspect_bldg((u8)slot, &dirty, (i16)unit_idx, x, g_map_seed_x, multi);
         }
     } else {
         qidx = g_view_build_slots[build_slot];
@@ -188,9 +188,9 @@ void ovr47_open_tab(i16 tab)
                 strcpy(msg_buf,
                        res_fmt_temp("Clearing of land: %d%% complete. Owned by %s. Active party is %s the %s.",
                                       pct,
-                                      ovr45_fit_text(owner_buf, g_regions[q->region_idx]->name,
+                                      build_menu_fit_text(owner_buf, g_regions[q->region_idx]->name,
                                                      g_font, 74, 2),
-                                      ovr45_fit_text(active_buf, g_regions[ureg]->name,
+                                      build_menu_fit_text(active_buf, g_regions[ureg]->name,
                                                      g_font, 74, 3),
                                       region_get_class_name(ureg)));
             } else {
@@ -198,15 +198,15 @@ void ovr47_open_tab(i16 tab)
                        res_fmt_temp("%s: %d%% complete. Owned by %s. Active party is %s the %s.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                       pct,
-                                      ovr45_fit_text(owner_buf, g_regions[q->region_idx]->name,
+                                      build_menu_fit_text(owner_buf, g_regions[q->region_idx]->name,
                                                      g_font, 95, 2),
-                                      ovr45_fit_text(active_buf, g_regions[ureg]->name,
+                                      build_menu_fit_text(active_buf, g_regions[ureg]->name,
                                                      g_font, 95, 3),
                                       region_get_class_name(ureg)));
             }
 
             g_menu_gold_reg = ureg;
-            choice = ovr28_run_paged_menu_0(menu_items, nitems, msg_buf);
+            choice = menu_run_paged_0(menu_items, nitems, msg_buf);
             g_menu_gold_reg = 0xFF;
             if (choice != 0) {
                 choice = menu_codes[choice - 1];
@@ -215,7 +215,7 @@ void ovr47_open_tab(i16 tab)
             if (choice == 1) {
                 confirm_items[0] = menu_items[0];
                 confirm_items[1] = "No";
-                choice = ovr28_run_paged_menu_0(confirm_items, 2,
+                choice = menu_run_paged_0(confirm_items, 2,
                                                 res_fmt_temp("Construction of %s will be permanently suspended. Are you sure?",
                                                                unit_capitalize_temp(g_bldg_defs[bldg_id].name)));
                 if (choice == 1) {
@@ -223,7 +223,7 @@ void ovr47_open_tab(i16 tab)
                 }
                 done_loop = 1;
             } else if (choice == 2) {
-                builder_res = (i8)ovr45_choose_build_party((i16)(g_map_seed_y + (int)slot - 2),
+                builder_res = (i8)build_menu_choose_party((i16)(g_map_seed_y + (int)slot - 2),
                                                            g_map_seed_x, &unit_idx);
                 if (builder_res == -1) {
                     done_loop = 1;
@@ -237,16 +237,16 @@ void ovr47_open_tab(i16 tab)
     if (dirty != 0) {
         render3d_redraw_minimap();
     }
-    ovr28_redraw_world();
+    menu_redraw_world();
     view_refresh_panels();
 }
 
-i16 ovr47_arena_bonus_pct(void)
+i16 inspector_arena_bonus_pct(void)
 {
     u8 reg;
     u8 rank;
 
-    reg = ovr21_find_player_region();
+    reg = kingdom_find_player_region();
     if (reg == 0xFF) {
         return 0;
     }
@@ -257,7 +257,7 @@ i16 ovr47_arena_bonus_pct(void)
     return (i16)((int)rank * 4 + 20);
 }
 
-void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
+void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                         i16 map_x, i16 map_y, u8 multi)
 {
     char *confirm_items[2];
@@ -293,8 +293,8 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
 
     info_mode = 0;
     x = (i16)(g_map_seed_y + (int)slot - 2);
-    bldg_id = ovr45_find_bldg_origin(&x);
-    tile_idx = ovr45_get_tile_obj(x, g_map_seed_x);
+    bldg_id = build_menu_find_bldg_origin(&x);
+    tile_idx = build_menu_get_tile_obj(x, g_map_seed_x);
     u_idx = (u16)unit_idx;
     msg_buf[0] = '\0';
 
@@ -307,27 +307,27 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 strcpy(msg_buf,
                        res_fmt_temp("%s: Active party is %s the %s.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                      ovr45_fit_text(owner_buf, g_regions[active_reg]->name,
+                                      build_menu_fit_text(owner_buf, g_regions[active_reg]->name,
                                                      g_font, 85, 3),
                                       region_get_class_name(active_reg)));
             } else if (g_bldg_defs[bldg_id].durability == 'd') {
                 strcpy(msg_buf,
                        res_fmt_temp("%s: Owned by %s. Active party is %s the %s.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                      ovr45_fit_text(owner_buf, g_regions[td->region_idx]->name,
+                                      build_menu_fit_text(owner_buf, g_regions[td->region_idx]->name,
                                                      g_font, 70, 2),
-                                      ovr45_fit_text(active_buf, g_regions[active_reg]->name,
+                                      build_menu_fit_text(active_buf, g_regions[active_reg]->name,
                                                      g_font, 70, 3),
                                       region_get_class_name(active_reg)));
             } else {
                 strcpy(msg_buf,
                        res_fmt_temp("%s (%d/%d): Owned by %s. Active party is %s the %s.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                      (int)ovr45_scale_eighth(td->condition, g_bldg_defs[bldg_id].durability),
+                                      (int)build_menu_scale_eighth(td->condition, g_bldg_defs[bldg_id].durability),
                                       (int)g_bldg_defs[bldg_id].durability,
-                                      ovr45_fit_text(owner_buf, g_regions[td->region_idx]->name,
+                                      build_menu_fit_text(owner_buf, g_regions[td->region_idx]->name,
                                                      g_font, 70, 2),
-                                      ovr45_fit_text(active_buf, g_regions[active_reg]->name,
+                                      build_menu_fit_text(active_buf, g_regions[active_reg]->name,
                                                      g_font, 70, 3),
                                       region_get_class_name(active_reg)));
             }
@@ -406,7 +406,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 strcpy(msg_buf,
                        res_fmt_temp("%s: Costs %d gold. Enhances training by %d%%.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                      (int)(-income_val), (int)ovr47_arena_bonus_pct()));
+                                      (int)(-income_val), (int)inspector_arena_bonus_pct()));
             } else if (grp == 0x10) {
                 strcpy(msg_buf,
                        res_fmt_temp("%s: Costs %d gold. Produces +%d rings of protection.",
@@ -448,7 +448,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                        res_fmt_temp("%s: Creates %d gold of income, and accesses %d%% of the market fund.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                       (int)income_val,
-                                      (int)ovr45_get_fund_pct(td->region_idx)));
+                                      (int)build_menu_get_fund_pct(td->region_idx)));
             } else if (grp == 0x02) {
                 sight = vis_bldg_sight_radius((i16)tile_idx);
                 strcpy(msg_buf,
@@ -463,7 +463,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                       (int)(-income_val), (unsigned)g_bldg_defs[bldg_id].storage_cap));
             } else if (grp == 0x00 || grp == 0x08) {
-                b = ovr45_is_plural_people((i16)house_val);
+                b = build_menu_is_plural_people((i16)house_val);
                 if (g_bldg_defs[bldg_id].storage_cap == 0) {
                     strcpy(msg_buf,
                            res_fmt_temp("%s: Provides housing for %d %s.",
@@ -479,11 +479,11 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             } else {
                 abs_inc = (income_val < 0) ? (int)(-income_val) : (int)income_val;
                 if (grp == 0x09) {
-                    b = ovr45_is_plural_people(food_val);
+                    b = build_menu_is_plural_people(food_val);
                     strcpy(msg_buf,
                            res_fmt_temp("%s: %s %d gold. Feeds %d %s.",
                                           unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                          ovr45_income_label(income_val),
+                                          build_menu_income_label(income_val),
                                           abs_inc, (int)food_val, s_people_word[b]));
                 } else if (food_val != 0 || income_val != 0 || house_val != 0) {
                     if (food_val == 0) {
@@ -491,30 +491,30 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                             strcpy(msg_buf,
                                    res_fmt_temp("%s: %s %d gold.",
                                                   unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                                  ovr45_income_label(income_val),
+                                                  build_menu_income_label(income_val),
                                                   abs_inc));
                         } else {
-                            b = ovr45_is_plural_people((i16)house_val);
+                            b = build_menu_is_plural_people((i16)house_val);
                             strcpy(msg_buf,
                                    res_fmt_temp("%s: %s %d gold. Provides housing for %d %s.",
                                                   unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                                  ovr45_income_label(income_val),
+                                                  build_menu_income_label(income_val),
                                                   abs_inc, (int)house_val, s_people_word[b]));
                         }
                     } else if (house_val == 0) {
-                        b = ovr45_is_plural_people(food_val);
+                        b = build_menu_is_plural_people(food_val);
                         strcpy(msg_buf,
                                res_fmt_temp("%s: %s %d gold. Feeds %d %s.",
                                               unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                              ovr45_income_label(income_val),
+                                              build_menu_income_label(income_val),
                                               abs_inc, (int)food_val, s_people_word[b]));
                     } else {
-                        u8 bh = ovr45_is_plural_people((i16)house_val);
-                        u8 bf = ovr45_is_plural_people(food_val);
+                        u8 bh = build_menu_is_plural_people((i16)house_val);
+                        u8 bf = build_menu_is_plural_people(food_val);
                         strcpy(msg_buf,
                                res_fmt_temp("%s: %s %d gold. provides housing for %d %s and feeds %d %s.",
                                               unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                                              ovr45_income_label(income_val),
+                                              build_menu_income_label(income_val),
                                               abs_inc,
                                               (int)house_val, s_people_word[bh],
                                               (int)food_val, s_people_word[bf]));
@@ -546,7 +546,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             }
         }
 
-        if (ovr45_is_player_region(td->region_idx) != 0 && td->condition <= 7) {
+        if (build_menu_is_player_region(td->region_idx) != 0 && td->condition <= 7) {
             menu_codes[nitems] = 2;
             menu_items[nitems] = "Repair";
             nitems++;
@@ -554,7 +554,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             if (info_mode == 0) {
                 strcat(msg_buf, res_fmt_temp(" Repair costs %d gp.", (int)action_cost));
             }
-        } else if (ovr45_is_player_region(td->region_idx) != 0 &&
+        } else if (build_menu_is_player_region(td->region_idx) != 0 &&
                    g_bldg_defs[bldg_id].upgrade_delta != 0) {
             menu_codes[nitems] = 3;
             menu_items[nitems] = "Upgrade";
@@ -592,7 +592,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
         nitems++;
 
         g_menu_gold_reg = active_reg;
-        choice = ovr28_run_paged_menu_0(menu_items, nitems, msg_buf);
+        choice = menu_run_paged_0(menu_items, nitems, msg_buf);
         g_menu_gold_reg = 0xFF;
         if (choice != 0) {
             choice = menu_codes[choice - 1];
@@ -608,14 +608,14 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 confirm_items[0] = menu_items[0];
                 confirm_items[1] = "No";
                 if (salvage_val != 0) {
-                    choice = ovr28_run_paged_menu_0(confirm_items, 2,
+                    choice = menu_run_paged_0(confirm_items, 2,
                                                     res_fmt_temp("%s will be salvaged for %d gold. Are you sure?",
                                                                    unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                                                    (int)salvage_val));
                 } else if ((g_bldg_defs[bldg_id].flags & 0x0004U) != 0) {
                     choice = 1;
                 } else {
-                    choice = ovr28_run_paged_menu_0(confirm_items, 2,
+                    choice = menu_run_paged_0(confirm_items, 2,
                                                     res_fmt_temp("Get rid of %s permanently. Are you sure?",
                                                                    g_bldg_defs[bldg_id].name));
                 }
@@ -627,7 +627,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             }
 
             if ((g_bldg_defs[bldg_id].flags & 0x0004U) != 0) {
-                ovr47_loot_stronghold(td->region_idx, (i16)u_idx);
+                inspector_loot_stronghold(td->region_idx, (i16)u_idx);
                 build_queue(0, x, g_map_seed_x, dirty_ptr, g_units[u_idx].region_idx);
                 salvage_val = 0;
             } else if ((g_bldg_defs[bldg_id].flags & 0x0400U) != 0) {
@@ -674,7 +674,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             return;
 
         case 2:
-            gold_avail = ovr45_get_avail_gold(g_units[u_idx].region_idx);
+            gold_avail = build_menu_get_avail_gold(g_units[u_idx].region_idx);
             if (gold_avail < (i32)action_cost) {
                 msg_show_vga(res_fmt_temp("%s does not have enough gold.",
                                                   unit_capitalize_temp(g_regions[g_units[u_idx].region_idx]->name)));
@@ -685,7 +685,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             msg_show_vga(res_fmt_temp("%s repaired.",
                                               unit_capitalize_temp(g_bldg_defs[bldg_id].name)));
             td->condition = 8;
-            ovr45_spend_gold(g_units[u_idx].region_idx, (u32)action_cost);
+            build_menu_spend_gold(g_units[u_idx].region_idx, (u32)action_cost);
             b = td->bldg_id;
             if (g_bldg_sprites_b[b][1] != NULL || g_bldg_defs[b].wall_flags == 0x10) {
                 *dirty_ptr = 1;
@@ -694,7 +694,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             return;
 
         case 3:
-            gold_avail = ovr45_get_avail_gold(g_units[u_idx].region_idx);
+            gold_avail = build_menu_get_avail_gold(g_units[u_idx].region_idx);
             if (gold_avail < (i32)action_cost) {
                 msg_show_vga(res_fmt_temp("%s does not have enough gold.",
                                                   unit_capitalize_temp(g_regions[g_units[u_idx].region_idx]->name)));
@@ -710,13 +710,13 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                                               unit_capitalize_temp(g_bldg_defs[bldg_id].name)));
             next_id = (u8)(bldg_id + g_bldg_defs[bldg_id].upgrade_delta);
             build_start(next_id, x, g_map_seed_x, dirty_ptr, td->region_idx, 0);
-            ovr45_spend_gold(g_units[u_idx].region_idx, (u32)action_cost);
+            build_menu_spend_gold(g_units[u_idx].region_idx, (u32)action_cost);
             *dirty_ptr = 1;
             wait_ticks((u32)g_msg_delay * 2U);
             return;
 
         case 4:
-            if ((i8)ovr45_choose_build_party(map_x, map_y, &u_idx) == -1) {
+            if ((i8)build_menu_choose_party(map_x, map_y, &u_idx) == -1) {
                 return;
             }
             active_reg = g_units[u_idx].region_idx;
@@ -736,7 +736,7 @@ void ovr47_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
     }
 }
 
-void ovr47_loot_stronghold(u8 fallen_reg, i16 unit_idx)
+void inspector_loot_stronghold(u8 fallen_reg, i16 unit_idx)
 {
     char msg_buf[140];
     u8 victor_reg;
@@ -800,7 +800,7 @@ void ovr47_loot_stronghold(u8 fallen_reg, i16 unit_idx)
     wait_ticks(54U);
 }
 
-u8 ovr47_bldg_needs_guard(i16 tile_idx)
+u8 inspector_bldg_needs_guard(i16 tile_idx)
 {
     TileDef *td;
     u8 owner;

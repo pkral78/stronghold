@@ -20,7 +20,7 @@ void fatal_error(int err)
 }
 
 void audio_poll(void) {}
-u8   ovr01_can_toggle_view(void) { return 0; }
+u8   hud_can_toggle_view(void) { return 0; }
 u16  font_draw_line(char *text, void *font, i16 max_x, u8 color)
 {
     (void)text; (void)font; (void)max_x; (void)color;

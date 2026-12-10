@@ -687,7 +687,7 @@ void sprite_anim_init(void)
     i16 i;
 
     for (i = 0; i < 3; i++) {
-        g_anim_ptrs[i] = (void **)res_alloc((u32)g_anim_counts[i] * (u32)sizeof(void *));
+        g_bldg_anim_frames[i] = (void **)res_alloc((u32)g_anim_counts[i] * (u32)sizeof(void *));
     }
 }
 
@@ -699,7 +699,7 @@ void sprite_anim_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
     if (frame >= g_anim_counts[anim_type - 1]) {
         frame = 0;
     }
-    sprite_blit(g_anim_ptrs[anim_type - 1][frame], x, y, clip, 16, 0);
+    sprite_blit(g_bldg_anim_frames[anim_type - 1][frame], x, y, clip, 16, 0);
     frame++;
     g_slot_frame[slot + 2] = frame;
     g_anim_dirty = 1;

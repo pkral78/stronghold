@@ -13,7 +13,7 @@
 /*
  * Draw a party slot's mini priority bar under its right-panel stance triangle.
  */
-void ovr01_draw_party_btn(i16 party, u8 *fb)
+void hud_draw_party_btn(i16 party, u8 *fb)
 {
     u16 px;
     i16 y;
@@ -33,14 +33,14 @@ void ovr01_draw_party_btn(i16 party, u8 *fb)
 /*
  * Clamp and apply the active party's priority slider, redrawing both bars.
  */
-void ovr01_set_priority(i16 level, u8 *fb)
+void hud_set_priority(i16 level, u8 *fb)
 {
     u16 max_lvl;
     u16 px;
 
     if (g_active_party < 5) {
         if (fb == g_screen_fb) {
-            ovr01_clear_sparkle();
+            hud_clear_sparkle();
         }
         max_lvl = orders_get_max_priority(g_active_party);
         if (build_tile_region_owner(g_map_seed_y, g_map_seed_x) < 0) {
@@ -60,7 +60,7 @@ void ovr01_set_priority(i16 level, u8 *fb)
         if (px < 80) {
             gfx_fill_rect((i16)(px + 0xEAU), 0x6D, 0x139, 0x6F, g_pal_hdr[7], fb);
         }
-        ovr01_draw_party_btn((i16)g_active_party, fb);
+        hud_draw_party_btn((i16)g_active_party, fb);
         if (fb == g_screen_fb) {
             plat_video_present();
         }
@@ -70,7 +70,7 @@ void ovr01_set_priority(i16 level, u8 *fb)
 /*
  * Map a party's stance X coordinate to its mini-triangle screen X position.
  */
-i16 ovr01_mini_tri_x(i16 party)
+i16 hud_mini_tri_x(i16 party)
 {
     i16 sy = (i16)(((i16)g_party_stance_y[party] * 18) / 57);
     i16 sx = (i16)(((i16)g_party_stance_x[party] * 18) / 57);
@@ -86,7 +86,7 @@ i16 ovr01_mini_tri_x(i16 party)
 /*
  * Map a party's stance Y coordinate to its mini-triangle screen Y position.
  */
-i16 ovr01_mini_tri_y(i16 party)
+i16 hud_mini_tri_y(i16 party)
 {
     return (i16)(g_party_bar_y[party] + ((i16)g_party_stance_y[party] * 18) / 57);
 }
@@ -94,7 +94,7 @@ i16 ovr01_mini_tri_y(i16 party)
 /*
  * Compute sparkle indicator position for a selected viewport slot.
  */
-void ovr01_calc_sparkle_pos(void)
+void hud_calc_sparkle_pos(void)
 {
     g_sel_ent_x = (i16)((i16)g_sel_slot * 0x34 + 0x26);
     g_sel_ent_y = (i16)((i16)g_terrain_y[g_sel_ent_x - 12] - 15);
@@ -103,7 +103,7 @@ void ovr01_calc_sparkle_pos(void)
 /*
  * Convert screen X (0..319) to stereo pan value (127..0).
  */
-u16 ovr01_x_to_pan(i16 x)
+u16 hud_x_to_pan(i16 x)
 {
     return (u16)(((u16)(319 - x) * 128U) / 320U);
 }
@@ -111,7 +111,7 @@ u16 ovr01_x_to_pan(i16 x)
 /*
  * Position and draw the active-control sparkle highlight and play its chime.
  */
-void ovr01_redraw_view(void)
+void hud_redraw_view(void)
 {
     if (g_suppress_msgs) {
         return;
@@ -151,8 +151,8 @@ void ovr01_redraw_view(void)
             g_sel_ent_x = 0x128;
             g_sel_ent_y = 0x73;
         } else if (g_active_party <= 4) {
-            g_sel_ent_x = (i16)(ovr01_mini_tri_x((i16)g_active_party) - 6);
-            g_sel_ent_y = (i16)(ovr01_mini_tri_y((i16)g_active_party) - 5);
+            g_sel_ent_x = (i16)(hud_mini_tri_x((i16)g_active_party) - 6);
+            g_sel_ent_y = (i16)(hud_mini_tri_y((i16)g_active_party) - 5);
         }
     }
 
@@ -168,14 +168,14 @@ void ovr01_redraw_view(void)
     }
 
     if (!g_mouse_drag) {
-        audio_play_sfx_pan(0, 1, ovr01_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
     }
 }
 
 /*
  * Advance the 4-frame sparkle highlight animation on the active HUD control.
  */
-void ovr01_tick_anim(void)
+void hud_tick_anim(void)
 {
     RectBuf rect;
 
@@ -210,7 +210,7 @@ void ovr01_tick_anim(void)
 /*
  * Restore the saved background beneath the sparkle highlight and free it.
  */
-void ovr01_clear_sparkle(void)
+void hud_clear_sparkle(void)
 {
     if (g_sparkle_frame != 0 && g_sparkle_save_buf != NULL) {
         g_sparkle_frame = 0;
@@ -226,7 +226,7 @@ void ovr01_clear_sparkle(void)
 /*
  * Advance active construction / timed tile-effect entries.
  */
-void ovr01_step_build_queue(void)
+void hud_step_build_queue(void)
 {
     u8 need_sprites;
     u8 need_minimap;
@@ -298,7 +298,7 @@ void ovr01_step_build_queue(void)
 /*
  * Per-tick animation, entity step, simulation heartbeat, and build queue pump.
  */
-void ovr01_step_anim_tick(void)
+void hud_step_anim_tick(void)
 {
     g_cursor_enabled = 1;
     g_in_tick_anim = 1;
@@ -307,7 +307,7 @@ void ovr01_step_anim_tick(void)
     if (g_debug_flag) {
         printf("%d \r", 1);
     }
-    ovr01_tick_anim();
+    hud_tick_anim();
 
     g_sub_err = 2;
     if (g_debug_flag) {
@@ -332,7 +332,7 @@ void ovr01_step_anim_tick(void)
         if (g_debug_flag) {
             printf("%d \r", 6);
         }
-        ovr01_step_build_queue();
+        hud_step_build_queue();
 
         g_sub_err = 8;
         if (g_debug_flag) {
@@ -349,16 +349,16 @@ void ovr01_step_anim_tick(void)
 /*
  * Clear sparkle highlight and reset the message bar timeout.
  */
-void ovr01_reset_idle_fx(void)
+void hud_reset_idle_fx(void)
 {
-    ovr01_clear_sparkle();
+    hud_clear_sparkle();
     msg_reset_timer();
 }
 
 /*
  * Read a keystroke and dispatch global sound toggles and Alt+ debug keys.
  */
-u16 ovr01_wait_debug_key(void)
+u16 input_wait_debug_key(void)
 {
     char buf[80];
     u16 key;
@@ -404,7 +404,7 @@ u16 ovr01_wait_debug_key(void)
         } else if (key == 0x2300U) { /* Alt+H */
             msg_show_vga(res_sprintf(buf, "The seed is %lx.", (unsigned long)g_world_seed));
         } else if (key == 0x2400U) { /* Alt+J */
-            ovr47_debug_info();
+            inspector_debug_expand_all();
         } else if (key == 0x2500U) { /* Alt+K */
             g_debug_kill_enemy = 1;
         } else if (key == 0x2600U) { /* Alt+L */
@@ -431,7 +431,7 @@ u16 ovr01_wait_debug_key(void)
  * Main interactive wait loop: pumps animations on every tick and returns
  * a BIOS keycode, -1 on mouse click/drag, or 0 if g_hud_dirty was set.
  */
-i16 ovr01_poll_event(void)
+i16 input_poll_event(void)
 {
     u32 last_tick = 0xFFFFFFFFUL;
     u16 prev_y;
@@ -450,10 +450,10 @@ i16 ovr01_poll_event(void)
         u32 now = plat_ticks();
         if (now != last_tick) {
             last_tick = now;
-            ovr01_step_anim_tick();
+            hud_step_anim_tick();
             if (g_hud_dirty) {
                 cursor_hide(&g_screen_rect);
-                ovr01_reset_idle_fx();
+                hud_reset_idle_fx();
                 return 0;
             }
         }
@@ -464,10 +464,10 @@ i16 ovr01_poll_event(void)
                 printf("%d \r", 0x3B);
             }
             cursor_hide(&g_screen_rect);
-            ovr01_reset_idle_fx();
-            key = ovr01_wait_debug_key();
+            hud_reset_idle_fx();
+            key = input_wait_debug_key();
             while (plat_kbhit()) {
-                key = ovr01_wait_debug_key();
+                key = input_wait_debug_key();
             }
             g_sub_err = 0x35;
             if (g_debug_flag) {
@@ -490,7 +490,7 @@ i16 ovr01_poll_event(void)
             }
             cursor_hide(&g_screen_rect);
             g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
-            ovr01_reset_idle_fx();
+            hud_reset_idle_fx();
             g_sub_err = 0x36;
             if (g_debug_flag) {
                 printf("%d \r", 0x36);
@@ -503,7 +503,7 @@ i16 ovr01_poll_event(void)
 /*
  * Redraw one right-panel party slot's mini stance triangle and priority bar.
  */
-void ovr01_update_party_slot(i16 party)
+void hud_update_party_slot(i16 party)
 {
     i16 base_y;
     i16 tx;
@@ -512,8 +512,8 @@ void ovr01_update_party_slot(i16 party)
     if (g_party_exists[party] != -1) {
         base_y = g_party_bar_y[party];
         sprite_blit_rle(g_res_mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), g_vga_fb);
-        tx = (i16)(ovr01_mini_tri_x(party) + 2);
-        ty = ovr01_mini_tri_y(party);
+        tx = (i16)(hud_mini_tri_x(party) + 2);
+        ty = hud_mini_tri_y(party);
 
         gfx_fill_tri_fast(0x12E, base_y, tx, ty, 0x126, (i16)(base_y + 8), g_pal_hdr[0], g_vga_fb);
         gfx_fill_tri_fast(0x12E, base_y, tx, ty, 0x136, (i16)(base_y + 8), g_pal_hdr[1], g_vga_fb);
@@ -524,14 +524,14 @@ void ovr01_update_party_slot(i16 party)
         gfx_draw_line_raw(0x126, (i16)(base_y + 8), tx, ty, g_pal_hdr[5], g_vga_fb);
         gfx_fill_rect(tx, ty, tx, ty, 0x6C, g_vga_fb);
 
-        ovr01_draw_party_btn((i16)g_active_party, g_vga_fb);
+        hud_draw_party_btn((i16)g_active_party, g_vga_fb);
     }
 }
 
 /*
  * Clamp and render the active party's large Recruit/Train/Build stance triangle.
  */
-void ovr01_set_stance(i16 x, i16 y)
+void hud_set_stance(i16 x, i16 y)
 {
     if (x < 0) x = 0;
     if (y < 0) y = 0;
@@ -558,7 +558,7 @@ void ovr01_set_stance(i16 x, i16 y)
     gfx_draw_line_raw((i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, g_pal_hdr[5], g_vga_fb);
     gfx_fill_rect((i16)(x + 0xF3), (i16)(y + 0x3B), (i16)(x + 0xF3), (i16)(y + 0x3B), 0x6C, g_vga_fb);
 
-    ovr01_update_party_slot((i16)g_active_party);
+    hud_update_party_slot((i16)g_active_party);
     if (g_vga_fb == g_screen_fb) {
         plat_video_present();
     }
@@ -567,7 +567,7 @@ void ovr01_set_stance(i16 x, i16 y)
 /*
  * Offscreen-render and blit the right-side control panel (compass or stance).
  */
-void ovr01_redraw_panel(void)
+void hud_redraw_panel(void)
 {
     char name_buf[44];
     u8 *buf;
@@ -604,14 +604,14 @@ void ovr01_redraw_panel(void)
         g_text_x = 0xEA;
         g_text_y = 0x62;
         font_draw_line(
-            ovr45_fit_text(name_buf,
+            build_menu_fit_text(name_buf,
                            g_regions[(u8)g_party_exists[g_active_party]]->name,
                            g_font, 0x54, 3),
             g_font, 0x13F, 0x0E);
 
-        ovr01_set_stance((i16)g_party_stance_x[g_active_party],
+        hud_set_stance((i16)g_party_stance_x[g_active_party],
                          (i16)g_party_stance_y[g_active_party]);
-        ovr01_set_priority((i16)g_party_priority[g_active_party], g_vga_fb);
+        hud_set_priority((i16)g_party_priority[g_active_party], g_vga_fb);
     }
 
     gfx_blit_rect(0xE6, 0x39, 0x13A, 0x71, g_vga_fb, g_screen_fb);
@@ -623,7 +623,7 @@ void ovr01_redraw_panel(void)
 /*
  * Return 1 if toggling between isometric view and strategic map is permitted.
  */
-u8 ovr01_can_toggle_view(void)
+u8 hud_can_toggle_view(void)
 {
     i16 i;
 
@@ -647,7 +647,7 @@ u8 ovr01_can_toggle_view(void)
 /*
  * Free cached HUD/card temporary buffers and reset cursor-drawn state.
  */
-void ovr01_clear_card_bg(void)
+void hud_clear_card_bg(void)
 {
     if (g_view_save_top != NULL) {
         res_free(g_view_save_top);
@@ -677,7 +677,7 @@ void ovr01_clear_card_bg(void)
 /*
  * Return 1 if palette index col is one of the 12 interactive gold emblem colors.
  */
-i16 ovr01_is_gold_pixel(u8 col)
+i16 hud_is_gold_pixel(u8 col)
 {
     switch (col) {
         case 0x09:
@@ -700,7 +700,7 @@ i16 ovr01_is_gold_pixel(u8 col)
 /*
  * Dispatch a mouse click/drag at (g_mouse_view_x, g_mouse_view_y).
  */
-void ovr01_handle_click(void)
+void input_handle_click(void)
 {
     i16 x = (i16)g_mouse_view_x;
     i16 y = (i16)g_mouse_view_y;
@@ -716,8 +716,8 @@ void ovr01_handle_click(void)
     /* Main viewport click */
     if (x >= VIEW_X_MIN && x <= VIEW_X_MAX && y >= VIEW_Y_MIN && y <= VIEW_Y_MAX && !g_mouse_drag) {
         if (!g_map_overlay_mode) {
-            if (!ovr33_click_entity((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN))) {
-                ovr45_click_viewport((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN));
+            if (!unit_card_click_entity((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN))) {
+                build_menu_click_viewport((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN));
             }
         } else {
             render2d_click_overview((i16)((x - VIEW_X_MIN) >> 1), (i16)(y - VIEW_Y_MIN), 0);
@@ -729,14 +729,14 @@ void ovr01_handle_click(void)
     if (!g_mouse_drag &&
         ((x > 0xDE && x < 0xEE && y > 7 && y < 0x33) ||
          (g_map_overlay_mode && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
-          ovr01_can_toggle_view()))) {
+          hud_can_toggle_view()))) {
         view_toggle();
         return;
     }
 
     /* Minimap click */
     if (!g_mouse_drag && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
-        (!g_map_overlay_mode || !ovr01_can_toggle_view())) {
+        (!g_map_overlay_mode || !hud_can_toggle_view())) {
         minimap_click((i16)((x - 0xEF) >> 1), (i16)(y - 7), 0);
         return;
     }
@@ -750,14 +750,14 @@ void ovr01_handle_click(void)
 
     /* Overview / kingdom stats button */
     if (g_overview_unlocked && x >= 10 && x <= 0x16 && y >= 0x9E && y <= 0xAA && !g_mouse_drag) {
-        ovr21_overview();
+        kingdom_overview();
         return;
     }
 
     /* Movement compass rose (when g_active_party == 5) */
     if (g_active_party == 5 &&
         x > 0xF4 && y > 0x39 && x < 0x128 && y < 0x65 &&
-        ovr01_is_gold_pixel(g_mouse_pixel)) {
+        hud_is_gold_pixel(g_mouse_pixel)) {
         dir = 0;
         g_party_mode = 1;
         if (x - 0xF5 <= y - 0x36) {
@@ -771,7 +771,7 @@ void ovr01_handle_click(void)
             dir = 3;
         }
         view_scroll_map(dir, 0);
-        ovr01_redraw_view();
+        hud_redraw_view();
         return;
     }
 
@@ -780,19 +780,19 @@ void ovr01_handle_click(void)
         x >= 0xF3 && x <= 0x12B && y >= 0x3B && y <= 0x57 &&
         ((x <= 0x10F && y - 0x3B >= 0x10F - x) ||
          (x > 0x10F && y - 0x3B >= x - 0x10F))) {
-        ovr01_set_stance((i16)(x - 0xF3), (i16)(y - 0x3B));
+        hud_set_stance((i16)(x - 0xF3), (i16)(y - 0x3B));
         g_party_mode = 1;
-        ovr01_redraw_view();
+        hud_redraw_view();
         view_update_party_ui(g_active_party);
         return;
     }
 
     /* Large priority slider bar */
     if (x >= 0xEA && x <= 0x13A && y >= 0x6D && y <= 0x6F && g_active_party <= 4) {
-        ovr01_set_priority(orders_px_to_priority((i16)(x - 0xEA), g_active_party), g_screen_fb);
+        hud_set_priority(orders_px_to_priority((i16)(x - 0xEA), g_active_party), g_screen_fb);
         orders_focus_party(g_active_party, (g_party_mode == 2) ? 0 : 1);
         g_party_mode = 2;
-        ovr01_redraw_view();
+        hud_redraw_view();
         return;
     }
 
@@ -807,15 +807,15 @@ void ovr01_handle_click(void)
                 if (g_active_party != (u8)row) {
                     g_active_party = (u8)row;
                     g_party_mode = 1;
-                    ovr01_redraw_panel();
+                    hud_redraw_panel();
                     view_update_party_ui(g_active_party);
-                    ovr01_redraw_view();
+                    hud_redraw_view();
                     return;
                 }
                 if (!g_map_overlay_mode) {
                     g_party_mode = 1;
-                    ovr01_redraw_panel();
-                    ovr01_redraw_view();
+                    hud_redraw_panel();
+                    hud_redraw_view();
                     view_update_party_ui(g_active_party);
                     return;
                 }
@@ -830,8 +830,8 @@ void ovr01_handle_click(void)
             }
             g_active_party = (u8)row;
             g_party_mode = 2;
-            ovr01_redraw_panel();
-            ovr01_redraw_view();
+            hud_redraw_panel();
+            hud_redraw_view();
             orders_focus_party(g_active_party, 1);
             return;
         }
@@ -842,32 +842,32 @@ void ovr01_handle_click(void)
         row = (i16)((y - 0x86) / 13);
         rem = (i16)((y - 0x86) % 13);
         if (rem <= 8 && row < 5 && g_party_exists[row] != -1) {
-            ovr21_click_lord_row((u8)g_party_exists[row]);
+            kingdom_click_lord_row((u8)g_party_exists[row]);
             return;
         }
     }
 
     /* Compass-mode emblem button */
     if (x >= 0x125 && x <= 0x137 && y >= 0x72 && y <= 0x82 &&
-        !g_mouse_drag && ovr01_is_gold_pixel(g_mouse_pixel)) {
+        !g_mouse_drag && hud_is_gold_pixel(g_mouse_pixel)) {
         g_active_party = 5;
         g_party_mode = 1;
-        ovr01_redraw_panel();
-        ovr01_redraw_view();
+        hud_redraw_panel();
+        hud_redraw_view();
         return;
     }
 
     /* Pause / Resume toggle button */
     if (!g_mouse_drag && x > 0xEA && x < 0x115 && y > 0x73 && y < 0x80) {
-        ovr28_toggle_pause();
-        ovr01_redraw_panel();
+        menu_toggle_pause();
+        hud_redraw_panel();
     }
 }
 
 /*
  * Non-blocking cutscene/wait input check: returns 1 (LMB/Enter), 2 (RMB/Esc), 0 (none).
  */
-u8 ovr01_check_input(void)
+u8 input_check(void)
 {
     i16 mx = 0, my = 0;
     u16 btn = plat_mouse_poll(&mx, &my);
@@ -885,7 +885,7 @@ u8 ovr01_check_input(void)
         return 2;
     }
     if (plat_kbhit()) {
-        key = ovr01_wait_debug_key();
+        key = input_wait_debug_key();
         if (key == 0x011BU) {
             return 2;
         }

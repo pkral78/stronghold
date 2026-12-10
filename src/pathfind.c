@@ -7,7 +7,7 @@
 #include "globals.h"
 
 /* Runs a breadth-first wave expansion of radius 80 centered on
- * `(start_x, start_y)` into `g_map_extra` (161 x 161 = 0x6541 bytes). */
+ * `(start_x, start_y)` into `g_pathfind_grid` (161 x 161 = 0x6541 bytes). */
 void path_flood_fill(i16 start_x, i16 start_y, u8 flags)
 {
     i16 qx0[300];
@@ -29,7 +29,7 @@ void path_flood_fill(i16 start_x, i16 start_y, u8 flags)
     u8 step;
     u8 *grid;
 
-    grid = (u8 *)g_map_extra;
+    grid = (u8 *)g_pathfind_grid;
     memset(grid, 0, 0x6541U);
 
     off_x = (i16)(0x50 - start_x);
@@ -135,7 +135,7 @@ u8 path_find(i16 unit_idx)
     if (gy < 0) gy = 0;
     if (gy > 0xA0) gy = 0xA0;
 
-    grid = (u8 *)g_map_extra;
+    grid = (u8 *)g_pathfind_grid;
     if (grid[(i32)gx * 161 + gy] == 0) {
         g_path_fail_cnt++;
         best_dist = 0xFFFFU;
@@ -261,7 +261,7 @@ u8 path_try_breach_wall(i16 unit_idx, void *a, void *b)
     }
 
     bldg_id = (dx != 0) ? 0xA0U : 0xA1U;
-    cur_bldg = ovr45_get_tile_bldg((i16)(ux + dx), (i16)(uy + dy));
+    cur_bldg = build_menu_get_tile_bldg((i16)(ux + dx), (i16)(uy + dy));
     ok = 0;
     if ((g_bldg_defs[cur_bldg].wall_flags & 0x0CU) == 0) {
         build_queue(bldg_id, (i16)(ux + dx), (i16)(uy + dy), a, u->region_idx);

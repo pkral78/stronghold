@@ -56,7 +56,7 @@ i8 offscreen_unit_combat_rating(i16 unit_idx)
                   (i8)g_unit_defs[u->unit_type].undead_hd +
                   (i8)g_unit_defs[u->unit_type].power_bonus +
                   9 -
-                  ovr33_calc_ac(u));
+                  unit_card_calc_ac(u));
     if (rating < 0) {
         rating = 0;
     }
@@ -332,7 +332,7 @@ u8 offscreen_stronghold_vulnerable(u8 reg_idx)
     u16 obj;
     TileDef *td;
 
-    if (reg_idx == ovr21_find_player_region()) {
+    if (reg_idx == kingdom_find_player_region()) {
         obj = g_map_objs[(i32)(rx - 2) * 60 + ry];
     } else {
         obj = g_map_objs[(i32)(rx - 1) * 60 + ry];
@@ -399,7 +399,7 @@ void battle_offscreen_tick_events(void)
                 audio_stop_all();
                 g_debug_kill_enemy = 0;
                 g_debug_kill_player = 0;
-                player_reg = ovr21_find_player_region();
+                player_reg = kingdom_find_player_region();
 
                 if (side == 0) {
                     audio_play_music(0x44, 0);
@@ -431,7 +431,7 @@ void battle_offscreen_tick_events(void)
                 g_dig_loop_track = -1;
                 reg->is_active = 0;
                 any_fallen = 1;
-                ovr21_reset_kingdom_ui();
+                kingdom_reset_ui();
                 wait_sound(0x5A);
 
                 memset(sides_alive, 0, sizeof(sides_alive));
@@ -462,7 +462,7 @@ void battle_offscreen_tick_events(void)
     }
 
     if (any_fallen != 0) {
-        player_reg = ovr21_find_player_region();
+        player_reg = kingdom_find_player_region();
         memset(sides_alive, 0, sizeof(sides_alive));
         for (r = 0; r < g_region_count; r++) {
             if (g_regions[r]->is_active != 0) {
@@ -475,10 +475,10 @@ void battle_offscreen_tick_events(void)
             g_midi_loop_track = 0x44;
             msg_show_modal("Your main stronghold has been destroyed. Game over.", g_screen_fb);
             g_hud_dirty = 1;
-            ovr38_enter_victory();
+            highscores_record();
             cursor_hide(&g_screen_rect);
-            ovr33_draw_card_bg();
-            ovr38_leave_victory();
+            unit_card_draw_bg();
+            highscores_show();
             cursor_reset_drawn();
             cursor_show(&g_screen_rect);
             audio_stop_all();
@@ -494,14 +494,14 @@ void battle_offscreen_tick_events(void)
             if (won_game == 0) {
                 wait_ticks((u32)g_victory_msg_delay << 4);
             } else {
-                ovr38_enter_victory();
+                highscores_record();
                 cursor_hide(&g_screen_rect);
-                ovr33_draw_card_bg();
+                unit_card_draw_bg();
                 msg_show_modal(
                     "You may continue playing, but your score will not be recorded.", g_screen_fb);
-                ovr38_leave_victory();
+                highscores_show();
                 cursor_reset_drawn();
-                ovr28_redraw_world();
+                menu_redraw_world();
                 view_redraw_all();
                 cursor_show(&g_screen_rect);
             }
@@ -611,7 +611,7 @@ void offscreen_tick_unit_disease(i16 unit_idx)
             if (!cured) {
                 i16 dx;
                 for (dx = 0; dx < 4; dx++) {
-                    u8 bid = ovr45_get_tile_bldg((i16)(xm + dx - 2), uy);
+                    u8 bid = build_menu_get_tile_bldg((i16)(xm + dx - 2), uy);
                     if ((g_bldg_defs[bid].flags & 0x0100U) != 0) {
                         cured = 1;
                         break;

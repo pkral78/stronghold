@@ -953,7 +953,7 @@ void econ_tick(void)
     }
 
     processed = 0;
-    p_reg = ovr21_find_player_region();
+    p_reg = kingdom_find_player_region();
     if (p_reg == 0xFF || g_has_xp_bldg == 0) {
         xp_bonus = 0;
     } else if (g_regions[p_reg]->castle_rank < 5) {
@@ -1348,7 +1348,7 @@ static u16 econ_pick_ai_bldg(u8 reg_idx, int x, int y)
         if (reg->food_prod < (u16)((reg->population * 3U) >> 2)) {
             return 0;
         }
-        b = (u16)ovr35_group_rand_bldg(ovr35_region_class(reg_idx));
+        b = (u16)build_select_group_rand_bldg(build_select_region_class(reg_idx));
         if (reg->gold < (i32)g_bldg_defs[b].cost) {
             return 0;
         }

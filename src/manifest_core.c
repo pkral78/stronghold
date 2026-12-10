@@ -519,22 +519,22 @@ void manifest_init_dat(char pack_mode)
     }
     packer_mirror_bldg_row(114);
 
-    /* 0x411a: Animated building frames g_anim_ptrs[1..2] (7 frames each) */
+    /* 0x411a: Animated building frames g_bldg_anim_frames[1..2] (7 frames each) */
     if (pack_mode) {
         for (i = 0; i < 6; i++) {
-            g_anim_ptrs[1][i] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 13, i * 33 + 20,  16, i * 33 + 32, -22, -44));
-            g_anim_ptrs[2][i] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 95, i * 33 + 20,  98, i * 33 + 32, -22, -44));
+            g_bldg_anim_frames[1][i] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 13, i * 33 + 20,  16, i * 33 + 32, -22, -44));
+            g_bldg_anim_frames[2][i] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 95, i * 33 + 20,  98, i * 33 + 32, -22, -44));
         }
-        g_anim_ptrs[1][6] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,  43, 20,  46, 32, -22, -44));
-        g_anim_ptrs[2][6] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 125, 20, 128, 32, -22, -44));
+        g_bldg_anim_frames[1][6] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,  43, 20,  46, 32, -22, -44));
+        g_bldg_anim_frames[2][6] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 125, 20, 128, 32, -22, -44));
         packer_free_lbm(lbm);
     } else {
         for (i = 0; i < 6; i++) {
-            g_anim_ptrs[1][i] = manifest_next_dat_entry();
-            g_anim_ptrs[2][i] = manifest_next_dat_entry();
+            g_bldg_anim_frames[1][i] = manifest_next_dat_entry();
+            g_bldg_anim_frames[2][i] = manifest_next_dat_entry();
         }
-        g_anim_ptrs[1][6] = manifest_next_dat_entry();
-        g_anim_ptrs[2][6] = manifest_next_dat_entry();
+        g_bldg_anim_frames[1][6] = manifest_next_dat_entry();
+        g_bldg_anim_frames[2][6] = manifest_next_dat_entry();
     }
     g_bldg_anim_flags[113][0] = 2;
     g_bldg_anim_flags[113][1] = 2;
@@ -698,11 +698,11 @@ void manifest_init_dat(char pack_mode)
     g_bldg_sprites_b[row][2] = g_bldg_sprites_b[row][1];
     row = 136;
 
-    /* 0x5735: Animated building g_anim_ptrs[0] (5 frames) + base sprites */
+    /* 0x5735: Animated building g_bldg_anim_frames[0] (5 frames) + base sprites */
     if (pack_mode) {
         lbm = packer_load_sprite_lbm(0x20b);
         for (i = 0; i < 5; i++) {
-            g_anim_ptrs[0][i] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, i * 34 + 80, 39, i * 34 + 104, 58, -68, 22));
+            g_bldg_anim_frames[0][i] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, i * 34 + 80, 39, i * 34 + 104, 58, -68, 22));
         }
         g_bldg_sprites_a[row][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 82, 87, 222, 181, 22, 32));
         packer_free_lbm(lbm);
@@ -711,7 +711,7 @@ void manifest_init_dat(char pack_mode)
         packer_free_lbm(lbm);
     } else {
         for (i = 0; i < 5; i++) {
-            g_anim_ptrs[0][i] = manifest_next_dat_entry();
+            g_bldg_anim_frames[0][i] = manifest_next_dat_entry();
         }
         g_bldg_sprites_a[row][1] = manifest_next_dat_entry();
         g_bldg_sprites_b[row][1] = manifest_next_dat_entry();

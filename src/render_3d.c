@@ -158,7 +158,7 @@ void render3d_refresh_2d_views(void)
         g_view_rect.fb = g_screen_fb;
     }
 
-    if (!g_map_overlay_mode || !ovr01_can_toggle_view()) {
+    if (!g_map_overlay_mode || !hud_can_toggle_view()) {
         g_mini_rect.fb = fb;
         cursor_hide(&g_mini_rect);
         minimap_draw_2d();
@@ -722,7 +722,7 @@ void render3d_render_mini_3d(void)
 
     memcpy(scales, &g_mini_y_tbl[4], 6);
 
-    if (!ovr01_can_toggle_view()) {
+    if (!hud_can_toggle_view()) {
         minimap_draw_2d();
         return;
     }

@@ -517,7 +517,7 @@ void world_alloc(void)
     g_map_flags = (u16 *)res_alloc(0x4560UL);
     g_map_elev  = (i8 *)res_alloc(0x22B0UL);
     g_units     = (Unit *)res_alloc(600UL * sizeof(Unit));
-    g_map_extra = res_alloc(0x6541UL);
+    g_pathfind_grid = res_alloc(0x6541UL);
 
     world_build_proj_tables();
 
@@ -600,7 +600,7 @@ void world_build_proj_tables(void)
 
     if (g_proj_sq_count != 0x1B0U) {
         printf("NEW MAXSQUARE %u \r", (unsigned)g_proj_sq_count);
-        ovr01_wait_debug_key();
+        input_wait_debug_key();
     }
 
     /* Minimap 3-row perspective projection table (36 squares) */
@@ -663,7 +663,7 @@ void world_build_proj_tables(void)
 
     if (g_mini_sq_count != 0x24U) {
         printf("NEW SMAXSQUARE %u \r", (unsigned)g_mini_sq_count);
-        ovr01_wait_debug_key();
+        input_wait_debug_key();
     }
 }
 
@@ -779,7 +779,7 @@ void world_new_game(void)
     if (g_suppress_msgs == 0) {
         plat_video_set_palette(pal);
     }
-    ovr21_reset_kingdom_ui();
+    kingdom_reset_ui();
 }
 
 /* Bounds-checked elevation lookup */
@@ -1067,7 +1067,7 @@ void app_check_manual(void)
 
     idx = (u8)res_rand_range(25);
     for (tries = 0; tries <= 3; tries++) {
-        ovr16_clear_dialog();
+        dialog_clear();
 
         g_text_x = 0x16;
         g_text_y = 0x0C;
@@ -1093,7 +1093,7 @@ void app_check_manual(void)
         hint[0] = g_cp_words[idx][0];
         hint[1] = '\0';
 
-        input = ovr16_prompt_text(NULL, 6, hint);
+        input = dialog_prompt_text(NULL, 6, hint);
         app_normalize_answer(input);
 
         if (g_dialog_cancelled != 0) {
@@ -1105,7 +1105,7 @@ void app_check_manual(void)
 
         if (input != NULL && ascii_stricmp(input, g_cp_words[idx]) == 0) {
             res_free(input);
-            ovr16_clear_dialog();
+            dialog_clear();
             g_cp_passed = 1;
             return;
         }

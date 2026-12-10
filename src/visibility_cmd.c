@@ -115,7 +115,7 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
     }
 
     do {
-        key = ovr01_wait_debug_key();
+        key = input_wait_debug_key();
     } while (plat_kbhit());
 
     switch (key) {
@@ -277,7 +277,7 @@ void cmd_command_region(u8 party)
     while (cursor_poll(&mx, &my)) {
     }
     while (plat_kbhit()) {
-        (void)ovr01_wait_debug_key();
+        (void)input_wait_debug_key();
     }
 
     rect = g_view_rect;
@@ -391,7 +391,7 @@ void cmd_command_region(u8 party)
                         (int)found,
                         g_class_unit_names[cls],
                         combat_plural_s(found),
-                        ovr45_fit_text(fit_buf, g_regions[reg_idx]->name, g_font, 0x43, 3)
+                        build_menu_fit_text(fit_buf, g_regions[reg_idx]->name, g_font, 0x43, 3)
                     ),
                     g_screen_fb
                 );

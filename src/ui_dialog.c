@@ -18,7 +18,7 @@ static void flash_dialog_item(char **items, i16 row, i16 offset);
 
 /* Polls mouse and keyboard while animating ticks and FX.
  * Returns 0xFFFF on left click, 0xFFFE on right click, or BIOS key. */
-u16 ovr16_poll_input(void)
+u16 dialog_poll_input(void)
 {
     u32 last_tick = 0xFFFFFFFFUL;
     i16 old_x;
@@ -41,14 +41,14 @@ u16 ovr16_poll_input(void)
         u32 now = plat_ticks();
         if (now != last_tick) {
             last_tick = now;
-            ovr01_tick_anim();
+            hud_tick_anim();
             render2d_tick_fx();
         }
         if (plat_kbhit()) {
             cursor_hide(&g_screen_rect);
-            ovr01_clear_sparkle();
+            hud_clear_sparkle();
             msg_reset_timer();
-            return ovr01_wait_debug_key();
+            return input_wait_debug_key();
         }
         mx = (i16)g_mouse_view_x;
         my = (i16)g_mouse_view_y;
@@ -64,14 +64,14 @@ u16 ovr16_poll_input(void)
             }
             cursor_hide(&g_screen_rect);
             g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
-            ovr01_clear_sparkle();
+            hud_clear_sparkle();
             msg_reset_timer();
             return 0xFFFFU;
         }
         if (g_wait_aborted) {
             cursor_hide(&g_screen_rect);
             g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
-            ovr01_clear_sparkle();
+            hud_clear_sparkle();
             msg_reset_timer();
             return 0xFFFEU;
         }
@@ -79,7 +79,7 @@ u16 ovr16_poll_input(void)
 }
 
 /* Draws the sparkle cursor on the active dialog item. */
-void ovr16_draw_dialog_sparkle(void)
+void dialog_draw_sparkle(void)
 {
     g_sparkle_suppress = 0;
     g_sparkle_tick = 0;
@@ -111,7 +111,7 @@ void ovr16_draw_dialog_sparkle(void)
     plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
                             (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
     if (!g_mouse_drag) {
-        audio_play_sfx_pan(0, 1, ovr01_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
     }
 }
 
@@ -124,7 +124,7 @@ static void flash_dialog_item(char **items, i16 row, i16 offset)
     font_draw_line(items[row + offset], g_font, 0xDE, 8);
     plat_video_present();
 
-    ovr28_step_time(3);
+    menu_step_time(3);
 
     sprite_blit_rle(g_res_hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
     g_text_x = 0x2A;
@@ -134,7 +134,7 @@ static void flash_dialog_item(char **items, i16 row, i16 offset)
 }
 
 /* Hit-tests a mouse click against cancel icon or dialog list items. */
-u8 ovr16_hit_test_dialog(char **items, i16 count, i16 offset)
+u8 dialog_hit_test(char **items, i16 count, i16 offset)
 {
     u16 row;
 
@@ -161,7 +161,7 @@ u8 ovr16_hit_test_dialog(char **items, i16 count, i16 offset)
 }
 
 /* Restores the message frame and clears the dialog viewport. */
-void ovr16_clear_dialog(void)
+void dialog_clear(void)
 {
     stronghold_draw_msg_frame();
     sprite_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
@@ -169,7 +169,7 @@ void ovr16_clear_dialog(void)
 }
 
 /* Redraws the editable text line and trailing underscore cursor. */
-void ovr16_draw_input_line(void *bg, char *text, u16 *cursor_x, i16 row)
+void dialog_draw_input_line(void *bg, char *text, u16 *cursor_x, i16 row)
 {
     RectBuf clip = { 22, 29, 222, 39, g_screen_fb };
 
@@ -192,7 +192,7 @@ void ovr16_draw_input_line(void *bg, char *text, u16 *cursor_x, i16 row)
 }
 
 /* Draws bullet sprites and labels for `count` dialog rows. */
-void ovr16_draw_dialog_items(char **items, i16 count)
+void dialog_draw_items(char **items, i16 count)
 {
     i16 i;
 
@@ -208,7 +208,7 @@ void ovr16_draw_dialog_items(char **items, i16 count)
 }
 
 /* Runs a modal dialog list (with "More" pagination when > 8 items). */
-u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
+u8 dialog_run_menu(char *title, char **items, i16 count, u8 init_sel)
 {
     char *page_items[8];
     i16 page_count;
@@ -238,7 +238,7 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
         page_items[7] = "More";
     }
 
-    ovr16_draw_dialog_items(page_items, page_count);
+    dialog_draw_items(page_items, page_count);
 
     g_active_party = init_sel;
     while ((i16)g_active_party <= page_count && page_items[g_active_party - 1] == NULL) {
@@ -248,12 +248,12 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
         g_active_party = 0;
     }
 
-    ovr16_draw_dialog_sparkle();
+    dialog_draw_sparkle();
     cutscene_flush_input();
     g_in_menu = 1;
 
     for (;;) {
-        key = ovr16_poll_input();
+        key = dialog_poll_input();
         switch (key) {
         case 0x4800: /* Up Arrow */
         case 0x4838: /* Numpad 8 */
@@ -263,7 +263,7 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
                     g_active_party = (u8)page_count;
                 }
             } while (g_active_party != 0 && page_items[g_active_party - 1] == NULL);
-            ovr16_draw_dialog_sparkle();
+            dialog_draw_sparkle();
             break;
 
         case 0x5000: /* Down Arrow */
@@ -274,7 +274,7 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
                     g_active_party = 0;
                 }
             } while (g_active_party != 0 && page_items[g_active_party - 1] == NULL);
-            ovr16_draw_dialog_sparkle();
+            dialog_draw_sparkle();
             break;
 
         case 0x4900: /* Page Up */
@@ -289,15 +289,15 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
                 for (i = 0; i < 7 && (i16)i + page_off < count; i++) {
                     page_items[i] = items[i + page_off];
                 }
-                ovr16_clear_dialog();
+                dialog_clear();
                 if (title != NULL) {
                     g_text_x = 0x16;
                     g_text_y = 0x0B;
                     font_draw_line(title, g_font, 0xDE, 7);
                 }
-                ovr16_draw_dialog_items(page_items, page_count);
+                dialog_draw_items(page_items, page_count);
                 g_active_party = 8;
-                ovr16_draw_dialog_sparkle();
+                dialog_draw_sparkle();
             }
             break;
 
@@ -313,20 +313,20 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
                 for (i = 0; i < 7 && (i16)i + page_off < count; i++) {
                     page_items[i] = items[i + page_off];
                 }
-                ovr16_clear_dialog();
+                dialog_clear();
                 if (title != NULL) {
                     g_text_x = 0x16;
                     g_text_y = 0x0B;
                     font_draw_line(title, g_font, 0xDE, 7);
                 }
-                ovr16_draw_dialog_items(page_items, page_count);
+                dialog_draw_items(page_items, page_count);
                 g_active_party = 8;
-                ovr16_draw_dialog_sparkle();
+                dialog_draw_sparkle();
             }
             break;
 
         case 0xFFFFU: /* Left click */
-            hit = ovr16_hit_test_dialog(page_items, page_count, 0);
+            hit = dialog_hit_test(page_items, page_count, 0);
             if (hit == 0xFF) {
                 break;
             }
@@ -346,14 +346,14 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
                 for (i = 0; i < 7 && (i16)i + page_off < count; i++) {
                     page_items[i] = items[i + page_off];
                 }
-                ovr16_clear_dialog();
+                dialog_clear();
                 if (title != NULL) {
                     g_text_x = 0x16;
                     g_text_y = 0x0B;
                     font_draw_line(title, g_font, 0xDE, 7);
                 }
-                ovr16_draw_dialog_items(page_items, page_count);
-                ovr16_draw_dialog_sparkle();
+                dialog_draw_items(page_items, page_count);
+                dialog_draw_sparkle();
             } else {
                 g_in_menu = 0;
                 if (g_active_party == 0) {
@@ -372,7 +372,7 @@ u8 ovr16_run_dialog_menu(char *title, char **items, i16 count, u8 init_sel)
 }
 
 /* Prompts the player for a text string in the modal dialog area. */
-char *ovr16_prompt_text(char *title, i16 row, char *initial_buf)
+char *dialog_prompt_text(char *title, i16 row, char *initial_buf)
 {
     char buf[80];
     void *bg;
@@ -407,14 +407,14 @@ char *ovr16_prompt_text(char *title, i16 row, char *initial_buf)
     g_text_x = 0x2A;
     g_text_y = (u16)(row * 15 + 0x1D);
     cursor_x = 0;
-    ovr16_draw_input_line(bg, buf, &cursor_x, row);
+    dialog_draw_input_line(bg, buf, &cursor_x, row);
     sprite_blit_rle(g_res_hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
     plat_video_present();
     cutscene_flush_input();
     g_in_menu = 1;
 
     for (;;) {
-        key = ovr16_poll_input();
+        key = dialog_poll_input();
         ch = (u8)(key & 0xFFU);
         if (ch >= 0x20 && ch <= 0x7E && len < 79 && ch != '@') {
             buf[len] = (char)ch;
@@ -424,7 +424,7 @@ char *ovr16_prompt_text(char *title, i16 row, char *initial_buf)
                 len++;
             }
             buf[len] = '\0';
-            ovr16_draw_input_line(bg, buf, &cursor_x, row);
+            dialog_draw_input_line(bg, buf, &cursor_x, row);
         } else {
             switch (key) {
             case 0x0E08: /* Backspace */
@@ -433,7 +433,7 @@ char *ovr16_prompt_text(char *title, i16 row, char *initial_buf)
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
-                    ovr16_draw_input_line(bg, buf, &cursor_x, row);
+                    dialog_draw_input_line(bg, buf, &cursor_x, row);
                 }
                 break;
 
@@ -483,14 +483,14 @@ char *ovr16_prompt_text(char *title, i16 row, char *initial_buf)
     }
 }
 
-/* Wrapper around ovr16_run_dialog_menu starting at item 1. */
-u8 ovr16_run_dialog_menu_1(char *title, char **items, i16 count)
+/* Wrapper around dialog_run_menu starting at item 1. */
+u8 dialog_run_menu_1(char *title, char **items, i16 count)
 {
-    return ovr16_run_dialog_menu(title, items, count, 1);
+    return dialog_run_menu(title, items, count, 1);
 }
 
 /* Writes a text line followed by CRLF to a file descriptor. */
-void ovr16_write_line(int fd, char *str)
+void dialog_write_line(int fd, char *str)
 {
     if (str != NULL) {
         (void)plat_fs_write(fd, str, (u32)strlen(str));
@@ -499,7 +499,7 @@ void ovr16_write_line(int fd, char *str)
 }
 
 /* Reads one line (up to 79 chars) from `fd` into an allocated buffer. */
-char *ovr16_read_line(int fd)
+char *dialog_read_line(int fd)
 {
     char buf[80];
     i16 len;
@@ -524,7 +524,7 @@ char *ovr16_read_line(int fd)
 }
 
 /* Loads save-slot names from `<g_sav_dir>saves.txt`. */
-i16 ovr16_load_save_list(char **list)
+i16 dialog_load_save_list(char **list)
 {
     int fd;
     i16 count;
@@ -534,13 +534,13 @@ i16 ovr16_load_save_list(char **list)
     count = 0;
     fd = plat_fs_open_read(res_fmt_temp("%ssaves.txt", g_sav_dir));
     if (fd >= 0) {
-        line = ovr16_read_line(fd);
+        line = dialog_read_line(fd);
         if (line != NULL) {
             count = (i16)atol(line);
             res_free(line);
         }
         for (i = 0; i < count; i++) {
-            list[i] = ovr16_read_line(fd);
+            list[i] = dialog_read_line(fd);
         }
         plat_fs_close(fd);
     }
@@ -548,7 +548,7 @@ i16 ovr16_load_save_list(char **list)
 }
 
 /* Writes save-slot names back to `<g_sav_dir>saves.txt`. */
-void ovr16_write_save_list(char **list, u16 count)
+void dialog_write_save_list(char **list, u16 count)
 {
     int fd;
     u16 i;
@@ -557,16 +557,16 @@ void ovr16_write_save_list(char **list, u16 count)
     fd = plat_fs_open_write(res_fmt_temp("%ssaves.txt", g_sav_dir));
     if (fd >= 0) {
         snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)count);
-        ovr16_write_line(fd, num_buf);
+        dialog_write_line(fd, num_buf);
         for (i = 0; i < count; i++) {
-            ovr16_write_line(fd, list[i]);
+            dialog_write_line(fd, list[i]);
         }
         plat_fs_close(fd);
     }
 }
 
 /* Frees all non-empty save-slot strings and zeroes the list entries. */
-void ovr16_free_save_list(char **list, u16 count)
+void dialog_free_save_list(char **list, u16 count)
 {
     u16 i;
 
@@ -579,7 +579,7 @@ void ovr16_free_save_list(char **list, u16 count)
 }
 
 /* Interactive menu for adjusting `g_msg_delay` (0..40). */
-void ovr16_change_msg_delay(void)
+void dialog_change_msg_delay(void)
 {
     char *items[4];
     u8 choice;
@@ -589,7 +589,7 @@ void ovr16_change_msg_delay(void)
     g_active_party = 1;
     do {
         msg_reset_timer();
-        ovr16_clear_dialog();
+        dialog_clear();
         msg_show_vga(res_fmt_temp("Message delay is now %d.", (int)g_msg_delay));
 
         items[0] = (g_msg_delay != 0) ? "Decrease message delay" : NULL;
@@ -597,7 +597,7 @@ void ovr16_change_msg_delay(void)
         items[2] = "Test";
         items[3] = "Done";
 
-        choice = ovr16_run_dialog_menu("Change message delay:", items, 4, g_active_party);
+        choice = dialog_run_menu("Change message delay:", items, 4, g_active_party);
         switch (choice) {
         case 1:
             if (g_msg_delay != 0) {
@@ -625,16 +625,16 @@ void ovr16_change_msg_delay(void)
 }
 
 /* Clears the bottom message box on screen. */
-void ovr16_clear_msg_bar(void)
+void ui_clear_msg_bar(void)
 {
     sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
     plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
 }
 
 /* Clears the bottom message bar and prints "Cancel". */
-void ovr16_draw_cancel_bar(void)
+void ui_draw_cancel_bar(void)
 {
-    ovr16_clear_msg_bar();
+    ui_clear_msg_bar();
     g_text_x = 0x1D;
     g_text_y = 0xB7;
     font_draw_line("Cancel", g_font, 0xCF, 0x0F);
@@ -642,7 +642,7 @@ void ovr16_draw_cancel_bar(void)
 }
 
 /* Main system menu (New/Save/Load/Delete/Quit/Delay/Achievements). */
-void ovr16_run_menu_dialog(void)
+void dialog_run_system_menu(void)
 {
     char *main_items[8] = {
         "New Game",
@@ -665,8 +665,8 @@ void ovr16_run_menu_dialog(void)
 
     msg_show_vga("Stronghold V 1.00");
     sprite_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
-    ovr33_draw_card_bg();
-    ovr16_clear_dialog();
+    unit_card_draw_bg();
+    dialog_clear();
 
     save_list = (char **)res_alloc((u32)(100U * sizeof(char *)));
     memset(save_list, 0, 100U * sizeof(char *));
@@ -677,31 +677,31 @@ void ovr16_run_menu_dialog(void)
         main_items[1] = g_game_in_progress ? "Save Game" : NULL;
         main_items[7] = (!g_hud_dirty && g_game_in_progress) ? "Begin Play" : NULL;
 
-        choice = ovr16_run_dialog_menu_1("Select an option:", main_items, 8);
+        choice = dialog_run_menu_1("Select an option:", main_items, 8);
         msg_show_vga("");
 
         switch (choice) {
         case 1: /* New Game */
-            ovr16_clear_dialog();
+            dialog_clear();
             confirmed = 0;
             if (g_game_in_progress && g_game_unsaved) {
-                if (ovr16_run_dialog_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
+                if (dialog_run_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                     confirmed = 1;
                 }
             } else {
                 confirmed = 1;
             }
-            ovr16_clear_dialog();
+            dialog_clear();
             if (confirmed) {
                 app_check_manual();
-                ovr16_new_world_dialog();
+                dialog_new_world();
             }
             break;
 
         case 2: /* Save Game */
-            ovr16_clear_dialog();
-            ovr16_free_save_list(save_list, save_count);
-            save_count = (u16)ovr16_load_save_list(save_list);
+            dialog_clear();
+            dialog_free_save_list(save_list, save_count);
+            save_count = (u16)dialog_load_save_list(save_list);
             for (i = 0; i < save_count; i++) {
                 if (save_list[i] == NULL) {
                     save_list[i] = s_empty_slot;
@@ -712,25 +712,25 @@ void ovr16_run_menu_dialog(void)
             }
             save_count++;
 
-            ovr16_draw_cancel_bar();
-            slot = ovr16_run_dialog_menu_1("Save Game:", save_list, (i16)save_count);
-            ovr16_clear_msg_bar();
+            ui_draw_cancel_bar();
+            slot = dialog_run_menu_1("Save Game:", save_list, (i16)save_count);
+            ui_clear_msg_bar();
 
             if (slot != 0) {
                 if (strcmp(save_list[slot - 1], s_empty_slot) == 0) {
-                    ovr16_clear_dialog();
-                    ovr16_draw_cancel_bar();
-                    save_list[slot - 1] = ovr16_prompt_text(
+                    dialog_clear();
+                    ui_draw_cancel_bar();
+                    save_list[slot - 1] = dialog_prompt_text(
                         "Name this save:  (Esc to cancel)", 0, NULL
                     );
-                    ovr16_clear_msg_bar();
+                    ui_clear_msg_bar();
                 } else {
-                    ovr16_clear_dialog();
-                    ovr16_draw_cancel_bar();
-                    save_list[slot - 1] = ovr16_prompt_text(
+                    dialog_clear();
+                    ui_draw_cancel_bar();
+                    save_list[slot - 1] = dialog_prompt_text(
                         "Name for this save:  (Esc to cancel)", 0, save_list[slot - 1]
                     );
-                    ovr16_clear_msg_bar();
+                    ui_clear_msg_bar();
                 }
 
                 if (save_list[slot - 1] != NULL &&
@@ -753,48 +753,48 @@ void ovr16_run_menu_dialog(void)
                     while (save_count != 0 && save_list[save_count - 1] == NULL) {
                         save_count--;
                     }
-                    ovr16_write_save_list(save_list, save_count);
+                    dialog_write_save_list(save_list, save_count);
                 }
             }
-            ovr16_clear_dialog();
+            dialog_clear();
             break;
 
         case 3: /* Load Game */
-            ovr16_clear_dialog();
-            ovr16_free_save_list(save_list, save_count);
-            save_count = (u16)ovr16_load_save_list(save_list);
-            ovr16_draw_cancel_bar();
-            slot = ovr16_run_dialog_menu_1("Load Game:", save_list, (i16)save_count);
-            ovr16_clear_msg_bar();
+            dialog_clear();
+            dialog_free_save_list(save_list, save_count);
+            save_count = (u16)dialog_load_save_list(save_list);
+            ui_draw_cancel_bar();
+            slot = dialog_run_menu_1("Load Game:", save_list, (i16)save_count);
+            ui_clear_msg_bar();
             if (slot != 0) {
                 confirmed = 0;
                 if (g_game_in_progress && g_game_unsaved) {
-                    ovr16_clear_dialog();
-                    if (ovr16_run_dialog_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
+                    dialog_clear();
+                    if (dialog_run_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                         confirmed = 1;
                     }
                 } else {
                     confirmed = 1;
                 }
-                ovr16_clear_dialog();
+                dialog_clear();
                 if (confirmed) {
                     save_load_slot(slot);
                     g_game_unsaved = 0;
                 }
             }
-            ovr16_clear_dialog();
+            dialog_clear();
             break;
 
         case 4: /* Delete Game */
-            ovr16_clear_dialog();
-            ovr16_free_save_list(save_list, save_count);
-            save_count = (u16)ovr16_load_save_list(save_list);
-            ovr16_draw_cancel_bar();
-            slot = ovr16_run_dialog_menu_1("Delete Game:", save_list, (i16)save_count);
-            ovr16_clear_msg_bar();
+            dialog_clear();
+            dialog_free_save_list(save_list, save_count);
+            save_count = (u16)dialog_load_save_list(save_list);
+            ui_draw_cancel_bar();
+            slot = dialog_run_menu_1("Delete Game:", save_list, (i16)save_count);
+            ui_clear_msg_bar();
             if (slot != 0) {
-                ovr16_clear_dialog();
-                if (ovr16_run_dialog_menu_1(
+                dialog_clear();
+                if (dialog_run_menu_1(
                         res_fmt_temp("Delete %s: Are you sure?", save_list[slot - 1]),
                         yes_no, 2) == 1) {
                     save_delete_slot(slot);
@@ -805,12 +805,12 @@ void ovr16_run_menu_dialog(void)
                     }
                 }
             }
-            ovr16_write_save_list(save_list, save_count);
-            ovr16_clear_dialog();
+            dialog_write_save_list(save_list, save_count);
+            dialog_clear();
             break;
 
         case 5: /* Quit Game */
-            ovr16_clear_dialog();
+            dialog_clear();
             if (g_game_in_progress) {
                 save_write_slot(0);
             }
@@ -818,12 +818,12 @@ void ovr16_run_menu_dialog(void)
             break;
 
         case 6: /* Message Delay */
-            ovr16_change_msg_delay();
-            ovr16_clear_dialog();
+            dialog_change_msg_delay();
+            dialog_clear();
             break;
 
         case 7: /* Great Achievements */
-            ovr38_leave_victory();
+            highscores_show();
             break;
 
         case 0:
@@ -835,13 +835,13 @@ void ovr16_run_menu_dialog(void)
         }
     } while (!g_game_in_progress || !done);
 
-    ovr16_free_save_list(save_list, save_count);
+    dialog_free_save_list(save_list, save_count);
     res_free(save_list);
-    ovr28_redraw_world();
+    menu_redraw_world();
 }
 
 /* World seed & hostility level picker for New Game. */
-void ovr16_new_world_dialog(void)
+void dialog_new_world(void)
 {
     u32 world_seeds[5] = { 100UL, 200UL, 300UL, 400UL, 1026093UL };
     char *hostility_items[5] = {
@@ -858,8 +858,8 @@ void ovr16_new_world_dialog(void)
     i16 high_cnt;
     i16 wave2_cnt;
 
-    choice = ovr16_run_dialog_menu_1("Which new world:", world_items, 7);
-    ovr16_clear_dialog();
+    choice = dialog_run_menu_1("Which new world:", world_items, 7);
+    dialog_clear();
     if (choice == 8 || choice == 0) {
         return;
     }
@@ -875,39 +875,39 @@ void ovr16_new_world_dialog(void)
     rng_seed(g_world_seed);
     world_idx = (u8)(choice - 1);
 
-    choice = ovr16_run_dialog_menu_1("Hostility level:", hostility_items, 5);
-    ovr16_clear_dialog();
+    choice = dialog_run_menu_1("Hostility level:", hostility_items, 5);
+    dialog_clear();
     if (choice == 5 || choice == 0) {
         return;
     }
 
     if (choice == 4) {
-        low_cnt = ovr16_prompt_num("Low intelligence enemies:", 6);
-        ovr16_clear_dialog();
+        low_cnt = dialog_prompt_num("Low intelligence enemies:", 6);
+        dialog_clear();
         if (low_cnt < 0) {
             if (g_input_cancelled) {
                 return;
             }
             low_cnt = 0;
         }
-        med_cnt = ovr16_prompt_num("Medium intelligence enemies:", 6);
-        ovr16_clear_dialog();
+        med_cnt = dialog_prompt_num("Medium intelligence enemies:", 6);
+        dialog_clear();
         if (med_cnt < 0) {
             if (g_input_cancelled) {
                 return;
             }
             med_cnt = 0;
         }
-        high_cnt = ovr16_prompt_num("High intelligence enemies:", 6);
-        ovr16_clear_dialog();
+        high_cnt = dialog_prompt_num("High intelligence enemies:", 6);
+        dialog_clear();
         if (high_cnt < 0) {
             if (g_input_cancelled) {
                 return;
             }
             high_cnt = 0;
         }
-        wave2_cnt = ovr16_prompt_num("Size of second wave:", 6);
-        ovr16_clear_dialog();
+        wave2_cnt = dialog_prompt_num("Size of second wave:", 6);
+        dialog_clear();
         if (wave2_cnt < 0) {
             if (g_input_cancelled) {
                 return;
@@ -932,7 +932,7 @@ void ovr16_new_world_dialog(void)
 }
 
 /* Parses decimal digits from `str`, skipping non-digit characters. */
-i16 ovr16_parse_digits(char *str)
+i16 dialog_parse_digits(char *str)
 {
     i16 val;
 
@@ -947,7 +947,7 @@ i16 ovr16_parse_digits(char *str)
 }
 
 /* Prompts for a 2-digit non-negative integer; returns -1 on cancel. */
-i16 ovr16_prompt_num(char *title, i16 row)
+i16 dialog_prompt_num(char *title, i16 row)
 {
     char buf[80];
     void *bg;
@@ -976,11 +976,11 @@ i16 ovr16_prompt_num(char *title, i16 row)
     g_text_x = 0x2A;
     g_text_y = (u16)(row * 15 + 0x1D);
     cursor_x = 0;
-    ovr16_draw_input_line(bg, buf, &cursor_x, row);
+    dialog_draw_input_line(bg, buf, &cursor_x, row);
     cutscene_flush_input();
 
     for (;;) {
-        key = ovr16_poll_input();
+        key = dialog_poll_input();
         ch = (u8)(key & 0xFFU);
         if (isdigit((unsigned char)ch) && len < 2) {
             buf[len] = (char)ch;
@@ -990,7 +990,7 @@ i16 ovr16_prompt_num(char *title, i16 row)
                 len++;
             }
             buf[len] = '\0';
-            ovr16_draw_input_line(bg, buf, &cursor_x, row);
+            dialog_draw_input_line(bg, buf, &cursor_x, row);
         } else {
             switch (key) {
             case 0x0E08: /* Backspace */
@@ -999,7 +999,7 @@ i16 ovr16_prompt_num(char *title, i16 row)
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
-                    ovr16_draw_input_line(bg, buf, &cursor_x, row);
+                    dialog_draw_input_line(bg, buf, &cursor_x, row);
                 }
                 break;
 
@@ -1013,7 +1013,7 @@ i16 ovr16_prompt_num(char *title, i16 row)
                 if (len == 0) {
                     return -1;
                 }
-                return ovr16_parse_digits(buf);
+                return dialog_parse_digits(buf);
 
             case 0x011B: /* Escape */
             case 0xFFFEU: /* Right click */

@@ -40,7 +40,7 @@ void stronghold_update_nav_nodes(void)
                 counts[reg->side]++;
                 if (reg->castle_x == g_map_seed_y &&
                     reg->castle_y == g_map_seed_x) {
-                    if (!ovr01_can_toggle_view()) {
+                    if (!hud_can_toggle_view()) {
                         return;
                     }
                     name = reg->name;
@@ -210,7 +210,7 @@ void place_stronghold(char mode)
         if (g_unit_defs[u->unit_type].side != 0 &&
             offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(g_map_seed_y) &&
             u->y == g_map_seed_x) {
-            ovr33_close_card();
+            unit_card_close();
             msg_show_vga("A fortress cannot be placed among enemy units.");
             g_suppress_nav_msg = 1;
             return;
@@ -222,7 +222,7 @@ void place_stronghold(char mode)
         if (reg->is_active != 0 &&
             reg->castle_x == g_map_seed_y &&
             reg->castle_y == g_map_seed_x) {
-            ovr33_close_card();
+            unit_card_close();
             msg_show_vga("Cannot place another fortress here.");
             g_suppress_nav_msg = 1;
             return;
@@ -234,7 +234,7 @@ void place_stronghold(char mode)
             !render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
             !render3d_tile_flat(g_map_seed_y,           g_map_seed_x) ||
             !render3d_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x)) {
-            ovr33_close_card();
+            unit_card_close();
             msg_show_vga(
                 res_fmt_temp(
                     "This location is unsuitable for a main stronghold.  %s",
@@ -247,7 +247,7 @@ void place_stronghold(char mode)
     } else {
         if (!render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
             !render3d_tile_flat(g_map_seed_y,           g_map_seed_x)) {
-            ovr33_close_card();
+            unit_card_close();
             msg_show_vga(
                 res_fmt_temp(
                     "This location is unsuitable.  %s",
@@ -259,8 +259,8 @@ void place_stronghold(char mode)
         }
     }
 
-    if (!ovr01_can_toggle_view()) {
-        ovr33_close_card();
+    if (!hud_can_toggle_view()) {
+        unit_card_close();
         msg_show_vga("Your stronghold is too far away.");
         g_suppress_nav_msg = 1;
         return;
@@ -279,7 +279,7 @@ void place_stronghold(char mode)
             }
         }
         if (min_dist > 30) {
-            ovr33_close_card();
+            unit_card_close();
             msg_show_vga("Your stronghold is too far away.");
             g_suppress_nav_msg = 1;
             return;
@@ -315,8 +315,8 @@ void place_stronghold(char mode)
     }
     region_init_ai(reg_idx);
     g_pending_place_reg = 0;
-    ovr21_reset_kingdom_ui();
-    ovr33_close_card();
+    kingdom_reset_ui();
+    unit_card_close();
     cmd_clear_mode();
     msg_show_vga("");
     if (g_enemy_wave == 0) {
@@ -440,7 +440,7 @@ u8 stronghold_can_place(void)
     Unit *u;
     Region *reg;
 
-    if (!ovr01_can_toggle_view()) {
+    if (!hud_can_toggle_view()) {
         return 0;
     }
 

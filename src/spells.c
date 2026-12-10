@@ -632,7 +632,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
     if (spell == 1) {
         i16 dmg;
         if ((audef->flags3 & 1U) == 0) {
-            dmg = (i16)ovr21_roll_dice((i16)aunit->level, 6);
+            dmg = (i16)lord_roll_dice((i16)aunit->level, 6);
             if (spell_save_vs_spell_half(de)) {
                 dmg >>= 1;
             }
@@ -657,7 +657,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
         }
     } else if (spell == 2) {
         i16 missiles = (i16)((aunit->level / 5) * 2 + 1);
-        i16 dmg = (i16)((i16)ovr21_roll_dice(missiles, 6) + missiles);
+        i16 dmg = (i16)((i16)lord_roll_dice(missiles, 6) + missiles);
         if (spell_save_vs_spell_half(de)) {
             dmg >>= 1;
         }
@@ -701,8 +701,8 @@ void spell_resolve_hit(void *atk, i16 def_idx)
         audio_play_sfx_pan(0x4C, 0, (u16)audio_screen_x_to_pan(&de->x));
         if ((dudef->flags3 & 0x0020U) == 0) {
             i16 dmg;
-            ovr28_step_time(6);
-            dmg = (i16)((i16)ovr21_roll_dice((i16)aunit->level, 6) + 1);
+            menu_step_time(6);
+            dmg = (i16)((i16)lord_roll_dice((i16)aunit->level, 6) + 1);
             if (spell_saving_throw(de, 3)) {
                 dmg >>= 1;
             }
@@ -881,7 +881,7 @@ u8 spell_saving_throw(void *ent, i16 save_type)
 
     target = (i8)row[save_type + 1];
     if (save_type == 3 && unit->region_idx != 0xFFU) {
-        target = (i8)(target - ovr21_wisdom_save_mod(g_regions[unit->region_idx]->abilities[2]));
+        target = (i8)(target - lord_wisdom_save_mod(g_regions[unit->region_idx]->abilities[2]));
     }
     return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
 }
@@ -912,7 +912,7 @@ u8 spell_unit_saving_throw(void *unit, u8 save_type)
     target = (i8)row[save_type + 1];
     if (save_type == 3 && u->region_idx != 0xFFU) {
         g_regions[u->region_idx]->abilities[2] = 18;
-        target = (i8)(target - ovr21_wisdom_save_mod(g_regions[u->region_idx]->abilities[2]));
+        target = (i8)(target - lord_wisdom_save_mod(g_regions[u->region_idx]->abilities[2]));
     }
     return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
 }

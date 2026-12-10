@@ -12,7 +12,7 @@
 
 static char *s_people_word[2] = { "person", "people" };
 
-u8 ovr45_elev_blocked(i16 x, i16 y)
+u8 build_menu_elev_blocked(i16 x, i16 y)
 {
     i8 *p = g_map_elev + (int)y * MAP_W + (int)x;
     i8 e00 = p[0];
@@ -31,7 +31,7 @@ u8 ovr45_elev_blocked(i16 x, i16 y)
     return 1;
 }
 
-u8 ovr45_get_tile_bldg(i16 x, i16 y)
+u8 build_menu_get_tile_bldg(i16 x, i16 y)
 {
     if (x >= 0 && x < MAP_W && y >= 0 && y < 60) {
         return g_tile_defs[g_map_objs[(int)x * 60 + (int)y]].bldg_id;
@@ -39,7 +39,7 @@ u8 ovr45_get_tile_bldg(i16 x, i16 y)
     return 0;
 }
 
-u16 ovr45_get_tile_obj(i16 x, i16 y)
+u16 build_menu_get_tile_obj(i16 x, i16 y)
 {
     if (x >= 0 && x < MAP_W && y >= 0 && y < 60) {
         return g_map_objs[(int)x * 60 + (int)y];
@@ -47,7 +47,7 @@ u16 ovr45_get_tile_obj(i16 x, i16 y)
     return 0;
 }
 
-i16 ovr45_next_party_on_tile(i16 min_reg, i16 xm, i16 y, u16 *out_unit)
+i16 build_menu_next_party_on_tile(i16 min_reg, i16 xm, i16 y, u16 *out_unit)
 {
     u8 best = 0xFF;
     u16 i;
@@ -66,7 +66,7 @@ i16 ovr45_next_party_on_tile(i16 min_reg, i16 xm, i16 y, u16 *out_unit)
     return (best == 0xFF) ? -1 : (i16)best;
 }
 
-u8 ovr45_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_reg)
+u8 build_menu_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_reg)
 {
     i16 xm = offscreen_tile_to_map_x(x);
     u16 pref_last = 0xFFFFU;
@@ -117,7 +117,7 @@ u8 ovr45_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_re
     }
 }
 
-u8 ovr45_choose_build_party(i16 x, i16 y, u16 *unit_ptr)
+u8 build_menu_choose_party(i16 x, i16 y, u16 *unit_ptr)
 {
     i16 xm = offscreen_tile_to_map_x(x);
     u16 unit_ids[10];
@@ -127,7 +127,7 @@ u8 ovr45_choose_build_party(i16 x, i16 y, u16 *unit_ptr)
     i16 count;
 
     for (count = 0; count < 10; count++) {
-        reg = ovr45_next_party_on_tile(reg, xm, y, &u_cur);
+        reg = build_menu_next_party_on_tile(reg, xm, y, &u_cur);
         if (reg == -1) {
             break;
         }
@@ -148,7 +148,7 @@ u8 ovr45_choose_build_party(i16 x, i16 y, u16 *unit_ptr)
             "Choose party to build for.  Now building for %s the %s.",
             g_regions[cur_reg]->name,
             region_get_class_name(cur_reg));
-        u8 sel = ovr28_run_paged_menu_0(names, count, prompt);
+        u8 sel = menu_run_paged_0(names, count, prompt);
         if (sel == 0) {
             return 0xFF;
         }
@@ -161,71 +161,71 @@ u8 ovr45_choose_build_party(i16 x, i16 y, u16 *unit_ptr)
     }
 }
 
-u8 ovr45_tile_is_water_or_bridge(i16 x, i16 y)
+u8 build_menu_tile_is_water_or_bridge(i16 x, i16 y)
 {
     if ((g_map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) {
         return 1;
     }
     {
-        u16 obj = ovr45_get_tile_obj(x, y);
+        u16 obj = build_menu_get_tile_obj(x, y);
         u8 bid = g_tile_defs[obj].bldg_id;
         return (g_bldg_defs[bid].flags & 0x18U) != 0 ? 1 : 0;
     }
 }
 
-u8 ovr45_tile_is_deep_water(i16 x, i16 y)
+u8 build_menu_tile_is_deep_water(i16 x, i16 y)
 {
     return ((g_map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) == 3U) ? 1 : 0;
 }
 
-u8 ovr45_tile_has_any_water(i16 x, i16 y)
+u8 build_menu_tile_has_any_water(i16 x, i16 y)
 {
     return ((g_map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) ? 1 : 0;
 }
 
-u8 ovr45_check_bridge_placement(u8 bldg_id, i16 x, i16 y)
+u8 build_menu_check_bridge_placement(u8 bldg_id, i16 x, i16 y)
 {
     u16 bflags = g_bldg_defs[bldg_id].flags;
 
     if ((bflags & 0x10U) != 0) {
-        if (!ovr45_tile_is_water_or_bridge(x, (i16)(y + 1)) &&
-            !ovr45_tile_is_water_or_bridge(x, y) &&
-            !ovr45_tile_is_water_or_bridge(x, (i16)(y - 1))) {
+        if (!build_menu_tile_is_water_or_bridge(x, (i16)(y + 1)) &&
+            !build_menu_tile_is_water_or_bridge(x, y) &&
+            !build_menu_tile_is_water_or_bridge(x, (i16)(y - 1))) {
             return 0;
         }
-        if (ovr45_tile_is_deep_water(x, (i16)(y + 1)) &&
-            ovr45_tile_is_deep_water(x, y) &&
-            ovr45_tile_is_deep_water(x, (i16)(y - 1))) {
+        if (build_menu_tile_is_deep_water(x, (i16)(y + 1)) &&
+            build_menu_tile_is_deep_water(x, y) &&
+            build_menu_tile_is_deep_water(x, (i16)(y - 1))) {
             return 0;
         }
-        if (!ovr45_tile_has_any_water(x, (i16)(y + 1)) &&
-            !ovr45_tile_has_any_water(x, y) &&
-            !ovr45_tile_has_any_water(x, (i16)(y - 1))) {
+        if (!build_menu_tile_has_any_water(x, (i16)(y + 1)) &&
+            !build_menu_tile_has_any_water(x, y) &&
+            !build_menu_tile_has_any_water(x, (i16)(y - 1))) {
             return 0;
         }
     }
 
     if ((bflags & 0x08U) != 0) {
-        if (!ovr45_tile_is_water_or_bridge(x, y) &&
-            !ovr45_tile_is_water_or_bridge((i16)(x - 1), y) &&
-            !ovr45_tile_is_water_or_bridge((i16)(x + 1), y)) {
+        if (!build_menu_tile_is_water_or_bridge(x, y) &&
+            !build_menu_tile_is_water_or_bridge((i16)(x - 1), y) &&
+            !build_menu_tile_is_water_or_bridge((i16)(x + 1), y)) {
             return 0;
         }
-        if (ovr45_tile_is_deep_water(x, y) &&
-            ovr45_tile_is_deep_water((i16)(x - 1), y) &&
-            ovr45_tile_is_deep_water((i16)(x + 1), y)) {
+        if (build_menu_tile_is_deep_water(x, y) &&
+            build_menu_tile_is_deep_water((i16)(x - 1), y) &&
+            build_menu_tile_is_deep_water((i16)(x + 1), y)) {
             return 0;
         }
-        if (!ovr45_tile_has_any_water(x, y) &&
-            !ovr45_tile_has_any_water((i16)(x - 1), y) &&
-            !ovr45_tile_has_any_water((i16)(x + 1), y)) {
+        if (!build_menu_tile_has_any_water(x, y) &&
+            !build_menu_tile_has_any_water((i16)(x - 1), y) &&
+            !build_menu_tile_has_any_water((i16)(x + 1), y)) {
             return 0;
         }
     }
     return 1;
 }
 
-u32 ovr45_get_region_fund(u8 reg_idx)
+u32 build_menu_get_region_fund(u8 reg_idx)
 {
     u16 share = g_regions[reg_idx]->fund_share;
 
@@ -235,19 +235,19 @@ u32 ovr45_get_region_fund(u8 reg_idx)
     return ((u32)COMMON_FUND * (u32)share) / 10U;
 }
 
-i16 ovr45_get_fund_pct(u8 reg_idx)
+i16 build_menu_get_fund_pct(u8 reg_idx)
 {
     u16 share = g_regions[reg_idx]->fund_share;
 
     return (share <= 10) ? (i16)(share * 10U) : 100;
 }
 
-i32 ovr45_get_avail_gold(u8 reg_idx)
+i32 build_menu_get_avail_gold(u8 reg_idx)
 {
-    return g_regions[reg_idx]->gold + (i32)ovr45_get_region_fund(reg_idx);
+    return g_regions[reg_idx]->gold + (i32)build_menu_get_region_fund(reg_idx);
 }
 
-void ovr45_spend_gold(u8 reg_idx, u32 amount)
+void build_menu_spend_gold(u8 reg_idx, u32 amount)
 {
     Region *reg = g_regions[reg_idx];
     u32 own = (u32)reg->gold;
@@ -256,7 +256,7 @@ void ovr45_spend_gold(u8 reg_idx, u32 amount)
         reg->gold = (i32)(own - amount);
     } else {
         u32 rem = amount - own;
-        u32 allow = ovr45_get_region_fund(reg_idx);
+        u32 allow = build_menu_get_region_fund(reg_idx);
         reg->gold = 0;
         if (rem < allow) {
             COMMON_FUND = (i32)((u32)COMMON_FUND - rem);
@@ -266,7 +266,7 @@ void ovr45_spend_gold(u8 reg_idx, u32 amount)
     }
 }
 
-u8 ovr45_is_clear_land(i16 x, i16 y)
+u8 build_menu_is_clear_land(i16 x, i16 y)
 {
     if (!render3d_tile_flat(x, y)) {
         return 0;
@@ -274,24 +274,24 @@ u8 ovr45_is_clear_land(i16 x, i16 y)
     if (build_find_at(x, y) != -1) {
         return 0;
     }
-    if (ovr45_get_tile_bldg(x, y) != 0) {
+    if (build_menu_get_tile_bldg(x, y) != 0) {
         return 0;
     }
-    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 1), y)].width_tiles >= 2) {
+    if (g_bldg_defs[build_menu_get_tile_bldg((i16)(x - 1), y)].width_tiles >= 2) {
         return 0;
     }
-    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 2), y)].width_tiles >= 3) {
+    if (g_bldg_defs[build_menu_get_tile_bldg((i16)(x - 2), y)].width_tiles >= 3) {
         return 0;
     }
-    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 3), y)].width_tiles >= 4) {
+    if (g_bldg_defs[build_menu_get_tile_bldg((i16)(x - 3), y)].width_tiles >= 4) {
         return 0;
     }
     return 1;
 }
 
-u8 ovr45_next_outpost_rank(void)
+u8 build_menu_next_outpost_rank(void)
 {
-    u8 preg = ovr21_find_player_region();
+    u8 preg = kingdom_find_player_region();
     u8 rank;
 
     if (preg == 0xFF) {
@@ -307,7 +307,7 @@ u8 ovr45_next_outpost_rank(void)
     return 0;
 }
 
-u8 ovr45_arena_exists(u8 bldg_id)
+u8 build_menu_arena_exists(u8 bldg_id)
 {
     u16 i;
 
@@ -336,7 +336,7 @@ u8 ovr45_arena_exists(u8 bldg_id)
     return 0;
 }
 
-void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
+void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
 {
     u8 sub_x = (u8)(x - (offscreen_tile_to_map_x(x) - 2));
     u8 done;
@@ -350,7 +350,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
 
     do {
         u8 reg_idx = g_units[unit_idx].region_idx;
-        u8 bldg_id = ovr35_group_first_bldg(g_regions[reg_idx]->ai_build_grp);
+        u8 bldg_id = build_select_group_first_bldg(g_regions[reg_idx]->ai_build_grp);
         u8 blocked = 0;
         i16 n_items = 0;
         u8 choice;
@@ -366,17 +366,17 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                                unit_capitalize_temp(g_bldg_defs[bldg_id].name));
         }
 
-        if (ovr45_arena_exists(bldg_id)) {
+        if (build_menu_arena_exists(bldg_id)) {
             strcat(prompt_buf, " You can only place a single arena.");
             blocked = 1;
-        } else if (!ovr45_check_bridge_placement(bldg_id, x, y)) {
+        } else if (!build_menu_check_bridge_placement(bldg_id, x, y)) {
             strcat(prompt_buf, " Bridges must be near water's edge.");
             blocked = 1;
-        } else if (!ovr35_can_build_type(bldg_id, reg_idx)) {
+        } else if (!build_select_can_build_type(bldg_id, reg_idx)) {
             if (g_bldg_defs[bldg_id].group_id == 0x12) {
-                if (ovr45_next_outpost_rank() != 0) {
+                if (build_menu_next_outpost_rank() != 0) {
                     res_sprintf(sub_buf, " Next outpost available at rank %s.",
-                                       g_castle_titles[ovr45_next_outpost_rank()][0]);
+                                       g_castle_titles[build_menu_next_outpost_rank()][0]);
                     strcat(prompt_buf, sub_buf);
                 } else {
                     strcat(prompt_buf, " No more outposts are available.");
@@ -392,22 +392,22 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
             }
             blocked = 1;
         } else if (g_bldg_defs[bldg_id].width_tiles == 4 &&
-                   (!ovr45_is_clear_land((i16)(x - (int)sub_x), y) ||
-                    !ovr45_is_clear_land((i16)(x - (int)sub_x + 1), y) ||
-                    !ovr45_is_clear_land((i16)(x - (int)sub_x + 2), y) ||
-                    !ovr45_is_clear_land((i16)(x - (int)sub_x + 3), y))) {
+                   (!build_menu_is_clear_land((i16)(x - (int)sub_x), y) ||
+                    !build_menu_is_clear_land((i16)(x - (int)sub_x + 1), y) ||
+                    !build_menu_is_clear_land((i16)(x - (int)sub_x + 2), y) ||
+                    !build_menu_is_clear_land((i16)(x - (int)sub_x + 3), y))) {
             res_sprintf(sub_buf, " Location is too narrow for %s.",
                                g_bldg_defs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
         } else if (g_bldg_defs[bldg_id].width_tiles == 2 &&
-                   ((sub_x == 3 || !ovr45_is_clear_land((i16)(x + 1), y)) &&
-                    (sub_x == 0 || !ovr45_is_clear_land((i16)(x - 1), y)))) {
+                   ((sub_x == 3 || !build_menu_is_clear_land((i16)(x + 1), y)) &&
+                    (sub_x == 0 || !build_menu_is_clear_land((i16)(x - 1), y)))) {
             res_sprintf(sub_buf, " Location is too narrow for a %s.",
                                g_bldg_defs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
-        } else if (ovr45_wall_water_blocked(g_bldg_defs[bldg_id].wall_flags, x, y)) {
+        } else if (build_menu_wall_water_blocked(g_bldg_defs[bldg_id].wall_flags, x, y)) {
             strcat(prompt_buf, " Walls must be near land.");
             blocked = 1;
         } else if (g_bldg_defs[bldg_id].bldg_kind != 2 &&
@@ -422,7 +422,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
             blocked = 1;
         } else {
             res_sprintf(sub_buf, " It will cost %s the %s %d gp. ",
-                               ovr45_fit_text(fit_buf, g_regions[reg_idx]->name,
+                               build_menu_fit_text(fit_buf, g_regions[reg_idx]->name,
                                               g_font, 0x55, 3),
                                region_get_class_name(g_units[unit_idx].region_idx),
                                (int)bcost);
@@ -445,7 +445,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
         actions[n_items++] = 4;
 
         g_menu_gold_reg = reg_idx;
-        choice = ovr28_run_paged_menu_0(items, n_items, prompt_buf);
+        choice = menu_run_paged_0(items, n_items, prompt_buf);
         g_menu_gold_reg = 0xFF;
         if (choice != 0) {
             choice = actions[choice - 1];
@@ -457,7 +457,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
             done = 1;
             break;
         case 1:
-            if (ovr45_get_avail_gold(reg_idx) < (i32)bcost) {
+            if (build_menu_get_avail_gold(reg_idx) < (i32)bcost) {
                 msg_show_vga(
                     res_sprintf(sub_buf,
                         "Party member %s doesn't have enough gold to construct a %s.",
@@ -472,8 +472,8 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
             } else {
                 u8 tmp_flag = 0;
                 if (g_bldg_defs[bldg_id].width_tiles == 2) {
-                    if ((sub_x == 3 || !ovr45_is_clear_land((i16)(x + 1), y)) &&
-                        sub_x != 0 && ovr45_is_clear_land((i16)(x - 1), y)) {
+                    if ((sub_x == 3 || !build_menu_is_clear_land((i16)(x + 1), y)) &&
+                        sub_x != 0 && build_menu_is_clear_land((i16)(x - 1), y)) {
                         x--;
                     }
                 }
@@ -485,17 +485,17 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                 } else {
                     audio_play_music(0x4F, 0);
                 }
-                ovr45_spend_gold(reg_idx, (u32)bcost);
-                build_queue(ovr35_group_rand_bldg(g_regions[reg_idx]->ai_build_grp),
+                build_menu_spend_gold(reg_idx, (u32)bcost);
+                build_queue(build_select_group_rand_bldg(g_regions[reg_idx]->ai_build_grp),
                                   x, y, &tmp_flag, g_units[unit_idx].region_idx);
                 done = 1;
             }
             break;
         case 2:
-            ovr35_select_bldg_menu(reg_idx);
+            build_select_run_menu(reg_idx);
             break;
         case 3:
-            if (ovr45_choose_build_party(x, g_map_seed_x, &unit_idx) == 0xFF) {
+            if (build_menu_choose_party(x, g_map_seed_x, &unit_idx) == 0xFF) {
                 done = 1;
             }
             break;
@@ -503,7 +503,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
     } while (!done);
 }
 
-u8 ovr45_roll_excavate(i16 unit_idx)
+u8 build_menu_roll_excavate(i16 unit_idx)
 {
     u8 reg_idx = g_units[unit_idx].region_idx;
     u8 cls;
@@ -521,7 +521,7 @@ u8 ovr45_roll_excavate(i16 unit_idx)
     return (res_rand_range(4) < 2) ? 1 : 0;
 }
 
-void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
+void build_menu_excavate(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
 {
     char *items[4];
     u8 actions[10];
@@ -549,19 +549,19 @@ void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
         strcpy(prompt_buf,
                res_fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
                               unit_capitalize_temp(g_bldg_defs[bldg_id].name),
-                              ovr45_fit_text(fit_buf, g_regions[reg_idx]->name,
+                              build_menu_fit_text(fit_buf, g_regions[reg_idx]->name,
                                              g_font, 0x55, 3),
                               region_get_class_name(reg_idx)));
 
         g_menu_gold_reg = reg_idx;
-        sel = ovr28_run_paged_menu_0(items, n_items, prompt_buf);
+        sel = menu_run_paged_0(items, n_items, prompt_buf);
         g_menu_gold_reg = 0xFF;
         if (sel != 0) {
             sel = actions[sel - 1];
         }
 
         if (sel == 1) {
-            if (!ovr45_roll_excavate(unit_idx)) {
+            if (!build_menu_roll_excavate(unit_idx)) {
                 audio_play_music(0x2F, 0);
                 msg_show_vga("No minerals were found.");
                 build_queue(0, x, g_map_seed_x, flag_ptr, reg_idx);
@@ -582,7 +582,7 @@ void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
             done = 1;
         } else if (sel == 2) {
             char *yn[2] = { "Remove", "No" };
-            u8 c = ovr28_run_paged_menu_0(
+            u8 c = menu_run_paged_0(
                 yn, 2,
                 res_fmt_temp("Remove %s permanently. Are you sure?",
                                g_bldg_defs[bldg_id].name));
@@ -592,7 +592,7 @@ void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
             done = 1;
         } else if (sel == 3) {
             u16 u_tmp = (u16)unit_idx;
-            if (ovr45_choose_build_party(x, g_map_seed_x, &u_tmp) == 0xFF) {
+            if (build_menu_choose_party(x, g_map_seed_x, &u_tmp) == 0xFF) {
                 done = 1;
             }
             unit_idx = (i16)u_tmp;
@@ -602,12 +602,12 @@ void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
     } while (!done);
 }
 
-u8 ovr45_is_plural_people(i16 count)
+u8 build_menu_is_plural_people(i16 count)
 {
     return (count != 1) ? 1 : 0;
 }
 
-void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
+void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
 {
     u16 harvest_gp = (u16)(g_bldg_defs[bldg_id].cost / 10U);
     char *items[4];
@@ -638,11 +638,11 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
                    "%s: Claim this tree? Harvest value is %d gold. Active party is %s the %s.",
                    unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                    (int)harvest_gp,
-                   ovr45_fit_text(fit_buf, g_regions[reg_idx]->name, g_font, 0x55, 3),
+                   build_menu_fit_text(fit_buf, g_regions[reg_idx]->name, g_font, 0x55, 3),
                    region_get_class_name(reg_idx)));
 
         g_menu_gold_reg = reg_idx;
-        sel = ovr28_run_paged_menu_0(items, n_items, prompt_buf);
+        sel = menu_run_paged_0(items, n_items, prompt_buf);
         g_menu_gold_reg = 0xFF;
         if (sel != 0) {
             sel = actions[sel - 1];
@@ -673,7 +673,7 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
             income = econ_calc_bldg_income(new_id, reg_idx, x, g_map_seed_x);
             msg_show_vga(
                 res_fmt_temp("Forest claimed. This forest creates %d gold of income and feeds %d %s.",
-                               (int)income, (int)food, s_people_word[ovr45_is_plural_people(food)]));
+                               (int)income, (int)food, s_people_word[build_menu_is_plural_people(food)]));
             wait_ticks((u32)g_msg_delay * 2U);
             done = 1;
         } else if (sel == 2) {
@@ -694,7 +694,7 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
             wait_ticks((u32)g_msg_delay * 2U);
         } else if (sel == 3) {
             u16 u_tmp = (u16)unit_idx;
-            if (ovr45_choose_build_party(x, g_map_seed_x, &u_tmp) == 0xFF) {
+            if (build_menu_choose_party(x, g_map_seed_x, &u_tmp) == 0xFF) {
                 done = 1;
             }
             unit_idx = (i16)u_tmp;
@@ -704,13 +704,13 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
     } while (!done);
 }
 
-u8 ovr45_find_bldg_origin(i16 *x_ptr)
+u8 build_menu_find_bldg_origin(i16 *x_ptr)
 {
     u8 off;
     u8 bid = 0;
 
     for (off = 0; off < 4; off++) {
-        bid = ovr45_get_tile_bldg((i16)(*x_ptr - (int)off), g_map_seed_x);
+        bid = build_menu_get_tile_bldg((i16)(*x_ptr - (int)off), g_map_seed_x);
         if (bid != 0) {
             break;
         }
@@ -725,7 +725,7 @@ u8 ovr45_find_bldg_origin(i16 *x_ptr)
     return 0;
 }
 
-u8 ovr45_tile_water_class(i16 x, i16 y)
+u8 build_menu_tile_water_class(i16 x, i16 y)
 {
     u16 w;
 
@@ -742,21 +742,21 @@ u8 ovr45_tile_water_class(i16 x, i16 y)
     return 1;
 }
 
-u8 ovr45_scale_eighth(u8 a, u8 b)
+u8 build_menu_scale_eighth(u8 a, u8 b)
 {
     return (u8)(((u16)a * (u16)b) >> 3);
 }
 
-u8 ovr45_click_viewport(i16 x, i16 y)
+u8 build_menu_click_viewport(i16 x, i16 y)
 {
     if (!mouse_in_terrain_bounds(x, y)) {
         return 0;
     }
-    ovr47_open_tab((i16)(((u16)x - 9U) / 48U));
+    inspector_open_tab((i16)(((u16)x - 9U) / 48U));
     return 1;
 }
 
-u8 ovr45_is_player_region(u8 reg_idx)
+u8 build_menu_is_player_region(u8 reg_idx)
 {
     if (reg_idx == 0xFF) {
         return 0;
@@ -764,12 +764,12 @@ u8 ovr45_is_player_region(u8 reg_idx)
     return (g_regions[reg_idx]->side == 0) ? 1 : 0;
 }
 
-char *ovr45_income_label(i16 val)
+char *build_menu_income_label(i16 val)
 {
     return (val < 1) ? "Maintenance cost is" : "Income created is";
 }
 
-char *ovr45_fit_text(char *dst, char *src, void *font, i16 max_w, i16 mode)
+char *build_menu_fit_text(char *dst, char *src, void *font, i16 max_w, i16 mode)
 {
     FontData *f = (FontData *)font;
     i16 ellipsis_w;
@@ -801,7 +801,7 @@ char *ovr45_fit_text(char *dst, char *src, void *font, i16 max_w, i16 mode)
     return dst;
 }
 
-u8 ovr45_wall_water_blocked(u8 mode, i16 x, i16 y)
+u8 build_menu_wall_water_blocked(u8 mode, i16 x, i16 y)
 {
     if (mode == 1) {
         u16 f = g_map_flags[((int)y + 1) * MAP_W + (int)x];

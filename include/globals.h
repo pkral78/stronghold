@@ -30,7 +30,7 @@ extern i16      g_promo_reentry;       /* DGROUP 0x0167 */
 extern u8       g_font_mode;           /* DGROUP 0x02f2 */
 extern u8       g_msg_delay;           /* DGROUP 0x02f3 */
 extern u8       g_victory_msg_delay;        /* DGROUP 0x02f4 */
-extern char    *err_msgs[5];           /* DGROUP 0x033e */
+extern char    *g_err_msgs[5];           /* DGROUP 0x033e */
 extern u16      g_text_x;              /* DGROUP 0x042c */
 extern u16      g_text_y;              /* DGROUP 0x042e */
 extern u8      *g_vga_fb;              /* replaces g_vga_seg (init g_screen_fb) */
@@ -312,14 +312,14 @@ extern u16       g_build_queue_count;    /* DGROUP 0x91df */
 extern u16       g_events_dirty;   /* DGROUP 0x91e2 */
 extern u16       g_game_year;   /* DGROUP 0x91e4 */
 extern u16       g_monster_threat;   /* DGROUP 0x91e6 */
-extern void     *g_map_extra;          /* DGROUP 0x91e8 */
+extern void     *g_pathfind_grid;          /* DGROUP 0x91e8 */
 extern DatEntry *g_res_spell_bolts[4];   /* DGROUP 0x91ec */
 extern u8        g_dialog_cancelled;   /* DGROUP 0x91fc */
 extern u8        g_enemy_wave;    /* DGROUP 0x9210 */
 extern char      g_orig_cwd[80];       /* DGROUP 0x9212 */
 extern u8        g_slot_frame[4];      /* DGROUP 0x91fe..0x9201 */
 extern u8        g_anim_dirty;         /* DGROUP 0x9202 */
-extern void    **g_anim_ptrs[3];       /* DGROUP 0x9203 */
+extern void    **g_bldg_anim_frames[3];       /* DGROUP 0x9203 */
 extern void     *g_glyph_7f_sprite;    /* DGROUP 0x9268 */
 extern DatEntry *g_res_dialog_btns[7];        /* DGROUP 0x926c */
 extern DatEntry *g_res_talkwin_parts[3];        /* DGROUP 0x929c */

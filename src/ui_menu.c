@@ -11,7 +11,7 @@ static void draw_menu_buttons(char **items, i16 count);
 static void flash_menu_item(char **items, i16 idx);
 
 /* Busy-wait for `steps` timer ticks (~18.2 Hz). */
-void ovr28_step_time(i16 steps)
+void menu_step_time(i16 steps)
 {
     u32 t0;
 
@@ -24,7 +24,7 @@ void ovr28_step_time(i16 steps)
 }
 
 /* Restores the message frame and clears the bottom bar if not in card mode. */
-void ovr28_clear_menu_bar(void)
+void menu_clear_bar(void)
 {
     if (!g_card_mode) {
         stronghold_draw_msg_frame();
@@ -34,7 +34,7 @@ void ovr28_clear_menu_bar(void)
 }
 
 /* Draws the Pause / Resume button on the right side panel. */
-void ovr28_update_pause_btn(void)
+void menu_update_pause_btn(void)
 {
     g_vga_fb = g_screen_fb;
     if (!g_paused || (unit_battle_active() && !g_map_overlay_mode)) {
@@ -52,17 +52,17 @@ void ovr28_update_pause_btn(void)
 }
 
 /* Flashes the 2D/3D view toggle button and redraws its state. */
-void ovr28_toggle_view_btn(void)
+void menu_toggle_view_btn(void)
 {
     sprite_blit(g_res_hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
-    ovr28_step_time(3);
-    ovr28_draw_view_btn();
+    menu_step_time(3);
+    menu_draw_view_btn();
 }
 
 /* Draws the 2D/3D view toggle button (disabled, 3D, or 2D). */
-void ovr28_draw_view_btn(void)
+void menu_draw_view_btn(void)
 {
-    if (!ovr01_can_toggle_view() || g_suppress_msgs) {
+    if (!hud_can_toggle_view() || g_suppress_msgs) {
         sprite_blit(g_res_hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
     } else if (!g_map_overlay_mode) {
         sprite_blit(g_res_hud_buttons[3], 0xDF, 8, &g_screen_rect, 16, 0);
@@ -73,7 +73,7 @@ void ovr28_draw_view_btn(void)
 }
 
 /* Redraws the right side panel, lord name roster, pause & view btns. */
-void ovr28_redraw_world(void)
+void menu_redraw_world(void)
 {
     i16 i;
     u8 cls;
@@ -101,7 +101,7 @@ void ovr28_redraw_world(void)
                     res_sprintf(
                         line_buf,
                         "%s-%c",
-                        ovr45_fit_text(
+                        build_menu_fit_text(
                             fit_buf,
                             g_regions[(u8)g_party_exists[i]]->name,
                             g_font,
@@ -116,15 +116,15 @@ void ovr28_redraw_world(void)
                 );
             }
         }
-        ovr28_update_pause_btn();
-        ovr28_draw_view_btn();
+        menu_update_pause_btn();
+        menu_draw_view_btn();
     } else {
         plat_video_present();
     }
 }
 
 /* Toggles game pause state (disallowed during active 3D battle). */
-void ovr28_toggle_pause(void)
+void menu_toggle_pause(void)
 {
     if (!unit_battle_active() || g_map_overlay_mode) {
         g_paused = (u8)(!g_paused);
@@ -139,7 +139,7 @@ void ovr28_toggle_pause(void)
                 g_screen_fb
             );
         }
-        ovr28_update_pause_btn();
+        menu_update_pause_btn();
     } else {
         msg_show("Sorry, you may not pause during a battle.", g_screen_fb);
         g_paused = 0;
@@ -168,7 +168,7 @@ static void draw_menu_buttons(char **items, i16 count)
             if (label[0] == '%') {
                 g_font_mode = 2;
                 font_draw_clipped(
-                    ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
+                    build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
                     g_font_4,
                     0x13F,
                     0x0F
@@ -176,14 +176,14 @@ static void draw_menu_buttons(char **items, i16 count)
                 g_font_mode = 0;
             } else if (label[0] == '@') {
                 font_draw_clipped(
-                    ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
+                    build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
                     g_font_4,
                     0x13F,
                     0x0F
                 );
             } else {
                 font_draw_clipped(
-                    ovr45_fit_text(fit_buf, items[i], g_font_4, 0x45, 3),
+                    build_menu_fit_text(fit_buf, items[i], g_font_4, 0x45, 3),
                     g_font_4,
                     0x13F,
                     0x0F
@@ -193,13 +193,13 @@ static void draw_menu_buttons(char **items, i16 count)
         y = (i16)(y + 14);
     }
     if (g_menu_gold_reg != 0xFFU) {
-        ovr28_draw_gold_box(g_menu_gold_reg);
+        menu_draw_gold_box(g_menu_gold_reg);
     }
     plat_video_present();
 }
 
 /* Draws centered Gold (and optional Fund) figures for a region. */
-void ovr28_draw_gold_box(u8 reg_idx)
+void menu_draw_gold_box(u8 reg_idx)
 {
     char buf[80];
     u32 gold;
@@ -211,22 +211,22 @@ void ovr28_draw_gold_box(u8 reg_idx)
     font_draw_line("Gold", g_font, 0x13F, 0xED);
 
     gold = (u32)g_regions[reg_idx]->gold;
-    ovr21_fmt_commas(buf, gold);
+    kingdom_fmt_commas(buf, gold);
     g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)g_font) >> 1));
     g_text_y = 0xA7;
     font_draw_line(buf, g_font, 0x13F, 0xED);
 
-    if (ovr45_get_region_fund(reg_idx) != 0UL) {
+    if (build_menu_get_region_fund(reg_idx) != 0UL) {
         g_text_x = (u16)(0x10EU - ((u16)font_measure_str("Fund", (u8 *)g_font) >> 1));
         g_text_y = 0xB2;
         font_draw_line("Fund", g_font, 0x13F, 0xED);
 
-        fund = ovr45_get_region_fund(reg_idx);
-        ovr21_fmt_commas(buf, fund);
+        fund = build_menu_get_region_fund(reg_idx);
+        kingdom_fmt_commas(buf, fund);
         g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)g_font) >> 1));
         g_text_y = 0xBD;
         font_draw_line(
-            ovr21_fmt_commas(buf, ovr45_get_region_fund(reg_idx)),
+            kingdom_fmt_commas(buf, build_menu_get_region_fund(reg_idx)),
             g_font,
             0x13F,
             0xED
@@ -236,7 +236,7 @@ void ovr28_draw_gold_box(u8 reg_idx)
 }
 
 /* Briefly draws a button in its pressed state, then releases it. */
-void ovr28_flash_button(i16 x, i16 y, char *label)
+void menu_flash_button(i16 x, i16 y, char *label)
 {
     char fit_buf[80];
 
@@ -247,7 +247,7 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
     if (label[0] == '%') {
         g_font_mode = 2;
         font_draw_clipped(
-            ovr45_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
+            build_menu_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
             g_font_3,
             0x13F,
             8
@@ -255,21 +255,21 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
         g_font_mode = 0;
     } else if (label[0] == '@') {
         font_draw_clipped(
-            ovr45_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
+            build_menu_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
             g_font_3,
             0x13F,
             8
         );
     } else {
         font_draw_line(
-            ovr45_fit_text(fit_buf, label, g_font_3, 0x45, 3),
+            build_menu_fit_text(fit_buf, label, g_font_3, 0x45, 3),
             g_font_3,
             0x13F,
             8
         );
     }
 
-    ovr28_step_time(3);
+    menu_step_time(3);
 
     sprite_blit_rle(g_res_dialog_btns[4], (u16)(x + y * 320), g_screen_fb);
     g_text_x = (u16)(x + 6);
@@ -277,7 +277,7 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
     if (label[0] == '%') {
         g_font_mode = 2;
         font_draw_clipped(
-            ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
+            build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
             g_font_4,
             0x13F,
             8
@@ -285,14 +285,14 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
         g_font_mode = 0;
     } else if (label[0] == '@') {
         font_draw_clipped(
-            ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
+            build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
             g_font_4,
             0x13F,
             8
         );
     } else {
         font_draw_line(
-            ovr45_fit_text(fit_buf, label, g_font_4, 0x45, 3),
+            build_menu_fit_text(fit_buf, label, g_font_4, 0x45, 3),
             g_font_4,
             0x13F,
             8
@@ -310,12 +310,12 @@ static void flash_menu_item(char **items, i16 idx)
     if (idx < 0xFA) {
         x = 0xEB;
         y = (i16)(idx * 14 + 0x3C);
-        ovr28_flash_button(x, y, items[idx]);
+        menu_flash_button(x, y, items[idx]);
     }
 }
 
 /* Positions and draws the sparkle cursor on the active menu button. */
-void ovr28_draw_menu_sparkle(void)
+void menu_draw_sparkle(void)
 {
     g_sparkle_suppress = 0;
     g_sparkle_tick = 0;
@@ -349,12 +349,12 @@ void ovr28_draw_menu_sparkle(void)
     );
     plat_video_present();
     if (!g_mouse_drag) {
-        audio_play_sfx_pan(0, 1, ovr01_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
     }
 }
 
 /* Maps a mouse click to a menu selection, card button, or map click. */
-u8 ovr28_hit_test_menu(char **items, i16 count)
+u8 menu_hit_test(char **items, i16 count)
 {
     u16 idx;
 
@@ -389,7 +389,7 @@ u8 ovr28_hit_test_menu(char **items, i16 count)
     if (g_menu_allow_map_click && !g_mouse_drag &&
         g_mouse_view_x >= 0x0C && g_mouse_view_x <= 0xDE &&
         g_mouse_view_y >= 7 && g_mouse_view_y <= 0x96) {
-        ovr28_redraw_world();
+        menu_redraw_world();
         render2d_click_overview((i16)((g_mouse_view_x - 0x0CU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
         return 0xFE;
     }
@@ -397,7 +397,7 @@ u8 ovr28_hit_test_menu(char **items, i16 count)
     if (g_menu_allow_map_click && !g_mouse_drag &&
         g_mouse_view_x >= 0xEF && g_mouse_view_x <= 0x134 &&
         g_mouse_view_y >= 7 && g_mouse_view_y <= 0x36) {
-        ovr28_redraw_world();
+        menu_redraw_world();
         minimap_click((i16)((g_mouse_view_x - 0xEFU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
         return 0xFE;
     }
@@ -406,7 +406,7 @@ u8 ovr28_hit_test_menu(char **items, i16 count)
 }
 
 /* Displays a side-panel menu and runs its keyboard/mouse input loop. */
-u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
+u8 menu_run(char **items, i16 count, char *prompt, u8 flags)
 {
     u16 key;
     u8 sel;
@@ -414,7 +414,7 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
     g_dialog_cancelled = 0;
     if (prompt != NULL) {
         if (g_card_mode) {
-            ovr33_card_msg(prompt);
+            unit_card_msg(prompt);
         } else {
             msg_show(prompt, g_screen_fb);
         }
@@ -438,7 +438,7 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
 
     g_in_menu = 1;
     for (;;) {
-        key = ovr16_poll_input();
+        key = dialog_poll_input();
         switch (key) {
         case 0x1352: /* 'R' */
         case 0x1372: /* 'r' */
@@ -489,7 +489,7 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
                     }
                 }
             } while (g_active_party != 0U && g_active_party < 0xFCU && items[g_active_party - 1] == NULL);
-            ovr28_draw_menu_sparkle();
+            menu_draw_sparkle();
             break;
 
         case 0x5000: /* Down Arrow */
@@ -517,13 +517,13 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
                     }
                 }
             } while (g_active_party != 0U && g_active_party < 0xFCU && items[g_active_party - 1] == NULL);
-            ovr28_draw_menu_sparkle();
+            menu_draw_sparkle();
             break;
 
         case 0xFFFFU: /* Mouse left click */
-            sel = ovr28_hit_test_menu(items, count);
+            sel = menu_hit_test(items, count);
             if (sel != 0xFFU) {
-                ovr28_clear_menu_bar();
+                menu_clear_bar();
                 g_in_menu = 0;
                 return sel;
             }
@@ -533,7 +533,7 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
             if (g_active_party > 0U) {
                 flash_menu_item(items, (i16)((i16)g_active_party - 1));
             }
-            ovr28_clear_menu_bar();
+            menu_clear_bar();
             g_in_menu = 0;
             return g_active_party;
 
@@ -541,7 +541,7 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
             g_dialog_cancelled = 1;
             /* fall through */
         case 0xFFFEU: /* Mouse right click */
-            ovr28_clear_menu_bar();
+            menu_clear_bar();
             g_in_menu = 0;
             return 0;
 
@@ -564,8 +564,8 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
     }
 }
 
-/* Paginated wrapper around ovr28_run_menu for lists > 9 items. */
-u8 ovr28_run_paged_menu(char **items, i16 count, char *prompt, u8 *page_ptr)
+/* Paginated wrapper around menu_run for lists > 9 items. */
+u8 menu_run_paged(char **items, i16 count, char *prompt, u8 *page_ptr)
 {
     char *page_items[10];
     char *p;
@@ -579,7 +579,7 @@ u8 ovr28_run_paged_menu(char **items, i16 count, char *prompt, u8 *page_ptr)
 
     p = prompt;
     if (count < 10) {
-        return ovr28_run_menu(items, count, prompt, 0);
+        return menu_run(items, count, prompt, 0);
     }
 
     for (;;) {
@@ -610,7 +610,7 @@ u8 ovr28_run_paged_menu(char **items, i16 count, char *prompt, u8 *page_ptr)
             page_items[slot_offset + i] = items[first_idx + i];
         }
 
-        sel = ovr28_run_menu(page_items, (i16)total_btns, p, nav_flags);
+        sel = menu_run(page_items, (i16)total_btns, p, nav_flags);
         if (sel == 0) {
             return 0;
         }
@@ -630,8 +630,8 @@ u8 ovr28_run_paged_menu(char **items, i16 count, char *prompt, u8 *page_ptr)
 }
 
 /* Convenience wrapper starting a paginated menu at page 0. */
-u8 ovr28_run_paged_menu_0(char **items, i16 count, char *prompt)
+u8 menu_run_paged_0(char **items, i16 count, char *prompt)
 {
     u8 page = 0;
-    return ovr28_run_paged_menu(items, count, prompt, &page);
+    return menu_run_paged(items, count, prompt, &page);
 }

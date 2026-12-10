@@ -38,7 +38,7 @@ u8        g_font_mode        = 0;                       /* DGROUP 0x02f2 */
 u8        g_msg_delay        = 3;                       /* DGROUP 0x02f3 */
 u8        g_victory_msg_delay     = 15;                      /* DGROUP 0x02f4 */
 
-char *err_msgs[5] = {                                   /* DGROUP 0x033e */
+char *g_err_msgs[5] = {                                   /* DGROUP 0x033e */
     "Bad 'game.cfg' file. Please reconfigure.",
     "Cannot find sound card.",
     "Cannot find music card.",
@@ -376,14 +376,14 @@ u16        g_build_queue_count;
 u16        g_events_dirty;
 u16        g_game_year;
 u16        g_monster_threat;
-void      *g_map_extra;
+void      *g_pathfind_grid;
 DatEntry  *g_res_spell_bolts[4];
 u8         g_dialog_cancelled;
 u8         g_enemy_wave;
 char       g_orig_cwd[80];
 u8         g_slot_frame[4];
 u8         g_anim_dirty;
-void     **g_anim_ptrs[3];
+void     **g_bldg_anim_frames[3];
 void      *g_glyph_7f_sprite;
 DatEntry  *g_res_dialog_btns[7];
 DatEntry  *g_res_talkwin_parts[3];

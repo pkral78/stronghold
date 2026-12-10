@@ -230,7 +230,7 @@ void cfg_detect_env(void)
     }
 
     if (!cfg_write(dig_ch, midi_ch, irq_ch)) {
-        fprintf(stderr, "%s\n", err_msgs[3]);
+        fprintf(stderr, "%s\n", g_err_msgs[3]);
         exit(0x83);
     }
 }

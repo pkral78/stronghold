@@ -375,9 +375,9 @@ static void host_script_hook(PlatHostEvent evt)
 {
     if (evt == PLAT_HOST_EVT_TICKS) {
         /* Model real 18.2 Hz BIOS tick pacing:
-         * - Normal non-blocking checks inside ovr01_step_anim_tick() read the
+         * - Normal non-blocking checks inside hud_step_anim_tick() read the
          *   same tick value (unless a modal wait spins > 16 polls).
-         * - Outside ovr01_step_anim_tick(), advance 1 tick every 8 polls so
+         * - Outside hud_step_anim_tick(), advance 1 tick every 8 polls so
          *   bursts of timestamp snapshots (e.g. during view_redraw_all) stay
          *   within a single tick while poll/fade loops advance smoothly. */
         if (g_in_tick_anim != 0) {

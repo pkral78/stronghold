@@ -9,7 +9,7 @@
 #include "globals.h"
 
 /* Loads up to 6 achievement records from `<g_sav_dir>high.txt`. */
-void ovr38_load_highscores(char **list)
+void highscores_load(char **list)
 {
     char path[80];
     int fd;
@@ -22,14 +22,14 @@ void ovr38_load_highscores(char **list)
         }
     } else {
         for (i = 0; i < 6; i++) {
-            list[i] = ovr16_read_line(fd);
+            list[i] = dialog_read_line(fd);
         }
         plat_fs_close(fd);
     }
 }
 
 /* Writes non-NULL achievement records to `<g_sav_dir>high.txt`. */
-void ovr38_save_highscores(char **list)
+void highscores_save(char **list)
 {
     char path[80];
     int fd;
@@ -39,7 +39,7 @@ void ovr38_save_highscores(char **list)
     if (fd >= 0) {
         for (i = 0; i < 6; i++) {
             if (list[i] != NULL) {
-                ovr16_write_line(fd, list[i]);
+                dialog_write_line(fd, list[i]);
             }
         }
         plat_fs_close(fd);
@@ -47,7 +47,7 @@ void ovr38_save_highscores(char **list)
 }
 
 /* Frees each loaded achievement line and the pointer array itself. */
-void ovr38_free_highscores(char **list)
+void highscores_free(char **list)
 {
     i16 i;
 
@@ -60,7 +60,7 @@ void ovr38_free_highscores(char **list)
 }
 
 /* Displays the "Great Achievements" leaderboard dialog. */
-void ovr38_leave_victory(void)
+void highscores_show(void)
 {
     char *done_menu[10];
     char name_buf[80];
@@ -70,9 +70,9 @@ void ovr38_leave_victory(void)
     i16 k;
 
     list = (char **)res_alloc((u32)(6U * sizeof(char *)));
-    ovr38_load_highscores(list);
+    highscores_load(list);
 
-    ovr16_clear_dialog();
+    dialog_clear();
     g_vga_fb = g_screen_fb;
     g_text_x = 0x16;
     g_text_y = 0x0B;
@@ -108,13 +108,13 @@ void ovr38_leave_victory(void)
 
     memset(done_menu, 0, sizeof(done_menu));
     done_menu[7] = "Done";
-    ovr16_run_dialog_menu_1(NULL, done_menu, 8);
-    ovr38_free_highscores(list);
-    ovr16_clear_dialog();
+    dialog_run_menu_1(NULL, done_menu, 8);
+    highscores_free(list);
+    dialog_clear();
 }
 
 /* Returns 1 if entry `a` ranks strictly below `b`, else 0. */
-u8 ovr38_compare_score(u8 *a, u8 *b)
+u8 highscores_compare(u8 *a, u8 *b)
 {
     u16 enemies;
 
@@ -150,7 +150,7 @@ u8 ovr38_compare_score(u8 *a, u8 *b)
 
 /* Inserts the current player's achievement into `high.txt` if not
  * already recorded (`g_victory_recorded == 0`). */
-void ovr38_enter_victory(void)
+void highscores_record(void)
 {
     char entry_buf[200];
     char **list;
@@ -160,13 +160,13 @@ void ovr38_enter_victory(void)
     if (g_victory_recorded != 0) {
         return;
     }
-    reg_idx = ovr21_find_player_region();
+    reg_idx = kingdom_find_player_region();
     if (reg_idx == 0xFFU) {
         return;
     }
 
     list = (char **)res_alloc((u32)(6U * sizeof(char *)));
-    ovr38_load_highscores(list);
+    highscores_load(list);
 
     if (list[5] != NULL) {
         res_free(list[5]);
@@ -177,13 +177,13 @@ void ovr38_enter_victory(void)
         sizeof(entry_buf),
         "%c%s%s@%d",
         (int)(g_regions[reg_idx]->castle_rank + 0x2F),
-        ovr21_get_lord_title(g_regions[reg_idx]),
+        lord_get_title(g_regions[reg_idx]),
         g_regions[reg_idx]->name,
         (int)g_enemies_defeated
     );
 
     pos = 5;
-    while (pos > 0 && !ovr38_compare_score((u8 *)entry_buf, (u8 *)list[pos - 1])) {
+    while (pos > 0 && !highscores_compare((u8 *)entry_buf, (u8 *)list[pos - 1])) {
         list[pos] = list[pos - 1];
         pos--;
     }
@@ -191,7 +191,7 @@ void ovr38_enter_victory(void)
     list[pos] = (char *)res_alloc((u32)strlen(entry_buf) + 1UL);
     strcpy(list[pos], entry_buf);
 
-    ovr38_save_highscores(list);
-    ovr38_free_highscores(list);
+    highscores_save(list);
+    highscores_free(list);
     g_victory_recorded = 1;
 }

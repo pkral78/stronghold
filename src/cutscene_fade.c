@@ -34,7 +34,7 @@ void cutscene_draw_banner_line(char *text, char *short_text, u8 line, u8 color)
         g_font_mode = 0;
         plat_video_present();
     } else {
-        ovr42_draw_subtitle_alt(text, line);
+        intro_draw_subtitle_alt(text, line);
     }
 }
 
@@ -132,7 +132,7 @@ void cutscene_flush_input(void)
     do {
         had_key = (u8)(plat_kbhit() ? 1 : 0);
         if (had_key) {
-            (void)ovr01_wait_debug_key();
+            (void)input_wait_debug_key();
         }
     } while (mouse_read_buttons() != 0 || had_key != 0);
     g_wait_aborted = 0;
@@ -183,7 +183,7 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
     aborted = 0;
     audio_stop_all();
     cutscene_flush_input();
-    ovr01_clear_card_bg();
+    hud_clear_card_bg();
     g_cursor_enabled = 0;
 
     off_raw = res_alloc(0xFA0FUL);
@@ -264,7 +264,7 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
             }
             cutscene_draw_parallax(scene, scroll_x, &view_rect);
             if (plat_kbhit()) {
-                key = ovr01_wait_debug_key();
+                key = input_wait_debug_key();
                 if (key == 0x011BU) {
                     aborted = 2;
                     break;
@@ -316,7 +316,7 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
                     break;
                 }
                 if (plat_kbhit()) {
-                    key = ovr01_wait_debug_key();
+                    key = input_wait_debug_key();
                     if (key == 0x011BU) {
                         aborted = 2;
                         break;
@@ -340,7 +340,7 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
     if (!g_suppress_msgs) {
         fade_game_palette(1);
     }
-    ovr28_redraw_world();
+    menu_redraw_world();
     view_redraw_all();
     cursor_show(&g_screen_rect);
     return aborted;

@@ -172,7 +172,7 @@ void minimap_draw_castles(void)
     i16 sx, sy;
     Region *reg;
 
-    player_reg = ovr21_find_player_region();
+    player_reg = kingdom_find_player_region();
     for (i = 0; i < g_region_count; i++) {
         reg = g_regions[i];
         if (reg->is_active != 0) {
@@ -450,7 +450,7 @@ void render2d_draw_overview_castles(void)
         return;
     }
 
-    player_reg = ovr21_find_player_region();
+    player_reg = kingdom_find_player_region();
     for (i = 0; i < g_region_count; i++) {
         reg = g_regions[i];
         if (reg->is_active != 0) {

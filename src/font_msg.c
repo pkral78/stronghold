@@ -299,15 +299,15 @@ u8 wait_ticks(u32 ticks)
     }
     saved_anim = g_anim_enabled;
     g_anim_enabled = 0;
-    while (ovr01_check_input() != 0) {
+    while (input_check() != 0) {
     }
     do {
         u32 now = plat_ticks();
         if (now != g_last_anim_tick) {
             g_last_anim_tick = now;
-            ovr01_tick_anim();
+            hud_tick_anim();
         }
-        inp = ovr01_check_input();
+        inp = input_check();
         plat_video_present();
         if (inp != 0) {
             break;
@@ -338,7 +338,7 @@ u8 wait_sound(u8 fallback_ticks)
         cursor_show(&g_screen_rect);
         was_busy = 1;
     }
-    while (ovr01_check_input() != 0) {
+    while (input_check() != 0) {
     }
     do {
         u32 now;
@@ -348,9 +348,9 @@ u8 wait_sound(u8 fallback_ticks)
         now = plat_ticks();
         if (now != g_last_anim_tick) {
             g_last_anim_tick = now;
-            ovr01_tick_anim();
+            hud_tick_anim();
         }
-        inp = ovr01_check_input();
+        inp = input_check();
         plat_video_present();
     } while (inp == 0);
     if (was_busy) {

@@ -305,7 +305,7 @@ void combat_blast_spore_aoe(i16 ent_idx)
     for (i = 0; i < (i16)g_entity_count; i++) {
         DisplayEntity *dst = &g_entities[i];
         if (i != ent_idx && abs((int)src->x - (int)dst->x) < 50) {
-            dmg = (i16)ovr21_roll_dice(6, 6);
+            dmg = (i16)lord_roll_dice(6, 6);
             if (spell_saving_throw(dst, 1)) {
                 dmg >>= 1;
             }
@@ -357,12 +357,12 @@ u8 combat_turn_undead_roll(u8 undead_hd, u8 cleric_lv)
     u8 rank = ent_cleric_turn_rank(cleric_lv);
 
     if ((i16)rank + 1 >= (i16)undead_hd + 15) {
-        return ovr21_roll_dice(4, 6);
+        return lord_roll_dice(4, 6);
     }
     if ((i16)rank + 1 >= (i16)undead_hd + 10) {
-        return ovr21_roll_dice(3, 6);
+        return lord_roll_dice(3, 6);
     }
-    return ovr21_roll_dice(2, 6);
+    return lord_roll_dice(2, 6);
 }
 
 /* Return 1 if cleric destroys undead outright ("D" result on BECMI Turn table). */
@@ -405,7 +405,7 @@ u8 combat_try_turn_undead(void *ent)
         return 0;
     }
 
-    roll = ovr21_roll_dice(2, 6);
+    roll = lord_roll_dice(2, 6);
     if (roll < combat_turn_undead_target(target_hd, e->unit->level)) {
         msg_show_modal(
             res_sprintf(msg_buf, "%s fails to turn.",
@@ -530,7 +530,7 @@ void view_rebuild_screen(i16 play_sfx)
 {
     i16 i;
 
-    ovr01_clear_card_bg();
+    hud_clear_card_bg();
     audio_stop_all();
     if (play_sfx && g_cfg_dig_char != '1' && g_cfg_dig_char != '4') {
         audio_play_music(6, 0);
@@ -538,11 +538,11 @@ void view_rebuild_screen(i16 play_sfx)
 
     cmd_clear_mode();
     g_map_overlay_mode = g_view_2d_pref;
-    if (!g_view_2d_pref && !ovr01_can_toggle_view()) {
+    if (!g_view_2d_pref && !hud_can_toggle_view()) {
         g_map_overlay_mode = 1;
     }
 
-    ovr28_draw_view_btn();
+    menu_draw_view_btn();
     sprite_init_noise();
 
     g_sub_err = 9;
@@ -567,8 +567,8 @@ void view_rebuild_screen(i16 play_sfx)
 
     if (!g_suppress_msgs) {
         for (i = 0; i < 5; i++) {
-            ovr01_update_party_slot(i);
-            ovr01_draw_party_btn(i, g_screen_fb);
+            hud_update_party_slot(i);
+            hud_draw_party_btn(i, g_screen_fb);
         }
         g_sub_err = 14;
         if (g_debug_flag) printf("%d \r", 14);
@@ -592,12 +592,12 @@ void view_rebuild_screen(i16 play_sfx)
     if (g_debug_flag) printf("%d \r", 18);
     g_sub_err = 19;
     if (g_debug_flag) printf("%d \r", 19);
-    ovr01_redraw_panel();
+    hud_redraw_panel();
 
     g_sub_err = 20;
     if (g_debug_flag) printf("%d \r", 20);
     if (g_paused && !g_map_overlay_mode) {
-        ovr28_update_pause_btn();
+        menu_update_pause_btn();
     }
     plat_video_present();
 }
@@ -614,8 +614,8 @@ void view_refresh_panels(void)
     g_vga_fb = g_screen_fb;
 
     for (i = 0; i < 5; i++) {
-        ovr01_update_party_slot(i);
-        ovr01_draw_party_btn(i, g_screen_fb);
+        hud_update_party_slot(i);
+        hud_draw_party_btn(i, g_screen_fb);
     }
 
     stronghold_update_nav_nodes();
@@ -624,7 +624,7 @@ void view_refresh_panels(void)
         view_disable_nav_node(8);
     }
     g_active_party = g_saved_active_party;
-    ovr01_redraw_panel();
+    hud_redraw_panel();
     plat_video_present();
 }
 
@@ -640,7 +640,7 @@ void view_scroll_map(i16 dir, i16 fast)
         case 0:
             if (g_map_seed_x > 8) {
                 g_compass_dir = 0;
-                ovr01_redraw_panel();
+                hud_redraw_panel();
                 orders_flush_cur_tile();
                 g_map_seed_x = (i16)(g_map_seed_x - 8);
                 d = 0xFF;
@@ -649,7 +649,7 @@ void view_scroll_map(i16 dir, i16 fast)
         case 1:
             if (g_map_seed_y + 17 < 148) {
                 g_compass_dir = 2;
-                ovr01_redraw_panel();
+                hud_redraw_panel();
                 orders_flush_cur_tile();
                 g_map_seed_y = (i16)(g_map_seed_y + 16);
                 d = 0xFF;
@@ -658,7 +658,7 @@ void view_scroll_map(i16 dir, i16 fast)
         case 2:
             if (g_map_seed_x + 8 <= 57) {
                 g_compass_dir = 4;
-                ovr01_redraw_panel();
+                hud_redraw_panel();
                 orders_flush_cur_tile();
                 g_map_seed_x = (i16)(g_map_seed_x + 8);
                 d = 0xFF;
@@ -667,7 +667,7 @@ void view_scroll_map(i16 dir, i16 fast)
         case 3:
             if (g_map_seed_y - 17 >= 0) {
                 g_compass_dir = 6;
-                ovr01_redraw_panel();
+                hud_redraw_panel();
                 orders_flush_cur_tile();
                 g_map_seed_y = (i16)(g_map_seed_y - 16);
                 d = 0xFF;
@@ -680,28 +680,28 @@ void view_scroll_map(i16 dir, i16 fast)
     case 0:
         if (g_map_seed_x <= 1) return;
         g_compass_dir = 0;
-        ovr01_redraw_panel();
+        hud_redraw_panel();
         orders_flush_cur_tile();
         g_map_seed_x--;
         break;
     case 1:
         if (g_map_seed_y + 5 >= 148) return;
         g_compass_dir = 2;
-        ovr01_redraw_panel();
+        hud_redraw_panel();
         orders_flush_cur_tile();
         g_map_seed_y = (i16)(g_map_seed_y + 4);
         break;
     case 2:
         if (g_map_seed_x + 1 > 57) return;
         g_compass_dir = 4;
-        ovr01_redraw_panel();
+        hud_redraw_panel();
         orders_flush_cur_tile();
         g_map_seed_x++;
         break;
     case 3:
         if (g_map_seed_y - 6 < 0) return;
         g_compass_dir = 6;
-        ovr01_redraw_panel();
+        hud_redraw_panel();
         orders_flush_cur_tile();
         g_map_seed_y = (i16)(g_map_seed_y - 4);
         break;
@@ -726,9 +726,9 @@ void view_toggle(void)
 {
     g_view_2d_pref = (u8)(!g_view_2d_pref);
     g_map_overlay_mode = g_view_2d_pref;
-    ovr28_toggle_view_btn();
+    menu_toggle_view_btn();
 
-    if (!ovr01_can_toggle_view()) {
+    if (!hud_can_toggle_view()) {
         g_map_overlay_mode = 1;
         msg_show_vga("You cannot see the terrain here.");
         audio_stop_all();
@@ -738,7 +738,7 @@ void view_toggle(void)
         if (g_map_overlay_mode) {
             audio_stop_all();
         }
-        ovr28_update_pause_btn();
+        menu_update_pause_btn();
     }
     plat_video_present();
 }
@@ -746,7 +746,7 @@ void view_toggle(void)
 /* Restore saved party selection, redraw screen/panel/sparkle, and reset sim timer. */
 void view_redraw_all(void)
 {
-    ovr01_clear_sparkle();
+    hud_clear_sparkle();
     g_active_party = g_saved_active_party;
     g_party_mode = g_saved_party_mode;
     view_rebuild_screen(0);
@@ -763,16 +763,16 @@ void view_redraw_all(void)
     }
 
     if (!g_suppress_msgs) {
-        ovr01_redraw_panel();
+        hud_redraw_panel();
     }
-    ovr01_redraw_view();
+    hud_redraw_view();
     g_sim_last_tick = plat_ticks();
 }
 
 /* Open the bottom-left main menu dialog with button press/release animation. */
 void view_refresh_hud(void)
 {
-    ovr01_clear_card_bg();
+    hud_clear_card_bg();
     audio_stop_all();
     g_saved_active_party = g_active_party;
     g_saved_party_mode = g_party_mode;
@@ -780,7 +780,7 @@ void view_refresh_hud(void)
     sprite_blit_rle(g_res_hud_buttons[4], 0xE249U, g_screen_fb);
     sprite_blit_rle(g_res_hud_buttons[5], 0xE249U, g_screen_fb);
     plat_video_present();
-    ovr16_run_menu_dialog();
+    dialog_run_system_menu();
     sprite_blit_rle(g_res_hud_buttons[4], 0xE249U, g_screen_fb);
     sprite_blit_rle(g_res_hud_buttons[6], 0xE249U, g_screen_fb);
     plat_video_present();
@@ -831,9 +831,9 @@ void view_redraw_party_slider(i16 party)
     }
     g_vga_fb = g_screen_fb;
     if ((i16)g_active_party == party) {
-        ovr01_set_priority((i16)g_party_priority[g_active_party], g_screen_fb);
+        hud_set_priority((i16)g_party_priority[g_active_party], g_screen_fb);
     }
-    ovr01_draw_party_btn(party, g_screen_fb);
+    hud_draw_party_btn(party, g_screen_fb);
     if (need_hide) {
         cursor_show(&g_screen_rect);
     }
@@ -968,18 +968,18 @@ void combat_cast_cure_spell(void *caster, i16 target_idx)
 
     switch (tier) {
     case 0:
-        heal = (i16)((i16)ovr21_roll_dice(1, 6) + 1);
+        heal = (i16)((i16)lord_roll_dice(1, 6) + 1);
         break;
     case 1:
-        heal = (i16)((i16)ovr21_roll_dice(2, 6) + 2);
+        heal = (i16)((i16)lord_roll_dice(2, 6) + 2);
         break;
     case 2:
-        heal = (i16)((i16)ovr21_roll_dice(3, 6) + 3);
+        heal = (i16)((i16)lord_roll_dice(3, 6) + 3);
         break;
     case 3:
-        heal = (i16)((i16)tgt->max_hp - (i16)tgt->cur_hp - (i16)ovr21_roll_dice(1, 6));
+        heal = (i16)((i16)tgt->max_hp - (i16)tgt->cur_hp - (i16)lord_roll_dice(1, 6));
         if (heal < 6) {
-            heal = (i16)((i16)ovr21_roll_dice(3, 6) + 3);
+            heal = (i16)((i16)lord_roll_dice(3, 6) + 3);
             tier = 2;
         }
         break;
@@ -1053,7 +1053,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
             dmg >>= 1;
         }
     } else {
-        dmg = (i16)((i16)ovr21_roll_dice((i16)ad->dmg_dice_num, (i16)ad->dmg_dice_sides) +
+        dmg = (i16)((i16)lord_roll_dice((i16)ad->dmg_dice_num, (i16)ad->dmg_dice_sides) +
                     (i16)ad->dmg_bonus + (i16)ent_get_weapon_bonus(a));
     }
 

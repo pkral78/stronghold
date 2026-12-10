@@ -1073,7 +1073,7 @@ void sim_refresh_bottom_bar(void)
     }
     hide_cur = (g_cursor_busy == 0) ? 1 : 0;
 
-    if (!ovr01_can_toggle_view()) {
+    if (!hud_can_toggle_view()) {
         if (hide_cur) cursor_hide(&full_rect);
         sim_draw_sun_dial();
         if (hide_cur) cursor_show(&full_rect);

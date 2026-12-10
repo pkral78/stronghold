@@ -49,7 +49,7 @@ void packer_dump_lru_lists(void)
     printf("DAT entries=%lu image=%lu B \r",
            (unsigned long)g_dat_entry_count,
            (unsigned long)g_dat_image_size);
-    (void)ovr01_wait_debug_key();
+    (void)input_wait_debug_key();
 }
 
 /* Load an LBM sprite sheet and clear chroma keys 0x14 and 0xff to 0 */

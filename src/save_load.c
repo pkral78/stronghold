@@ -80,7 +80,7 @@ void save_post_load_fixup(void)
     pal_res = res_load(g_pal_entry);
     season_unpack_palette(pal_res, pal);
     plat_video_set_palette(pal);
-    ovr21_reset_kingdom_ui();
+    kingdom_reset_ui();
     g_events_dirty = 0;
 }
 

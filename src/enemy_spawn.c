@@ -159,7 +159,7 @@ u8 enemy_init_region(u8 monster_id, i16 x, i16 y)
     reg->char_class = -1;
     reg->level = 3;
     reg->gender = (u8)res_rand_range(1);
-    ovr21_roll_lord_stats(reg);
+    lord_roll_stats(reg);
 
     if ((i8)g_unit_defs[monster_id].monster_tier != -1) {
         reg->abilities[1] = g_unit_defs[monster_id].monster_tier;
@@ -309,7 +309,7 @@ void enemy_debug_spawn(i16 x, i16 y)
     for (dx = -12; dx <= 12; dx++) {
         for (dy = -8; dy <= 8; dy++) {
             if (res_rand_range(2) == 0 &&
-                ovr45_is_clear_land((i16)(x + dx), (i16)(y + dy))) {
+                build_menu_is_clear_land((i16)(x + dx), (i16)(y + dy))) {
                 g_map_objs[(i32)(x + dx) * 60 + (y + dy)] = (u16)(res_rand_range(9) + 0xEFU);
             }
         }
