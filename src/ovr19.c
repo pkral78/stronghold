@@ -66,7 +66,7 @@ void ovr19_post_load_fixup(void)
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
         td = &g_tile_defs[i];
-        if ((g_bldg_defs[td->bldg_id].props[2] & 3) != 0) {
+        if ((g_bldg_defs[td->bldg_id].wall_flags & 3) != 0) {
             tx = td->x;
             ty = td->y;
             ovr23_update_wall_tile(tx, ty);

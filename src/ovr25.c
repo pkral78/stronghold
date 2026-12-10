@@ -254,7 +254,7 @@ void ovr25_ai_strategic_tick(void)
                         reg->home_units++;
                     }
                 }
-            } else if (g_unit_defs[u->unit_type].stats[0] != reg->side) {
+            } else if (g_unit_defs[u->unit_type].side != reg->side) {
                 dx = abs((int)rx - (int)u->x);
                 dy = abs((int)ry - (int)u->y);
                 dist = dx / 2 + dy;
@@ -377,7 +377,7 @@ u8 ovr25_tile_has_bldg(i16 x, i16 y)
         for (dx = -2; dx < 2; dx++) {
             u16 obj = g_map_objs[(i32)(mx + dx) * 60 + y];
             u8 bldg_id = g_tile_defs[obj].bldg_id;
-            if (bldg_id < 0xF8U && g_bldg_defs[bldg_id].field_0c != 0) {
+            if (bldg_id < 0xF8U && g_bldg_defs[bldg_id].bldg_kind != 0) {
                 return 1;
             }
         }
@@ -403,7 +403,7 @@ i16 ovr25_count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home)
         }
         if (ovr24_tile_to_map_x(u->x) == xm &&
             u->y == y) {
-            if ((char)g_unit_defs[u->unit_type].stats[0] != is_enemy) {
+            if ((char)g_unit_defs[u->unit_type].side != is_enemy) {
                 return 0xFF;
             }
             count++;
@@ -438,7 +438,7 @@ void ovr25_disperse_crowds(void)
         u->battle_done = 1;
         reg_idx = u->region_idx;
         unit_id = u->unit_type;
-        is_enemy = (char)g_unit_defs[unit_id].stats[0];
+        is_enemy = (char)g_unit_defs[unit_id].side;
 
         if ((u->in_combat == 0 && is_enemy == 0) ||
             (is_enemy != 0 && reg_idx != 0xFFU && g_temp_allocs[reg_idx]->ai_state == 0)) {
@@ -458,7 +458,7 @@ void ovr25_disperse_crowds(void)
                     u2->battle_done = 1;
                     if (u2->dest_x == 0 && u2->dest_y == 0 &&
                         u2->in_combat == 0 &&
-                        (char)g_unit_defs[u2->unit_type].stats[0] == is_enemy) {
+                        (char)g_unit_defs[u2->unit_type].side == is_enemy) {
                         stack_cnt++;
                         if ((u2->order_flags & 3U) == 0) {
                             pick = j;
@@ -508,9 +508,9 @@ void ovr25_on_unit_casualty(u8 reg_idx)
     reg = g_temp_allocs[reg_idx];
     if (reg->side != 0 && reg->war_timer == 0) {
         unit_id = reg->unit_type;
-        pwr = (u16)((u16)g_unit_defs[unit_id].extra[22] +
-                    (u16)g_unit_defs[unit_id].extra[23] +
-                    (u16)g_unit_defs[unit_id].extra[24]);
+        pwr = (u16)((u16)g_unit_defs[unit_id].undead_hd +
+                    (u16)g_unit_defs[unit_id].base_level +
+                    (u16)g_unit_defs[unit_id].power_bonus);
         if (pwr < g_world_state_91e6 && (reg->flags & 1U) == 0 &&
             (i16)ovr17_rand_range(100) < (i16)(g_world_state_91e6 - pwr)) {
             reg->war_timer = 25;
@@ -524,12 +524,12 @@ void ovr25_on_unit_casualty(u8 reg_idx)
     }
 }
 
-/* Returns sum of monster threat ratings (extra[22..24], UnitDef +0x42..+0x44). */
+/* Returns sum of monster threat ratings (undead_hd + base_level + power_bonus). */
 i16 ovr25_monster_power(u8 unit_type)
 {
-    return (i16)((i16)g_unit_defs[unit_type].extra[22] +
-                 (i16)g_unit_defs[unit_type].extra[23] +
-                 (i16)g_unit_defs[unit_type].extra[24]);
+    return (i16)((i16)g_unit_defs[unit_type].undead_hd +
+                 (i16)g_unit_defs[unit_type].base_level +
+                 (i16)g_unit_defs[unit_type].power_bonus);
 }
 
 /* Periodic chance for a strong monster lord to launch an attack on a neighbor. */

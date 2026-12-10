@@ -5,7 +5,6 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 /* Return 1 if no enemy stronghold/region remains active, else 0 */
 u8 ovr37_all_enemies_defeated(void)
@@ -94,7 +93,7 @@ u8 ovr37_on_enemy_defeated(u8 region_idx)
         return 0;
     }
 
-    slot = ovr30_get_enemy_slot(g_unit_defs[reg->unit_type].extra[0x27]);
+    slot = ovr30_get_enemy_slot(g_unit_defs[reg->unit_type].monster_tier);
     if (slot < 2) {
         if (g_world_arr_92cd[slot] != 0) {
             return 0;
@@ -119,7 +118,7 @@ void ovr37_count_player_buildings(void)
     for (i = 0xF8U; i < g_tile_def_count; i++) {
         td = &g_tile_defs[i];
         owner = td->region_idx;
-        bldg_flags = rd_u16_le(&g_bldg_defs[td->bldg_id].props[5]);
+        bldg_flags = g_bldg_defs[td->bldg_id].flags;
         if ((bldg_flags & 0x60U) == 0 && owner != 0xFFU &&
             g_temp_allocs[owner]->side == 0) {
             i16 ty = td->y;

@@ -8,7 +8,6 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 #include "plat_input.h"
 
 #define MAP_W        148
@@ -60,7 +59,7 @@ i16 ovr45_next_party_on_tile(i16 min_reg, i16 xm, i16 y, u16 *out_unit)
         Unit *u = &g_units[i];
         if (ovr24_tile_to_map_x(u->x) == xm &&
             u->y == y &&
-            g_unit_defs[u->unit_type].stats[0] == 0 &&
+            g_unit_defs[u->unit_type].side == 0 &&
             (int)u->region_idx > (int)min_reg &&
             u->region_idx < best) {
             best = u->region_idx;
@@ -86,10 +85,10 @@ u8 ovr45_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_re
         if (ovr24_tile_to_map_x(u->x) == xm &&
             u->y == y) {
             u8 uid = u->unit_type;
-            if (g_unit_defs[uid].stats[0] != 0) {
+            if (g_unit_defs[uid].side != 0) {
                 return 0;
             }
-            if ((i8)g_unit_defs[uid].extra[26] != -1 && (i8)u->region_idx != -1) {
+            if (g_unit_defs[uid].char_class != -1 && (i8)u->region_idx != -1) {
                 if (u->region_idx == (u8)pref_reg) {
                     *out_unit = i;
                 } else if (u->region_idx == g_last_build_reg) {
@@ -117,7 +116,7 @@ u8 ovr45_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_re
     {
         Unit *u = &g_units[*out_unit];
         g_last_build_reg = u->region_idx;
-        return (u8)(1U << (g_unit_defs[u->unit_type].extra[26] & 0x1F));
+        return (u8)(1U << ((u8)g_unit_defs[u->unit_type].char_class & 0x1F));
     }
 }
 
@@ -143,7 +142,7 @@ u8 ovr45_choose_build_party(i16 x, i16 y, u16 *unit_ptr)
         Unit *u;
         *unit_ptr = u_cur;
         u = &g_units[*unit_ptr];
-        return (u8)(1U << (g_unit_defs[u->unit_type].extra[26] & 0x1F));
+        return (u8)(1U << ((u8)g_unit_defs[u->unit_type].char_class & 0x1F));
     }
 
     {
@@ -160,7 +159,7 @@ u8 ovr45_choose_build_party(i16 x, i16 y, u16 *unit_ptr)
         {
             Unit *u = &g_units[*unit_ptr];
             g_last_build_reg = u->region_idx;
-            return (u8)(1U << (g_unit_defs[u->unit_type].extra[26] & 0x1F));
+            return (u8)(1U << ((u8)g_unit_defs[u->unit_type].char_class & 0x1F));
         }
     }
 }
@@ -173,7 +172,7 @@ u8 ovr45_tile_is_water_or_bridge(i16 x, i16 y)
     {
         u16 obj = ovr45_get_tile_obj(x, y);
         u8 bid = g_tile_defs[obj].bldg_id;
-        return (rd_u16_le(g_bldg_defs[bid].props + 5) & 0x18U) != 0 ? 1 : 0;
+        return (g_bldg_defs[bid].flags & 0x18U) != 0 ? 1 : 0;
     }
 }
 
@@ -189,7 +188,7 @@ u8 ovr45_tile_has_any_water(i16 x, i16 y)
 
 u8 ovr45_check_bridge_placement(u8 bldg_id, i16 x, i16 y)
 {
-    u16 bflags = rd_u16_le(g_bldg_defs[bldg_id].props + 5);
+    u16 bflags = g_bldg_defs[bldg_id].flags;
 
     if ((bflags & 0x10U) != 0) {
         if (!ovr45_tile_is_water_or_bridge(x, (i16)(y + 1)) &&
@@ -281,13 +280,13 @@ u8 ovr45_is_clear_land(i16 x, i16 y)
     if (ovr45_get_tile_bldg(x, y) != 0) {
         return 0;
     }
-    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 1), y)].tile_class >= 2) {
+    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 1), y)].width_tiles >= 2) {
         return 0;
     }
-    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 2), y)].tile_class >= 3) {
+    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 2), y)].width_tiles >= 3) {
         return 0;
     }
-    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 3), y)].tile_class >= 4) {
+    if (g_bldg_defs[ovr45_get_tile_bldg((i16)(x - 3), y)].width_tiles >= 4) {
         return 0;
     }
     return 1;
@@ -315,14 +314,14 @@ u8 ovr45_arena_exists(u8 bldg_id)
 {
     u16 i;
 
-    if (g_bldg_defs[bldg_id].props[23] != 0x17) {
+    if (g_bldg_defs[bldg_id].group_id != 0x17) {
         return 0;
     }
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
         TileDef *td = &g_tile_defs[i];
         u8 reg_idx = td->region_idx;
-        if (g_bldg_defs[td->bldg_id].props[23] == 0x17 &&
+        if (g_bldg_defs[td->bldg_id].group_id == 0x17 &&
             reg_idx != 0xFF &&
             g_temp_allocs[reg_idx]->side == 0) {
             return 1;
@@ -331,7 +330,7 @@ u8 ovr45_arena_exists(u8 bldg_id)
 
     for (i = 0; i < g_world_flag_91df; i++) {
         u8 reg_idx = g_build_queue[i].region_idx;
-        if (g_bldg_defs[g_build_queue[i].bldg_id].props[23] == 0x17 &&
+        if (g_bldg_defs[g_build_queue[i].bldg_id].group_id == 0x17 &&
             reg_idx != 0xFF &&
             g_temp_allocs[reg_idx]->side == 0) {
             return 1;
@@ -358,8 +357,8 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
         u8 blocked = 0;
         i16 n_items = 0;
         u8 choice;
-        u16 bflags = rd_u16_le(g_bldg_defs[bldg_id].props + 5);
-        u16 bcost = rd_u16_le(g_bldg_defs[bldg_id].props + 9);
+        u16 bflags = g_bldg_defs[bldg_id].flags;
+        u16 bcost = g_bldg_defs[bldg_id].cost;
 
         done = 0;
         if (g_bldg_defs[bldg_id].desc != NULL) {
@@ -377,7 +376,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
             strcat(prompt_buf, " Bridges must be near water's edge.");
             blocked = 1;
         } else if (!ovr35_can_build_type(bldg_id, reg_idx)) {
-            if (g_bldg_defs[bldg_id].props[23] == 0x12) {
+            if (g_bldg_defs[bldg_id].group_id == 0x12) {
                 if (ovr45_next_outpost_rank() != 0) {
                     ovr17_vsprintf_ret(sub_buf, " Next outpost available at rank %s.",
                                        g_castle_titles[ovr45_next_outpost_rank()][0]);
@@ -385,17 +384,17 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                 } else {
                     strcat(prompt_buf, " No more outposts are available.");
                 }
-            } else if ((g_bldg_defs[bldg_id].props[24] & 0x80) != 0) {
+            } else if ((g_bldg_defs[bldg_id].req_rank_or_level & 0x80) != 0) {
                 ovr17_vsprintf_ret(sub_buf, " Requires a rank of %s.",
-                                   g_castle_titles[g_bldg_defs[bldg_id].props[24] & 0x7F][0]);
+                                   g_castle_titles[g_bldg_defs[bldg_id].req_rank_or_level & 0x7F][0]);
                 strcat(prompt_buf, sub_buf);
             } else {
                 ovr17_vsprintf_ret(sub_buf, " Requires a unit of level %d.",
-                                   (int)(g_bldg_defs[bldg_id].props[24] & 0x7F));
+                                   (int)(g_bldg_defs[bldg_id].req_rank_or_level & 0x7F));
                 strcat(prompt_buf, sub_buf);
             }
             blocked = 1;
-        } else if (g_bldg_defs[bldg_id].tile_class == 4 &&
+        } else if (g_bldg_defs[bldg_id].width_tiles == 4 &&
                    (!ovr45_is_clear_land((i16)(x - (int)sub_x), y) ||
                     !ovr45_is_clear_land((i16)(x - (int)sub_x + 1), y) ||
                     !ovr45_is_clear_land((i16)(x - (int)sub_x + 2), y) ||
@@ -404,24 +403,24 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                                g_bldg_defs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
-        } else if (g_bldg_defs[bldg_id].tile_class == 2 &&
+        } else if (g_bldg_defs[bldg_id].width_tiles == 2 &&
                    ((sub_x == 3 || !ovr45_is_clear_land((i16)(x + 1), y)) &&
                     (sub_x == 0 || !ovr45_is_clear_land((i16)(x - 1), y)))) {
             ovr17_vsprintf_ret(sub_buf, " Location is too narrow for a %s.",
                                g_bldg_defs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
-        } else if (ovr45_wall_water_blocked(g_bldg_defs[bldg_id].props[2], x, y)) {
+        } else if (ovr45_wall_water_blocked(g_bldg_defs[bldg_id].wall_flags, x, y)) {
             strcat(prompt_buf, " Walls must be near land.");
             blocked = 1;
-        } else if (g_bldg_defs[bldg_id].field_0c != 2 &&
-                   g_bldg_defs[bldg_id].props[2] != 1 &&
-                   g_bldg_defs[bldg_id].props[2] != 2 &&
+        } else if (g_bldg_defs[bldg_id].bldg_kind != 2 &&
+                   g_bldg_defs[bldg_id].wall_flags != 1 &&
+                   g_bldg_defs[bldg_id].wall_flags != 2 &&
                    !ovr14_tile_has_water(x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
         } else if (!ovr10_tile_flat(x, y) && (bflags & 0x20U) == 0 &&
-                   g_bldg_defs[bldg_id].props[2] == 0) {
+                   g_bldg_defs[bldg_id].wall_flags == 0) {
             strcpy(prompt_buf, "This location is unsuitable for buildings.");
             blocked = 1;
         } else {
@@ -435,7 +434,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
 
         if (blocked == 0 &&
             (ovr10_tile_flat(x, y) || (bflags & 0x20U) != 0 ||
-             g_bldg_defs[bldg_id].props[2] != 0)) {
+             g_bldg_defs[bldg_id].wall_flags != 0)) {
             items[n_items] = "Place";
             actions[n_items++] = 1;
         }
@@ -475,13 +474,13 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                 ovr02_wait_ticks((u32)g_msg_delay * 2U + 36U);
             } else {
                 u8 tmp_flag = 0;
-                if (g_bldg_defs[bldg_id].tile_class == 2) {
+                if (g_bldg_defs[bldg_id].width_tiles == 2) {
                     if ((sub_x == 3 || !ovr45_is_clear_land((i16)(x + 1), y)) &&
                         sub_x != 0 && ovr45_is_clear_land((i16)(x - 1), y)) {
                         x--;
                     }
                 }
-                if (g_bldg_defs[bldg_id].tile_class == 4) {
+                if (g_bldg_defs[bldg_id].width_tiles == 4) {
                     x = (i16)(x - (int)sub_x);
                 }
                 if ((bflags & 0x20U) != 0) {
@@ -613,7 +612,7 @@ u8 ovr45_is_plural_people(i16 count)
 
 void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
 {
-    u16 harvest_gp = (u16)(rd_u16_le(g_bldg_defs[bldg_id].props + 9) / 10U);
+    u16 harvest_gp = (u16)(g_bldg_defs[bldg_id].cost / 10U);
     char *items[4];
     u8 actions[10];
     i16 n_items = 0;
@@ -658,8 +657,8 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
             i16 food, income;
 
             ovr11_play_music(0x56, 0);
-            if (g_bldg_defs[bldg_id].props[21] == 0) {
-                if (g_unit_defs[g_units[unit_idx].unit_type].extra[26] == 5) {
+            if (g_bldg_defs[bldg_id].tier == 0) {
+                if (g_unit_defs[g_units[unit_idx].unit_type].char_class == 5) {
                     new_id = (u8)(bldg_id + 24);
                 } else {
                     new_id = (u8)(bldg_id + 6);
@@ -668,10 +667,10 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
                 new_id = bldg_id;
             }
 
-            saved_prop = g_bldg_defs[new_id].props[4];
-            g_bldg_defs[new_id].props[4] = 1;
+            saved_prop = g_bldg_defs[new_id].build_time;
+            g_bldg_defs[new_id].build_time = 1;
             ovr23_start_build(new_id, x, g_map_seed_x, flag_ptr, reg_idx, 0);
-            g_bldg_defs[new_id].props[4] = saved_prop;
+            g_bldg_defs[new_id].build_time = saved_prop;
 
             food = ovr22_calc_bldg_food(new_id, reg_idx, x, g_map_seed_x);
             income = ovr22_calc_bldg_income(new_id, reg_idx, x, g_map_seed_x);
@@ -722,7 +721,7 @@ u8 ovr45_find_bldg_origin(i16 *x_ptr)
     if (off >= 4) {
         return 0;
     }
-    if (off < g_bldg_defs[bid].tile_class) {
+    if (off < g_bldg_defs[bid].width_tiles) {
         *x_ptr = (i16)(*x_ptr - (int)off);
         return bid;
     }

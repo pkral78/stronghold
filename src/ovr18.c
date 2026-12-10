@@ -6,7 +6,6 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 /* Draws the action bullet at bottom-left and unlocks overview click. */
 void ovr18_draw_action_btn(void)
@@ -93,7 +92,7 @@ void ovr18_spawn_undead_minion(
     u8 unit_type = 0x1A;
 
     lord_type = g_temp_allocs[reg_idx]->unit_type;
-    if ((rd_u16_le(&g_unit_defs[lord_type].extra[0x14]) & 0x0800U) != 0) {
+    if ((g_unit_defs[lord_type].flags3 & 0x0800U) != 0) {
         switch (ovr17_rand_range(5)) {
         case 0: unit_type = 0x13; break;
         case 1: unit_type = 0x19; break;
@@ -173,7 +172,7 @@ void ovr18_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
         break;
     case 0xFF: /* Monster lord */
         lord_type = reg->unit_type;
-        if ((rd_u16_le(&g_unit_defs[lord_type].extra[0x14]) & 0x0800U) == 0) {
+        if ((g_unit_defs[lord_type].flags3 & 0x0800U) == 0) {
             if ((u8)mode != 0) {
                 ovr15_spawn_unit(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
             } else {
@@ -183,7 +182,7 @@ void ovr18_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
         break;
     }
 
-    if ((rd_u16_le(&g_unit_defs[reg->unit_type].extra[0x12]) & 0x8000U) != 0) {
+    if ((g_unit_defs[reg->unit_type].flags2 & 0x8000U) != 0) {
         ovr18_spawn_undead_minion(sx, sy, tx, ty, 1, reg_idx, (u8)mode);
     }
 }
@@ -208,7 +207,7 @@ void ovr18_place_stronghold(char mode)
 
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if (g_unit_defs[u->unit_type].stats[0] != 0 &&
+        if (g_unit_defs[u->unit_type].side != 0 &&
             ovr24_tile_to_map_x(u->x) == ovr24_tile_to_map_x(g_map_seed_y) &&
             u->y == g_map_seed_x) {
             ovr33_close_card();
@@ -302,7 +301,7 @@ void ovr18_place_stronghold(char mode)
     } else {
         reg->place_mode = (u8)mode;
         ovr23_queue_build(
-            g_unit_defs[reg->unit_type].extra[0x21],
+            g_unit_defs[reg->unit_type].stronghold_bldg_id,
             (i16)(g_map_seed_y - 1),
             g_map_seed_x,
             &flag,
@@ -364,9 +363,9 @@ u16 ovr18_place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
                 do {
                     u8 cur_bldg = g_tile_defs[slot].bldg_id;
                     if (cur_bldg < 248U &&
-                        ((rd_u16_le(&g_bldg_defs[cur_bldg].props[5]) & 0xA0U) != 0 ||
-                         g_bldg_defs[cur_bldg].props[23] == 0 ||
-                         g_bldg_defs[cur_bldg].props[23] == 7)) {
+                        ((g_bldg_defs[cur_bldg].flags & 0xA0U) != 0 ||
+                         g_bldg_defs[cur_bldg].group_id == 0 ||
+                         g_bldg_defs[cur_bldg].group_id == 7)) {
                         break;
                     }
                     slot++;
@@ -397,9 +396,9 @@ u16 ovr18_place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
     g_map_objs[(i32)x * 60 + y] = slot;
     g_map_flags[(i32)y * 148 + x] =
         (u16)((g_map_flags[(i32)y * 148 + x] & 0x3FFFU) |
-              ((u16)g_bldg_defs[bldg_id].props[2] << 14));
+              ((u16)g_bldg_defs[bldg_id].wall_flags << 14));
 
-    if ((rd_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x40U) == 0) {
+    if ((g_bldg_defs[bldg_id].flags & 0x40U) == 0) {
         td->mine_timer = 0;
     } else {
         terrain = ovr10_tile_slope_class(x, y);
@@ -447,7 +446,7 @@ u8 ovr18_can_place_stronghold(void)
 
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if (g_unit_defs[u->unit_type].stats[0] != 0 &&
+        if (g_unit_defs[u->unit_type].side != 0 &&
             ovr24_tile_to_map_x(u->x) == ovr24_tile_to_map_x(g_map_seed_y) &&
             u->y == g_map_seed_x) {
             return 0;

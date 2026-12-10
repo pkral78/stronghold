@@ -119,7 +119,7 @@ void ovr42_reset_demo_units(void)
 
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if ((i8)u->region_idx != -1 && g_unit_defs[u->unit_type].stats[0] != 0) {
+        if ((i8)u->region_idx != -1 && g_unit_defs[u->unit_type].side != 0) {
             u->x = 0;
             u->y = 0;
         }
@@ -148,8 +148,8 @@ void ovr42_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 leve
     unit_rec.unit_type  = unit_id;
     unit_rec.count      = 1;
     unit_rec.region_idx = reg_idx;
-    card.side           = g_unit_defs[unit_id].stats[0];
-    card.cur_hp         = g_unit_defs[unit_id].extra[0x0F];
+    card.side           = g_unit_defs[unit_id].side;
+    card.cur_hp         = g_unit_defs[unit_id].base_hp;
 
     if (is_female != 0) {
         unit_rec.trait_flags |= 1U;
@@ -159,12 +159,12 @@ void ovr42_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 leve
         lvl = level;
         card.cur_hp = (u8)(card.cur_hp + (u8)(level * 3U));
     } else {
-        lvl = g_unit_defs[unit_id].extra[0x17];
+        lvl = g_unit_defs[unit_id].base_level;
     }
     unit_rec.level = lvl;
     card.max_hp = card.cur_hp;
 
-    cls = g_unit_defs[unit_id].extra[0x1A];
+    cls = (u8)g_unit_defs[unit_id].char_class;
     if ((i8)cls == -1) {
         xp = g_xp_tables[0][lvl - 1];
     } else {
@@ -221,8 +221,8 @@ void ovr42_grow_demo_city(void)
             if (ovr10_tile_flat(my, mx)) {
                 obj_idx = g_map_objs[(i32)my * 60 + mx];
                 bldg_id = g_tile_defs[obj_idx].bldg_id;
-                if (g_bldg_defs[bldg_id].props[0x10] != 0) {
-                    g_map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)g_bldg_defs[bldg_id].props[0x10]);
+                if (g_bldg_defs[bldg_id].upgrade_delta != 0) {
+                    g_map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)g_bldg_defs[bldg_id].upgrade_delta);
                 }
             }
         }
@@ -723,7 +723,7 @@ void ovr42_position_demo_entities(void)
     for (i = 0; i < (i16)g_entity_count; i++) {
         DisplayEntity *ent = &g_entities[i];
         UnitDef *desc = ent->unit_def;
-        if (desc->stats[1] == 2) {
+        if (desc->unit_id == 2) {
             if (!seen_type2) {
                 ent->x = 0x2B;
                 ent->y = 2;
@@ -732,10 +732,10 @@ void ovr42_position_demo_entities(void)
                 ent->y = 11;
             }
             seen_type2 = 1;
-        } else if (desc->stats[1] == 1) {
+        } else if (desc->unit_id == 1) {
             ent->x = 0x3D;
             ent->y = 18;
-        } else if (desc->stats[1] == 11) {
+        } else if (desc->unit_id == 11) {
             ent->x = 0x56;
             ent->y = 20;
         }

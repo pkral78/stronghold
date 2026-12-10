@@ -9,11 +9,6 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
-
-static u16 udef_w3c(const UnitDef *d) { return rd_u16_le(d->extra + 0x10); }
-static u16 udef_w3e(const UnitDef *d) { return rd_u16_le(d->extra + 0x12); }
-static u16 udef_w40(const UnitDef *d) { return rd_u16_le(d->extra + 0x14); }
 
 static const i16 s_lunge_dx[4] = { 54, 39, 29, 16 };
 
@@ -51,7 +46,7 @@ char *ovr41_plural_s_alt(i16 count)
 void ovr41_level_up_unit(void *unit)
 {
     Unit *u = (Unit *)unit;
-    u8 cls = g_unit_defs[u->unit_type].extra[0x1A];
+    u8 cls = (u8)g_unit_defs[u->unit_type].char_class;
     u32 next_xp;
     u8 hp_gain;
 
@@ -80,7 +75,7 @@ void ovr41_award_kill_xp(void *victim, u8 count, void *killer)
     if (count == 0) {
         return;
     }
-    if ((i8)g_unit_defs[k->unit_type].extra[0x1A] != -1) {
+    if (g_unit_defs[k->unit_type].char_class != -1) {
         xp = ovr41_get_monster_xp(victim) * (u32)count;
         xp = ovr15_apply_prime_req_xp(k, xp);
         k->xp += xp;
@@ -247,20 +242,20 @@ u8 ovr41_kill_entity(void *killer, void *victim)
 
     if (killer != NULL) {
         DisplayEntity *k = (DisplayEntity *)killer;
-        if (k->unit_def->stats[0] == k->side) {
+        if (k->unit_def->side == k->side) {
             ovr41_award_kill_xp(vu, 1, k->unit);
         }
     }
 
     if (vu->count == 0 || (vu->count % 16U) == 1U ||
         (v->status_flags & 0x0AE4U) != 0 ||
-        (udef_w3e(vd) & 4U) != 0) {
+        (vd->flags2 & 4U) != 0) {
         v->cur_hp = 0;
         v->action_timer = 10;
         v->state = 2;
         v->frame_num = 0;
     } else {
-        v->cur_hp = vd->extra[0x0F];
+        v->cur_hp = vd->base_hp;
         v->action_timer = 6;
         v->state = 1;
         v->frame_num = 0;
@@ -303,7 +298,7 @@ void ovr41_blast_spore_aoe(i16 ent_idx)
     i16 i;
     i16 dmg;
 
-    if ((udef_w3e(src->unit_def) & 4U) == 0) {
+    if ((src->unit_def->flags2 & 4U) == 0) {
         return;
     }
 
@@ -405,7 +400,7 @@ u8 ovr41_try_turn_undead(void *ent)
     }
 
     tgt = &g_entities[e->target_idx];
-    target_hd = tgt->unit_def->extra[0x16];
+    target_hd = tgt->unit_def->undead_hd;
     if (target_hd == 0) {
         return 0;
     }
@@ -426,12 +421,12 @@ u8 ovr41_try_turn_undead(void *ent)
 
     for (i = 0; i < (i16)g_entity_count && budget != 0; i++) {
         cand = &g_entities[i];
-        if (cand->unit_def->extra[0x16] != 0 &&
+        if (cand->unit_def->undead_hd != 0 &&
             cand->side != e->side &&
             (cand->status_flags & 4U) == 0 &&
             cand->state == 0 &&
             (turned_cnt == 0 || (i16)cand->unit->level <= budget) &&
-            cand->unit_def->extra[0x16] <= target_hd) {
+            cand->unit_def->undead_hd <= target_hd) {
 
             members = ((cand->status_flags & 0x0AE4U) == 0) ? cand->unit->count : 1;
             while (members != 0 && budget != 0) {
@@ -870,7 +865,7 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
 
         /* Paralysis touch */
         if (d->is_flying == 0 && (d->status_flags & 0x0200U) == 0 &&
-            (udef_w3c(ad) & 0x0040U) != 0) {
+            (ad->flags1 & 0x0040U) != 0) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg, "%s is paralyzed by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title)),
@@ -885,7 +880,7 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
 
         /* Petrification gaze/touch */
         if (d->is_flying == 0 && (d->status_flags & 0x0800U) == 0 &&
-            (udef_w40(ad) & 0x0100U) != 0 &&
+            (ad->flags3 & 0x0100U) != 0 &&
             !ovr27_saving_throw(d, 2)) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg, "%s is stoned by %s.",
@@ -902,20 +897,20 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
         d->cur_hp = (u8)(d->cur_hp - (u8)dmg);
 
         /* Hit sound effect */
-        if ((udef_w3c(ad) & 0x8000U) != 0 &&
-            (udef_w3c(dd) & 0x8000U) != 0) {
+        if ((ad->flags1 & 0x8000U) != 0 &&
+            (dd->flags1 & 0x8000U) != 0) {
             ovr11_play_sound_pan((u8)(0x14U + ovr17_rand_range(2)), 0,
                                  (u16)ovr11_screen_x_to_pan(&d->x));
-        } else if (ad->extra[0x24] == 0) {
+        } else if (ad->attack_snd == 0) {
             ovr11_play_sound_pan((u8)(0x3DU + ovr17_rand_range(2)), 0,
                                  (u16)ovr11_screen_x_to_pan(&d->x));
-        } else if (ad->extra[0x24] == 0x15U) {
+        } else if (ad->attack_snd == 0x15U) {
             ovr11_play_music(ovr17_rand_range(2) == 0 ? 0x15 : 0x47, 0);
-        } else if (ad->extra[0x24] == 3U) {
+        } else if (ad->attack_snd == 3U) {
             ovr11_play_sound_pan((u8)(0x14U + ovr17_rand_range(2)), 0,
                                  (u16)ovr11_screen_x_to_pan(&d->x));
         } else {
-            ovr11_play_music(ad->extra[0x24], 0);
+            ovr11_play_music(ad->attack_snd, 0);
         }
 
         /* Charmed attacker breaks charm when landing a blow */
@@ -925,15 +920,15 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
                 ovr17_vsprintf_ret(msg, "%s is no longer charmed.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title))),
                 g_combat_msg_fb);
-            a->side = ad->stats[0];
+            a->side = ad->side;
             ovr41_inc_unit_count(a);
             ovr14_refresh_bottom_bar();
         }
     } else {
-        if ((i8)dd->extra[0x25] == -1) {
+        if (dd->death_snd == -1) {
             ovr11_play_sound_pan(4, 0, (u16)ovr11_screen_x_to_pan(&d->x));
         } else {
-            ovr11_play_sound_pan(dd->extra[0x25], 0, (u16)ovr11_screen_x_to_pan(&d->x));
+            ovr11_play_sound_pan((u8)dd->death_snd, 0, (u16)ovr11_screen_x_to_pan(&d->x));
         }
         ovr41_kill_entity(a, d);
         killed = 1;
@@ -1052,17 +1047,17 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     td = t->unit_def;
 
     /* Breath weapon vs. normal weapon damage roll */
-    if (a->atk_mode == 4 && (udef_w3e(ad) & 0x0200U) != 0) {
+    if (a->atk_mode == 4 && (ad->flags2 & 0x0200U) != 0) {
         dmg = (i16)a->cur_hp;
         if (ovr27_save_vs_breath(t)) {
             dmg >>= 1;
         }
     } else {
-        dmg = (i16)((i16)ovr21_roll_dice((i16)ad->extra[0x0C], (i16)ad->extra[0x0D]) +
-                    (i16)ad->extra[0x0E] + (i16)ovr12_get_weapon_bonus(a));
+        dmg = (i16)((i16)ovr21_roll_dice((i16)ad->dmg_dice_num, (i16)ad->dmg_dice_sides) +
+                    (i16)ad->dmg_bonus + (i16)ovr12_get_weapon_bonus(a));
     }
 
-    if (dmg != 0 && (udef_w40(ad) & 8U) != 0) {
+    if (dmg != 0 && (ad->flags3 & 8U) != 0) {
         dmg = (i16)(dmg + (i16)ovr12_get_stat_mod(a->unit->region_idx, 0));
         if (dmg < 1) {
             dmg = 1;
@@ -1070,7 +1065,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     }
 
     /* Immunity checks: non-magical, < +2 magical, missile immunity */
-    if ((udef_w3e(td) & 8U) != 0 && ovr12_get_weapon_bonus(a) <= 0) {
+    if ((td->flags2 & 8U) != 0 && ovr12_get_weapon_bonus(a) <= 0) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg, "%s takes no damage from non-magical weapons.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
@@ -1078,7 +1073,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
         ovr11_play_sound_pan(0x16, 0, (u16)ovr11_screen_x_to_pan(&t->x));
         return;
     }
-    if ((udef_w40(td) & 0x0040U) != 0 && ovr12_get_weapon_bonus(a) <= 1) {
+    if ((td->flags3 & 0x0040U) != 0 && ovr12_get_weapon_bonus(a) <= 1) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg, "%s takes no damage from less than +2 weapons.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
@@ -1086,7 +1081,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
         ovr11_play_sound_pan(0x16, 0, (u16)ovr11_screen_x_to_pan(&t->x));
         return;
     }
-    if ((udef_w3e(td) & 0x0010U) != 0 && a->atk_mode == 2) {
+    if ((td->flags2 & 0x0010U) != 0 && a->atk_mode == 2) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg, "%s takes no damage from missile attacks.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
@@ -1098,7 +1093,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     killed = ovr41_apply_damage(a, t, dmg);
 
     /* Poison */
-    if (!killed && a->atk_mode == 0 && (udef_w3e(ad) & 2U) != 0) {
+    if (!killed && a->atk_mode == 0 && (ad->flags2 & 2U) != 0) {
         if (!ovr27_saving_throw(t, 0)) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg, "%s poisons %s.",
@@ -1112,7 +1107,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     }
 
     /* Blast spore disease */
-    if (!killed && (udef_w3e(ad) & 4U) != 0) {
+    if (!killed && (ad->flags2 & 4U) != 0) {
         if (!ovr27_saving_throw(t, 0) && (t->unit->status_flags & 1U) == 0) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg, "%s infects %s with blast spore disease.",
@@ -1125,7 +1120,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     }
 
     /* Single energy drain */
-    if (!killed && (udef_w3e(ad) & 0x0400U) != 0 &&
+    if (!killed && (ad->flags2 & 0x0400U) != 0 &&
         ovr17_rand_range((i16)a->unit->count) == 0) {
         if (ovr27_drain_levels(a, t, 1)) {
             ovr02_show_msg_modal(
@@ -1143,7 +1138,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     }
 
     /* Double energy drain */
-    if (!killed && (udef_w3e(ad) & 0x0800U) != 0 &&
+    if (!killed && (ad->flags2 & 0x0800U) != 0 &&
         ovr17_rand_range((i16)a->unit->count) == 0) {
         if (ovr27_drain_levels(a, t, 2)) {
             ovr02_show_msg_modal(
@@ -1188,8 +1183,8 @@ u32 ovr41_get_monster_xp(void *unit)
     UnitDef *def = &g_unit_defs[uid];
     u8 lv;
 
-    if ((i8)def->extra[0x1A] == -1) {
-        return (u32)rd_u16_le(def->extra + 0x1C);
+    if (def->char_class == -1) {
+        return (u32)def->xp_value;
     }
 
     lv = u->level;

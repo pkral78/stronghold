@@ -35,7 +35,7 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
     i16 height;
     u32 row_off;
     u16 found;
-    u8 *sp;
+    AnimSpec *sp;
 
     if (g_anim_table_count < 0x4F) {
         tbl = &g_anim_tables[g_anim_table_count];
@@ -48,28 +48,28 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
     memset(tbl, 0, sizeof(AnimTable));
 
     for (spec_i = 0; spec_i < count; spec_i++) {
-        sp = (u8 *)&specs[spec_i];
-        if (sp[0x1B] == 0) {
+        sp = &specs[spec_i];
+        if (sp->num_frames == 0) {
             break;
         }
-        link_ptr = (PackFrameNode **)&tbl->frames[sp[0]];
-        tbl->specs[sp[0]] = &specs[spec_i];
+        link_ptr = (PackFrameNode **)&tbl->frames[sp->slot];
+        tbl->specs[sp->slot] = sp;
 
-        x1 = rd_u16_le(sp + 1);
-        y1 = rd_i16_le(sp + 3);
-        x2 = rd_i16_le(sp + 5);
-        y2 = rd_u16_le(sp + 7);
+        x1 = sp->src_x1;
+        y1 = sp->src_y1;
+        x2 = sp->src_x2;
+        y2 = sp->src_y2;
         height = (i16)((i16)y2 - y1);
         if (height < 0) {
             fatal_error(0x33);
         }
 
         first_step_ptr = NULL;
-        for (frame_i = 0; frame_i < (u16)sp[0x1B]; frame_i++) {
+        for (frame_i = 0; frame_i < (u16)sp->num_frames; frame_i++) {
             frame_buf = ovr06_compress_rect(pixels, (i16)x1, y1, x2, (i16)y2, 0x15);
             frame_buf[6] = 2;
-            wr_u16_le(frame_buf + 7, rd_u16_le(sp + 0x0B));
-            wr_u16_le(frame_buf + 9, rd_u16_le(sp + 0x0D));
+            wr_u16_le(frame_buf + 7, sp->anchor_x);
+            wr_u16_le(frame_buf + 9, (u16)sp->anchor_y);
 
             node = (PackFrameNode *)ovr17_alloc((u32)sizeof(PackFrameNode));
             node->buf = frame_buf;
@@ -77,8 +77,8 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
             *link_ptr = node;
             link_ptr = &node->next;
 
-            if ((sp[0x1C] & 1U) == 0) {
-                frame_buf[5] = sp[0x0F];
+            if ((sp->flags & 1U) == 0) {
+                frame_buf[5] = (u8)sp->move_dx;
             } else {
                 row_off = (u32)y2 * 320U + 320U;
                 if (frame_i == 0) {
@@ -115,15 +115,15 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
             frame_buf[0] = 4;
             wr_u32_le(frame_buf + 1, 0UL);
 
-            y1 = (i16)(y1 + (i16)sp[10]);
-            y2 = (u16)(y2 + (u16)sp[10]);
+            y1 = (i16)(y1 + (i16)sp->step_y);
+            y2 = (u16)(y2 + (u16)sp->step_y);
             if (y2 > 199U) {
-                y1 = (i16)(rd_i16_le(sp + 3) % (i16)sp[10]);
+                y1 = (i16)(sp->src_y1 % (i16)sp->step_y);
                 y2 = (u16)(y1 + height);
-                x1 = (u16)(x1 + (u16)sp[9]);
-                x2 = (i16)(x2 + (i16)sp[9]);
-                mark_x1 = (u16)(mark_x1 + (u16)sp[9]);
-                mark_x2 = (u16)(mark_x2 + (u16)sp[9]);
+                x1 = (u16)(x1 + (u16)sp->step_x);
+                x2 = (i16)(x2 + (i16)sp->step_x);
+                mark_x1 = (u16)(mark_x1 + (u16)sp->step_x);
+                mark_x2 = (u16)(mark_x2 + (u16)sp->step_x);
             }
         }
 
@@ -169,41 +169,41 @@ void ovr15_load_unit_anims(char pack_mode)
     LbmImage *lbm;
 
     g_anim_table_count = 0;
-    g_fx_anim_table = ovr15_load_anim_table(0x25, (AnimSpec *)(void *)g_bldg_hdr, 9, pack_mode);
+    g_fx_anim_table = ovr15_load_anim_table(0x25, g_fx_anims, 9, pack_mode);
 
     for (i = 0; i < 42; i++) {
         def = &g_unit_defs[i];
         rt  = &g_unit_rt[i];
         memset(rt, 0, sizeof(*rt));
 
-        lbm_id = rd_i16_le(def->extra + 0x00);
-        rt->anim_base[0] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
+        lbm_id = def->anim_lbm_base[0];
+        rt->anim_base[0] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
 
-        lbm_id = rd_i16_le(def->extra + 0x02);
+        lbm_id = def->anim_lbm_base[1];
         if (lbm_id == 0) {
             rt->anim_base[1] = rt->anim_base[0];
         } else {
-            rt->anim_base[1] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
+            rt->anim_base[1] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
         }
 
-        lbm_id = rd_i16_le(def->extra + 0x04);
+        lbm_id = def->anim_lbm_base[2];
         if (lbm_id == 0) {
             rt->anim_base[2] = rt->anim_base[1];
         } else {
-            rt->anim_base[2] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
+            rt->anim_base[2] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
         }
 
         for (j = 0; j < 3; j++) {
-            lbm_id = rd_i16_le(def->extra + 0x06 + j * 2);
+            lbm_id = def->anim_lbm_var[j];
             if (lbm_id == 0) {
                 rt->anim_var[j] = rt->anim_base[j];
             } else {
-                rt->anim_var[j] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
+                rt->anim_var[j] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
             }
         }
 
         for (j = 0; j < 6; j++) {
-            lbm_id = rd_i16_le(def->extra + 0x28 + j * 2);
+            lbm_id = def->port_lbm_ids[j];
             if (lbm_id != 0) {
                 if (!pack_mode) {
                     rt->port_spr[j] = ovr44_next_dat_entry();
@@ -297,14 +297,14 @@ void ovr15_sync_view_entities(void)
     while (idx_b < vis_count || idx_a < vis_count) {
         while (idx_a < vis_count) {
             u = &g_units[visible[idx_a]];
-            if (g_unit_defs[u->unit_type].stats[0] == 1) {
+            if (g_unit_defs[u->unit_type].side == 1) {
                 break;
             }
             idx_a++;
         }
         while (idx_b < vis_count) {
             u = &g_units[visible[idx_b]];
-            if (g_unit_defs[u->unit_type].stats[0] == 0) {
+            if (g_unit_defs[u->unit_type].side == 0) {
                 break;
             }
             idx_b++;
@@ -375,7 +375,7 @@ void ovr15_remove_unit(u16 unit_idx)
     u = &g_units[unit_idx];
     tx = u->dest_x;
     ty = u->dest_y;
-    is_monster = g_unit_defs[u->unit_type].stats[0];
+    is_monster = g_unit_defs[u->unit_type].side;
     reg_idx = u->region_idx;
 
     if (unit_idx < g_unit_count - 1U) {
@@ -468,11 +468,11 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
     u->status_flags = 0U;
     u->count = count;
     u->region_idx = region_idx;
-    u->cur_hp = g_unit_defs[unit_type].extra[0x0F];
-    u->max_hp = g_unit_defs[unit_type].extra[0x0F];
+    u->cur_hp = g_unit_defs[unit_type].base_hp;
+    u->max_hp = g_unit_defs[unit_type].base_hp;
 
     if (g_temp_allocs[region_idx]->char_class != -1) {
-        hp = (i16)((i16)g_unit_defs[unit_type].extra[0x0F] + (i16)ovr12_get_stat_mod(region_idx, 4));
+        hp = (i16)((i16)g_unit_defs[unit_type].base_hp + (i16)ovr12_get_stat_mod(region_idx, 4));
         if (hp < 1) {
             hp = 1;
         }
@@ -480,7 +480,7 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
         u->max_hp = (u8)hp;
     }
 
-    if (g_unit_defs[unit_type].stats[0] == 0) {
+    if (g_unit_defs[unit_type].side == 0) {
         if (!ovr15_has_friendly_guard(tx, ty)) {
             u->order_flags = 2;
         }
@@ -488,7 +488,7 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
         u->order_flags = 2;
     }
 
-    flags2 = rd_u16_le(&g_unit_defs[unit_type].extra[0x12]);
+    flags2 = g_unit_defs[unit_type].flags2;
     if ((flags2 & 0x1000U) == 0) {
         if ((flags2 & 0x2000U) == 0) {
             if (rand() <= (RAND_MAX / 2)) {
@@ -499,10 +499,10 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
         }
     }
 
-    u->level = g_unit_defs[unit_type].extra[0x17];
+    u->level = g_unit_defs[unit_type].base_level;
     if ((g_temp_allocs[region_idx]->flags & 0x10U) != 0 &&
-        g_unit_defs[unit_type].extra[0x17] < 5 &&
-        (i8)g_unit_defs[unit_type].extra[0x1A] != -1) {
+        g_unit_defs[unit_type].base_level < 5 &&
+        g_unit_defs[unit_type].char_class != -1) {
         while (u->level < 5) {
             hp_gain = ovr15_roll_level_hp(u);
             u->cur_hp = (u8)(u->cur_hp + hp_gain);
@@ -511,7 +511,7 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
         }
     }
 
-    cls = g_unit_defs[unit_type].extra[0x1A];
+    cls = (u8)g_unit_defs[unit_type].char_class;
     if ((i8)cls == -1) {
         xp = g_xp_tables[0][u->level - 1];
     } else {
@@ -555,13 +555,13 @@ void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
     u = &g_units[(u16)unit_idx];
     u->move_dir = 0xFF;
     u->unit_type = new_type;
-    u->level = g_unit_defs[new_type].extra[0x17];
+    u->level = g_unit_defs[new_type].base_level;
     u->xp = 100UL;
     u->status_flags = 0U;
     u->trait_flags = 0U;
     u->region_idx = (u8)region_idx;
-    u->cur_hp = g_unit_defs[new_type].extra[0x0F];
-    u->max_hp = g_unit_defs[new_type].extra[0x0F];
+    u->cur_hp = g_unit_defs[new_type].base_hp;
+    u->max_hp = g_unit_defs[new_type].base_hp;
 
     if (rand() <= (RAND_MAX / 2)) {
         u->trait_flags |= 1U;
@@ -585,7 +585,7 @@ void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
                 atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
                 ent->anim_tbl = atbl;
                 ent->proj_frame = 0xFF;
-                ent->side = ent->unit_def->stats[0];
+                ent->side = ent->unit_def->side;
                 if (atbl->frames[4] == NULL || atbl->frames[0] == NULL) {
                     ent->is_flying = (atbl->frames[4] == NULL) ? 0 : 1;
                 } else {
@@ -696,11 +696,11 @@ u8 ovr15_ent_grid_valid(u8 ent_idx)
     DisplayEntity *ent = &g_entities[ent_idx];
     i16 ex = ent->x;
     i16 ey = ent->y;
-    SpriteDesc spr;
+    AnimSpec *spr;
     i16 row, x1, x2, x;
 
     if ((ey < 20 || ent->flee_state == 1) && ex < 0xD3 && ex >= 0) {
-        memcpy(&spr, ent->anim_tbl->specs[ent->frame_idx], sizeof(spr));
+        spr = ent->anim_tbl->specs[ent->frame_idx];
         row = (i16)(ey >> 1);
         if (row < 0) {
             row = 0;
@@ -708,8 +708,8 @@ u8 ovr15_ent_grid_valid(u8 ent_idx)
         if (row > 8) {
             row = 8;
         }
-        x1 = (i16)((ex - spr.half_width) >> 1);
-        x2 = (i16)((ex + spr.half_width) >> 1);
+        x1 = (i16)((ex - spr->half_width) >> 1);
+        x2 = (i16)((ex + spr->half_width) >> 1);
         if (x1 < 0) x1 = 0;
         if (x2 < 0) x2 = 0;
         if (x1 > 0x68) x1 = 0x68;
@@ -748,17 +748,17 @@ u8 ovr15_ent_grid_valid(u8 ent_idx)
 i16 ovr15_calc_ent_y(DisplayEntity *ent)
 {
     AnimTable *atbl = ent->anim_tbl;
-    SpriteDesc spr;
+    AnimSpec *spr;
     i16 col;
 
     if (ent->is_flying == 0) {
-        memcpy(&spr, atbl->specs[0], sizeof(spr));
+        spr = atbl->specs[0];
         col = ovr12_clamp_ent_x(ent->x);
-        return (i16)(spr.height - (i16)g_terrain_y[col] + 0x93);
+        return (i16)(spr->anchor_y - (i16)g_terrain_y[col] + 0x93);
     } else {
-        memcpy(&spr, atbl->specs[4], sizeof(spr));
+        spr = atbl->specs[4];
         col = ovr12_clamp_ent_x(ent->x);
-        return (i16)(spr.height - (i16)g_terrain_y[col] + 0xAC);
+        return (i16)(spr->anchor_y - (i16)g_terrain_y[col] + 0xAC);
     }
 }
 
@@ -906,7 +906,7 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
     atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
     ent.anim_tbl = atbl;
     ent.proj_frame = 0xFF;
-    ent.side = ent.unit_def->stats[0];
+    ent.side = ent.unit_def->side;
 
     if (atbl->frames[4] == NULL || atbl->frames[0] == NULL) {
         if (atbl->frames[4] != NULL) {
@@ -937,7 +937,7 @@ u8 ovr15_roll_level_hp(Unit *unit)
     u8 post9;
     u8 die;
 
-    cls = g_unit_defs[unit->unit_type].extra[0x1A];
+    cls = (u8)g_unit_defs[unit->unit_type].char_class;
     if (cls == 0xFF) {
         cls = 0;
     }
@@ -971,7 +971,7 @@ u32 ovr15_apply_prime_req_xp(Unit *unit, u32 xp)
     i16 bonus;
 
     reg = g_temp_allocs[unit->region_idx];
-    cls = g_unit_defs[unit->unit_type].extra[0x1A];
+    cls = (u8)g_unit_defs[unit->unit_type].char_class;
     if (cls == 0xFF) {
         cls = 0;
     }

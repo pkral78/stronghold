@@ -3,7 +3,6 @@
  */
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 /* Building variant lists (length-prefixed byte arrays) */
 static u8 s_grp_inn[]         = { 1, 4 };
@@ -149,12 +148,12 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
     u16 i;
     Unit *u;
 
-    req = g_bldg_defs[bldg_id].props[24];
+    req = g_bldg_defs[bldg_id].req_rank_or_level;
     if (req == 1) {
         return 1;
     }
     req &= 0x7FU;
-    if ((g_bldg_defs[bldg_id].props[24] & 0x80U) == 0) {
+    if ((g_bldg_defs[bldg_id].req_rank_or_level & 0x80U) == 0) {
         for (i = 0; i < g_unit_count; i++) {
             u = &g_units[i];
             if (u->region_idx == reg_idx && u->level >= req) {
@@ -171,10 +170,10 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
     if (g_temp_allocs[player_reg]->castle_rank < req) {
         return 0;
     }
-    if (g_bldg_defs[bldg_id].props[23] == 0x12) {
+    if (g_bldg_defs[bldg_id].group_id == 0x12) {
         guild_cnt = (u8)g_world_state_92c6;
         for (i = 0; i < g_world_flag_91df; i++) {
-            if (g_bldg_defs[g_build_queue[i].bldg_id].props[23] == 0x12) {
+            if (g_bldg_defs[g_build_queue[i].bldg_id].group_id == 0x12) {
                 guild_cnt++;
             }
         }
@@ -201,9 +200,9 @@ void ovr35_sort_build_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
     char *tmp_lbl;
 
     for (i = 0; i < count - 1; i++) {
-        cost_i = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
+        cost_i = g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].cost;
         for (j = (i16)(i + 1); j < count; j++) {
-            cost_j = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[j])].props[9]);
+            cost_j = g_bldg_defs[ovr35_group_first_bldg((u8)ids[j])].cost;
             if (cost_j < cost_i) {
                 tmp_id = ids[j];
                 ids[j] = ids[i];
@@ -213,13 +212,13 @@ void ovr35_sort_build_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
                 labels[j] = labels[i];
                 labels[i] = tmp_lbl;
 
-                cost_i = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
+                cost_i = g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].cost;
             }
         }
     }
 
     for (i = 0; i < count; i++) {
-        cost_i = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
+        cost_i = g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].cost;
         tmp_lbl = labels[i];
         if ((i32)cost_i > ovr45_get_avail_gold(reg_idx)) {
             tmp_lbl[0] = '%';
@@ -235,7 +234,7 @@ void ovr35_sort_build_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
  * is restricted to the player's capital region). */
 u8 ovr35_check_bldg_owner(u8 group_id, u8 reg_idx)
 {
-    if (g_bldg_defs[ovr35_group_first_bldg(group_id)].props[23] == 0x17) {
+    if (g_bldg_defs[ovr35_group_first_bldg(group_id)].group_id == 0x17) {
         if (ovr21_find_player_region() == reg_idx) {
             return 1;
         }
@@ -258,7 +257,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
     u8 bldg_id;
 
     unit_type = g_temp_allocs[reg_idx]->unit_type;
-    class_bit = (u8)(1U << (g_unit_defs[unit_type].extra[0x1A] & 0x1FU));
+    class_bit = (u8)(1U << ((u8)g_unit_defs[unit_type].char_class & 0x1FU));
 
     ids[0] = (i16)ovr35_region_class(reg_idx);
     labels[0] = s_group_names[ids[0]];
@@ -266,8 +265,8 @@ void ovr35_select_bldg_menu(u8 reg_idx)
 
     for (g = 7; g <= 48; g++) {
         bldg_id = ovr35_group_first_bldg((u8)g);
-        if ((g_bldg_defs[bldg_id].props[3] & class_bit) != 0 &&
-            g_bldg_defs[bldg_id].props[17] == 0 &&
+        if ((g_bldg_defs[bldg_id].class_mask & class_bit) != 0 &&
+            g_bldg_defs[bldg_id].is_upgraded_tier == 0 &&
             ovr35_check_bldg_owner((u8)g, reg_idx)) {
             ids[count] = g;
             labels[count] = s_group_names[g];

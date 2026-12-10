@@ -6,7 +6,6 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 /* Return BECMI demihuman attack rank letter ('A'..'L'), or '0' if none. */
 char ovr33_rank_letter(void *ent)
@@ -15,11 +14,11 @@ char ovr33_rank_letter(void *ent)
     UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
-    if (def->extra[0x1A] == 4 && u->level > 11) {
+    if (def->char_class == 4 && u->level > 11) {
         return (char)(u->level + '7');
-    } else if (def->extra[0x1A] == 5 && u->level > 9) {
+    } else if (def->char_class == 5 && u->level > 9) {
         return (char)(u->level + '9');
-    } else if (def->extra[0x1A] == 6 && u->level > 7) {
+    } else if (def->char_class == 6 && u->level > 7) {
         return (char)(u->level + '9');
     }
     return '0';
@@ -32,11 +31,11 @@ u8 ovr33_capped_level(void *ent)
     UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
-    if (def->extra[0x1A] == 4 && u->level > 12) {
+    if (def->char_class == 4 && u->level > 12) {
         return 12;
-    } else if (def->extra[0x1A] == 5 && u->level > 10) {
+    } else if (def->char_class == 5 && u->level > 10) {
         return 10;
-    } else if (def->extra[0x1A] == 6 && u->level > 8) {
+    } else if (def->char_class == 6 && u->level > 8) {
         return 8;
     }
     return u->level;
@@ -57,11 +56,11 @@ u8 ovr33_has_rank_letter(void *ent)
     UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
-    if (def->extra[0x1A] == 4 && u->level > 11) {
+    if (def->char_class == 4 && u->level > 11) {
         return 1;
-    } else if (def->extra[0x1A] == 5 && u->level > 9) {
+    } else if (def->char_class == 5 && u->level > 9) {
         return 1;
-    } else if (def->extra[0x1A] == 6 && u->level > 7) {
+    } else if (def->char_class == 6 && u->level > 7) {
         return 1;
     }
     return 0;
@@ -136,7 +135,7 @@ char *ovr33_format_weapon(char *dst, u8 unit_id, i8 bonus,
     char *wpn = g_unit_defs[unit_id].weapon;
 
     if (wpn != NULL) {
-        if ((rd_u16_le(e->unit_def->extra + 0x14) & 0x4000U) != 0) {
+        if ((e->unit_def->flags3 & 0x4000U) != 0) {
             strcpy(dst, "short sword");
         } else {
             ovr33_pick_csv_item(weapon_idx, dst, wpn);
@@ -207,10 +206,10 @@ i8 ovr33_calc_ac(void *unit)
     u8 uid = u->unit_type;
     UnitDef *def = &g_unit_defs[uid];
 
-    if ((i8)def->extra[0x1A] == -1) {
-        return (i8)def->extra[0x1B];
+    if (def->char_class == -1) {
+        return def->base_ac;
     }
-    return (i8)((i8)def->extra[0x1B] - ovr12_get_ac_bonus(unit) -
+    return (i8)(def->base_ac - ovr12_get_ac_bonus(unit) -
                 ovr12_get_stat_mod(u->region_idx, 3));
 }
 
@@ -279,7 +278,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     ovr02_draw_clipped(ovr12_format_unit_title(card, line_buf), g_font_2, 222, 0xE0);
 
     /* Ready / Home / Unassigned checkboxes (player units or debug mode) */
-    if (!g_suppress_msgs && (def->stats[0] == 0 || g_debug_flag)) {
+    if (!g_suppress_msgs && (def->side == 0 || g_debug_flag)) {
         g_text_y = 0xB5;
         g_text_x = 0x13;
         if ((u->order_flags & 1U) != 0) {
@@ -348,7 +347,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     /* Level + Alignment */
     g_text_y = 0x25;
     g_text_x = 135;
-    if ((i8)def->extra[0x1A] != -1) {
+    if (def->char_class != -1) {
         if (ovr33_has_rank_letter(card)) {
             ovr02_draw_clipped(
                 ovr17_vsprintf_ret(line_buf, "%d%s lv rn %c, ",
@@ -365,19 +364,19 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
         }
     }
 
-    if ((i8)def->extra[0x1A] != -1 && u->region_idx != 0xFFU) {
+    if (def->char_class != -1 && u->region_idx != 0xFFU) {
         ovr02_draw_clipped(
             g_align_names[g_temp_allocs[u->region_idx]->alignment],
             g_font_2, 222, 0xE0);
     } else {
-        ovr02_draw_clipped(g_align_names[def->extra[0x19]], g_font_2, 222, 0xE0);
+        ovr02_draw_clipped(g_align_names[def->alignment], g_font_2, 222, 0xE0);
     }
 
     /* Experience points (player) or XP value (monster) */
     g_text_y = 0x2F;
     g_text_x = 135;
-    if ((i8)def->extra[0x1A] != -1 && def->stats[0] == 0) {
-        u8 cls_idx = def->extra[0x1A];
+    if (def->char_class != -1 && def->side == 0) {
+        u8 cls_idx = (u8)def->char_class;
         ovr02_draw_clipped("Experience points", g_font_2, 222, 0xE0);
         g_text_y = 0x36;
         g_text_x = 135;
@@ -395,7 +394,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
         }
     }
 
-    if (def->stats[0] != 0) {
+    if (def->side != 0) {
         ovr02_draw_clipped(
             ovr17_vsprintf_ret(line_buf, "XP value %lu", (unsigned long)ovr41_get_monster_xp(u)),
             g_font_2, 222, 0xE0);
@@ -412,21 +411,21 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     /* Weapon */
     g_text_y = 0x4A;
     g_text_x = 135;
-    if (g_unit_defs[def->stats[1]].weapon != NULL) {
+    if (g_unit_defs[def->unit_id].weapon != NULL) {
         bonus = ovr12_get_weapon_bonus(card);
         if (bonus == 0) {
             ovr02_draw_clipped(
-                ovr33_format_weapon(tmp2, def->stats[1], bonus, is_female, card),
+                ovr33_format_weapon(tmp2, def->unit_id, bonus, is_female, card),
                 g_font_2, 222, 0xE0);
         } else if (bonus < 0) {
             ovr02_draw_clipped(
                 ovr17_vsprintf_ret(line_buf, "damaged %s",
-                                   ovr33_format_weapon(tmp2, def->stats[1], bonus, is_female, card)),
+                                   ovr33_format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
                 g_font_2, 222, 0xE0);
         } else {
             ovr02_draw_clipped(
                 ovr17_vsprintf_ret(line_buf, "+%d %s", (int)bonus,
-                                   ovr33_format_weapon(tmp2, def->stats[1], bonus, is_female, card)),
+                                   ovr33_format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
                 g_font_2, 222, 0xE0);
         }
     } else {
@@ -436,7 +435,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     /* Armor Class */
     g_text_y = 0x54;
     g_text_x = 135;
-    if (def->stats[0] == 0) {
+    if (def->side == 0) {
         bonus = ovr12_get_armor_bonus(card);
     } else {
         bonus = 0;
@@ -446,11 +445,11 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
         g_font_2, 222, 0xE0);
 
     /* Armor description */
-    if (def->stats[0] == 0) {
+    if (def->side == 0) {
         g_text_y = 0x5E;
         g_text_x = 135;
         ovr02_draw_clipped(
-            ovr33_format_armor(tmp2, def->stats[1], (i8)def->extra[0x1B], bonus),
+            ovr33_format_armor(tmp2, def->unit_id, def->base_ac, bonus),
             g_font_2, 222, 0xE0);
     }
 
@@ -681,21 +680,21 @@ void ovr33_open_card_view(i16 ent_idx)
     ovr33_draw_unit_card(e, NULL);
     ovr33_card_msg("");
 
-    if (def->stats[0] == 0) {
-        if (def->extra[0x1A] == 0 || def->extra[0x1A] == 4) {
+    if (def->side == 0) {
+        if (def->char_class == 0 || def->char_class == 4) {
             g_midi_loop_track = 0x43;
-        } else if (def->extra[0x1A] == 2) {
+        } else if (def->char_class == 2) {
             g_midi_loop_track = 0x42;
-        } else if (def->extra[0x1A] == 5 || def->extra[0x1A] == 1) {
+        } else if (def->char_class == 5 || def->char_class == 1) {
             g_midi_loop_track = 0x27;
-        } else if (def->extra[0x1A] == 6) {
+        } else if (def->char_class == 6) {
             g_midi_loop_track = 0x28;
-        } else if (def->extra[0x1A] == 3) {
+        } else if (def->char_class == 3) {
             g_midi_loop_track = 0x20;
         } else {
             g_midi_loop_track = 0x0C;
         }
-    } else if ((rd_u16_le(def->extra + 0x14) & 8U) != 0) {
+    } else if ((def->flags3 & 8U) != 0) {
         g_midi_loop_track = 0x59;
     } else {
         g_midi_loop_track = 0x29;
@@ -740,7 +739,7 @@ void ovr33_inspect_entity(u8 ent_idx)
             e = &g_entities[ent_idx];
             def = e->unit_def;
             u = e->unit;
-            cls = def->extra[0x1A];
+            cls = (u8)def->char_class;
             if (cls == 0xFFU) {
                 cls = 0;
             }
@@ -791,7 +790,7 @@ void ovr33_inspect_entity(u8 ent_idx)
             menu_ids[count] = 6;
             menu_items[count++] = "Done";
 
-            if (g_entities[ent_idx].unit_def->stats[0] == 0) {
+            if (g_entities[ent_idx].unit_def->side == 0) {
                 g_unit_card_hotkeys = 1;
             }
             choice = ovr28_run_menu(menu_items, count, NULL, 0);

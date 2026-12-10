@@ -19,18 +19,18 @@ i16 mouse_hit_entity(i16 x, i16 y)
     i16 x_max;
     i16 y_min;
     i16 y_max;
-    SpriteDesc spr;
+    AnimSpec *spr;
 
     for (i = 0; i < (i16)g_entity_count; i++) {
         if (g_entities[i].anim_tbl == NULL ||
             g_entities[i].anim_tbl->specs[g_entities[i].frame_idx] == NULL) {
             continue;
         }
-        memcpy(&spr, g_entities[i].anim_tbl->specs[g_entities[i].frame_idx], sizeof(spr));
-        x_min = (i16)(g_entities[i].screen_x - spr.half_width - 12);
-        x_max = (i16)(g_entities[i].screen_x + spr.half_width - 12);
+        spr = g_entities[i].anim_tbl->specs[g_entities[i].frame_idx];
+        x_min = (i16)(g_entities[i].screen_x - spr->half_width - 12);
+        x_max = (i16)(g_entities[i].screen_x + spr->half_width - 12);
         y_max = (i16)(g_entities[i].screen_y - 7);
-        y_min = (i16)(g_entities[i].screen_y - spr.height - 7);
+        y_min = (i16)(g_entities[i].screen_y - spr->anchor_y - 7);
         if (x >= x_min && x <= x_max && y >= y_min && y <= y_max) {
             return i;
         }

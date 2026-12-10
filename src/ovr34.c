@@ -7,7 +7,6 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 /* Computes sight radius of building `tile_def_idx` with elevation
  * scaling and region bonus. */
@@ -19,7 +18,7 @@ i16 ovr34_bldg_sight_radius(i16 tile_def_idx)
     u8 owner;
 
     td = &g_tile_defs[(u16)tile_def_idx];
-    radius = rd_i16_le(&g_bldg_defs[td->bldg_id].props[18]);
+    radius = g_bldg_defs[td->bldg_id].sight_radius;
     slope = ovr10_tile_slope_class(td->x, td->y);
     if (slope == 3) {
         radius = (i16)((radius * 3) >> 1);
@@ -60,7 +59,7 @@ void ovr34_clear_command_mode(void)
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         utype = u->unit_type;
-        if (g_unit_defs[utype].stats[0] == 0) {
+        if (g_unit_defs[utype].side == 0) {
             if (utype == 3) {
                 rad = 15;
             } else if (utype == 11) {
@@ -84,7 +83,7 @@ void ovr34_clear_command_mode(void)
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
         td = &g_tile_defs[i];
-        if (rd_i16_le(&g_bldg_defs[td->bldg_id].props[18]) != 0) {
+        if (g_bldg_defs[td->bldg_id].sight_radius != 0) {
             owner = td->region_idx;
             if (owner != 0xFFU && g_temp_allocs[owner]->side == 0) {
                 rad = ovr34_bldg_sight_radius((i16)i);

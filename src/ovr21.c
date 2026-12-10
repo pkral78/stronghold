@@ -1237,7 +1237,7 @@ void ovr21_count_units_band(char reg_idx, u8 min_lvl, u8 max_lvl,
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         if ((i8)reg_idx == -1) {
-            if (g_unit_defs[u->unit_type].stats[0] == 0 &&
+            if (g_unit_defs[u->unit_type].side == 0 &&
                 u->level >= min_lvl && u->level <= max_lvl) {
                 (*out_units)++;
                 *out_pop = (i16)(*out_pop + (i16)u->count);
@@ -1279,9 +1279,9 @@ i16 ovr21_count_bldg_group(char reg_idx, u8 grp,
         if ((i8)reg_idx == -1) {
             if (td->region_idx != 0xFF && g_temp_allocs[td->region_idx]->side == 0) {
                 bid = td->bldg_id;
-                if (g_bldg_defs[bid].props[23] == grp) {
+                if (g_bldg_defs[bid].group_id == grp) {
                     total++;
-                    tier = g_bldg_defs[bid].props[21];
+                    tier = g_bldg_defs[bid].tier;
                     if (tier == 1)      (*l1)++;
                     else if (tier == 2) (*l2)++;
                     else if (tier == 3) (*l3)++;
@@ -1290,9 +1290,9 @@ i16 ovr21_count_bldg_group(char reg_idx, u8 grp,
         } else {
             if (td->region_idx == (u8)reg_idx) {
                 bid = td->bldg_id;
-                if (g_bldg_defs[bid].props[23] == grp) {
+                if (g_bldg_defs[bid].group_id == grp) {
                     total++;
-                    tier = g_bldg_defs[bid].props[21];
+                    tier = g_bldg_defs[bid].tier;
                     if (tier == 1)      (*l1)++;
                     else if (tier == 2) (*l2)++;
                     else if (tier == 3) (*l3)++;
@@ -1304,9 +1304,9 @@ i16 ovr21_count_bldg_group(char reg_idx, u8 grp,
     for (i = 0; i < g_world_flag_91df; i++) {
         if (g_build_queue[i].region_idx == (u8)reg_idx) {
             bid = g_build_queue[i].bldg_id;
-            if (g_bldg_defs[bid].props[23] == grp) {
+            if (g_bldg_defs[bid].group_id == grp) {
                 (*btot)++;
-                tier = g_bldg_defs[bid].props[21];
+                tier = g_bldg_defs[bid].tier;
                 if (tier == 1)      (*bl1)++;
                 else if (tier == 2) (*bl2)++;
                 else if (tier == 3) (*bl3)++;

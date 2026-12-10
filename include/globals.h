@@ -353,7 +353,7 @@ extern DisplayEntity   g_entities[24];                /* seg[10] */
 extern u8              g_ent_grid_air[10][105];       /* seg[10] */
 extern u8              g_ent_grid_gnd[10][105];       /* seg[10] */
 extern TileOrderRec    g_seg11_items[300];            /* seg[11] */
-extern u8              g_bldg_hdr[270];               /* seg[12] */
+extern AnimSpec        g_fx_anims[9];                 /* seg[12] */
 extern BldgDef         g_bldg_defs[248];              /* seg[12] */
 extern UnitDef         g_unit_defs[42];               /* seg[12] */
 extern UnitRuntime     g_unit_rt[42];                 /* parallel runtime ptrs for g_unit_defs */

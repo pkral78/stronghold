@@ -6,15 +6,13 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
-static bool get_ent_sprite(const DisplayEntity *e, SpriteDesc *out)
+static AnimSpec *get_ent_spec(const DisplayEntity *e)
 {
-    if (e->anim_tbl == NULL || e->anim_tbl->specs[e->frame_idx] == NULL) {
-        return false;
+    if (e->anim_tbl == NULL) {
+        return NULL;
     }
-    memcpy(out, e->anim_tbl->specs[e->frame_idx], sizeof(*out));
-    return true;
+    return e->anim_tbl->specs[e->frame_idx];
 }
 
 u8 ovr12_any_anim_active(void)
@@ -66,7 +64,7 @@ u8 ovr12_find_attack_target(void *ent, u8 *out_id)
     i16 x = e->x;
     i16 y = e->y;
     u8 side;
-    SpriteDesc spr;
+    AnimSpec *spr;
     UnitDef *udef;
     i16 row_base, row, drow;
     i16 col_start, col_end;
@@ -78,7 +76,8 @@ u8 ovr12_find_attack_target(void *ent, u8 *out_id)
     }
 
     side = e->side;
-    if (!get_ent_sprite(e, &spr)) {
+    spr = get_ent_spec(e);
+    if (spr == NULL) {
         *out_id = 0;
         return 0;
     }
@@ -94,12 +93,12 @@ u8 ovr12_find_attack_target(void *ent, u8 *out_id)
 
     if (e->facing == 0) {
         step_x = 1;
-        col_start = (i16)((((i16)(i8)udef->stats[0x21] + spr.half_width + x) >> 1) - 1);
-        col_end = (i16)(col_start + (((i16)(i8)udef->stats[0x22] - (i16)(i8)udef->stats[0x21]) >> 1));
+        col_start = (i16)((((i16)udef->breath_min_x + spr->half_width + x) >> 1) - 1);
+        col_end = (i16)(col_start + (((i16)udef->breath_max_x - (i16)udef->breath_min_x) >> 1));
     } else {
         step_x = -1;
-        col_start = (i16)(((-spr.half_width - (i16)(i8)udef->stats[0x21] + x) >> 1) + 1);
-        col_end = (i16)(col_start - (((i16)(i8)udef->stats[0x22] - (i16)(i8)udef->stats[0x21]) >> 1));
+        col_start = (i16)(((-spr->half_width - (i16)udef->breath_min_x + x) >> 1) + 1);
+        col_end = (i16)(col_start - (((i16)udef->breath_max_x - (i16)udef->breath_min_x) >> 1));
     }
 
     if (col_start < 0) {
@@ -116,7 +115,7 @@ u8 ovr12_find_attack_target(void *ent, u8 *out_id)
     }
 
     for (;;) {
-        for (drow = 0; drow <= ((i16)(i8)udef->stats[0x23] >> 1); drow++) {
+        for (drow = 0; drow <= ((i16)udef->breath_max_y >> 1); drow++) {
             step_y = -1;
             while ((step_y < 2 && drow != 0) || (step_y == -1 && drow == 0)) {
                 row = (i16)(row_base + drow * (i16)step_y);
@@ -161,20 +160,21 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
     i16 x = e->x;
     i16 y = e->y;
     u8 side;
-    SpriteDesc spr;
+    AnimSpec *spr;
     i16 row_base, row, drow;
     i16 col_start, col_end;
     i8 step_x, step_y;
 
     if (e->cur_hp < e->max_hp &&
         (e->status_flags & 0x0820U) == 0 &&
-        (rd_u16_le(udef->extra + 0x10) & 0x0020U) == 0) {
+        (udef->flags1 & 0x0020U) == 0) {
         *out_id = (u8)(self_idx + 1);
         return 1;
     }
 
     side = e->side;
-    if (!get_ent_sprite(e, &spr)) {
+    spr = get_ent_spec(e);
+    if (spr == NULL) {
         *out_id = 0;
         return 0;
     }
@@ -189,12 +189,12 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
 
     if (e->facing == 0) {
         step_x = 1;
-        col_start = (i16)((((i16)(i8)udef->stats[0x1B] + spr.half_width + x) >> 1) - 1);
-        col_end = (i16)(col_start + (((i16)(i8)udef->stats[0x1C] - (i16)(i8)udef->stats[0x1B]) >> 1));
+        col_start = (i16)((((i16)udef->melee_min_x + spr->half_width + x) >> 1) - 1);
+        col_end = (i16)(col_start + (((i16)udef->melee_max_x - (i16)udef->melee_min_x) >> 1));
     } else {
         step_x = -1;
-        col_start = (i16)(((-spr.half_width - (i16)(i8)udef->stats[0x1B] + x) >> 1) + 1);
-        col_end = (i16)(col_start - (((i16)(i8)udef->stats[0x1C] - (i16)(i8)udef->stats[0x1B]) >> 1));
+        col_start = (i16)(((-spr->half_width - (i16)udef->melee_min_x + x) >> 1) + 1);
+        col_end = (i16)(col_start - (((i16)udef->melee_max_x - (i16)udef->melee_min_x) >> 1));
     }
 
     if (col_start < 0) {
@@ -211,7 +211,7 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
     }
 
     for (; col_start != col_end; col_start = (i16)(col_start + step_x)) {
-        for (drow = 0; drow <= ((i16)(i8)udef->stats[0x1D] >> 1); drow++) {
+        for (drow = 0; drow <= ((i16)udef->melee_max_y >> 1); drow++) {
             step_y = -1;
             while ((step_y < 2 && drow != 0) || (step_y == -1 && drow == 0)) {
                 row = (i16)(row_base + drow * (i16)step_y);
@@ -222,8 +222,8 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
                         UnitDef *tudef = te->unit_def;
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
-                            tudef->stats[0x00] == side &&
-                            (rd_u16_le(tudef->extra + 0x10) & 0x0020U) == 0) {
+                            tudef->side == side &&
+                            (tudef->flags1 & 0x0020U) == 0) {
                             *out_id = g;
                             if (ovr12_target_nonzero(out_id)) {
                                 DisplayEntity *te2 = &g_entities[*out_id - 1];
@@ -240,8 +240,8 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
                         UnitDef *tudef = te->unit_def;
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
-                            tudef->stats[0x00] == side &&
-                            (rd_u16_le(tudef->extra + 0x10) & 0x0020U) == 0) {
+                            tudef->side == side &&
+                            (tudef->flags1 & 0x0020U) == 0) {
                             *out_id = g;
                             return g;
                         }
@@ -307,7 +307,7 @@ void ovr12_end_ent_attack(void *ent)
     DisplayEntity *e = (DisplayEntity *)ent;
     UnitDef *udef = e->unit_def;
 
-    if ((rd_u16_le(udef->extra + 0x14) & 4U) == 0) {
+    if ((udef->flags3 & 4U) == 0) {
         ovr12_reset_ent_anim(ent);
     }
 }
@@ -442,24 +442,24 @@ u8 ovr12_ent_facing_other(void *other, void *ent)
 }
 
 /* Advances an in-flight projectile/missile toward its target display entity. */
-void ovr12_step_projectile(void *ent, void *spec, void *frame)
+void ovr12_step_projectile(void *ent, AnimSpec *sp, void *frame)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    u8 *sp = (u8 *)spec;
     u8 *fr = (u8 *)frame;
     u8 tgt_idx = e->target_idx;
     DisplayEntity *te = &g_entities[tgt_idx];
-    SpriteDesc tspr;
+    AnimSpec *tspr;
     i16 dx, dy;
     i16 max_x, max_y;
 
-    if (!get_ent_sprite(te, &tspr)) {
+    tspr = get_ent_spec(te);
+    if (tspr == NULL) {
         fatal_error(0x12);
         return;
     }
 
     dx = (i16)(te->screen_x - e->proj_x);
-    dy = (i16)((te->screen_y - (i16)e->proj_y) - (tspr.height >> 1));
+    dy = (i16)((te->screen_y - (i16)e->proj_y) - (tspr->anchor_y >> 1));
 
     if (abs(dx) < 4 && abs(dy) < 4) {
         ovr41_finish_attack(ent, (i16)tgt_idx);
@@ -468,7 +468,7 @@ void ovr12_step_projectile(void *ent, void *spec, void *frame)
         return;
     }
 
-    max_y = rd_i16_le(sp + 0x11);
+    max_y = sp->move_dy;
     if (dy < -max_y) {
         dy = (i16)(-max_y);
     } else if (dy > max_y) {
@@ -478,15 +478,15 @@ void ovr12_step_projectile(void *ent, void *spec, void *frame)
         e->proj_y = (u8)(e->proj_y + (i8)dy);
     }
 
-    max_x = rd_i16_le(sp + 0x0F);
+    max_x = sp->move_dx;
     if (dx > max_x) {
         dx = max_x;
     } else if (dx < -max_x) {
         dx = (i16)(-max_x);
     }
 
-    if ((sp[0x1C] & 4U) == 0 &&
-        (te->screen_y - (i16)e->proj_y != (tspr.height >> 1) ||
+    if ((sp->flags & 4U) == 0 &&
+        (te->screen_y - (i16)e->proj_y != (tspr->anchor_y >> 1) ||
          (e->proj_facing == 0 && dx < 0) ||
          (e->proj_facing != 0 && dx > 0))) {
         dx = (e->proj_facing == 0) ? max_x : (i16)(-max_x);
@@ -497,7 +497,7 @@ void ovr12_step_projectile(void *ent, void *spec, void *frame)
     }
 
     dx = (i16)(te->screen_x - e->proj_x);
-    dy = (i16)((te->screen_y - (i16)e->proj_y) - (tspr.height >> 1));
+    dy = (i16)((te->screen_y - (i16)e->proj_y) - (tspr->anchor_y >> 1));
 
     if (abs(dx) < 4 && abs(dy) < 4) {
         ovr41_finish_attack(ent, (i16)tgt_idx);
@@ -508,12 +508,12 @@ void ovr12_step_projectile(void *ent, void *spec, void *frame)
         ovr12_reset_ent_anim(ent);
     } else {
         e->proj_frame++;
-        if (e->proj_frame >= sp[0x1B]) {
-            if ((i8)sp[0x1A] == -1) {
+        if (e->proj_frame >= sp->num_frames) {
+            if (sp->loop_frame == -1) {
                 ovr12_reset_ent_anim(ent);
                 g_ent_step_flag = 6;
             } else {
-                e->proj_frame = sp[0x1A];
+                e->proj_frame = (u8)sp->loop_frame;
             }
         }
     }
@@ -524,38 +524,39 @@ void ovr12_draw_ent_fx(u8 ent_idx, RectBuf *clip)
 {
     DisplayEntity *e = &g_entities[ent_idx];
     AnimTable *at = e->anim_tbl;
-    SpriteDesc base_spr;
+    AnimSpec *base_spr;
     u8 fx_id = e->fx_id;
-    u8 *fx_spec;
+    AnimSpec *fx_spec;
     u8 *frame_hdr;
     i16 sy;
 
-    if (!get_ent_sprite(e, &base_spr)) {
+    base_spr = get_ent_spec(e);
+    if (base_spr == NULL) {
         return;
     }
 
     if (at->specs[fx_id] == NULL) {
         at = g_fx_anim_table;
     }
-    fx_spec = (u8 *)at->specs[fx_id];
+    fx_spec = at->specs[fx_id];
     frame_hdr = (u8 *)ovr17_get_frame(at->frames[fx_id], e->fx_frame);
 
     if (fx_id == 13) {
         sy = e->screen_y;
     } else if (fx_id == 12) {
-        sy = (i16)(e->screen_y - base_spr.height);
+        sy = (i16)(e->screen_y - base_spr->anchor_y);
     } else {
-        sy = (i16)(e->screen_y - (base_spr.height >> 1));
+        sy = (i16)(e->screen_y - (base_spr->anchor_y >> 1));
     }
 
     ovr06_blit(frame_hdr + 6, e->screen_x, sy, clip, 16, (char)e->fx_flip);
 
     e->fx_frame++;
-    if (e->fx_frame >= fx_spec[0x1B]) {
-        if ((i8)fx_spec[0x1A] == -1) {
+    if (e->fx_frame >= fx_spec->num_frames) {
+        if (fx_spec->loop_frame == -1) {
             e->fx_id = 0;
         } else {
-            e->fx_frame = fx_spec[0x1A];
+            e->fx_frame = (u8)fx_spec->loop_frame;
         }
     }
     ovr12_refresh_ent_fx(e);
@@ -848,7 +849,7 @@ u8 ovr12_find_turn_target(void *ent, u8 *out_id)
         if (te->side != e->side &&
             (te->status_flags & 0x0AE4U) == 0 &&
             te->state == 0 &&
-            ovr12_can_turn_undead_hd(tudef->extra[0x16], unit->level)) {
+            ovr12_can_turn_undead_hd(tudef->undead_hd, unit->level)) {
             e->status_flags |= 3U;
             *out_id = (u8)(i + 1);
             ovr11_play_sound_pan(0x3B, 0, (u16)ovr11_screen_x_to_pan(&e->x));
@@ -881,15 +882,15 @@ u8 ovr12_weapon_hits_target(void *atk, void *def)
     UnitDef *dudef = de->unit_def;
     i8 bonus;
 
-    if ((rd_u16_le(audef->extra + 0x10) & 2U) == 0) {
+    if ((audef->flags1 & 2U) == 0) {
         return 1;
     }
 
     bonus = ovr12_get_weapon_bonus(atk);
-    if ((rd_u16_le(dudef->extra + 0x14) & 0x0040U) != 0 && bonus <= 1) {
+    if ((dudef->flags3 & 0x0040U) != 0 && bonus <= 1) {
         return 0;
     }
-    if ((rd_u16_le(dudef->extra + 0x12) & 0x0008U) != 0 && bonus <= 0) {
+    if ((dudef->flags2 & 0x0008U) != 0 && bonus <= 0) {
         return 0;
     }
     return 1;

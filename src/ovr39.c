@@ -4,7 +4,6 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 static const char *s_all_well_fmt =
     "My %s, we in this neighborhood are doing well. "
@@ -53,7 +52,7 @@ u16 ovr39_find_tile_bldg(i16 x, i16 y)
 
     for (off = 0; off <= 3U; off++) {
         bldg_id = ovr45_get_tile_bldg((i16)(x - (i16)off), y);
-        if (bldg_id != 0 && off < g_bldg_defs[bldg_id].tile_class) {
+        if (bldg_id != 0 && off < g_bldg_defs[bldg_id].width_tiles) {
             return ovr45_get_tile_obj((i16)(x - (i16)off), y);
         }
     }
@@ -102,7 +101,7 @@ void ovr39_draw_banner_crest(u8 reg_idx)
                     owner < g_temp_alloc_count &&
                     g_temp_allocs[owner]->side == 0 &&
                     td->condition < 8) {
-                    if ((rd_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x80U) == 0) {
+                    if ((g_bldg_defs[bldg_id].flags & 0x80U) == 0) {
                         fmt = ovr39_load_help_text(8);
                     } else {
                         fmt = ovr39_load_help_text(9);
@@ -112,14 +111,14 @@ void ovr39_draw_banner_crest(u8 reg_idx)
                     return;
                 }
                 if (pass == 1 && obj < 0xF8U &&
-                    (rd_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x02U) != 0) {
+                    (g_bldg_defs[bldg_id].flags & 0x02U) != 0) {
                     fmt = ovr39_load_help_text(10);
                     ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
                     ovr17_free(fmt);
                     return;
                 }
                 if (pass == 2 && obj < 0xF8U &&
-                    (rd_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x20U) != 0) {
+                    (g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
                     fmt = ovr39_load_help_text(11);
                     ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
                     ovr17_free(fmt);

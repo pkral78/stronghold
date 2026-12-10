@@ -16,8 +16,6 @@ STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
 STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
 STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
 STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
-STATIC_ASSERT(sizeof(AnimSpec) == 30, "AnimSpec must be 30 bytes");
-STATIC_ASSERT(sizeof(SpriteDesc) == 30, "SpriteDesc must be 30 bytes");
 
 STATIC_ASSERT(offsetof(Unit, xp) == 0x10 &&
               offsetof(Unit, region_idx) == 0x1A &&

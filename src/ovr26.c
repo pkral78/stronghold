@@ -5,7 +5,6 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 /* Runs a breadth-first wave expansion of radius 80 centered on
  * `(start_x, start_y)` into `g_map_extra` (161 x 161 = 0x6541 bytes). */
@@ -126,7 +125,7 @@ u8 ovr26_find_path(i16 unit_idx)
     }
 
     g_path_req_cnt++;
-    ovr26_flood_fill(u->x, u->y, g_unit_defs[unit_type].stats[0]);
+    ovr26_flood_fill(u->x, u->y, g_unit_defs[unit_type].side);
 
     gx = (i16)(u->dest_x - (u->x - 0x50));
     if (gx < 0) gx = 0;
@@ -225,10 +224,10 @@ u8 ovr26_try_breach_wall(i16 unit_idx, void *a, void *b)
     u8 ok;
 
     u = &g_units[(u16)unit_idx];
-    if (g_unit_defs[u->unit_type].stats[0] == 0) {
+    if (g_unit_defs[u->unit_type].side == 0) {
         return 0;
     }
-    if ((rd_u16_le(&g_unit_defs[u->unit_type].extra[0x10]) & 0x80U) != 0) {
+    if ((g_unit_defs[u->unit_type].flags1 & 0x80U) != 0) {
         return 0;
     }
     if (u->in_combat != 0) {
@@ -264,7 +263,7 @@ u8 ovr26_try_breach_wall(i16 unit_idx, void *a, void *b)
     bldg_id = (dx != 0) ? 0xA0U : 0xA1U;
     cur_bldg = ovr45_get_tile_bldg((i16)(ux + dx), (i16)(uy + dy));
     ok = 0;
-    if ((g_bldg_defs[cur_bldg].props[2] & 0x0CU) == 0) {
+    if ((g_bldg_defs[cur_bldg].wall_flags & 0x0CU) == 0) {
         ovr23_queue_build(bldg_id, (i16)(ux + dx), (i16)(uy + dy), a, u->region_idx);
         ok = 1;
     }

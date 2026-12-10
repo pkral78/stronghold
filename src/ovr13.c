@@ -88,7 +88,7 @@ void ovr13_draw_minimap_units_filt(void)
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ovr13_unit_matches_filter((i16)i) != 0 &&
@@ -105,7 +105,7 @@ void ovr13_draw_minimap_units_filt(void)
             } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -137,7 +137,7 @@ void ovr13_draw_minimap_units(void)
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_mini_2d_x && ux <= g_mini_2d_x + 34 &&
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
@@ -152,7 +152,7 @@ void ovr13_draw_minimap_units(void)
             } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -349,7 +349,7 @@ void ovr13_draw_overview_units(void)
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_view_2d_x && ux <= g_view_2d_x + 105 &&
@@ -365,7 +365,7 @@ void ovr13_draw_overview_units(void)
             } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -389,7 +389,7 @@ u8 ovr13_unit_matches_filter(i16 unit_idx)
     }
 
     if (g_unit_filter_reg == -1) {
-        return (u8)(g_unit_defs[u->unit_type].stats[0] == 0);
+        return (u8)(g_unit_defs[u->unit_type].side == 0);
     }
     return (u8)((i8)u->region_idx == g_unit_filter_reg);
 }
@@ -409,7 +409,7 @@ void ovr13_draw_overview_units_filt(void)
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ovr13_unit_matches_filter((i16)i) != 0 &&
@@ -426,7 +426,7 @@ void ovr13_draw_overview_units_filt(void)
             } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -673,12 +673,12 @@ void ovr13_draw_overview_bldgs(void)
             by = td->y;
             bldg_id = td->bldg_id;
             if (((g_bldg_filter_type == -2 && td->condition < 8) ||
-                 (i8)g_bldg_defs[bldg_id].props[23] == g_bldg_filter_type) &&
+                 (i8)g_bldg_defs[bldg_id].group_id == g_bldg_filter_type) &&
                 bx >= g_view_2d_x && bx <= g_view_2d_x + 105 &&
                 by >= g_view_2d_y && by <= g_view_2d_y + 47) {
                 sy = (i16)((by - g_view_2d_y) * 3);
                 sx = (i16)((bx - g_view_2d_x) * 2 + 12);
-                w  = (i16)((i16)g_bldg_defs[bldg_id].tile_class * 2 - 1);
+                w  = (i16)((i16)g_bldg_defs[bldg_id].width_tiles * 2 - 1);
                 ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 9),  0x75, &g_view_rect);
                 ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 10), 0x75, &g_view_rect);
                 ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 11), 0x75, &g_view_rect);

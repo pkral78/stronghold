@@ -5,11 +5,6 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
-
-static u16 udef_w3c(const UnitDef *d) { return rd_u16_le(d->extra + 0x10); }
-static u16 udef_w3e(const UnitDef *d) { return rd_u16_le(d->extra + 0x12); }
-static u16 udef_w40(const UnitDef *d) { return rd_u16_le(d->extra + 0x14); }
 
 /* D&D Rules Cyclopedia saving throw tables by class (level_max, 5 save categories) */
 static const u8 s_save_fighter[][6] = {
@@ -226,17 +221,17 @@ u8 ovr27_can_cast_at(void *caster, i16 target_idx)
     UnitDef *cdef = ce->unit_def;
     Unit *cunit = ce->unit;
     UnitDef *tdef = g_entities[target_idx].unit_def;
-    u16 cflags = udef_w3c(cdef);
+    u16 cflags = cdef->flags1;
 
     if ((cflags & 0x0002U) != 0) {
-        if ((udef_w3e(tdef) & 0x0010U) == 0 || cunit->level >= 3) {
+        if ((tdef->flags2 & 0x0010U) == 0 || cunit->level >= 3) {
             return 1;
         }
         return 0;
     }
 
     if ((cflags & 0x0001U) != 0) {
-        if ((udef_w3c(tdef) & 0x0004U) != 0 && cunit->level >= 4) {
+        if ((tdef->flags1 & 0x0004U) != 0 && cunit->level >= 4) {
             return 1;
         }
         if (cunit->level >= 10) {
@@ -244,7 +239,7 @@ u8 ovr27_can_cast_at(void *caster, i16 target_idx)
         }
     }
 
-    if ((cflags & 0x0800U) != 0 && (udef_w3c(tdef) & 0x0004U) != 0) {
+    if ((cflags & 0x0800U) != 0 && (tdef->flags1 & 0x0004U) != 0) {
         return 1;
     }
     return 0;
@@ -272,71 +267,71 @@ u8 ovr27_spell_valid(void *caster, SpellDef *sp, i16 target_idx)
     DisplayEntity *te = &g_entities[target_idx];
     UnitDef *tdef = te->unit_def;
     Unit *tunit = te->unit;
-    u16 cflags = udef_w3c(cdef);
+    u16 cflags = cdef->flags1;
     u16 req;
 
-    if (sp->props[0] == 0) {
+    if (sp->caster_type == 0) {
         if ((cflags & 0x0002U) == 0) {
             return 0;
         }
-        if (cunit->level < mage_lvl[sp->props[1]]) {
+        if (cunit->level < mage_lvl[sp->spell_level]) {
             return 0;
         }
-    } else if (sp->props[0] == 1) {
+    } else if (sp->caster_type == 1) {
         if ((cflags & 0x0001U) == 0) {
             return 0;
         }
-        if (cunit->level < cleric_lvl[sp->props[1]]) {
+        if (cunit->level < cleric_lvl[sp->spell_level]) {
             return 0;
         }
-    } else if (sp->props[0] == 2) {
+    } else if (sp->caster_type == 2) {
         if ((cflags & 0x0800U) == 0) {
             return 0;
         }
     }
 
-    if ((udef_w3c(tdef) & rd_u16_le(&sp->props[13])) != 0) {
+    if ((tdef->flags1 & sp->forbid_flags1) != 0) {
         return 0;
     }
-    if ((udef_w3e(tdef) & rd_u16_le(&sp->props[17])) != 0) {
+    if ((tdef->flags2 & sp->forbid_flags2) != 0) {
         return 0;
     }
-    if ((udef_w40(tdef) & rd_u16_le(&sp->props[21])) != 0) {
+    if ((tdef->flags3 & sp->forbid_flags3) != 0) {
         return 0;
     }
-    if ((te->status_flags & rd_u16_le(&sp->props[7])) != 0) {
+    if ((te->status_flags & sp->forbid_ent_status) != 0) {
         return 0;
     }
-    if ((tunit->status_flags & (u16)sp->props[11]) != 0) {
+    if ((tunit->status_flags & (u16)sp->forbid_unit_status) != 0) {
         return 0;
     }
 
-    req = rd_u16_le(&sp->props[15]);
-    if (req != 0 && (udef_w3c(tdef) & req) == 0) {
+    req = sp->req_flags1;
+    if (req != 0 && (tdef->flags1 & req) == 0) {
         return 0;
     }
-    req = rd_u16_le(&sp->props[19]);
-    if (req != 0 && (udef_w3e(tdef) & req) == 0) {
+    req = sp->req_flags2;
+    if (req != 0 && (tdef->flags2 & req) == 0) {
         return 0;
     }
-    req = rd_u16_le(&sp->props[23]);
-    if (req != 0 && (udef_w40(tdef) & req) == 0) {
+    req = sp->req_flags3;
+    if (req != 0 && (tdef->flags3 & req) == 0) {
         return 0;
     }
-    req = rd_u16_le(&sp->props[9]);
+    req = sp->req_ent_status;
     if (req != 0 && (te->status_flags & req) == 0) {
         return 0;
     }
-    if (sp->props[12] != 0 && (tunit->status_flags & (u16)sp->props[12]) == 0) {
+    if (sp->req_unit_status != 0 && (tunit->status_flags & (u16)sp->req_unit_status) == 0) {
         return 0;
     }
-    if (sp->props[4] != 0 && te->is_flying != 0) {
+    if (sp->ground_only != 0 && te->is_flying != 0) {
         return 0;
     }
-    if (tunit->level >= sp->props[6]) {
+    if (tunit->level >= sp->max_target_lvl) {
         return 0;
     }
-    if (sp->props[5] < 100 && (u8)ovr17_rand_range(100) >= sp->props[5]) {
+    if (sp->cast_chance < 100 && (u8)ovr17_rand_range(100) >= sp->cast_chance) {
         return 0;
     }
     return 1;
@@ -361,13 +356,13 @@ u8 ovr27_should_cast_spell(void *caster, i16 target_idx)
     Unit *cunit = ce->unit;
     DisplayEntity *te = &g_entities[target_idx];
     UnitDef *tdef = te->unit_def;
-    u16 cflags = udef_w3c(cdef);
+    u16 cflags = cdef->flags1;
 
     if ((cflags & 0x0002U) != 0) {
         if (!ovr27_level_cast_check(cunit->level, 1)) {
             return 0;
         }
-        if ((udef_w3e(tdef) & 0x0010U) == 0 || cunit->level >= 3) {
+        if ((tdef->flags2 & 0x0010U) == 0 || cunit->level >= 3) {
             return ovr27_roll_cast_stat(caster, 1);
         }
         return 0;
@@ -391,8 +386,8 @@ u8 ovr27_should_cast_spell(void *caster, i16 target_idx)
     if ((cflags & 0x0800U) != 0 &&
         ovr27_roll_cast_stat(caster, 5) &&
         (te->status_flags & 0x07E0U) == 0 &&
-        (udef_w40(tdef) & 0x0080U) == 0 &&
-        (udef_w3c(tdef) & 0x0004U) != 0) {
+        (tdef->flags3 & 0x0080U) == 0 &&
+        (tdef->flags1 & 0x0004U) != 0) {
         return 1;
     }
     return 0;
@@ -432,7 +427,7 @@ u8 ovr27_begin_spell_cast(i16 caster_idx)
     u8 spell_id;
     char msg_buf[151];
 
-    if ((udef_w3c(cdef) & 0x0803U) == 0) {
+    if ((cdef->flags1 & 0x0803U) == 0) {
         return 0;
     }
     if ((i8)ce->proj_frame != -1) {
@@ -442,9 +437,9 @@ u8 ovr27_begin_spell_cast(i16 caster_idx)
     te = &g_entities[ce->target_idx];
     tdef = te->unit_def;
 
-    if ((udef_w3c(cdef) & 0x1000U) != 0 &&
-        (udef_w3e(tdef) & 0x0010U) == 0 &&
-        ((udef_w3e(tdef) & 0x0008U) == 0 ||
+    if ((cdef->flags1 & 0x1000U) != 0 &&
+        (tdef->flags2 & 0x0010U) == 0 &&
+        ((tdef->flags2 & 0x0008U) == 0 ||
          ovr12_get_weapon_bonus(ce) > 0) &&
         ovr17_rand_range(2) == 0) {
         return 0;
@@ -465,30 +460,30 @@ u8 ovr27_begin_spell_cast(i16 caster_idx)
         g_combat_msg_fb);
 
     ce->spell_id = spell_id;
-    if (g_spells[spell_id - 1].props[2] == 0x39U) {
+    if (g_spells[spell_id - 1].cast_sfx == 0x39U) {
         u16 pan = (u16)ovr11_screen_x_to_pan(&ce->x);
         ovr11_play_sound_pan((u8)(ovr17_rand_range(2) + 0x39U), 0, pan);
     } else {
         u16 pan = (u16)ovr11_screen_x_to_pan(&ce->x);
-        ovr11_play_sound_pan(g_spells[spell_id - 1].props[2], 0, pan);
+        ovr11_play_sound_pan(g_spells[spell_id - 1].cast_sfx, 0, pan);
     }
 
-    if (g_spells[spell_id - 1].props[3] == 0) {
+    if (g_spells[spell_id - 1].fx_anim == 0) {
         ce->proj_frame = 0xF5;
         return 1;
     } else {
         AnimTable *at = ce->anim_tbl;
-        u8 *sp = (u8 *)at->specs[ce->frame_idx];
+        AnimSpec *sp = at->specs[ce->frame_idx];
         if (sp == NULL) {
             fatal_error(0x42);
             return 0;
         }
         ce->proj_frame = 0;
-        ce->proj_y = (u8)(sp[0x15] + (u8)ce->screen_y);
+        ce->proj_y = (u8)((u8)sp->proj_off_y + (u8)ce->screen_y);
         if (ce->facing == 0) {
-            ce->proj_x = (i16)(ce->screen_x + rd_i16_le(sp + 0x13));
+            ce->proj_x = (i16)(ce->screen_x + sp->proj_off_x);
         } else {
-            ce->proj_x = (i16)(ce->screen_x - rd_i16_le(sp + 0x13));
+            ce->proj_x = (i16)(ce->screen_x - sp->proj_off_x);
         }
         ce->proj_facing = ce->facing;
         return 1;
@@ -502,8 +497,8 @@ void ovr27_step_spell_beam(i16 caster_idx, RectBuf *clip)
     u8 tgt_idx = ce->target_idx;
     DisplayEntity *te;
     AnimTable *at;
-    u8 *sp;
-    SpriteDesc tspr;
+    AnimSpec *sp;
+    AnimSpec *tspr;
     i16 sx;
 
     if (ce->state != 0 || (i8)tgt_idx == -1 || (i8)ce->proj_frame == -1) {
@@ -514,17 +509,17 @@ void ovr27_step_spell_beam(i16 caster_idx, RectBuf *clip)
 
     te = &g_entities[tgt_idx];
     at = ce->anim_tbl;
-    sp = (u8 *)((ce->is_flying == 0) ? at->specs[3] : at->specs[4]);
+    sp = (ce->is_flying == 0) ? at->specs[3] : at->specs[4];
 
     if (ce->facing == 0) {
-        sx = (i16)(ce->screen_x + rd_i16_le(sp + 0x13));
+        sx = (i16)(ce->screen_x + sp->proj_off_x);
         if ((u16)te->screen_x <= (u16)sx) {
             ce->proj_frame = 0xFF;
             ce->spell_id = 0;
             return;
         }
     } else {
-        sx = (i16)(ce->screen_x - rd_i16_le(sp + 0x13));
+        sx = (i16)(ce->screen_x - sp->proj_off_x);
         if ((u16)sx <= (u16)te->screen_x) {
             ce->proj_frame = 0xFF;
             ce->spell_id = 0;
@@ -535,18 +530,18 @@ void ovr27_step_spell_beam(i16 caster_idx, RectBuf *clip)
     if (te->screen_y == 0 && te->screen_x == 0) {
         return;
     }
-    memcpy(&tspr, te->anim_tbl->specs[te->frame_idx], sizeof(tspr));
+    tspr = te->anim_tbl->specs[te->frame_idx];
 
     if (ce->spell_id == 1) {
         if (ce->proj_frame < 0xFCU) {
-            ovr27_draw_lightning(sx, (i16)(rd_i16_le(sp + 0x15) + ce->screen_y),
+            ovr27_draw_lightning(sx, (i16)(sp->proj_off_y + ce->screen_y),
                                  te->screen_x,
-                                 (i16)(te->screen_y - (tspr.height >> 1)),
+                                 (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                                  clip, ce->proj_frame);
         }
         ovr06_blit(g_ui_strip_91ec[ce->proj_frame & 3U],
                    te->screen_x,
-                   (i16)(te->screen_y - (tspr.height >> 1)),
+                   (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                    clip, 16, 0);
     } else {
         i16 tx;
@@ -558,7 +553,7 @@ void ovr27_step_spell_beam(i16 caster_idx, RectBuf *clip)
             tx = (i16)(te->screen_x + 8);
         }
         if (ce->proj_frame < 0xFBU) {
-            ovr27_draw_web_beam(sx, (i16)(rd_i16_le(sp + 0x15) + ce->screen_y),
+            ovr27_draw_web_beam(sx, (i16)(sp->proj_off_y + ce->screen_y),
                                 tx, (i16)(te->screen_y - 6),
                                 clip, (u8)(ce->proj_frame << 1));
         }
@@ -588,8 +583,8 @@ u8 ovr27_save_vs_spell_half(void *ent)
     char name_buf[80];
     char msg_buf[120];
 
-    if ((udef->extra[0x1A] == 4 && unit->level >= 16) ||
-        (udef->extra[0x1A] == 6 && unit->level >= 9)) {
+    if ((udef->char_class == 4 && unit->level >= 16) ||
+        (udef->char_class == 6 && unit->level >= 9)) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg_buf, "%s takes half damage from spells.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(ent, name_buf))),
@@ -608,8 +603,8 @@ u8 ovr27_save_vs_breath(void *ent)
     char name_buf[80];
     char msg_buf[120];
 
-    if ((udef->extra[0x1A] == 5 && unit->level >= 14) ||
-        (udef->extra[0x1A] == 6 && unit->level >= 15)) {
+    if ((udef->char_class == 5 && unit->level >= 14) ||
+        (udef->char_class == 6 && unit->level >= 15)) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg_buf, "%s takes half damage from dragon breath.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(ent, name_buf))),
@@ -636,7 +631,7 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
 
     if (spell == 1) {
         i16 dmg;
-        if ((udef_w40(audef) & 1U) == 0) {
+        if ((audef->flags3 & 1U) == 0) {
             dmg = (i16)ovr21_roll_dice((i16)aunit->level, 6);
             if (ovr27_save_vs_spell_half(de)) {
                 dmg >>= 1;
@@ -647,7 +642,7 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
                 dmg >>= 1;
             }
         }
-        if ((udef_w40(dudef) & 1U) == 0) {
+        if ((dudef->flags3 & 1U) == 0) {
             if (ovr27_saving_throw(de, 3)) {
                 dmg >>= 1;
             }
@@ -704,7 +699,7 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
         }
     } else if (spell == 4) {
         ovr11_play_sound_pan(0x4C, 0, (u16)ovr11_screen_x_to_pan(&de->x));
-        if ((udef_w40(dudef) & 0x0020U) == 0) {
+        if ((dudef->flags3 & 0x0020U) == 0) {
             i16 dmg;
             ovr28_step_time(6);
             dmg = (i16)((i16)ovr21_roll_dice((i16)aunit->level, 6) + 1);
@@ -714,7 +709,7 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
             if (ovr27_save_vs_spell_half(de)) {
                 dmg >>= 1;
             }
-            if ((udef_w3e(dudef) & 0x0200U) != 0) {
+            if ((dudef->flags2 & 0x0200U) != 0) {
                 ovr02_show_msg_modal(
                     ovr17_vsprintf_ret(msg_buf, "%s takes half damage from fire.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d))),
@@ -851,7 +846,7 @@ void *ovr27_find_mass_target(void *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
         Unit *tunit = te->unit;
         UnitDef *tdef = te->unit_def;
         if (tunit->level <= max_hd &&
-            tdef->stats[0] != ce->side &&
+            tdef->side != ce->side &&
             ovr27_spell_valid(caster, &g_spells[spell_idx], idx)) {
             (*cursor)++;
             return te;
@@ -868,13 +863,13 @@ u8 ovr27_saving_throw(void *ent, i16 save_type)
     Unit *unit = e->unit;
     UnitDef *udef = e->unit_def;
     u8 lvl = unit->level;
-    u8 cls = udef->extra[0x1A];
+    u8 cls = (u8)udef->char_class;
     const u8 *row;
     i8 target;
 
     if (cls == 0xFFU) {
         cls = 0;
-        if (udef->extra[0x27] < 4) {
+        if (udef->monster_tier < 4) {
             lvl >>= 1;
         }
     }
@@ -898,13 +893,13 @@ u8 ovr27_unit_saving_throw(void *unit, u8 save_type)
     Unit *u = (Unit *)unit;
     u8 lvl = u->level;
     u8 uid = u->unit_type;
-    u8 cls = g_unit_defs[uid].extra[26];
+    u8 cls = (u8)g_unit_defs[uid].char_class;
     const u8 *row;
     i8 target;
 
     if (cls == 0xFFU) {
         cls = 0;
-        if (g_unit_defs[uid].extra[39] < 4) {
+        if (g_unit_defs[uid].monster_tier < 4) {
             lvl >>= 1;
         }
     }
@@ -955,7 +950,7 @@ u8 ovr27_drain_unit_levels(void *unit, u8 levels)
         u->cur_hp = u->max_hp;
     }
 
-    cls = g_unit_defs[u->unit_type].extra[26];
+    cls = (u8)g_unit_defs[u->unit_type].char_class;
     if (cls == 0xFFU) {
         cls = 0;
     }

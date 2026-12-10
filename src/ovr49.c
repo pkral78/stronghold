@@ -7,10 +7,6 @@
 #include "globals.h"
 #include "endian.h"
 
-static u16 udef_w3c(const UnitDef *d) { return rd_u16_le(d->extra + 0x10); }
-static u16 udef_w3e(const UnitDef *d) { return rd_u16_le(d->extra + 0x12); }
-static u16 udef_w40(const UnitDef *d) { return rd_u16_le(d->extra + 0x14); }
-
 static u8   ovr49_find_spell_target(void *ent, u8 *out_id);
 static u8   ovr49_find_melee_target(void *ent, u8 *out_id);
 static void ovr49_think_entity(void *ent, u8 ent_idx);
@@ -21,30 +17,30 @@ static u8 ovr49_find_spell_target(void *ent_p, u8 *out_id)
     DisplayEntity *e = (DisplayEntity *)ent_p;
     UnitDef *def = e->unit_def;
     AnimTable *tbl = e->anim_tbl;
-    u8 *spec;
+    AnimSpec *spec;
     u8 side;
     i16 row, x_start, x_end, dy, r;
     i8 step_x, sgn_y;
     u8 tid;
 
-    if (def->stats[0x1F] == 0) {
+    if (def->ranged_max_x == 0) {
         *out_id = 0;
         return 0;
     }
     side = e->side;
-    spec = (u8 *)tbl->specs[e->frame_idx];
+    spec = tbl->specs[e->frame_idx];
     row = (i16)(e->y >> 1);
     if (row < 0) row = 0;
     if (row > 9) row = 9;
 
     if (e->facing == 0) {
         step_x = 1;
-        x_start = (i16)((((i16)(i8)def->stats[0x1E] + rd_i16_le(spec + 0x17) + e->x) >> 1) - 1);
-        x_end = (i16)(x_start + (((i16)(i8)def->stats[0x1F] - (i16)(i8)def->stats[0x1E]) >> 1));
+        x_start = (i16)((((i16)def->ranged_min_x + spec->half_width + e->x) >> 1) - 1);
+        x_end = (i16)(x_start + (((i16)def->ranged_max_x - (i16)def->ranged_min_x) >> 1));
     } else {
         step_x = -1;
-        x_start = (i16)((((-rd_i16_le(spec + 0x17) - (i16)(i8)def->stats[0x1E]) + e->x) >> 1) + 1);
-        x_end = (i16)(x_start - (((i16)(i8)def->stats[0x1F] - (i16)(i8)def->stats[0x1E]) >> 1));
+        x_start = (i16)((((-spec->half_width - (i16)def->ranged_min_x) + e->x) >> 1) + 1);
+        x_end = (i16)(x_start - (((i16)def->ranged_max_x - (i16)def->ranged_min_x) >> 1));
     }
     if (x_start < 0) x_start = 0;
     if (x_end < 0) x_end = 0;
@@ -52,7 +48,7 @@ static u8 ovr49_find_spell_target(void *ent_p, u8 *out_id)
     if (x_end > 0x68) x_end = 0x68;
 
     for (; x_start != x_end; x_start = (i16)(x_start + (i16)step_x)) {
-        for (dy = 0; dy <= ((i16)(i8)def->stats[0x20] >> 1); dy++) {
+        for (dy = 0; dy <= ((i16)def->ranged_max_y >> 1); dy++) {
             sgn_y = -1;
             while ((sgn_y < 2 && dy != 0) || (sgn_y == -1 && dy == 0)) {
                 r = (i16)(row + dy * (i16)sgn_y);
@@ -87,30 +83,30 @@ static u8 ovr49_find_melee_target(void *ent_p, u8 *out_id)
     DisplayEntity *e = (DisplayEntity *)ent_p;
     UnitDef *def = e->unit_def;
     AnimTable *tbl = e->anim_tbl;
-    u8 *spec;
+    AnimSpec *spec;
     u8 side;
     i16 row, x_start, x_end, dy, r;
     i8 step_x, sgn_y;
     u8 tid;
 
-    if (def->stats[0x1C] == 0) {
+    if (def->melee_max_x == 0) {
         *out_id = 0;
         return 0;
     }
     side = e->side;
-    spec = (u8 *)tbl->specs[e->frame_idx];
+    spec = tbl->specs[e->frame_idx];
     row = (i16)(e->y >> 1);
     if (row < 0) row = 0;
     if (row > 9) row = 9;
 
     if (e->facing == 0) {
         step_x = 1;
-        x_start = (i16)((((i16)(i8)def->stats[0x1B] + rd_i16_le(spec + 0x17) + e->x) >> 1) - 1);
-        x_end = (i16)(x_start + (((i16)(i8)def->stats[0x1C] - (i16)(i8)def->stats[0x1B]) >> 1));
+        x_start = (i16)((((i16)def->melee_min_x + spec->half_width + e->x) >> 1) - 1);
+        x_end = (i16)(x_start + (((i16)def->melee_max_x - (i16)def->melee_min_x) >> 1));
     } else {
         step_x = -1;
-        x_start = (i16)((((-rd_i16_le(spec + 0x17) - (i16)(i8)def->stats[0x1B]) + e->x) >> 1) + 1);
-        x_end = (i16)(x_start - (((i16)(i8)def->stats[0x1C] - (i16)(i8)def->stats[0x1B]) >> 1));
+        x_start = (i16)((((-spec->half_width - (i16)def->melee_min_x) + e->x) >> 1) + 1);
+        x_end = (i16)(x_start - (((i16)def->melee_max_x - (i16)def->melee_min_x) >> 1));
     }
     if (x_start < 0) x_start = 0;
     if (x_end < 0) x_end = 0;
@@ -118,7 +114,7 @@ static u8 ovr49_find_melee_target(void *ent_p, u8 *out_id)
     if (x_end > 0x68) x_end = 0x68;
 
     for (; x_start != x_end; x_start = (i16)(x_start + (i16)step_x)) {
-        for (dy = 0; dy <= ((i16)(i8)def->stats[0x1D] >> 1); dy++) {
+        for (dy = 0; dy <= ((i16)def->melee_max_y >> 1); dy++) {
             sgn_y = -1;
             while ((sgn_y < 2 && dy != 0) || (sgn_y == -1 && dy == 0)) {
                 r = (i16)(row + dy * (i16)sgn_y);
@@ -152,15 +148,15 @@ u8 ovr49_ent_collides(void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
-    u8 *spec = (u8 *)tbl->specs[e->frame_idx];
+    AnimSpec *spec = tbl->specs[e->frame_idx];
     i16 row, x1, x2;
 
     row = (i16)(e->y >> 1);
     if (row < 0) row = 0;
     if (row > 7) row = 7;
 
-    x1 = (i16)((e->x - rd_i16_le(spec + 0x17)) >> 1);
-    x2 = (i16)((e->x + rd_i16_le(spec + 0x17)) >> 1);
+    x1 = (i16)((e->x - spec->half_width) >> 1);
+    x2 = (i16)((e->x + spec->half_width) >> 1);
     if (x1 < 0) x1 = 0;
     if (x2 < 0) x2 = 0;
     if (x1 > 0x68) x1 = 0x68;
@@ -223,7 +219,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
     /* Web recovery */
     if ((e->status_flags & 0x0100U) != 0 &&
         (ovr17_rand_range(0x40) == 0 ||
-         ((udef_w40(def) & 0x2000U) != 0 && ovr17_rand_range(0x20) == 0))) {
+         ((def->flags3 & 0x2000U) != 0 && ovr17_rand_range(0x20) == 0))) {
         e->status_flags &= 0xFEFFU;
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg, "%s breaks free of the web.",
@@ -269,7 +265,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
 
     /* Flying entity AI */
     if (e->is_flying != 0 && ovr12_ent_can_act(e)) {
-        if ((udef_w3c(def) & 0x0400U) != 0 && e->y <= 0x14 &&
+        if ((def->flags1 & 0x0400U) != 0 && e->y <= 0x14 &&
             ovr49_find_spell_target(e, &tid) &&
             g_entities[tid - 1].y <= 0x14 &&
             ovr27_should_cast_spell(e, (i16)(tid - 1))) {
@@ -285,14 +281,14 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 0;
-        } else if ((udef_w3e(def) & 0x0200U) != 0 && e->y <= 0x14 &&
+        } else if ((def->flags2 & 0x0200U) != 0 && e->y <= 0x14 &&
                    ovr12_find_attack_target(e, &tid) &&
                    g_entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 4;
-        } else if ((udef_w40(def) & 1U) != 0 && e->y <= 0x14 &&
+        } else if ((def->flags3 & 1U) != 0 && e->y <= 0x14 &&
                    ovr12_find_attack_target(e, &tid) &&
                    g_entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
@@ -316,13 +312,13 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
 
     /* Ground entity AI */
     if (e->is_flying == 0 && ovr12_ent_can_act(e) && e->flee_state == 0 && (i8)e->proj_frame == -1) {
-        if ((udef_w3c(def) & 1U) != 0 && ovr27_roll_cast_stat(e, 2) &&
+        if ((def->flags1 & 1U) != 0 && ovr27_roll_cast_stat(e, 2) &&
             ovr12_find_turn_target(e, &tid)) {
             e->action_state = 3;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 6;
-        } else if ((udef_w3c(def) & 1U) != 0 && e->unit->level >= 2 &&
+        } else if ((def->flags1 & 1U) != 0 && e->unit->level >= 2 &&
                    ovr27_roll_cast_stat(e, 2) &&
                    ovr12_find_heal_target(e, &tid, (char)ent_idx)) {
             e->action_state = 3;
@@ -330,7 +326,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
             e->target_idx = (u8)(tid - 1U);
             e->status_flags |= 0x0018U;
             e->atk_mode = 0;
-        } else if ((udef_w3c(def) & 0x0400U) != 0 && e->y <= 0x14 &&
+        } else if ((def->flags1 & 0x0400U) != 0 && e->y <= 0x14 &&
                    ovr49_find_spell_target(e, &tid) &&
                    g_entities[tid - 1].y <= 0x14 &&
                    ovr27_should_cast_spell(e, (i16)(tid - 1))) {
@@ -345,24 +341,24 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 0;
-            } else if ((udef_w3e(def) & 1U) != 0 &&
+            } else if ((def->flags2 & 1U) != 0 &&
                        ovr12_find_attack_target(e, &tid) &&
                        g_entities[tid - 1].y <= 0x14 &&
-                       ((udef_w40(def) & 0x0400U) == 0 || ovr17_rand_range(0x14) == 0) &&
+                       ((def->flags3 & 0x0400U) == 0 || ovr17_rand_range(0x14) == 0) &&
                        ovr12_weapon_hits_target(e, &g_entities[tid - 1])) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 2;
-            } else if ((udef_w3e(def) & 0x0200U) != 0 &&
+            } else if ((def->flags2 & 0x0200U) != 0 &&
                        ovr12_find_attack_target(e, &tid) &&
-                       ((udef_w40(def) & 0x0400U) == 0 || ovr17_rand_range(0x14) == 0) &&
+                       ((def->flags3 & 0x0400U) == 0 || ovr17_rand_range(0x14) == 0) &&
                        g_entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 4;
-            } else if ((udef_w40(def) & 1U) != 0 &&
+            } else if ((def->flags3 & 1U) != 0 &&
                        ovr12_find_attack_target(e, &tid) &&
                        g_entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
@@ -371,31 +367,31 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
                 e->atk_mode = 5;
             }
         } else if (e->y <= 0x14 && ovr17_rand_range(0x20) == 0 &&
-                   (udef_w3c(def) & 0x4000U) != 0 && e->action_state != 4 &&
+                   (def->flags1 & 0x4000U) != 0 && e->action_state != 4 &&
                    e->unit->in_combat != 0) {
             e->action_state = 4;
             e->frame_num = 0;
             ovr11_play_sound_pan(0x32, 0, (u16)ovr11_screen_x_to_pan(&e->x));
         } else if (e->y <= 0x14 && ovr17_rand_range(8) == 0 &&
-                   (udef_w3e(def) & 0x0040U) != 0 && e->action_state != 5 &&
+                   (def->flags2 & 0x0040U) != 0 && e->action_state != 5 &&
                    ovr49_find_spell_target(e, &tid) &&
-                   (udef_w3e(g_entities[tid - 1].unit_def) & 0x0080U) != 0) {
+                   (g_entities[tid - 1].unit_def->flags2 & 0x0080U) != 0) {
             ovr11_play_sound_pan(0x1E, 0, (u16)ovr11_screen_x_to_pan(&g_entities[ent_idx].x));
             e->target_idx = (u8)(tid - 1U);
             e->action_state = 5;
             e->frame_num = 0;
-        } else if (e->y <= 0x14 && (udef_w3e(def) & 0x0100U) != 0 &&
+        } else if (e->y <= 0x14 && (def->flags2 & 0x0100U) != 0 &&
                    e->action_state != 6 &&
                    ovr49_find_spell_target(e, &tid) &&
                    ovr12_ent_facing_other(e, &g_entities[tid - 1]) &&
                    (g_entities[tid - 1].status_flags & 0x0800U) == 0 &&
-                   (udef_w3c(g_entities[tid - 1].unit_def) & 4U) != 0) {
+                   (g_entities[tid - 1].unit_def->flags1 & 4U) != 0) {
             ovr11_play_sound_pan(0x1F, 0, (u16)ovr11_screen_x_to_pan(&g_entities[ent_idx].x));
             e->target_idx = (u8)(tid - 1U);
             e->action_state = 6;
             e->frame_num = 0;
             e->atk_mode = 3;
-        } else if ((udef_w40(def) & 0x0200U) != 0 &&
+        } else if ((def->flags3 & 0x0200U) != 0 &&
                    (u16)e->max_hp >= (u16)e->cur_hp + 3U &&
                    ovr17_rand_range(0x40) == 0) {
             e->cur_hp = (u8)(e->cur_hp + 3U);
@@ -429,7 +425,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
                     e->dy = 0;
                 } else {
                     e->dy = (i8)dy_s;
-                    if (dist < 0x6EU && (udef_w40(def) & 0x0010U) != 0) {
+                    if (dist < 0x6EU && (def->flags3 & 0x0010U) != 0) {
                         if (dist < 0x30U) {
                             if ((u16)e->screen_x < 0x14U ||
                                 (u16)e->screen_x > 0xBEU) {
@@ -483,7 +479,7 @@ void ovr49_mark_ent_grid(u8 ent_id, void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
-    u8 *spec = (u8 *)tbl->specs[e->frame_idx];
+    AnimSpec *spec = tbl->specs[e->frame_idx];
     i16 row, x1, x2;
     u16 len;
 
@@ -491,8 +487,8 @@ void ovr49_mark_ent_grid(u8 ent_id, void *ent_p)
     if (row < 0) row = 0;
     if (row > 7) row = 7;
 
-    x1 = (i16)((e->x - rd_i16_le(spec + 0x17)) >> 1);
-    x2 = (i16)((e->x + rd_i16_le(spec + 0x17)) >> 1);
+    x1 = (i16)((e->x - spec->half_width) >> 1);
+    x2 = (i16)((e->x + spec->half_width) >> 1);
     if (x1 < 0) x1 = 0;
     if (x2 < 0) x2 = 0;
     if (x1 > 0x68) x1 = 0x68;
@@ -514,7 +510,7 @@ u8 ovr49_update_ent_screen(void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
-    u8 *spec;
+    AnimSpec *spec;
     i16 slope, base_dir;
     u8 flip = e->facing;
     u8 anim = 0;
@@ -522,7 +518,7 @@ u8 ovr49_update_ent_screen(void *ent_p)
     slope = g_terrain_slope[ovr12_clamp_ent_x(e->x)];
 
     if (e->state == 1) {
-        if ((udef_w40(e->unit_def) & 2U) != 0) {
+        if ((e->unit_def->flags3 & 2U) != 0) {
             anim = 0x12;
         } else if (e->is_flying == 0) {
             if (e->dx > 0) {
@@ -626,11 +622,11 @@ u8 ovr49_update_ent_screen(void *ent_p)
 
     e->facing = flip;
     e->frame_idx = anim;
-    spec = (u8 *)tbl->specs[anim];
+    spec = tbl->specs[anim];
 
-    if ((i8)spec[0x1A] == -1) {
-        if ((i16)spec[0x1B] <= (i16)e->frame_num + 1) {
-            if ((udef_w40(e->unit_def) & 4U) != 0) {
+    if (spec->loop_frame == -1) {
+        if ((i16)spec->num_frames <= (i16)e->frame_num + 1) {
+            if ((e->unit_def->flags3 & 4U) != 0) {
                 if ((i8)e->proj_frame == -1) {
                     g_ent_step_flag = 1;
                     ovr12_end_ent_attack(e);
@@ -640,12 +636,12 @@ u8 ovr49_update_ent_screen(void *ent_p)
             } else {
                 e->action_state = 0;
             }
-            if ((i16)spec[0x1B] <= (i16)e->frame_num) {
+            if ((i16)spec->num_frames <= (i16)e->frame_num) {
                 e->frame_num = 0;
             }
         }
-    } else if ((i16)spec[0x1B] <= (i16)e->frame_num) {
-        e->frame_num = (u16)spec[0x1A];
+    } else if ((i16)spec->num_frames <= (i16)e->frame_num) {
+        e->frame_num = (u16)spec->loop_frame;
     }
 
     return anim;
@@ -663,7 +659,7 @@ void ovr49_render_entities(void)
     u16 frame_idx;
     AnimTable *tbl;
     AnimTable *fx_tbl;
-    u8 *spec;
+    AnimSpec *spec;
     u8 *frame;
     DisplayEntity *e;
 
@@ -703,7 +699,7 @@ void ovr49_render_entities(void)
         old_x = e->x;
         old_y = e->y;
         anim_id = ovr49_update_ent_screen(e);
-        spec = (u8 *)tbl->specs[anim_id];
+        spec = tbl->specs[anim_id];
         frame = (u8 *)ovr17_get_frame(tbl->frames[anim_id], (u8)e->frame_num);
 
         if (e->dx > 0) {
@@ -714,18 +710,18 @@ void ovr49_render_entities(void)
 
         moved = 1;
         if (e->dy > 0) {
-            e->y = (i16)(e->y + rd_i16_le(spec + 0x11));
+            e->y = (i16)(e->y + spec->move_dy);
         } else if (e->dy < 0) {
-            e->y = (i16)(e->y - rd_i16_le(spec + 0x11));
+            e->y = (i16)(e->y - spec->move_dy);
         } else {
             moved = 0;
         }
 
         if (e->y > 0x14) {
             if (e->dy > 0) {
-                e->y = (i16)(e->y + rd_i16_le(spec + 0x11));
+                e->y = (i16)(e->y + spec->move_dy);
             } else if (e->dy < 0) {
-                e->y = (i16)(e->y - rd_i16_le(spec + 0x11));
+                e->y = (i16)(e->y - spec->move_dy);
             }
         }
 
@@ -834,7 +830,7 @@ void ovr49_render_entities(void)
         tbl = e->anim_tbl;
         frame_idx = e->frame_num;
         anim_id = e->frame_idx;
-        spec = (u8 *)tbl->specs[anim_id];
+        spec = tbl->specs[anim_id];
 
         g_sub_err = 0x37;
         if (g_debug_flag != 0) {
@@ -852,7 +848,7 @@ void ovr49_render_entities(void)
             sy = (i16)((i16)g_terrain_y[ovr12_clamp_ent_x(e->x)] + e->y + 3);
         } else {
             sy = (i16)((i16)g_terrain_y[ovr12_clamp_ent_x(e->x)] + e->y +
-                       (i16)(i8)e->unit_def->extra[0x26] - 0x16);
+                       (i16)e->unit_def->fly_y_offset - 0x16);
         }
         e->screen_x = sx;
         e->screen_y = sy;
@@ -866,14 +862,14 @@ void ovr49_render_entities(void)
             if ((e->status_flags & 100U) != 0) {
                 u8 st = e->action_timer;
                 e->action_timer--;
-                ovr06_blit(g_ui_strip_8b65[st & 3U], sx, (i16)(sy - rd_i16_le(spec + 0x0D)),
+                ovr06_blit(g_ui_strip_8b65[st & 3U], sx, (i16)(sy - spec->anchor_y),
                            &clip, 0x10, 0);
             }
         } else if (e->state == 1) {
-            if ((udef_w40(e->unit_def) & 2U) == 0) {
+            if ((e->unit_def->flags3 & 2U) == 0) {
                 ovr06_blit(frame + 6, sx, sy, &clip, 0x10, (char)e->facing);
                 ovr06_blit(g_ui_strip_8b65[e->action_timer & 3U], sx,
-                           (i16)(sy - rd_i16_le(spec + 0x0D)),
+                           (i16)(sy - spec->anchor_y),
                            &clip, 0x10, 0);
                 if (e->action_timer == 0) {
                     e->state = 0;
@@ -882,14 +878,14 @@ void ovr49_render_entities(void)
                 }
             } else {
                 ovr06_blit(frame + 6, sx, sy, &clip, 0x10, (char)e->facing);
-                if ((i16)spec[0x1B] <= (i16)e->frame_num + 1) {
+                if ((i16)spec->num_frames <= (i16)e->frame_num + 1) {
                     e->state = 0;
                 }
             }
         } else if (e->state == 2) {
             if (anim_id == 0x12U) {
                 ovr06_blit(frame + 6, sx, sy, &clip, 0x10, (char)e->facing);
-                if ((i16)spec[0x1B] <= (i16)e->frame_num + 1) {
+                if ((i16)spec->num_frames <= (i16)e->frame_num + 1) {
                     e->flee_state = 2;
                     ovr41_blast_spore_aoe(i);
                 }
@@ -909,9 +905,9 @@ void ovr49_render_entities(void)
             ovr12_draw_ent_fx((u8)i, &clip);
         }
 
-        if ((e->status_flags & 8U) != 0 && (u16)spec[0x19] == e->frame_num) {
+        if ((e->status_flags & 8U) != 0 && (u16)spec->hit_frame == e->frame_num) {
             ovr41_finish_attack(e, (i16)e->target_idx);
-        } else if ((u16)spec[0x19] == e->frame_num &&
+        } else if ((u16)spec->hit_frame == e->frame_num &&
                    e->state == 0 && (i8)e->proj_frame == -1) {
             if (e->atk_mode == 0) {
                 if (!ovr49_find_melee_target(e, &tid)) {
@@ -952,18 +948,18 @@ void ovr49_render_entities(void)
                     ovr12_end_ent_attack(e);
                 }
             } else if ((e->atk_mode == 2 || e->atk_mode == 4) && (i8)e->proj_frame == -1) {
-                ovr11_play_sound_pan(spec[0x1D], 0, (u16)ovr11_screen_x_to_pan(&e->x));
+                ovr11_play_sound_pan(spec->sfx_id, 0, (u16)ovr11_screen_x_to_pan(&e->x));
                 e->proj_frame = 0;
                 e->spell_id = 0;
-                e->proj_y = (u8)((i8)spec[0x15] + (i8)sy);
+                e->proj_y = (u8)((i8)spec->proj_off_y + (i8)sy);
                 if (e->facing == 0) {
-                    e->proj_x = (i16)(sx + rd_i16_le(spec + 0x13));
+                    e->proj_x = (i16)(sx + spec->proj_off_x);
                 } else {
-                    e->proj_x = (i16)(sx - rd_i16_le(spec + 0x13));
+                    e->proj_x = (i16)(sx - spec->proj_off_x);
                 }
                 e->proj_facing = e->facing;
-            } else if (e->atk_mode == 0 && (udef_w3c(e->unit_def) & 8U) == 0) {
-                ovr11_play_sound_pan(spec[0x1D], 0, (u16)ovr11_screen_x_to_pan(&e->x));
+            } else if (e->atk_mode == 0 && (e->unit_def->flags1 & 8U) == 0) {
+                ovr11_play_sound_pan(spec->sfx_id, 0, (u16)ovr11_screen_x_to_pan(&e->x));
                 ovr41_finish_attack(e, (i16)e->target_idx);
             } else if (e->atk_mode == 3) {
                 DisplayEntity *te = &g_entities[tid - 1];
@@ -983,11 +979,11 @@ void ovr49_render_entities(void)
                 g_ent_step_flag = 13;
                 ovr12_end_ent_attack(e);
             } else if (e->atk_mode == 5) {
-                ovr11_play_sound_pan(spec[0x1D], 0, (u16)ovr11_screen_x_to_pan(&e->x));
+                ovr11_play_sound_pan(spec->sfx_id, 0, (u16)ovr11_screen_x_to_pan(&e->x));
                 e->proj_frame = 0xF5;
                 e->spell_id = 1;
             } else if (e->atk_mode == 6) {
-                ovr11_play_sound_pan(spec[0x1D], 0, (u16)ovr11_screen_x_to_pan(&e->x));
+                ovr11_play_sound_pan(spec->sfx_id, 0, (u16)ovr11_screen_x_to_pan(&e->x));
                 ovr41_finish_attack(e, (i16)e->target_idx);
             } else {
                 g_ent_step_flag = 14;
@@ -1006,14 +1002,14 @@ void ovr49_render_entities(void)
             if ((i8)e->target_idx == -1) {
                 ovr12_reset_ent_anim(e);
                 g_ent_step_flag = 7;
-            } else if (e->spell_id == 0 || g_spells[e->spell_id - 1].props[3] != 0) {
+            } else if (e->spell_id == 0 || g_spells[e->spell_id - 1].fx_anim != 0) {
                 frame_idx = e->proj_frame;
                 fx_tbl = tbl;
-                fx_anim = (e->spell_id == 0) ? 6 : g_spells[e->spell_id - 1].props[3];
+                fx_anim = (e->spell_id == 0) ? 6 : g_spells[e->spell_id - 1].fx_anim;
                 if (tbl->specs[fx_anim] == NULL) {
                     fx_tbl = g_fx_anim_table;
                 }
-                spec = (u8 *)fx_tbl->specs[fx_anim];
+                spec = fx_tbl->specs[fx_anim];
                 if (spec == NULL) {
                     fatal_error(0x0F);
                     return;
@@ -1022,17 +1018,17 @@ void ovr49_render_entities(void)
                 g_sub_err = 0x30;
                 ovr06_blit(frame + 6, e->proj_x, (i16)e->proj_y, &clip, 0x10, (char)e->proj_facing);
                 g_sub_err = 0x31;
-                if ((spec[0x1C] & 2U) == 0) {
+                if ((spec->flags & 2U) == 0) {
                     if (e->proj_facing == 0) {
                         e->proj_x = (i16)(e->proj_x + (i16)(i8)frame[5]);
                     } else {
                         e->proj_x = (i16)(e->proj_x - (i16)(i8)frame[5]);
                     }
                     frame_idx++;
-                    if ((u16)spec[0x19] + 1U == frame_idx) {
+                    if ((u16)spec->hit_frame + 1U == frame_idx) {
                         ovr41_resolve_attack(e, (i16)e->target_idx);
                     }
-                    if ((i16)frame_idx < (i16)spec[0x1B]) {
+                    if ((i16)frame_idx < (i16)spec->num_frames) {
                         e->proj_frame = (u8)frame_idx;
                     } else {
                         g_ent_step_flag = 8;
@@ -1085,10 +1081,10 @@ void ovr49_render_entities(void)
             any_recovered = 1;
             e->fx_id = 0;
             if ((e->status_flags & 0x0800U) == 0 &&
-                (e->unit_def->stats[0] == 0 || has_e != 0) &&
-                (e->unit_def->stats[0] != 0 || has_f != 0)) {
+                (e->unit_def->side == 0 || has_e != 0) &&
+                (e->unit_def->side != 0 || has_f != 0)) {
                 e->status_flags &= 0xF51BU;
-                e->side = e->unit_def->stats[0];
+                e->side = e->unit_def->side;
                 ovr41_inc_unit_count(e);
             } else {
                 e->status_flags &= 0xF51BU;

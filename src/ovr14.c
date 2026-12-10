@@ -7,7 +7,6 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 #define MAP_FLAGS_AT(x, y) (g_map_flags[(i32)(y) * 148 + (i32)(x)])
 #define MAP_ELEV_AT(x, y)  (g_map_elev[(i32)(y) * 148 + (i32)(x)])
@@ -15,7 +14,7 @@
 
 static bool unit_can_fly(u8 uid)
 {
-    return (rd_u16_le(g_unit_defs[uid].extra + 0x12) & 0x4000U) != 0;
+    return (g_unit_defs[uid].flags2 & 0x4000U) != 0;
 }
 
 static u8 ovr14_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty);
@@ -92,7 +91,7 @@ u8 ovr14_tile_passable(i16 x, i16 y)
         return 0;
     }
     bldg_id = g_tile_defs[MAP_OBJ_AT(x, y)].bldg_id;
-    if ((g_bldg_defs[bldg_id].props[2] & 3U) == 3U) {
+    if ((g_bldg_defs[bldg_id].wall_flags & 3U) == 3U) {
         return 0;
     }
     return 1;
@@ -376,7 +375,7 @@ void ovr14_recount_units(void)
         u = &g_units[i];
         sx = u->x;
         sy = u->y;
-        MAP_FLAGS_AT(sx, sy) |= (u16)(0x1000U << g_unit_defs[u->unit_type].stats[0]);
+        MAP_FLAGS_AT(sx, sy) |= (u16)(0x1000U << g_unit_defs[u->unit_type].side);
     }
 
     friendly_new = 0;
@@ -396,7 +395,7 @@ void ovr14_recount_units(void)
         }
         if (mask == 0x3000U) {
             if (u->in_combat == 0) {
-                if (g_suppress_msgs == 0 && g_unit_defs[u->unit_type].stats[0] == 0) {
+                if (g_suppress_msgs == 0 && g_unit_defs[u->unit_type].side == 0) {
                     ovr02_show_msg_modal(
                         ovr17_vsprintf_ret(msg,
                             "Intelligence reports %s unit engaged in combat. (%d, %d)",
@@ -407,7 +406,7 @@ void ovr14_recount_units(void)
                 }
                 u->in_combat = 1;
                 if (ovr23_tile_in_view(ux, uy)) {
-                    if (g_unit_defs[u->unit_type].stats[0] == 0) {
+                    if (g_unit_defs[u->unit_type].side == 0) {
                         friendly_new = 1;
                     } else {
                         enemy_new = 1;
@@ -417,7 +416,7 @@ void ovr14_recount_units(void)
         } else {
             if (u->in_combat != 0) {
                 if (ovr23_tile_in_view(ux, uy)) {
-                    if (g_unit_defs[u->unit_type].stats[0] == 0) {
+                    if (g_unit_defs[u->unit_type].side == 0) {
                         ovr11_play_music(0x26, 0);
                     } else {
                         ovr11_play_music(0x24, 0);
@@ -490,7 +489,7 @@ void ovr14_tick_units(void)
         can_fly = unit_can_fly(u->unit_type) ? 1 : 0;
         ox = ux;
         oy = uy;
-        is_enemy = g_unit_defs[u->unit_type].stats[0];
+        is_enemy = g_unit_defs[u->unit_type].side;
 
         if (u->path_idx < u->path_len) {
             step_idx = u->path_idx;
@@ -534,7 +533,7 @@ void ovr14_tick_units(void)
                     u->path_idx++;
                 }
             } else if (!ovr26_try_breach_wall((i16)i, &moved, dirty_parties)) {
-                if (g_unit_defs[u->unit_type].stats[0] == 0) {
+                if (g_unit_defs[u->unit_type].side == 0) {
                     ovr14_update_unit_order((i16)i, u->home_x, u->home_y, dirty_parties);
                 }
             }
@@ -899,7 +898,7 @@ static u8 ovr14_check_exit_dir(i16 *px, i16 y, u8 dir, u8 is_enemy)
 void ovr14_on_unit_exit_view(void *unit, u8 dir)
 {
     Unit *u = (Unit *)unit;
-    u8 is_enemy = g_unit_defs[u->unit_type].stats[0];
+    u8 is_enemy = g_unit_defs[u->unit_type].side;
     u8 start_dir;
     i16 tx, ty;
 
@@ -1016,7 +1015,7 @@ static void ovr14_sum_view_power(u32 *friendly_out, u32 *enemy_out)
         u = &g_units[i];
         if (ovr23_tile_in_view(u->x, u->y)) {
             power = (i16)((u16)u->count * (u16)u->level * (u16)u->level);
-            if (g_unit_defs[u->unit_type].stats[0] == 0) {
+            if (g_unit_defs[u->unit_type].side == 0) {
                 *friendly_out += (u32)(i32)power;
             } else {
                 *enemy_out += (u32)(i32)power;

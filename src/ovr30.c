@@ -5,7 +5,6 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-#include "endian.h"
 
 /* Computes units per wave-2 lair (1..10) from difficulty table. */
 u16 ovr30_wave2_unit_count(void)
@@ -105,9 +104,9 @@ u8 ovr30_pick_monster_type(u8 tier)
             m = (u8)ovr17_rand_range(42);
         } while (m == 0x29U);
 
-        if (g_unit_defs[m].stats[0] != 0 &&
-            g_unit_defs[m].extra[0x27] >= min_hd[tier] &&
-            g_unit_defs[m].extra[0x27] <= max_hd[tier]) {
+        if (g_unit_defs[m].side != 0 &&
+            g_unit_defs[m].monster_tier >= min_hd[tier] &&
+            g_unit_defs[m].monster_tier <= max_hd[tier]) {
             return m;
         }
     }
@@ -162,15 +161,15 @@ u8 ovr30_init_enemy_region(u8 monster_id, i16 x, i16 y)
     reg->gender = (u8)ovr17_rand_range(1);
     ovr21_roll_lord_stats(reg);
 
-    if ((i8)g_unit_defs[monster_id].extra[0x27] != -1) {
-        reg->abilities[1] = g_unit_defs[monster_id].extra[0x27];
+    if ((i8)g_unit_defs[monster_id].monster_tier != -1) {
+        reg->abilities[1] = g_unit_defs[monster_id].monster_tier;
     }
-    if ((rd_u16_le(&g_unit_defs[monster_id].extra[0x14]) & 0x0800U) != 0) {
+    if ((g_unit_defs[monster_id].flags3 & 0x0800U) != 0) {
         reg->abilities[4] = 18;
     }
-    reg->side = g_unit_defs[monster_id].stats[0];
-    reg->alignment = g_unit_defs[monster_id].extra[0x19];
-    reg->cur_hp = g_unit_defs[monster_id].extra[0x0F];
+    reg->side = g_unit_defs[monster_id].side;
+    reg->alignment = g_unit_defs[monster_id].alignment;
+    reg->cur_hp = g_unit_defs[monster_id].base_hp;
     reg->max_hp = reg->cur_hp;
     reg->sheet_flags |= 0x16U;
     reg->ai_enabled = 1;
@@ -258,7 +257,7 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
                 reg->flags |= 0x10U;
             }
 
-            if ((rd_u16_le(&g_unit_defs[unit_id].extra[0x14]) & 0x0800U) == 0) {
+            if ((g_unit_defs[unit_id].flags3 & 0x0800U) == 0) {
                 if (g_world_flag_9210 < 2) {
                     ovr15_spawn_unit(x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
                 } else {
@@ -273,12 +272,12 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
                 }
             }
 
-            if ((rd_u16_le(&g_unit_defs[unit_id].extra[0x14]) & 0x1000U) != 0) {
+            if ((g_unit_defs[unit_id].flags3 & 0x1000U) != 0) {
                 ovr30_debug_spawn(x, y);
             }
 
             reg->place_mode = 0;
-            bldg_id = g_unit_defs[unit_id].extra[0x21];
+            bldg_id = g_unit_defs[unit_id].stronghold_bldg_id;
             g_map_objs[(i32)(x - 1) * 60 + y] = bldg_id;
             ovr23_finish_build((i16)(x - 1), y, bldg_id, reg_idx);
             ovr23_finish_build(x, y, 0, reg_idx);

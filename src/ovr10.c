@@ -10,13 +10,6 @@
 #include "strong.h"
 #include "globals.h"
 
-#define BLDG_WALL_FLAGS(b)    (g_bldg_defs[(b)].props[2])
-
-static u16 bldg_render_flags(i16 b)
-{
-    return (u16)((u16)g_bldg_defs[b].props[5] | ((u16)g_bldg_defs[b].props[6] << 8));
-}
-
 /*
  * Return signed terrain elevation at relative offset (dx, dy) from camera.
  */
@@ -265,7 +258,7 @@ void ovr10_draw_foreground(RectBuf *clip)
         bldg = (i16)ovr10_rel_bldg(col, 0);
         if (bldg != 0) {
             py_l = ovr10_proj_elev(col, -1, &raw_l);
-            if (BLDG_WALL_FLAGS(bldg) & 2U) {
+            if (g_bldg_defs[bldg].wall_flags & 2U) {
                 ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                   g_proj_sq_x1[sq],
                                   (i16)((i16)g_proj_y_tbl[0] - py_l), 16,
@@ -289,7 +282,7 @@ void ovr10_draw_front_walls(RectBuf *clip)
         col = g_proj_sq_col[sq];
         if (col + 47 > 11 && col < 223) {
             bldg = (i16)ovr10_rel_bldg(col, 0);
-            if (BLDG_WALL_FLAGS(bldg) & 5U) {
+            if (g_bldg_defs[bldg].wall_flags & 5U) {
                 ovr06_blit(g_bldg_sprites_a[bldg][2],
                            g_proj_sq_x1[sq], 144, clip, 16, 0);
             }
@@ -441,17 +434,17 @@ void ovr10_render_scene(void)
                     if (bldg == 0) {
                         continue;
                     }
-                    if (!((pass == 0 && (bldg_render_flags(bldg) & 0x800U)) ||
-                          (pass != 0 && !(bldg_render_flags(bldg) & 0x800U)))) {
+                    if (!((pass == 0 && (g_bldg_defs[bldg].flags & 0x800U)) ||
+                          (pass != 0 && !(g_bldg_defs[bldg].flags & 0x800U)))) {
                         continue;
                     }
 
-                    if (g_bldg_defs[bldg].tile_class < 2) {
+                    if (g_bldg_defs[bldg].width_tiles < 2) {
                         py_tl = ovr10_proj_elev(col, (i16)(row - 1), &raw_tl);
                         py_bl = ovr10_proj_elev(col, row, &raw_bl);
                         py_tr = ovr10_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr);
                         py_br = ovr10_proj_elev((i16)(col + 1), row, &raw_br);
-                    } else if (g_bldg_defs[bldg].tile_class < 3) {
+                    } else if (g_bldg_defs[bldg].width_tiles < 3) {
                         py_tl = ovr10_proj_elev(col, (i16)(row - 1), &raw_tl);
                         py_bl = ovr10_proj_elev(col, row, &raw_bl);
                         py_tr = ovr10_proj_elev((i16)(col + 2), (i16)(row - 1), &raw_tr);
@@ -471,8 +464,8 @@ void ovr10_render_scene(void)
                         avg_y = min_b;
                     }
 
-                    if (BLDG_WALL_FLAGS(bldg) == 0) {
-                        if ((bldg_render_flags(bldg) & 0x20U) == 0) {
+                    if (g_bldg_defs[bldg].wall_flags == 0) {
+                        if ((g_bldg_defs[bldg].flags & 0x20U) == 0) {
                             side = g_proj_sq_side[sq];
                             if (g_bldg_sprites_b[bldg][side] == NULL ||
                                 row > 2 || g_tile_bldg_stage > 7) {
@@ -500,7 +493,7 @@ void ovr10_render_scene(void)
                                        &g_view_rect, scales[row], 0);
                         }
                     } else {
-                        if (BLDG_WALL_FLAGS(bldg) & 0x10U) {
+                        if (g_bldg_defs[bldg].wall_flags & 0x10U) {
                             for (k = 0; k < 6; k++) {
                                 ovr06_blit_foliage_line(
                                     g_bldg_sprites_a[bldg][1],
@@ -516,7 +509,7 @@ void ovr10_render_scene(void)
                                     &g_view_rect, (u8)g_tile_bldg_stage);
                             }
                         }
-                        if (BLDG_WALL_FLAGS(bldg) & 0x0AU) {
+                        if (g_bldg_defs[bldg].wall_flags & 0x0AU) {
                             if (g_proj_sq_x1[sq] == g_proj_sq_y1[sq]) {
                                 ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                                   g_proj_sq_x1[sq],
@@ -532,7 +525,7 @@ void ovr10_render_scene(void)
                                                    &g_view_rect, 0);
                             }
                         }
-                        if (BLDG_WALL_FLAGS(bldg) & 0x08U) {
+                        if (g_bldg_defs[bldg].wall_flags & 0x08U) {
                             if (g_proj_sq_y2[sq] == g_proj_sq_x2[sq]) {
                                 ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                                   g_proj_sq_x2[sq],
@@ -548,8 +541,8 @@ void ovr10_render_scene(void)
                                                    &g_view_rect, 0);
                             }
                         }
-                        if ((BLDG_WALL_FLAGS(bldg) & 0x04U) ||
-                            ((BLDG_WALL_FLAGS(bldg) & 0x01U) && row != 0)) {
+                        if ((g_bldg_defs[bldg].wall_flags & 0x04U) ||
+                            ((g_bldg_defs[bldg].wall_flags & 0x01U) && row != 0)) {
                             ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
                                                g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
                                                scales[row],
@@ -815,10 +808,10 @@ void ovr10_render_mini_3d(void)
             }
             py_tl = (i16)(ovr10_proj_elev(col, (i16)(row - 1), &raw_tl) / 3);
             py_bl = (i16)(ovr10_proj_elev(col, row, &raw_bl) / 3);
-            if (g_bldg_defs[bldg].tile_class < 2) {
+            if (g_bldg_defs[bldg].width_tiles < 2) {
                 py_tr = (i16)(ovr10_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr) / 3);
                 py_br = (i16)(ovr10_proj_elev((i16)(col + 1), row, &raw_br) / 3);
-            } else if (g_bldg_defs[bldg].tile_class < 3) {
+            } else if (g_bldg_defs[bldg].width_tiles < 3) {
                 py_tr = (i16)(ovr10_proj_elev((i16)(col + 2), (i16)(row - 1), &raw_tr) / 3);
                 py_br = (i16)(ovr10_proj_elev((i16)(col + 2), row, &raw_br) / 3);
             } else {
@@ -834,8 +827,8 @@ void ovr10_render_mini_3d(void)
                 avg_y = min_b;
             }
 
-            if (BLDG_WALL_FLAGS(bldg) == 0) {
-                if ((bldg_render_flags(bldg) & 0x20U) == 0) {
+            if (g_bldg_defs[bldg].wall_flags == 0) {
+                if ((g_bldg_defs[bldg].flags & 0x20U) == 0) {
                     side = g_mini_sq_side[sq];
                     if (g_bldg_sprites_b[bldg][side] == NULL ||
                         row > 1 || g_tile_bldg_stage > 7) {
@@ -863,7 +856,7 @@ void ovr10_render_mini_3d(void)
                                &g_mini_rect, scales[row + 2], 0);
                 }
             } else {
-                if (BLDG_WALL_FLAGS(bldg) & 0x0AU) {
+                if (g_bldg_defs[bldg].wall_flags & 0x0AU) {
                     if (g_mini_sq_x1[sq] == g_mini_sq_y1[sq]) {
                         ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                           g_mini_sq_x1[sq],
@@ -879,7 +872,7 @@ void ovr10_render_mini_3d(void)
                                            &g_mini_rect, 0);
                     }
                 }
-                if (BLDG_WALL_FLAGS(bldg) & 0x08U) {
+                if (g_bldg_defs[bldg].wall_flags & 0x08U) {
                     if (g_mini_sq_y2[sq] == g_mini_sq_x2[sq]) {
                         ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                           g_mini_sq_x2[sq],
@@ -895,8 +888,8 @@ void ovr10_render_mini_3d(void)
                                            &g_mini_rect, 0);
                     }
                 }
-                if ((BLDG_WALL_FLAGS(bldg) & 0x04U) ||
-                    ((BLDG_WALL_FLAGS(bldg) & 0x01U) && row != 0)) {
+                if ((g_bldg_defs[bldg].wall_flags & 0x04U) ||
+                    ((g_bldg_defs[bldg].wall_flags & 0x01U) && row != 0)) {
                     ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
                                        scales[row + 2],
@@ -949,14 +942,14 @@ void ovr10_render_mini_3d(void)
     for (sq = (i16)g_mini_row_start[0]; sq < (i16)g_mini_row_end[0]; sq++) {
         col = g_mini_sq_col[sq];
         bldg = (i16)ovr10_rel_bldg(col, 0);
-        if (BLDG_WALL_FLAGS(bldg) & 2U) {
+        if (g_bldg_defs[bldg].wall_flags & 2U) {
             py_l = (i16)(ovr10_proj_elev(col, -1, &raw_bl) / 3);
             ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                               g_mini_sq_x1[sq],
                               (i16)((i16)g_mini_y_tbl[0] - py_l), 6,
                               0x27, 6, &g_mini_rect);
         }
-        if (BLDG_WALL_FLAGS(bldg) & 1U) {
+        if (g_bldg_defs[bldg].wall_flags & 1U) {
             ovr06_blit(g_bldg_sprites_a[bldg][2],
                        g_mini_sq_x1[sq], 0x33, &g_mini_rect, scales[2], 0);
         }

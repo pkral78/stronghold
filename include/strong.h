@@ -58,14 +58,28 @@ typedef struct DatEntry {
     void *data;   /* cached/in-image RAM payload pointer */
 } DatEntry;
 
-/* Animation specification record (30 = 0x1e bytes, static tables in dat12.c) */
-typedef struct PACKED {
-    u8 slot;         /* +0x00 */
-    u8 pad_01[0x1a]; /* +0x01..+0x1a */
-    u8 num_frames;   /* +0x1b */
-    u8 pad_1c[0x02]; /* +0x1c..+0x1d */
+/* Animation specification record (139 unit entries + 9 FX entries in dat12.c) */
+typedef struct {
+    u8  slot;
+    u16 src_x1;
+    i16 src_y1;
+    i16 src_x2;
+    u16 src_y2;
+    u8  step_x;
+    u8  step_y;
+    u16 anchor_x;
+    i16 anchor_y;
+    i16 move_dx;
+    i16 move_dy;
+    i16 proj_off_x;
+    i16 proj_off_y;
+    i16 half_width;
+    u8  hit_frame;
+    i8  loop_frame;
+    u8  num_frames;
+    u8  flags;
+    u8  sfx_id;
 } AnimSpec;
-STATIC_ASSERT(sizeof(AnimSpec) == 30, "AnimSpec must be 30 bytes");
 
 /* Animation lookup table (22 spec ptrs + 22 frame ptrs) */
 typedef struct {
@@ -83,34 +97,78 @@ typedef struct PACKED {
 } SoundHdr;
 STATIC_ASSERT(sizeof(SoundHdr) == 13, "SoundHdr must be 13 bytes");
 
-/* Sprite descriptor overlay matching AnimSpec metric fields */
-typedef struct PACKED {
-    u8  pad_00[0x0d];
-    i16 height;       /* +0x0d */
-    u8  pad_0f[0x08];
-    i16 half_width;   /* +0x17 */
-    u8  pad_19[0x05];
-} SpriteDesc;
-STATIC_ASSERT(sizeof(SpriteDesc) == 30, "SpriteDesc must be 30 bytes");
-
 /* Building / terrain tile definition (248 entries in dat12.c) */
 typedef struct {
     char *name;
     char *desc;
     char *action;
-    u8    field_0c;
-    u8    tile_class;
-    u8    props[25];
+    u8    bldg_kind;
+    u8    width_tiles;
+    u8    build_height;
+    u8    demolish_height;
+    u8    wall_flags;
+    u8    class_mask;
+    u8    build_time;
+    u16   flags;
+    i16   income;
+    u16   cost;
+    u8    housing;
+    u8    food_or_trade;
+    u8    craft_prod;
+    u16   storage_cap;
+    u8    upgrade_delta;
+    u8    is_upgraded_tier;
+    i16   sight_radius;
+    u8    durability;
+    u8    tier;
+    i8    ambient_snd;
+    u8    group_id;
+    u8    req_rank_or_level;
 } BldgDef;
 
 /* Unit / monster definition (42 entries in dat12.c) */
 typedef struct {
-    u8        stats[36];  /* +0x00..+0x23 */
-    char     *name;       /* +0x24 */
-    AnimSpec *anims;      /* +0x28 */
-    u8        extra[100]; /* +0x2c..+0x8f */
-    char     *weapon;     /* +0x90 */
-    u8        tail;       /* +0x94 */
+    u8        side;
+    u8        unit_id;
+    u8        anim_count;
+    i8        melee_min_x;
+    i8        melee_max_x;
+    i8        melee_max_y;
+    i8        ranged_min_x;
+    i8        ranged_max_x;
+    i8        ranged_max_y;
+    i8        breath_min_x;
+    i8        breath_max_x;
+    i8        breath_max_y;
+    char     *name;
+    AnimSpec *anims;
+    i16       anim_lbm_base[3];
+    i16       anim_lbm_var[3];
+    u8        dmg_dice_num;
+    u8        dmg_dice_sides;
+    u8        dmg_bonus;
+    u8        base_hp;
+    u16       flags1;
+    u16       flags2;
+    u16       flags3;
+    u8        undead_hd;
+    u8        base_level;
+    u8        power_bonus;
+    u8        alignment;
+    i8        char_class;
+    i8        base_ac;
+    u16       xp_value;
+    u8        reserved_1e[3];
+    u8        stronghold_bldg_id;
+    u8        lair_bldg_base;
+    u8        reserved_23;
+    u8        attack_snd;
+    i8        death_snd;
+    i8        fly_y_offset;
+    u8        monster_tier;
+    i16       port_lbm_ids[6];
+    char     *weapon;
+    u8        spawn_chance;
 } UnitDef;
 
 /* Runtime pointer arrays separated from g_unit_defs[42] for 32/64-bit portability */
@@ -281,7 +339,23 @@ typedef struct {
 typedef struct {
     char *name;
     char *prep;
-    u8    props[25];
+    u8    caster_type;
+    u8    spell_level;
+    u8    cast_sfx;
+    u8    fx_anim;
+    u8    ground_only;
+    u8    cast_chance;
+    u8    max_target_lvl;
+    u16   forbid_ent_status;
+    u16   req_ent_status;
+    u8    forbid_unit_status;
+    u8    req_unit_status;
+    u16   forbid_flags1;
+    u16   req_flags1;
+    u16   forbid_flags2;
+    u16   req_flags2;
+    u16   forbid_flags3;
+    u16   req_flags3;
 } SpellDef;
 
 /* Construction / timed map-effect queue entry (18 = 0x12 bytes on disk in SAVE.000, 50 entries) */
@@ -489,7 +563,7 @@ i8    ovr12_get_ac_bonus(void *unit);
 i8    ovr12_get_armor_bonus(void *ent);
 u8    ovr12_ent_can_act(void *ent);
 u8    ovr12_ent_facing_other(void *other, void *ent);
-void  ovr12_step_projectile(void *ent, void *spec, void *frame);
+void  ovr12_step_projectile(void *ent, AnimSpec *spec, void *frame);
 void  ovr12_draw_ent_fx(u8 ent_idx, RectBuf *clip);
 void  ovr12_refresh_ent_fx(void *ent);
 void  ovr12_reorder_ent_grid(i16 old_idx, i16 new_idx);
