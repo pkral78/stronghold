@@ -401,9 +401,15 @@ static bool init_midi_driver(void)
         tc_size = AIL_default_timbre_cache_size(h);
         if (tc_size > 0U) {
             s_timbre_cache = malloc(tc_size);
-            if (s_timbre_cache != NULL) {
-                AIL_define_timbre_cache(h, s_timbre_cache, tc_size);
+            if (s_timbre_cache == NULL) {
+                free(s_midi_state);
+                s_midi_state = NULL;
+                AIL_shutdown_driver(h, NULL);
+                AIL_release_driver_handle(h);
+                free(drvr);
+                return false;
             }
+            AIL_define_timbre_cache(h, s_timbre_cache, tc_size);
         }
 
         gtl_name = load_gtl_for_suffix(desc->data_suffix);
@@ -671,10 +677,18 @@ void plat_audio_play_xmi(const u8 *xmi, u32 len, u8 vol)
         return;
     }
 
-    while (guard < MAX_TIMBRE_INSTALLS && (treq = AIL_timbre_request(s_midi_drvr, s_midi_seq)) != 0xFFFFU) {
-        u8 bank  = (u8)((treq >> 8) & 0xFFU);
-        u8 patch = (u8)(treq & 0xFFU);
-        void *timb = find_gtl_timbre(bank, patch);
+    while (guard < MAX_TIMBRE_INSTALLS) {
+        u8 bank;
+        u8 patch;
+        void *timb;
+
+        treq = AIL_timbre_request(s_midi_drvr, s_midi_seq);
+        if (treq == 0xFFFFFFFFU || treq == 0xFFFFU) {
+            break;
+        }
+        bank  = (u8)((treq >> 8) & 0xFFU);
+        patch = (u8)(treq & 0xFFU);
+        timb  = find_gtl_timbre(bank, patch);
 
         if (timb == NULL) {
             break;
