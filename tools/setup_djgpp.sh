@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Set up the 32-bit flat DOS DJGPP cross-compiler (i586-pc-msdosdjgpp-gcc)
+# and volkertb/ail32-djgpp into untracked toolchain/ directories.
+#
+# Usage:
+#   ./tools/setup_djgpp.sh                  # download + build + install
+#   ./tools/setup_djgpp.sh --download-only  # clone repos & download archives only
+#   ./tools/setup_djgpp.sh --no-download    # build & install from cached downloads
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TOOLCHAIN_DIR="$ROOT/toolchain"
+BUILD_GCC_DIR="$TOOLCHAIN_DIR/build-gcc"
+DJGPP_PREFIX="$TOOLCHAIN_DIR/djgpp"
+AIL32_DIR="$TOOLCHAIN_DIR/ail32"
+CWSDPMI_DIR="$DJGPP_PREFIX/share/cwsdpmi"
+
+MODE="full"
+for arg in "$@"; do
+    case "$arg" in
+        --download-only) MODE="download" ;;
+        --no-download)   MODE="build" ;;
+        -h|--help)
+            sed -n '2,9p' "$0"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            exit 1
+            ;;
+    esac
+done
+
+# Ensure toolchain/ stays gitignored
+if ! git -C "$ROOT" check-ignore -q toolchain/; then
+    echo "ERROR: toolchain/ is not gitignored in $ROOT/.gitignore" >&2
+    exit 1
+fi
+
+# Prefer Homebrew modern bash (5.x), texinfo (makeinfo), gnu-sed, and coreutils on macOS
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    for extra_bin in \
+        /opt/homebrew/bin \
+        /opt/homebrew/opt/texinfo/bin \
+        /opt/homebrew/opt/gnu-sed/libexec/gnubin \
+        /opt/homebrew/opt/coreutils/libexec/gnubin \
+        /usr/local/opt/texinfo/bin \
+        /usr/local/opt/gnu-sed/libexec/gnubin; do
+        if [[ -d "$extra_bin" ]]; then
+            PATH="$extra_bin:$PATH"
+        fi
+    done
+    export PATH
+fi
+
+if [[ "$MODE" != "download" ]]; then
+    for req in makeinfo dos2unix nasm; do
+        if ! command -v "$req" >/dev/null 2>&1; then
+            echo "ERROR: Missing required host tool '$req' (on macOS: brew install texinfo dos2unix nasm)" >&2
+            exit 1
+        fi
+    done
+fi
+
+mkdir -p "$TOOLCHAIN_DIR"
+
+# 1. Clone jwt27/build-gcc and volkertb/ail32-djgpp (unless --no-download)
+if [[ "$MODE" != "build" ]]; then
+    if [[ ! -d "$BUILD_GCC_DIR/.git" ]]; then
+        echo "Cloning https://github.com/jwt27/build-gcc into $BUILD_GCC_DIR ..."
+        git clone https://github.com/jwt27/build-gcc "$BUILD_GCC_DIR"
+    else
+        echo "jwt27/build-gcc already cloned at $BUILD_GCC_DIR"
+    fi
+
+    if [[ ! -d "$AIL32_DIR/.git" ]]; then
+        echo "Cloning https://github.com/volkertb/ail32-djgpp into $AIL32_DIR ..."
+        git clone https://github.com/volkertb/ail32-djgpp "$AIL32_DIR"
+    else
+        echo "volkertb/ail32-djgpp already cloned at $AIL32_DIR"
+    fi
+fi
+
+if [[ ! -f "$BUILD_GCC_DIR/build-djgpp.sh" ]]; then
+    echo "ERROR: $BUILD_GCC_DIR/build-djgpp.sh not found; run without --no-download first." >&2
+    exit 1
+fi
+
+# Prefer GCC 16.2.0 if supported by build-gcc; otherwise select the newest supported gcc-* package
+GCC_PKG=""
+if [[ -f "$BUILD_GCC_DIR/common/gcc-16.2.0" ]]; then
+    GCC_PKG="gcc-16.2.0"
+else
+    LATEST_VER="$(
+        ls -1 "$BUILD_GCC_DIR/common/" 2>/dev/null \
+            | sed -n 's/^gcc-\([0-9][0-9.]*\)$/\1/p' \
+            | sort -V \
+            | tail -n 1
+    )"
+    if [[ -n "$LATEST_VER" ]]; then
+        GCC_PKG="gcc-${LATEST_VER}"
+    else
+        GCC_PKG="gcc"
+    fi
+fi
+echo "Selected DJGPP GCC package: $GCC_PKG"
+
+# Pick modern bash (>= 4.0) for jwt27/build-gcc scripts (${var^^} parameter expansion)
+BASH_BIN="$(command -v bash)"
+if (( ${BASH_VERSINFO[0]:-0} < 4 )); then
+    for candidate in /opt/homebrew/bin/bash /usr/local/bin/bash; do
+        if [[ -x "$candidate" ]]; then
+            BASH_BIN="$candidate"
+            break
+        fi
+    done
+fi
+
+BUILD_ARGS=(
+    --batch
+    --target=i586-pc-msdosdjgpp
+    --prefix="$DJGPP_PREFIX"
+    --enable-languages=c,c++
+)
+if [[ "$MODE" == "download" ]]; then
+    BUILD_ARGS+=(--only-download)
+elif [[ "$MODE" == "build" ]]; then
+    BUILD_ARGS+=(--no-download)
+fi
+BUILD_ARGS+=(djgpp binutils "$GCC_PKG")
+
+# 2. Download/build DJGPP toolchain
+(
+    cd "$BUILD_GCC_DIR"
+    "$BASH_BIN" ./build-djgpp.sh "${BUILD_ARGS[@]}"
+)
+
+# 3. Download/extract CWSDPMI r7 (CWSDPMI.EXE + CWSDSTUB.EXE)
+CWSDPMI_ZIP="$BUILD_GCC_DIR/download/csdpmi7b.zip"
+if [[ "$MODE" != "build" ]] && [[ ! -f "$CWSDPMI_ZIP" ]]; then
+    mkdir -p "$BUILD_GCC_DIR/download"
+    echo "Downloading CWSDPMI r7 (csdpmi7b.zip) ..."
+    curl -fL \
+        "http://www.mirrorservice.org/sites/ftp.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" \
+        -o "$CWSDPMI_ZIP" \
+        || curl -fL "https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" -o "$CWSDPMI_ZIP"
+fi
+
+if [[ "$MODE" != "download" ]]; then
+    if [[ -f "$CWSDPMI_ZIP" ]]; then
+        mkdir -p "$CWSDPMI_DIR"
+        unzip -uoq "$CWSDPMI_ZIP" -d "$CWSDPMI_DIR"
+        for exe in CWSDPMI.EXE CWSDSTUB.EXE CWSDPR0.EXE; do
+            if [[ -f "$CWSDPMI_DIR/bin/$exe" ]]; then
+                cp -f "$CWSDPMI_DIR/bin/$exe" "$DJGPP_PREFIX/i586-pc-msdosdjgpp/bin/$exe"
+            fi
+        done
+    fi
+
+    GCC_BIN="$DJGPP_PREFIX/bin/i586-pc-msdosdjgpp-gcc"
+    if [[ ! -x "$GCC_BIN" ]]; then
+        echo "ERROR: Expected compiler missing at $GCC_BIN" >&2
+        exit 1
+    fi
+    echo ""
+    echo "Installed DJGPP toolchain:"
+    "$GCC_BIN" --version | head -n 2
+    echo "CWSDPMI staged at: $CWSDPMI_DIR/bin/"
+    echo "AIL/32 cloned at:  $AIL32_DIR"
+fi
