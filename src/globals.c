@@ -1,6 +1,5 @@
 /*
- * GLOBALS: Shared initialized & BSS globals (modernized flat 32/64-bit model).
- * Initial values extracted verbatim from original STRONG.EXE seg[80] (DGROUP).
+ * globals.c: Shared initialized and BSS global state (portable flat 32/64-bit model).
  */
 #include <stdio.h>
 #include "strong.h"
@@ -401,3 +400,32 @@ DatEntry  *g_res_937c[3];
 i16        g_click_y;
 i16        g_click_x;
 DatEntry  *g_help_entries[34];
+
+/* --- Uninitialized world/rendering arrays (formerly farbss.c) --- */
+
+u8 g_noise_lut[256];
+
+u16 g_proj_sq_side[432];
+i16 g_proj_sq_col[432];
+i16 g_proj_sq_x2[432];
+i16 g_proj_sq_x1[432];
+i16 g_proj_sq_y2[432];
+i16 g_proj_sq_y1[432];
+
+u16 g_terrain_land[211];
+i16 g_terrain_slope[211];
+u16 g_terrain_y[211];
+
+void *g_snd_entries[138];
+
+DisplayEntity g_entities[24];
+u8            g_ent_grid_air[10][105];
+u8            g_ent_grid_gnd[10][105];
+
+TileOrderRec g_seg11_items[300];
+
+Region *g_temp_allocs[80];
+
+BuildQueueEntry g_build_queue[50];
+
+u8 g_cursor_save_buf[289];

@@ -10,7 +10,7 @@
 #include "strong.h"
 #include "globals.h"
 
-/* Minimal stubs for cross-overlay symbols referenced by ovr08.c / ovr10.c */
+/* Minimal stubs for cross-module symbols referenced by mouse_cursor.c / render_3d.c */
 static int s_fatal_count = 0;
 
 void fatal_error(int err)

@@ -1,7 +1,7 @@
 #ifndef STRONGHOLD_GLOBALS_H
 #define STRONGHOLD_GLOBALS_H
 
-#include "strong.h"
+#include "game_types.h"
 
 /*
  * Shared global variables (modernized flat 32/64-bit portable model).
