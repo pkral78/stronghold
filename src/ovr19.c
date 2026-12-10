@@ -11,16 +11,6 @@
 
 static char s_save_magic[40] = "0.21.  Stronghold Save.\x1A               ";
 
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
 /* Reads `len` bytes from fd; returns 1 on full read, 0 else. */
 u8 ovr19_read_exact(int fd, void *buf, u16 len)
 {
@@ -57,16 +47,16 @@ void ovr19_post_load_fixup(void)
     void *pal_res;
     u16 i;
     i16 bad_count;
-    u8 *unit;
-    u8 *td;
+    Unit *unit;
+    TileDef *td;
     i16 tx;
     i16 ty;
 
     bad_count = 0;
     for (i = 0; i < g_unit_count; i++) {
-        unit = (u8 *)g_units + (u32)i * 0x37U;
-        if (unit[0x0E] > 100) {
-            unit[0x0E] = 15;
+        unit = &g_units[i];
+        if (unit->count > 100) {
+            unit->count = 15;
             bad_count++;
         }
     }
@@ -75,10 +65,10 @@ void ovr19_post_load_fixup(void)
     }
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
-        td = g_tile_defs + (u32)i * 9U;
-        if ((g_bldg_defs[td[0]].props[2] & 3) != 0) {
-            tx = read_i16_le(td + 4);
-            ty = read_i16_le(td + 6);
+        td = &g_tile_defs[i];
+        if ((g_bldg_defs[td->bldg_id].props[2] & 3) != 0) {
+            tx = td->x;
+            ty = td->y;
             ovr23_update_wall_tile(tx, ty);
             ovr23_update_wall_tile((i16)(tx - 1), ty);
             ovr23_update_wall_tile(tx, (i16)(ty + 1));
@@ -117,16 +107,16 @@ u8 ovr19_load_from_fd(int fd)
             ovr19_read_exact(fd, &g_map_seed_y, 2) &&
             ovr19_read_exact(fd, &g_map_seed_x, 2) &&
             ovr19_read_exact(fd, &g_unit_count, 2) &&
-            ovr19_read_exact(fd, g_units, (u16)(g_unit_count * 0x37U)) &&
+            ovr19_read_exact(fd, g_units, (u16)(g_unit_count * sizeof(Unit))) &&
             ovr19_read_exact(fd, &g_seg11_count, 2) &&
-            ovr19_read_exact(fd, g_seg11_items, (u16)(g_seg11_count * 0x13U)) &&
+            ovr19_read_exact(fd, g_seg11_items, (u16)(g_seg11_count * sizeof(TileOrderRec))) &&
             ovr19_read_exact(fd, &temp_alloc_count, 1) &&
             temp_alloc_count <= (u8)(sizeof(g_temp_allocs) / sizeof(g_temp_allocs[0]))) {
 
             for (i = 0; i < (i16)temp_alloc_count; i++) {
-                g_temp_allocs[i] = ovr17_alloc(0xAEUL);
+                g_temp_allocs[i] = (Region *)ovr17_alloc((u32)sizeof(Region));
                 g_temp_alloc_count = (u8)(i + 1);
-                if (!ovr19_read_exact(fd, g_temp_allocs[i], 0xAE)) {
+                if (!ovr19_read_exact(fd, g_temp_allocs[i], (u16)sizeof(Region))) {
                     goto load_fail;
                 }
             }
@@ -135,9 +125,9 @@ u8 ovr19_load_from_fd(int fd)
                 ovr19_read_exact(fd, &g_world_flag_90e5, 1) &&
                 ovr19_read_exact(fd, &g_world_flag_90e4, 1) &&
                 ovr19_read_exact(fd, &g_world_flag_91df, 2) &&
-                ovr19_read_exact(fd, g_build_queue, (u16)(g_world_flag_91df * 0x12U)) &&
+                ovr19_read_exact(fd, g_build_queue, (u16)(g_world_flag_91df * sizeof(BuildQueueEntry))) &&
                 ovr19_read_exact(fd, &g_tile_def_count, 2) &&
-                ovr19_read_exact(fd, g_tile_defs, (u16)(g_tile_def_count * 9U)) &&
+                ovr19_read_exact(fd, g_tile_defs, (u16)(g_tile_def_count * sizeof(TileDef))) &&
                 ovr19_read_exact(fd, &g_msg_delay, 1) &&
                 ovr19_read_exact(fd, &g_world_id, 1) &&
                 ovr19_read_exact(fd, &g_world_state_906f, 1) &&
@@ -251,13 +241,13 @@ u8 ovr19_auto_save(u8 slot)
             ovr19_write_exact(fd, &g_map_seed_y, 2) &&
             ovr19_write_exact(fd, &g_map_seed_x, 2) &&
             ovr19_write_exact(fd, &g_unit_count, 2) &&
-            ovr19_write_exact(fd, g_units, (u16)(g_unit_count * 0x37U)) &&
+            ovr19_write_exact(fd, g_units, (u16)(g_unit_count * sizeof(Unit))) &&
             ovr19_write_exact(fd, &g_seg11_count, 2) &&
-            ovr19_write_exact(fd, g_seg11_items, (u16)(g_seg11_count * 0x13U)) &&
+            ovr19_write_exact(fd, g_seg11_items, (u16)(g_seg11_count * sizeof(TileOrderRec))) &&
             ovr19_write_exact(fd, &g_temp_alloc_count, 1)) {
 
             for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-                if (!ovr19_write_exact(fd, g_temp_allocs[i], 0xAE)) {
+                if (!ovr19_write_exact(fd, g_temp_allocs[i], (u16)sizeof(Region))) {
                     goto save_fail;
                 }
             }
@@ -266,9 +256,9 @@ u8 ovr19_auto_save(u8 slot)
                 ovr19_write_exact(fd, &g_world_flag_90e5, 1) &&
                 ovr19_write_exact(fd, &g_world_flag_90e4, 1) &&
                 ovr19_write_exact(fd, &g_world_flag_91df, 2) &&
-                ovr19_write_exact(fd, g_build_queue, (u16)(g_world_flag_91df * 0x12U)) &&
+                ovr19_write_exact(fd, g_build_queue, (u16)(g_world_flag_91df * sizeof(BuildQueueEntry))) &&
                 ovr19_write_exact(fd, &g_tile_def_count, 2) &&
-                ovr19_write_exact(fd, g_tile_defs, (u16)(g_tile_def_count * 9U)) &&
+                ovr19_write_exact(fd, g_tile_defs, (u16)(g_tile_def_count * sizeof(TileDef))) &&
                 ovr19_write_exact(fd, &g_msg_delay, 1) &&
                 ovr19_write_exact(fd, &g_world_id, 1) &&
                 ovr19_write_exact(fd, &g_world_state_906f, 1) &&

@@ -133,8 +133,11 @@ u8        g_in_menu          = 0;                       /* DGROUP 0x0844 */
 u8        g_fx_suppress_845  = 0;                       /* DGROUP 0x0845 */
 i8        g_bldg_filter_type = -1;                      /* DGROUP 0x0862 */
 i8        g_bldg_filter_reg  = -1;                      /* DGROUP 0x0863 */
-u8        g_default_stance[19] = {                      /* DGROUP 0x086e */
-    0, 0, 0, 0, 28, 28, 28, 28, 28, 14, 14, 14, 14, 14, 0, 0, 0, 0, 0
+TileOrderRec g_default_stance = {                       /* DGROUP 0x086e */
+    0, 0,
+    { 28, 28, 28, 28, 28 },
+    { 14, 14, 14, 14, 14 },
+    {  0,  0,  0,  0,  0 }
 };
 u16       g_seg11_count      = 0;                       /* DGROUP 0x0881 */
 u16       g_seg11_cur_idx    = 0;                       /* DGROUP 0x0883 */
@@ -234,7 +237,7 @@ u32       g_msg_start_tick;
 i16       g_sub_err;
 u8        g_hud_dirty;
 i32       g_state_8991;                                 /* DGROUP 0x8991..0x8994 */
-u8       *g_tile_defs;
+TileDef  *g_tile_defs;
 u16       g_tile_def_count;
 i16       g_map_seed_x;
 i16       g_map_seed_y;
@@ -332,7 +335,7 @@ u32       g_sim_last_tick;
 TileOrderRec g_cur_stance;
 u16        g_anim_table_count;
 AnimTable *g_anim_tables;
-void      *g_units;
+Unit      *g_units;
 AnimTable *g_fx_anim_table;
 u8         g_world_flag_9096;
 u16        g_unit_count;

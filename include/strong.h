@@ -121,6 +121,123 @@ typedef struct {
     DatEntry  *port_pal[6];
 } UnitRuntime;
 
+/* Runtime unit record (55 = 0x37 bytes on disk in SAVE.000) */
+typedef struct PACKED {
+    i16 x;               /* +0x00 */
+    i16 y;               /* +0x02 */
+    i16 home_x;          /* +0x04 */
+    i16 home_y;          /* +0x06 */
+    i16 dest_x;          /* +0x08 */
+    i16 dest_y;          /* +0x0A */
+    u8  move_dir;        /* +0x0C */
+    u8  unit_type;       /* +0x0D */
+    u8  count;           /* +0x0E */
+    u8  level;           /* +0x0F */
+    u32 xp;              /* +0x10 */
+    u16 status_flags;    /* +0x14 (0x0001=diseased, 0x0002=mirrored shield) */
+    u16 trait_flags;     /* +0x16 (0x0001=female/variant) */
+    u8  in_combat;       /* +0x18 */
+    u8  battle_done;     /* +0x19 */
+    u8  region_idx;      /* +0x1A */
+    u8  path_steps[20];  /* +0x1B..+0x2E */
+    u8  path_idx;        /* +0x2F */
+    u8  path_len;        /* +0x30 */
+    u8  cur_hp;          /* +0x31 */
+    u8  max_hp;          /* +0x32 */
+    u8  order_flags;     /* +0x33 (0x01=ready, 0x02=home/guard, 0x04=rally, 0x08=raid busy) */
+    u16 path_fail_day;   /* +0x34 */
+    u8  equip_packed;    /* +0x36 */
+} Unit;
+STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
+
+/* Runtime region / lord record (174 = 0xAE bytes on disk in SAVE.000) */
+typedef struct PACKED {
+    char name[40];          /* +0x00 */
+    u8   sheet_flags;       /* +0x28 */
+    u8   abilities[6];      /* +0x29 (STR, INT, WIS, DEX, CON, CHA) */
+    i8   char_class;        /* +0x2F */
+    u8   level;             /* +0x30 */
+    u8   cur_hp;            /* +0x31 */
+    u8   max_hp;            /* +0x32 */
+    u8   alignment;         /* +0x33 */
+    u8   gender;            /* +0x34 */
+    u32  xp;                /* +0x35 */
+    i16  castle_x;          /* +0x39 */
+    i16  castle_y;          /* +0x3B */
+    u8   is_active;         /* +0x3D */
+    u8   unit_type;         /* +0x3E */
+    u8   side;              /* +0x3F */
+    u8   ai_enabled;        /* +0x40 */
+    u16  near_own_units;    /* +0x41 */
+    u16  near_enemies;      /* +0x43 */
+    u16  total_units;       /* +0x45 */
+    u16  home_units;        /* +0x47 */
+    u8   target_region;     /* +0x49 */
+    u8   ai_state;          /* +0x4A */
+    i16  target_unit;       /* +0x4B */
+    u16  population;        /* +0x4D */
+    u16  food_prod;         /* +0x4F */
+    u8   self_idx;          /* +0x51 */
+    u8   train_speed;       /* +0x52 */
+    u8   max_train_lvl;     /* +0x53 */
+    i16  income;            /* +0x54 */
+    i32  gold;              /* +0x56 */
+    u8   place_mode;        /* +0x5A */
+    u16  housing;           /* +0x5B */
+    u8   flags;             /* +0x5D */
+    i16  war_timer;         /* +0x5E */
+    i32  food_stored;       /* +0x60 */
+    u16  weap_prod[3];      /* +0x64 */
+    i16  weap_avail[3];     /* +0x6A */
+    u16  arm_prod[3];       /* +0x70 */
+    i16  arm_avail[4];      /* +0x76 */
+    u32  granary_cap;       /* +0x7E */
+    u16  unused_82;         /* +0x82 */
+    u8   morale;            /* +0x84 */
+    u8   ai_build_grp;      /* +0x85 */
+    u8   castle_rank;       /* +0x86 */
+    u16  fund_share;        /* +0x87 */
+    u8   party_idx;         /* +0x89 */
+    u32  vault_cap;         /* +0x8A */
+    i16  recruit_avail[3];  /* +0x8E */
+    u16  recruit_cap[3];    /* +0x94 */
+    u8   build_tier_cap[3]; /* +0x9A */
+    u8   pad_9d[3];         /* +0x9D */
+    i16  max_trade;         /* +0xA0 */
+    i16  last_trade;        /* +0xA2 */
+    u8   unit_size_cap;     /* +0xA4 */
+    u8   mason_count;       /* +0xA5 */
+    u8   mirror_prod;       /* +0xA6 */
+    u8   mirror_avail;      /* +0xA7 */
+    u8   border_bldgs;      /* +0xA8 */
+    u8   masterwork_pct;    /* +0xA9 */
+    u8   thief_tiers[3];    /* +0xAA */
+    u8   thief_count;       /* +0xAD */
+} Region;
+STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
+
+/* Runtime tile building / terrain instance (9 bytes on disk in SAVE.000) */
+typedef struct PACKED {
+    u8  bldg_id;      /* +0x00 */
+    u8  condition;    /* +0x01 */
+    u8  region_idx;   /* +0x02 */
+    u8  active_flags; /* +0x03 */
+    i16 x;            /* +0x04 */
+    i16 y;            /* +0x06 */
+    u8  mine_timer;   /* +0x08 */
+} TileDef;
+STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
+
+/* Current 19-byte tile-order record (must remain packed/contiguous for SAVE.000) */
+typedef struct PACKED {
+    i16 x;            /* +0x00 (DGROUP 0x9074) */
+    i16 y;            /* +0x02 (DGROUP 0x9076) */
+    i8  stance_x[5];  /* +0x04 (DGROUP 0x9078) */
+    i8  stance_y[5];  /* +0x09 (DGROUP 0x907d) */
+    u8  priority[5];  /* +0x0e (DGROUP 0x9082) */
+} TileOrderRec;
+STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
+
 /* Renderable entity / building entry in g_entities[24] (runtime-only, flat pointers) */
 typedef struct {
     i16        x;            /* world subtile X */
@@ -139,7 +256,7 @@ typedef struct {
     u8         is_flying;    /* 0=ground grid, 1=air grid */
     u8         frame_idx;    /* active animation slot in anim_tbl->specs[] */
     AnimTable *anim_tbl;     /* active unit/monster animation table */
-    u8        *unit;         /* backing unit record in g_units */
+    Unit      *unit;         /* backing unit record in g_units */
     i16        unit_idx;     /* backing unit index in g_units */
     UnitDef   *unit_def;     /* static unit/monster definition */
     u8         cur_hp;       /* current HP */
@@ -169,17 +286,20 @@ typedef struct {
 
 /* Construction / timed map-effect queue entry (18 = 0x12 bytes on disk in SAVE.000, 50 entries) */
 typedef struct PACKED {
-    u16 timer;      /* +0x00 */
-    i16 x;          /* +0x02 */
-    i16 y;          /* +0x04 */
-    u8  max_frames; /* +0x06 */
-    u8  pad_07;     /* +0x07 */
-    u8  bldg_id;    /* +0x08 */
-    u8  region_idx; /* +0x09 */
-    u8  pad_0a[4];  /* +0x0a..+0x0d */
-    u8  state;      /* +0x0e */
-    u8  pad_0f[2];  /* +0x0f..+0x10 */
-    u8  frame;      /* +0x11 */
+    u16 timer;         /* +0x00 */
+    i16 x;             /* +0x02 */
+    i16 y;             /* +0x04 */
+    u8  max_frames;    /* +0x06 */
+    u8  width_tiles;   /* +0x07 */
+    u8  bldg_id;       /* +0x08 */
+    u8  region_idx;    /* +0x09 */
+    u8  pad_0a;        /* +0x0a */
+    u8  work_rem;      /* +0x0b */
+    u8  work_total;    /* +0x0c */
+    u8  flags;         /* +0x0d */
+    u8  state;         /* +0x0e */
+    u16 last_work_day; /* +0x0f..+0x10 */
+    u8  frame;         /* +0x11 */
 } BuildQueueEntry;
 STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
 
@@ -417,7 +537,7 @@ u8   ovr14_tile_blocked_fly(i16 x, i16 y, u8 dir, u8 is_enemy, u8 can_fly);
 u16  ovr14_get_max_priority(u8 party);
 i16  ovr14_px_to_priority(i16 px, u8 party);
 void ovr14_init_regions(void);
-u8  *ovr14_find_tile_orders(i16 x, i16 y);
+TileOrderRec *ovr14_find_tile_orders(i16 x, i16 y);
 void ovr14_draw_party_names(void);
 void ovr14_main_menu(void);
 u32  ovr14_elapsed_ticks(u32 start_tick);
@@ -428,10 +548,10 @@ void ovr14_update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_arr);
 void ovr14_recount_units(void);
 void ovr14_tick_units(void);
 void ovr14_focus_party(u8 party, i16 flag);
-void ovr14_apply_tile_orders(u8 *order_rec);
+void ovr14_apply_tile_orders(TileOrderRec *order_rec);
 u8   ovr14_get_priority_px(u8 party);
 void ovr14_get_stance_pcts(u8 party, u8 *build, u8 *train, u8 *recruit);
-void ovr14_calc_stance_pcts(u8 *order_rec, u8 party, u8 *build, u8 *train, u8 *recruit);
+void ovr14_calc_stance_pcts(TileOrderRec *order_rec, u8 party, u8 *build, u8 *train, u8 *recruit);
 void ovr14_on_unit_exit_view(void *unit, u8 flag);
 void ovr14_sim_tick(void);
 void ovr14_on_entity_stoned(void);
@@ -448,7 +568,7 @@ void       ovr15_unmark_entities(void);
 void       ovr15_sync_view_entities(void);
 void       ovr15_remove_unit(u16 unit_idx);
 u8         ovr15_has_friendly_guard(i16 x, i16 y);
-u8        *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx);
+Unit      *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx);
 void       ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx);
 void       ovr15_split_unit(i16 unit_idx);
 char      *ovr15_capitalize_temp(char *src);
@@ -458,8 +578,8 @@ u8         ovr15_ent_grid_valid(u8 ent_idx);
 i16        ovr15_calc_ent_y(DisplayEntity *ent);
 u8         ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y);
 u8         ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y);
-u8         ovr15_roll_level_hp(u8 *unit);
-u32        ovr15_apply_prime_req_xp(u8 *unit, u32 xp);
+u8         ovr15_roll_level_hp(Unit *unit);
+u32        ovr15_apply_prime_req_xp(Unit *unit, u32 xp);
 u8         ovr15_battle_active(void);
 void       ovr15_update_sel_pos(void);
 u8         ovr15_select_leftmost_ent(void);

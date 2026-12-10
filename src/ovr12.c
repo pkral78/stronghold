@@ -6,18 +6,7 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-
-#define REG_PTR(i)   ((u8 *)g_temp_allocs[(i)])
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
+#include "endian.h"
 
 static bool get_ent_sprite(const DisplayEntity *e, SpriteDesc *out)
 {
@@ -179,7 +168,7 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
 
     if (e->cur_hp < e->max_hp &&
         (e->status_flags & 0x0820U) == 0 &&
-        (read_u16_le(udef->extra + 0x10) & 0x0020U) == 0) {
+        (rd_u16_le(udef->extra + 0x10) & 0x0020U) == 0) {
         *out_id = (u8)(self_idx + 1);
         return 1;
     }
@@ -234,7 +223,7 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
                             tudef->stats[0x00] == side &&
-                            (read_u16_le(tudef->extra + 0x10) & 0x0020U) == 0) {
+                            (rd_u16_le(tudef->extra + 0x10) & 0x0020U) == 0) {
                             *out_id = g;
                             if (ovr12_target_nonzero(out_id)) {
                                 DisplayEntity *te2 = &g_entities[*out_id - 1];
@@ -252,7 +241,7 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
                             tudef->stats[0x00] == side &&
-                            (read_u16_le(tudef->extra + 0x10) & 0x0020U) == 0) {
+                            (rd_u16_le(tudef->extra + 0x10) & 0x0020U) == 0) {
                             *out_id = g;
                             return g;
                         }
@@ -318,7 +307,7 @@ void ovr12_end_ent_attack(void *ent)
     DisplayEntity *e = (DisplayEntity *)ent;
     UnitDef *udef = e->unit_def;
 
-    if ((read_u16_le(udef->extra + 0x14) & 4U) == 0) {
+    if ((rd_u16_le(udef->extra + 0x14) & 4U) == 0) {
         ovr12_reset_ent_anim(ent);
     }
 }
@@ -328,7 +317,7 @@ char *ovr12_format_unit_title(void *ent, char *dst)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     u16 flags = e->status_flags;
-    u8 *unit = e->unit;
+    Unit *unit = e->unit;
     UnitDef *udef = e->unit_def;
 
     if ((flags & 0x0020U) != 0) {
@@ -340,7 +329,7 @@ char *ovr12_format_unit_title(void *ent, char *dst)
     if ((flags & 0x0800U) != 0) {
         return ovr17_vsprintf_ret(dst, "stoned %s", udef->name);
     }
-    if ((read_u16_le(unit + 0x14) & 0x0001U) != 0) {
+    if ((unit->status_flags & 0x0001U) != 0) {
         return ovr17_vsprintf_ret(dst, "diseased %s", udef->name);
     }
     if ((flags & 0x0200U) != 0) {
@@ -358,7 +347,7 @@ char *ovr12_format_unit_title(void *ent, char *dst)
 /* D&D ability score modifier (-3..+3). */
 i8 ovr12_get_stat_mod(u8 reg_idx, u8 stat_id)
 {
-    u8 val = REG_PTR(reg_idx)[0x29 + stat_id];
+    u8 val = g_temp_allocs[reg_idx]->abilities[stat_id];
 
     if (val < 4) {
         return -3;
@@ -383,7 +372,7 @@ i8 ovr12_get_stat_mod(u8 reg_idx, u8 stat_id)
 
 i8 ovr12_get_unit_weapon_bonus(void *unit)
 {
-    i8 v = (i8)(((u8 *)unit)[0x36] % 6);
+    i8 v = (i8)(((Unit *)unit)->equip_packed % 6);
 
     if (v > 3) {
         v = (i8)(v - 6);
@@ -394,8 +383,8 @@ i8 ovr12_get_unit_weapon_bonus(void *unit)
 i8 ovr12_get_weapon_bonus(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    u8 *unit = e->unit;
-    i8 v = (i8)(unit[0x36] % 6);
+    Unit *unit = e->unit;
+    i8 v = (i8)(unit->equip_packed % 6);
 
     if (v > 3) {
         v = (i8)(v - 6);
@@ -405,7 +394,7 @@ i8 ovr12_get_weapon_bonus(void *ent)
 
 i8 ovr12_get_ac_bonus(void *unit)
 {
-    i8 v = (i8)((((u8 *)unit)[0x36] / 6) % 6);
+    i8 v = (i8)((((Unit *)unit)->equip_packed / 6) % 6);
 
     if (v > 4) {
         v = (i8)(v - 6);
@@ -416,8 +405,8 @@ i8 ovr12_get_ac_bonus(void *unit)
 i8 ovr12_get_armor_bonus(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    u8 *unit = e->unit;
-    i8 v = (i8)((unit[0x36] / 6) % 6);
+    Unit *unit = e->unit;
+    i8 v = (i8)((unit->equip_packed / 6) % 6);
 
     if (v > 4) {
         v = (i8)(v - 6);
@@ -479,7 +468,7 @@ void ovr12_step_projectile(void *ent, void *spec, void *frame)
         return;
     }
 
-    max_y = read_i16_le(sp + 0x11);
+    max_y = rd_i16_le(sp + 0x11);
     if (dy < -max_y) {
         dy = (i16)(-max_y);
     } else if (dy > max_y) {
@@ -489,7 +478,7 @@ void ovr12_step_projectile(void *ent, void *spec, void *frame)
         e->proj_y = (u8)(e->proj_y + (i8)dy);
     }
 
-    max_x = read_i16_le(sp + 0x0F);
+    max_x = rd_i16_le(sp + 0x0F);
     if (dx > max_x) {
         dx = max_x;
     } else if (dx < -max_x) {
@@ -846,7 +835,7 @@ u8 ovr12_can_turn_undead_hd(u8 undead_hd, u8 cleric_lv)
 u8 ovr12_find_turn_target(void *ent, u8 *out_id)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    u8 *unit = e->unit;
+    Unit *unit = e->unit;
     i16 i;
 
     if ((e->status_flags & 1U) != 0) {
@@ -859,7 +848,7 @@ u8 ovr12_find_turn_target(void *ent, u8 *out_id)
         if (te->side != e->side &&
             (te->status_flags & 0x0AE4U) == 0 &&
             te->state == 0 &&
-            ovr12_can_turn_undead_hd(tudef->extra[0x16], unit[0x0F])) {
+            ovr12_can_turn_undead_hd(tudef->extra[0x16], unit->level)) {
             e->status_flags |= 3U;
             *out_id = (u8)(i + 1);
             ovr11_play_sound_pan(0x3B, 0, (u16)ovr11_screen_x_to_pan(&e->x));
@@ -892,15 +881,15 @@ u8 ovr12_weapon_hits_target(void *atk, void *def)
     UnitDef *dudef = de->unit_def;
     i8 bonus;
 
-    if ((read_u16_le(audef->extra + 0x10) & 2U) == 0) {
+    if ((rd_u16_le(audef->extra + 0x10) & 2U) == 0) {
         return 1;
     }
 
     bonus = ovr12_get_weapon_bonus(atk);
-    if ((read_u16_le(dudef->extra + 0x14) & 0x0040U) != 0 && bonus <= 1) {
+    if ((rd_u16_le(dudef->extra + 0x14) & 0x0040U) != 0 && bonus <= 1) {
         return 0;
     }
-    if ((read_u16_le(dudef->extra + 0x12) & 0x0008U) != 0 && bonus <= 0) {
+    if ((rd_u16_le(dudef->extra + 0x12) & 0x0008U) != 0 && bonus <= 0) {
         return 0;
     }
     return 1;

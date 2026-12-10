@@ -7,14 +7,6 @@
 #include "strong.h"
 #include "globals.h"
 
-static u32 read_u32_le(const u8 *p)
-{
-    return (u32)p[0] |
-           ((u32)p[1] << 8) |
-           ((u32)p[2] << 16) |
-           ((u32)p[3] << 24);
-}
-
 static void draw_menu_buttons(char **items, i16 count);
 static void flash_menu_item(char **items, i16 idx);
 
@@ -99,7 +91,7 @@ void ovr28_redraw_world(void)
             if (g_party_exists[i] != -1) {
                 g_text_x = 0xEA;
                 g_text_y = (u16)(i * 13 + 0x87);
-                cls = ((u8 *)g_temp_allocs[(u8)g_party_exists[i]])[0x2F];
+                cls = (u8)g_temp_allocs[(u8)g_party_exists[i]]->char_class;
                 if (cls == 0xFFU) {
                     cls_ch = 'F';
                 } else {
@@ -111,7 +103,7 @@ void ovr28_redraw_world(void)
                         "%s-%c",
                         ovr45_fit_text(
                             fit_buf,
-                            (char *)g_temp_allocs[(u8)g_party_exists[i]],
+                            g_temp_allocs[(u8)g_party_exists[i]]->name,
                             g_font,
                             0x2A,
                             3
@@ -218,7 +210,7 @@ void ovr28_draw_gold_box(u8 reg_idx)
     g_text_y = 0x9C;
     ovr02_draw_line("Gold", g_font, 0x13F, 0xED);
 
-    gold = read_u32_le((u8 *)g_temp_allocs[reg_idx] + 0x56);
+    gold = (u32)g_temp_allocs[reg_idx]->gold;
     ovr21_fmt_commas(buf, gold);
     g_text_x = (u16)(0x10EU - ((u16)ovr02_measure_str(buf, (u8 *)g_font) >> 1));
     g_text_y = 0xA7;

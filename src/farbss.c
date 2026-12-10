@@ -30,10 +30,10 @@ u8            g_ent_grid_air[10][105];
 u8            g_ent_grid_gnd[10][105];
 
 /* seg[11] (07f8:0000, 5,700 bytes = 300 * 19) */
-u8 g_seg11_items[300][19];
+TileOrderRec g_seg11_items[300];
 
 /* seg[14] (117a:0000) */
-void *g_temp_allocs[80];
+Region *g_temp_allocs[80];
 
 /* seg[17] (11f2:0000, 900 bytes = 50 * 18) */
 BuildQueueEntry g_build_queue[50];

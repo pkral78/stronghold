@@ -4,29 +4,11 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
 static const char *s_all_well_fmt =
     "My %s, we in this neighborhood are doing well. "
     "We thank you for all you have done to help your people.";
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
-static i32 read_i32_le(const u8 *p)
-{
-    u32 v = (u32)p[0] |
-            ((u32)p[1] << 8) |
-            ((u32)p[2] << 16) |
-            ((u32)p[3] << 24);
-    return (i32)v;
-}
 
 /* Loads and NUL-terminates help/speech text `idx` from STRONG.DAT. */
 char *ovr39_load_help_text(u8 idx)
@@ -57,7 +39,7 @@ char *ovr39_lord_title(void)
     u8 reg_idx;
 
     reg_idx = ovr21_find_player_region();
-    if (reg_idx == 0xFFU || ((u8 *)g_temp_allocs[reg_idx])[0x34] == 0) {
+    if (reg_idx == 0xFFU || g_temp_allocs[reg_idx]->gender == 0) {
         return "lord";
     }
     return "lady";
@@ -84,8 +66,8 @@ void ovr39_draw_banner_crest(u8 reg_idx)
 {
     char msg[701];
     char *fmt;
-    u8 *reg;
-    u8 *td;
+    Region *reg;
+    TileDef *td;
     i16 map_x;
     i16 dx;
     u16 obj;
@@ -102,7 +84,7 @@ void ovr39_draw_banner_crest(u8 reg_idx)
     i16 food;
     i32 gold;
 
-    if (reg_idx == 0xFFU || ((u8 *)g_temp_allocs[reg_idx])[0x3F] != 0) {
+    if (reg_idx == 0xFFU || g_temp_allocs[reg_idx]->side != 0) {
         return;
     }
 
@@ -111,16 +93,16 @@ void ovr39_draw_banner_crest(u8 reg_idx)
         for (dx = -2; dx < 2; dx++) {
             if (ovr23_find_build_at((i16)(map_x + dx), g_map_seed_x) == -1) {
                 obj = ovr39_find_tile_bldg((i16)(map_x + dx), g_map_seed_x);
-                td = g_tile_defs + (u32)obj * 9U;
-                bldg_id = td[0];
-                owner = td[2];
+                td = &g_tile_defs[obj];
+                bldg_id = td->bldg_id;
+                owner = td->region_idx;
 
                 if (pass == 0 &&
                     obj > 0xF7U &&
                     owner < g_temp_alloc_count &&
-                    ((u8 *)g_temp_allocs[owner])[0x3F] == 0 &&
-                    td[1] < 8) {
-                    if ((read_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x80U) == 0) {
+                    g_temp_allocs[owner]->side == 0 &&
+                    td->condition < 8) {
+                    if ((rd_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x80U) == 0) {
                         fmt = ovr39_load_help_text(8);
                     } else {
                         fmt = ovr39_load_help_text(9);
@@ -130,14 +112,14 @@ void ovr39_draw_banner_crest(u8 reg_idx)
                     return;
                 }
                 if (pass == 1 && obj < 0xF8U &&
-                    (read_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x02U) != 0) {
+                    (rd_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x02U) != 0) {
                     fmt = ovr39_load_help_text(10);
                     ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
                     ovr17_free(fmt);
                     return;
                 }
                 if (pass == 2 && obj < 0xF8U &&
-                    (read_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x20U) != 0) {
+                    (rd_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x20U) != 0) {
                     fmt = ovr39_load_help_text(11);
                     ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
                     ovr17_free(fmt);
@@ -153,9 +135,9 @@ void ovr39_draw_banner_crest(u8 reg_idx)
         }
     }
 
-    reg = (u8 *)g_temp_allocs[reg_idx];
-    pop = read_u16_le(reg + 0x4D);
-    housing = read_u16_le(reg + 0x4F);
+    reg = g_temp_allocs[reg_idx];
+    pop = reg->population;
+    housing = reg->food_prod;
 
     if (housing < (u16)((pop * 3U) >> 1)) {
         if (housing < pop) {
@@ -179,7 +161,7 @@ void ovr39_draw_banner_crest(u8 reg_idx)
         housing_need = 0;
     }
 
-    gold = read_i32_le(reg + 0x60);
+    gold = reg->food_stored;
     if (gold < (i32)(u16)(pop * 40U)) {
         if (gold < (i32)(u16)(pop * 20U)) {
             if (gold < (i32)((u16)(pop * 60U) >> 2)) {
@@ -206,7 +188,7 @@ void ovr39_draw_banner_crest(u8 reg_idx)
         housing_need = gold_need;
     }
 
-    jobs = read_u16_le(reg + 0x5B);
+    jobs = reg->housing;
     if (jobs < (u16)((pop * 3U) >> 1)) {
         if (jobs < pop) {
             if (jobs < (u16)((pop * 3U) >> 2)) {
@@ -229,7 +211,7 @@ void ovr39_draw_banner_crest(u8 reg_idx)
         jobs_need = 0;
     }
 
-    food = read_i16_le(reg + 0x54);
+    food = reg->income;
     if (food < (i16)(pop << 1)) {
         if (food < (i16)pop) {
             if (food < (i16)(pop >> 1)) {

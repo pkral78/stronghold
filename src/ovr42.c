@@ -9,25 +9,6 @@
 #include "strong.h"
 #include "globals.h"
 
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static void write_u16_le(u8 *p, u16 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)(v >> 8);
-}
-
-static void write_u32_le(u8 *p, u32 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)((v >> 8) & 0xFFU);
-    p[2] = (u8)((v >> 16) & 0xFFU);
-    p[3] = (u8)((v >> 24) & 0xFFU);
-}
-
 /* Wait for ticks to elapse; return 2 on ESC/right-click, 1 on Enter/click, 0 on timeout */
 u8 ovr42_wait_abort(u32 ticks)
 {
@@ -134,13 +115,13 @@ void ovr42_end_demo(char mode, u8 *pal)
 void ovr42_reset_demo_units(void)
 {
     u16 i;
-    u8 *u;
+    Unit *u;
 
     for (i = 0; i < g_unit_count; i++) {
-        u = (u8 *)g_units + (u32)i * 0x37U;
-        if ((i8)u[0x1A] != -1 && g_unit_defs[u[0x0D]].stats[0] != 0) {
-            write_u16_le(u + 0, 0);
-            write_u16_le(u + 2, 0);
+        u = &g_units[i];
+        if ((i8)u->region_idx != -1 && g_unit_defs[u->unit_type].stats[0] != 0) {
+            u->x = 0;
+            u->y = 0;
         }
     }
 }
@@ -148,7 +129,7 @@ void ovr42_reset_demo_units(void)
 /* Populate temporary unit & card structs and display D&D character/monster card */
 void ovr42_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 level)
 {
-    u8 unit_rec[0x37];
+    Unit unit_rec;
     DisplayEntity card;
     RectBuf clip;
     u8 lvl;
@@ -160,18 +141,18 @@ void ovr42_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 leve
     clip.y2 = 150;
     ovr06_blit(g_res_8b85, 0, 0, &clip, 16, 0);
     memset(&card, 0, sizeof(card));
-    memset(unit_rec, 0, sizeof(unit_rec));
+    memset(&unit_rec, 0, sizeof(unit_rec));
 
-    card.unit_def = &g_unit_defs[unit_id];
-    card.unit     = unit_rec;
-    unit_rec[0x0D] = unit_id;
-    unit_rec[0x0E] = 1;
-    unit_rec[0x1A] = reg_idx;
-    card.side     = g_unit_defs[unit_id].stats[0];
-    card.cur_hp   = g_unit_defs[unit_id].extra[0x0F];
+    card.unit_def       = &g_unit_defs[unit_id];
+    card.unit           = &unit_rec;
+    unit_rec.unit_type  = unit_id;
+    unit_rec.count      = 1;
+    unit_rec.region_idx = reg_idx;
+    card.side           = g_unit_defs[unit_id].stats[0];
+    card.cur_hp         = g_unit_defs[unit_id].extra[0x0F];
 
     if (is_female != 0) {
-        write_u16_le(unit_rec + 0x16, (u16)(read_u16_le(unit_rec + 0x16) | 1U));
+        unit_rec.trait_flags |= 1U;
     }
 
     if (level != 0) {
@@ -180,7 +161,7 @@ void ovr42_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 leve
     } else {
         lvl = g_unit_defs[unit_id].extra[0x17];
     }
-    unit_rec[0x0F] = lvl;
+    unit_rec.level = lvl;
     card.max_hp = card.cur_hp;
 
     cls = g_unit_defs[unit_id].extra[0x1A];
@@ -192,7 +173,7 @@ void ovr42_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 leve
     if (xp == 0UL) {
         xp = 100UL;
     }
-    write_u32_le(unit_rec + 0x10, xp);
+    unit_rec.xp = xp;
 
     ovr33_draw_unit_card(&card, pal);
 }
@@ -239,7 +220,7 @@ void ovr42_grow_demo_city(void)
             mx = (i16)(g_map_seed_x + dx);
             if (ovr10_tile_flat(my, mx)) {
                 obj_idx = g_map_objs[(i32)my * 60 + mx];
-                bldg_id = g_tile_defs[(u32)obj_idx * 9U];
+                bldg_id = g_tile_defs[obj_idx].bldg_id;
                 if (g_bldg_defs[bldg_id].props[0x10] != 0) {
                     g_map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)g_bldg_defs[bldg_id].props[0x10]);
                 }
@@ -323,13 +304,13 @@ u8 ovr42_title_screen(void)
     reg_nasher = ovr30_create_lord(10, 1, 2, 100);
     g_map_seed_y = g_spawn_y;
     g_map_seed_x = g_spawn_x;
-    strcpy((char *)g_temp_allocs[reg_nasher], "Nasher");
+    strcpy(g_temp_allocs[reg_nasher]->name, "Nasher");
 
     reg_fordor = ovr30_create_lord(10, 1, 2, 100);
-    strcpy((char *)g_temp_allocs[reg_fordor], "Fordor");
+    strcpy(g_temp_allocs[reg_fordor]->name, "Fordor");
 
     reg_kaunas = ovr30_create_lord(10, 1, 2, 100);
-    strcpy((char *)g_temp_allocs[reg_kaunas], "Kaunas");
+    strcpy(g_temp_allocs[reg_kaunas]->name, "Kaunas");
 
     ovr42_populate_demo_city(reg_nasher);
 
@@ -346,7 +327,7 @@ u8 ovr42_title_screen(void)
 
     ovr30_create_lord(4, 1, 1, 100);
     reg_mindark = ovr30_create_lord(0x1A, 1, 1, 100);
-    strcpy((char *)g_temp_allocs[reg_mindark], "Mindark");
+    strcpy(g_temp_allocs[reg_mindark]->name, "Mindark");
 
     ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 1, 1, 1);
     ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 2, 1, 1);

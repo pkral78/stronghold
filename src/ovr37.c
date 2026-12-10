@@ -5,26 +5,17 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
+#include "endian.h"
 
 /* Return 1 if no enemy stronghold/region remains active, else 0 */
 u8 ovr37_all_enemies_defeated(void)
 {
     i16 i;
-    u8 *reg;
+    Region *reg;
 
     for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-        reg = (u8 *)g_temp_allocs[i];
-        if (reg[0x3D] != 0 && reg[0x3F] != 0) {
+        reg = g_temp_allocs[i];
+        if (reg->is_active != 0 && reg->side != 0) {
             return 0;
         }
     }
@@ -36,7 +27,7 @@ u8 ovr37_promote_castle(u8 is_growth)
 {
     char title_buf[80];
     char name_buf[80];
-    u8 *reg;
+    Region *reg;
     u8 won;
     u8 reg_idx;
 
@@ -45,22 +36,22 @@ u8 ovr37_promote_castle(u8 is_growth)
         return 0;
     }
 
-    reg = (u8 *)g_temp_allocs[reg_idx];
-    if (reg[0x86] >= 9) {
+    reg = g_temp_allocs[reg_idx];
+    if (reg->castle_rank >= 9) {
         return 0;
     }
 
-    reg[0x86]++;
-    strcpy(title_buf, g_castle_titles[reg[0x86]][reg[0x34]]);
+    reg->castle_rank++;
+    strcpy(title_buf, g_castle_titles[reg->castle_rank][reg->gender]);
     title_buf[strlen(title_buf) - 1] = '\0';
 
     if ((u8)g_state_6a88 == 0 &&
         ((g_world_flag_9210 > 1 &&
-          ((u8 *)g_temp_allocs[reg_idx])[0x33] == 2 &&
+          reg->alignment == 2 &&
           ovr37_all_enemies_defeated()) ||
-         (((u8 *)g_temp_allocs[reg_idx])[0x86] > 8 &&
-          (((u8 *)g_temp_allocs[reg_idx])[0x33] == 0 ||
-           (((u8 *)g_temp_allocs[reg_idx])[0x33] == 1 &&
+         (reg->castle_rank > 8 &&
+          (reg->alignment == 0 ||
+           (reg->alignment == 1 &&
             ovr37_all_enemies_defeated()))))) {
         won = 1;
     } else {
@@ -68,9 +59,9 @@ u8 ovr37_promote_castle(u8 is_growth)
     }
 
     if (won) {
-        ovr40_show_promotion(2, ovr15_format_lord_name(name_buf, reg), title_buf, is_growth);
+        ovr40_show_promotion(2, ovr15_format_lord_name(name_buf, reg->name), title_buf, is_growth);
     } else {
-        ovr40_show_promotion(0, ovr15_format_lord_name(name_buf, reg), title_buf, is_growth);
+        ovr40_show_promotion(0, ovr15_format_lord_name(name_buf, reg->name), title_buf, is_growth);
     }
 
     if (won) {
@@ -95,15 +86,15 @@ u8 ovr37_promote_castle(u8 is_growth)
 /* Trigger castle promotion when an enemy region is defeated */
 u8 ovr37_on_enemy_defeated(u8 region_idx)
 {
-    u8 *reg;
+    Region *reg;
     u8 slot;
 
-    reg = (u8 *)g_temp_allocs[region_idx];
-    if (reg[0x3F] == 0) {
+    reg = g_temp_allocs[region_idx];
+    if (reg->side == 0) {
         return 0;
     }
 
-    slot = ovr30_get_enemy_slot(g_unit_defs[reg[0x3E]].extra[0x27]);
+    slot = ovr30_get_enemy_slot(g_unit_defs[reg->unit_type].extra[0x27]);
     if (slot < 2) {
         if (g_world_arr_92cd[slot] != 0) {
             return 0;
@@ -120,19 +111,19 @@ void ovr37_count_player_buildings(void)
     u16 i;
     i16 mx, j;
     u16 flags;
-    u8 *td;
+    TileDef *td;
     u8 owner;
     u16 bldg_flags;
 
     g_world_state_92ca = 0;
     for (i = 0xF8U; i < g_tile_def_count; i++) {
-        td = g_tile_defs + (u32)i * 9U;
-        owner = td[2];
-        bldg_flags = read_u16_le(&g_bldg_defs[td[0]].props[5]);
+        td = &g_tile_defs[i];
+        owner = td->region_idx;
+        bldg_flags = rd_u16_le(&g_bldg_defs[td->bldg_id].props[5]);
         if ((bldg_flags & 0x60U) == 0 && owner != 0xFFU &&
-            ((u8 *)g_temp_allocs[owner])[0x3F] == 0) {
-            i16 ty = read_i16_le(td + 6);
-            mx = ovr24_tile_to_map_x(read_i16_le(td + 4));
+            g_temp_allocs[owner]->side == 0) {
+            i16 ty = td->y;
+            mx = ovr24_tile_to_map_x(td->x);
             flags = 0;
             for (j = 0; j < 4; j++) {
                 flags |= g_map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
@@ -151,7 +142,7 @@ void ovr37_check_castle_growth(void)
 
     ovr37_count_player_buildings();
     reg_idx = ovr21_find_player_region();
-    if (reg_idx != 0xFFU && ((u8 *)g_temp_allocs[reg_idx])[0x86] < 9) {
+    if (reg_idx != 0xFFU && g_temp_allocs[reg_idx]->castle_rank < 9) {
         if ((u16)ovr37_needed_popularity() <= ovr21_get_popularity()) {
             if (ovr37_needed_buildings() <= g_world_state_92ca) {
                 if (ovr37_promote_castle(1)) {
@@ -171,7 +162,7 @@ u16 ovr37_needed_buildings(void)
     if (reg_idx == 0xFFU) {
         return 0;
     }
-    if (((u8 *)g_temp_allocs[reg_idx])[0x86] < 9) {
+    if (g_temp_allocs[reg_idx]->castle_rank < 9) {
         return (u16)((u16)g_world_state_92cc * 50U + 50U);
     }
     return g_world_state_92ca;
@@ -181,15 +172,15 @@ u16 ovr37_needed_buildings(void)
 u8 ovr37_needed_popularity(void)
 {
     u8 reg_idx;
-    u8 *reg;
+    Region *reg;
     u8 lvl;
 
     reg_idx = ovr21_find_player_region();
     if (reg_idx == 0xFFU) {
         return 100;
     }
-    reg = (u8 *)g_temp_allocs[reg_idx];
-    lvl = reg[0x86];
+    reg = g_temp_allocs[reg_idx];
+    lvl = reg->castle_rank;
     if (lvl < 9) {
         if (g_difficulty == 1) {
             if (lvl < 5) {
@@ -345,15 +336,15 @@ u8 ovr37_tile_owned_by(i16 tile_idx, u8 region_idx)
     i16 mx, ty, j;
     u16 flags;
     u16 want;
-    u8 *td = g_tile_defs + (u32)(u16)tile_idx * 9U;
+    TileDef *td = &g_tile_defs[(u16)tile_idx];
 
-    mx = ovr24_tile_to_map_x(read_i16_le(td + 4));
-    ty = read_i16_le(td + 6);
+    mx = ovr24_tile_to_map_x(td->x);
+    ty = td->y;
     flags = 0;
     for (j = 0; j < 4; j++) {
         flags |= g_map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
     }
-    want = (u16)(0x1000U << ((u8 *)g_temp_allocs[region_idx])[0x3F]);
+    want = (u16)(0x1000U << g_temp_allocs[region_idx]->side);
     return (flags == want) ? 1 : 0;
 }
 
@@ -368,13 +359,13 @@ void ovr37_repair_buildings(u8 season_4)
 
     repaired = 0;
     for (reg_idx = 0; reg_idx < g_temp_alloc_count; reg_idx++) {
-        if (((u8 *)g_temp_allocs[reg_idx])[0xA5] >= thresh[season_4]) {
+        if (g_temp_allocs[reg_idx]->mason_count >= thresh[season_4]) {
             for (i = 0xF8U; i < g_tile_def_count; i++) {
-                u8 *td = g_tile_defs + (u32)i * 9U;
-                if (td[2] == reg_idx &&
-                    td[1] < 8 &&
+                TileDef *td = &g_tile_defs[i];
+                if (td->region_idx == reg_idx &&
+                    td->condition < 8 &&
                     ovr37_tile_owned_by((i16)i, reg_idx)) {
-                    td[1] = 8;
+                    td->condition = 8;
                     repaired++;
                 }
             }

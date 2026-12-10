@@ -8,42 +8,12 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
-
-#define UNIT_PTR(i) ((u8 *)g_units + (u32)(i) * 0x37U)
+#include "endian.h"
 
 typedef struct PackFrameNode {
     u8 *buf;
     struct PackFrameNode *next;
 } PackFrameNode;
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
-static void write_u16_le(u8 *p, u16 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)(v >> 8);
-}
-
-static void write_i16_le(u8 *p, i16 v)
-{
-    write_u16_le(p, (u16)v);
-}
-
-static void write_u32_le(u8 *p, u32 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)((v >> 8) & 0xFFU);
-    p[2] = (u8)((v >> 16) & 0xFFU);
-    p[3] = (u8)((v >> 24) & 0xFFU);
-}
 
 /* Slice animation sprite frames from LBM pixels according to AnimSpec array */
 AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
@@ -85,10 +55,10 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
         link_ptr = (PackFrameNode **)&tbl->frames[sp[0]];
         tbl->specs[sp[0]] = &specs[spec_i];
 
-        x1 = read_u16_le(sp + 1);
-        y1 = read_i16_le(sp + 3);
-        x2 = read_i16_le(sp + 5);
-        y2 = read_u16_le(sp + 7);
+        x1 = rd_u16_le(sp + 1);
+        y1 = rd_i16_le(sp + 3);
+        x2 = rd_i16_le(sp + 5);
+        y2 = rd_u16_le(sp + 7);
         height = (i16)((i16)y2 - y1);
         if (height < 0) {
             fatal_error(0x33);
@@ -98,8 +68,8 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
         for (frame_i = 0; frame_i < (u16)sp[0x1B]; frame_i++) {
             frame_buf = ovr06_compress_rect(pixels, (i16)x1, y1, x2, (i16)y2, 0x15);
             frame_buf[6] = 2;
-            write_u16_le(frame_buf + 7, read_u16_le(sp + 0x0B));
-            write_u16_le(frame_buf + 9, read_u16_le(sp + 0x0D));
+            wr_u16_le(frame_buf + 7, rd_u16_le(sp + 0x0B));
+            wr_u16_le(frame_buf + 9, rd_u16_le(sp + 0x0D));
 
             node = (PackFrameNode *)ovr17_alloc((u32)sizeof(PackFrameNode));
             node->buf = frame_buf;
@@ -143,12 +113,12 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
             }
 
             frame_buf[0] = 4;
-            write_u32_le(frame_buf + 1, 0UL);
+            wr_u32_le(frame_buf + 1, 0UL);
 
             y1 = (i16)(y1 + (i16)sp[10]);
             y2 = (u16)(y2 + (u16)sp[10]);
             if (y2 > 199U) {
-                y1 = (i16)(read_i16_le(sp + 3) % (i16)sp[10]);
+                y1 = (i16)(rd_i16_le(sp + 3) % (i16)sp[10]);
                 y2 = (u16)(y1 + height);
                 x1 = (u16)(x1 + (u16)sp[9]);
                 x2 = (i16)(x2 + (i16)sp[9]);
@@ -206,17 +176,17 @@ void ovr15_load_unit_anims(char pack_mode)
         rt  = &g_unit_rt[i];
         memset(rt, 0, sizeof(*rt));
 
-        lbm_id = read_i16_le(def->extra + 0x00);
+        lbm_id = rd_i16_le(def->extra + 0x00);
         rt->anim_base[0] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
 
-        lbm_id = read_i16_le(def->extra + 0x02);
+        lbm_id = rd_i16_le(def->extra + 0x02);
         if (lbm_id == 0) {
             rt->anim_base[1] = rt->anim_base[0];
         } else {
             rt->anim_base[1] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
         }
 
-        lbm_id = read_i16_le(def->extra + 0x04);
+        lbm_id = rd_i16_le(def->extra + 0x04);
         if (lbm_id == 0) {
             rt->anim_base[2] = rt->anim_base[1];
         } else {
@@ -224,7 +194,7 @@ void ovr15_load_unit_anims(char pack_mode)
         }
 
         for (j = 0; j < 3; j++) {
-            lbm_id = read_i16_le(def->extra + 0x06 + j * 2);
+            lbm_id = rd_i16_le(def->extra + 0x06 + j * 2);
             if (lbm_id == 0) {
                 rt->anim_var[j] = rt->anim_base[j];
             } else {
@@ -233,7 +203,7 @@ void ovr15_load_unit_anims(char pack_mode)
         }
 
         for (j = 0; j < 6; j++) {
-            lbm_id = read_i16_le(def->extra + 0x28 + j * 2);
+            lbm_id = rd_i16_le(def->extra + 0x28 + j * 2);
             if (lbm_id != 0) {
                 if (!pack_mode) {
                     rt->port_spr[j] = ovr44_next_dat_entry();
@@ -309,15 +279,15 @@ void ovr15_sync_view_entities(void)
     i16 vis_count;
     u16 i;
     i16 idx_a, idx_b;
-    u8 *u;
+    Unit *u;
 
     ovr15_unmark_entities();
     vis_count = 0;
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_PTR(i);
-        if (read_u16_le(u + 0) >= (u16)(g_map_seed_y - 2) &&
-            read_u16_le(u + 0) <= (u16)(g_map_seed_y + 1) &&
-            read_i16_le(u + 2) == g_map_seed_x) {
+        u = &g_units[i];
+        if ((u16)u->x >= (u16)(g_map_seed_y - 2) &&
+            (u16)u->x <= (u16)(g_map_seed_y + 1) &&
+            u->y == g_map_seed_x) {
             visible[vis_count++] = i;
         }
     }
@@ -326,29 +296,29 @@ void ovr15_sync_view_entities(void)
     idx_b = 0;
     while (idx_b < vis_count || idx_a < vis_count) {
         while (idx_a < vis_count) {
-            u = UNIT_PTR(visible[idx_a]);
-            if (g_unit_defs[u[0x0D]].stats[0] == 1) {
+            u = &g_units[visible[idx_a]];
+            if (g_unit_defs[u->unit_type].stats[0] == 1) {
                 break;
             }
             idx_a++;
         }
         while (idx_b < vis_count) {
-            u = UNIT_PTR(visible[idx_b]);
-            if (g_unit_defs[u[0x0D]].stats[0] == 0) {
+            u = &g_units[visible[idx_b]];
+            if (g_unit_defs[u->unit_type].stats[0] == 0) {
                 break;
             }
             idx_b++;
         }
 
         if (idx_a < vis_count) {
-            u = UNIT_PTR(visible[idx_a]);
-            cnt_a = (u16)(((u16)u[0x0E] + 15U) / 16U);
+            u = &g_units[visible[idx_a]];
+            cnt_a = (u16)(((u16)u->count + 15U) / 16U);
         } else {
             cnt_a = 0;
         }
         if (idx_b < vis_count) {
-            u = UNIT_PTR(visible[idx_b]);
-            cnt_b = (u16)(((u16)u[0x0E] + 15U) / 16U);
+            u = &g_units[visible[idx_b]];
+            cnt_b = (u16)(((u16)u->count + 15U) / 16U);
         } else {
             cnt_b = 0;
         }
@@ -387,7 +357,7 @@ void ovr15_remove_unit(u16 unit_idx)
 {
     u16 i;
     DisplayEntity *ent;
-    u8 *u;
+    Unit *u;
     i16 tx, ty;
     u8 is_monster;
     u8 reg_idx;
@@ -402,16 +372,16 @@ void ovr15_remove_unit(u16 unit_idx)
         }
     }
 
-    u = UNIT_PTR(unit_idx);
-    tx = read_i16_le(u + 8);
-    ty = read_i16_le(u + 10);
-    is_monster = g_unit_defs[u[0x0D]].stats[0];
-    reg_idx = u[0x1A];
+    u = &g_units[unit_idx];
+    tx = u->dest_x;
+    ty = u->dest_y;
+    is_monster = g_unit_defs[u->unit_type].stats[0];
+    reg_idx = u->region_idx;
 
     if (unit_idx < g_unit_count - 1U) {
-        memmove(UNIT_PTR(unit_idx),
-                UNIT_PTR(unit_idx + 1U),
-                (size_t)(g_unit_count - 1U - unit_idx) * 0x37U);
+        memmove(&g_units[unit_idx],
+                &g_units[unit_idx + 1U],
+                (size_t)(g_unit_count - 1U - unit_idx) * sizeof(Unit));
     }
 
     if (g_world_flag_9096) {
@@ -419,7 +389,7 @@ void ovr15_remove_unit(u16 unit_idx)
             ent = &g_entities[i];
             if ((u16)ent->unit_idx > unit_idx) {
                 ent->unit_idx--;
-                ent->unit = UNIT_PTR((u16)ent->unit_idx);
+                ent->unit = &g_units[(u16)ent->unit_idx];
             }
         }
     }
@@ -436,16 +406,16 @@ u8 ovr15_has_friendly_guard(i16 x, i16 y)
 {
     i16 mx;
     u16 i;
-    u8 *u;
+    Unit *u;
 
     mx = ovr24_tile_to_map_x(x);
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_PTR(i);
-        if ((u[0x33] & 2U) != 0 &&
-            read_i16_le(u + 6) == y &&
-            ovr24_tile_to_map_x(read_i16_le(u + 4)) == mx &&
-            (i8)u[0x1A] != -1 &&
-            ((u8 *)g_temp_allocs[u[0x1A]])[0x3F] == 0) {
+        u = &g_units[i];
+        if ((u->order_flags & 2U) != 0 &&
+            u->home_y == y &&
+            ovr24_tile_to_map_x(u->home_x) == mx &&
+            (i8)u->region_idx != -1 &&
+            g_temp_allocs[u->region_idx]->side == 0) {
             return 1;
         }
     }
@@ -453,10 +423,10 @@ u8 ovr15_has_friendly_guard(i16 x, i16 y)
 }
 
 /* Spawn a new unit record in g_units and optionally create its display entity */
-u8 *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
+Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
 {
     u16 idx;
-    u8 *u;
+    Unit *u;
     i16 hp;
     u8 hp_gain;
     u8 cls;
@@ -478,99 +448,99 @@ u8 *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 re
         g_unit_count--;
     }
 
-    u = UNIT_PTR(g_unit_count);
-    memset(u, 0, 0x37);
+    u = &g_units[g_unit_count];
+    memset(u, 0, sizeof(Unit));
 
-    write_i16_le(u + 4, tx);
-    write_i16_le(u + 6, ty);
+    u->home_x = tx;
+    u->home_y = ty;
     if (tx == x && ty == y) {
-        write_i16_le(u + 8, 0);
-        write_i16_le(u + 10, 0);
+        u->dest_x = 0;
+        u->dest_y = 0;
     } else {
-        write_i16_le(u + 8, tx);
-        write_i16_le(u + 10, ty);
+        u->dest_x = tx;
+        u->dest_y = ty;
     }
-    write_i16_le(u + 0, x);
-    write_i16_le(u + 2, y);
-    u[0x0C] = 0xFF;
-    u[0x0D] = unit_type;
-    write_u32_le(u + 0x10, 100UL);
-    write_u16_le(u + 0x14, 0U);
-    u[0x0E] = count;
-    u[0x1A] = region_idx;
-    u[0x31] = g_unit_defs[unit_type].extra[0x0F];
-    u[0x32] = g_unit_defs[unit_type].extra[0x0F];
+    u->x = x;
+    u->y = y;
+    u->move_dir = 0xFF;
+    u->unit_type = unit_type;
+    u->xp = 100UL;
+    u->status_flags = 0U;
+    u->count = count;
+    u->region_idx = region_idx;
+    u->cur_hp = g_unit_defs[unit_type].extra[0x0F];
+    u->max_hp = g_unit_defs[unit_type].extra[0x0F];
 
-    if ((i8)((u8 *)g_temp_allocs[region_idx])[0x2F] != -1) {
+    if (g_temp_allocs[region_idx]->char_class != -1) {
         hp = (i16)((i16)g_unit_defs[unit_type].extra[0x0F] + (i16)ovr12_get_stat_mod(region_idx, 4));
         if (hp < 1) {
             hp = 1;
         }
-        u[0x31] = (u8)hp;
-        u[0x32] = (u8)hp;
+        u->cur_hp = (u8)hp;
+        u->max_hp = (u8)hp;
     }
 
     if (g_unit_defs[unit_type].stats[0] == 0) {
         if (!ovr15_has_friendly_guard(tx, ty)) {
-            u[0x33] = 2;
+            u->order_flags = 2;
         }
     } else if (tx == x && ty == y) {
-        u[0x33] = 2;
+        u->order_flags = 2;
     }
 
-    flags2 = read_u16_le(&g_unit_defs[unit_type].extra[0x12]);
+    flags2 = rd_u16_le(&g_unit_defs[unit_type].extra[0x12]);
     if ((flags2 & 0x1000U) == 0) {
         if ((flags2 & 0x2000U) == 0) {
             if (rand() <= (RAND_MAX / 2)) {
-                write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
+                u->trait_flags |= 1U;
             }
         } else {
-            write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
+            u->trait_flags |= 1U;
         }
     }
 
-    u[0x0F] = g_unit_defs[unit_type].extra[0x17];
-    if ((((u8 *)g_temp_allocs[region_idx])[0x5D] & 0x10U) != 0 &&
+    u->level = g_unit_defs[unit_type].extra[0x17];
+    if ((g_temp_allocs[region_idx]->flags & 0x10U) != 0 &&
         g_unit_defs[unit_type].extra[0x17] < 5 &&
         (i8)g_unit_defs[unit_type].extra[0x1A] != -1) {
-        while (u[0x0F] < 5) {
+        while (u->level < 5) {
             hp_gain = ovr15_roll_level_hp(u);
-            u[0x31] = (u8)(u[0x31] + hp_gain);
-            u[0x32] = (u8)(u[0x32] + hp_gain);
-            u[0x0F]++;
+            u->cur_hp = (u8)(u->cur_hp + hp_gain);
+            u->max_hp = (u8)(u->max_hp + hp_gain);
+            u->level++;
         }
     }
 
     cls = g_unit_defs[unit_type].extra[0x1A];
     if ((i8)cls == -1) {
-        xp = g_xp_tables[0][u[0x0F] - 1];
+        xp = g_xp_tables[0][u->level - 1];
     } else {
-        xp = g_xp_tables[cls][u[0x0F] - 1];
+        xp = g_xp_tables[cls][u->level - 1];
     }
     if (xp == 0UL) {
         xp = 100UL;
     }
-    write_u32_le(u + 0x10, xp);
+    u->xp = xp;
 
     idx = g_unit_count;
     g_unit_count++;
     ovr14_recount_units();
 
     if (g_world_flag_9096) {
-        if (read_u16_le(u + 0) >= (u16)(g_map_seed_y - 2) &&
-            read_u16_le(u + 0) <= (u16)(g_map_seed_y + 1) &&
-            read_i16_le(u + 2) == g_map_seed_x) {
+        if ((u16)u->x >= (u16)(g_map_seed_y - 2) &&
+            (u16)u->x <= (u16)(g_map_seed_y + 1) &&
+            u->y == g_map_seed_x) {
             ovr15_add_display_entity((i16)idx, 0, 0);
         }
     }
 
-    return UNIT_PTR(idx);
+    return &g_units[idx];
 }
 
 /* Convert/promote an existing unit to a new unit type & region */
 void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
 {
-    u8 *u;
+    Unit *u;
     i16 i;
     DisplayEntity *ent;
     u8 is_fem;
@@ -582,37 +552,37 @@ void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
     }
 
     g_units_dirty = 1;
-    u = UNIT_PTR(unit_idx);
-    u[0x0C] = 0xFF;
-    u[0x0D] = new_type;
-    u[0x0F] = g_unit_defs[new_type].extra[0x17];
-    write_u32_le(u + 0x10, 100UL);
-    write_u16_le(u + 0x14, 0U);
-    write_u16_le(u + 0x16, 0U);
-    u[0x1A] = (u8)region_idx;
-    u[0x31] = g_unit_defs[new_type].extra[0x0F];
-    u[0x32] = g_unit_defs[new_type].extra[0x0F];
+    u = &g_units[(u16)unit_idx];
+    u->move_dir = 0xFF;
+    u->unit_type = new_type;
+    u->level = g_unit_defs[new_type].extra[0x17];
+    u->xp = 100UL;
+    u->status_flags = 0U;
+    u->trait_flags = 0U;
+    u->region_idx = (u8)region_idx;
+    u->cur_hp = g_unit_defs[new_type].extra[0x0F];
+    u->max_hp = g_unit_defs[new_type].extra[0x0F];
 
     if (rand() <= (RAND_MAX / 2)) {
-        write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
+        u->trait_flags |= 1U;
     }
 
     ovr14_recount_units();
 
     if (g_world_flag_9096 &&
-        read_u16_le(u + 0) >= (u16)(g_map_seed_y - 2) &&
-        read_u16_le(u + 0) <= (u16)(g_map_seed_y + 1) &&
-        read_i16_le(u + 2) == g_map_seed_x) {
+        (u16)u->x >= (u16)(g_map_seed_y - 2) &&
+        (u16)u->x <= (u16)(g_map_seed_y + 1) &&
+        u->y == g_map_seed_x) {
         for (i = 0; i < (i16)g_entity_count; i++) {
             ent = &g_entities[i];
             if (ent->unit_idx == unit_idx) {
                 ent->target_idx = 0xFF;
-                ent->unit_def = &g_unit_defs[u[0x0D]];
-                ent->cur_hp = u[0x31];
-                ent->max_hp = u[0x32];
-                is_fem = (u8)((read_u16_le(u + 0x16) & 1U) != 0);
-                tier = (u[0x0F] < 4) ? 0 : ((u[0x0F] < 10) ? 1 : 2);
-                atbl = is_fem ? g_unit_rt[u[0x0D]].anim_var[tier] : g_unit_rt[u[0x0D]].anim_base[tier];
+                ent->unit_def = &g_unit_defs[u->unit_type];
+                ent->cur_hp = u->cur_hp;
+                ent->max_hp = u->max_hp;
+                is_fem = (u8)((u->trait_flags & 1U) != 0);
+                tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
+                atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
                 ent->anim_tbl = atbl;
                 ent->proj_frame = 0xFF;
                 ent->side = ent->unit_def->stats[0];
@@ -634,8 +604,8 @@ void ovr15_split_unit(i16 unit_idx)
     u16 moved;
     i16 i;
     u8 toggle;
-    u8 *src;
-    u8 *dst;
+    Unit *src;
+    Unit *dst;
     DisplayEntity *ent;
 
     if (g_unit_count > 600U) {
@@ -645,14 +615,14 @@ void ovr15_split_unit(i16 unit_idx)
         return;
     }
 
-    src = UNIT_PTR(unit_idx);
-    dst = UNIT_PTR(g_unit_count);
-    memcpy(dst, src, 0x37);
-    dst[0x0E] = (u8)(src[0x0E] >> 1);
-    src[0x0E] = (u8)(src[0x0E] - dst[0x0E]);
+    src = &g_units[(u16)unit_idx];
+    dst = &g_units[g_unit_count];
+    *dst = *src;
+    dst->count = (u8)(src->count >> 1);
+    src->count = (u8)(src->count - dst->count);
 
     new_idx = g_unit_count;
-    moved = (u16)dst[0x0E];
+    moved = (u16)dst->count;
     g_unit_count++;
     ovr14_recount_units();
 
@@ -663,7 +633,7 @@ void ovr15_split_unit(i16 unit_idx)
             if (ent->unit_idx == unit_idx) {
                 if (!toggle) {
                     ent->unit_idx = (i16)new_idx;
-                    ent->unit = UNIT_PTR(new_idx);
+                    ent->unit = &g_units[new_idx];
                     moved--;
                 }
                 toggle = (u8)(!toggle);
@@ -706,7 +676,7 @@ void ovr15_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count)
             tbl->frames[slot] = NULL;
             while (cur != NULL) {
                 next = cur->next;
-                write_u32_le(cur->buf + 1, 0UL);
+                wr_u32_le(cur->buf + 1, 0UL);
                 if (first) {
                     tbl->frames[slot] = ovr20_pack_typed(cur->buf);
                 } else {
@@ -807,7 +777,7 @@ u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
             ent->x = 0;
             ent->y = (i16)ovr17_rand_range(20);
         } else if (dir == 0) {
-            slot = (i16)(read_i16_le(ent->unit + 0) - g_map_seed_y + 2);
+            slot = (i16)(ent->unit->x - g_map_seed_y + 2);
             if (slot < 0) slot = 0;
             if (slot > 3) slot = 3;
             ent->x = start_x_tbl[slot];
@@ -890,7 +860,7 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
     u8 is_fem;
     u8 tier;
     i16 i;
-    u8 *u;
+    Unit *u;
     DisplayEntity *cur;
     AnimTable *atbl;
     i8 vel_x;
@@ -918,22 +888,22 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
         return 0;
     }
 
-    u = UNIT_PTR(unit_idx);
+    u = &g_units[(u16)unit_idx];
     memset(&ent, 0, sizeof(ent));
     ent.target_idx = 0xFF;
     ent.unit = u;
     ent.unit_idx = unit_idx;
-    ent.unit_def = &g_unit_defs[u[0x0D]];
+    ent.unit_def = &g_unit_defs[u->unit_type];
 
     if (!ovr15_battle_active()) {
-        u[0x31] = u[0x32];
+        u->cur_hp = u->max_hp;
     }
-    ent.max_hp = u[0x32];
-    ent.cur_hp = u[0x31];
+    ent.max_hp = u->max_hp;
+    ent.cur_hp = u->cur_hp;
 
-    is_fem = (u8)((read_u16_le(u + 0x16) & 1U) != 0);
-    tier = (u[0x0F] < 4) ? 0 : ((u[0x0F] < 10) ? 1 : 2);
-    atbl = is_fem ? g_unit_rt[u[0x0D]].anim_var[tier] : g_unit_rt[u[0x0D]].anim_base[tier];
+    is_fem = (u8)((u->trait_flags & 1U) != 0);
+    tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
+    atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
     ent.anim_tbl = atbl;
     ent.proj_frame = 0xFF;
     ent.side = ent.unit_def->stats[0];
@@ -960,14 +930,14 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
 }
 
 /* Roll AD&D hit-point gain on level-up (1d4/1d6/1d8 + CON mod, or post-9 flat) */
-u8 ovr15_roll_level_hp(u8 *unit)
+u8 ovr15_roll_level_hp(Unit *unit)
 {
     i16 hp;
     u8 cls;
     u8 post9;
     u8 die;
 
-    cls = g_unit_defs[unit[0x0D]].extra[0x1A];
+    cls = g_unit_defs[unit->unit_type].extra[0x1A];
     if (cls == 0xFF) {
         cls = 0;
     }
@@ -982,8 +952,8 @@ u8 ovr15_roll_level_hp(u8 *unit)
     default: die = 8; post9 = 2; break;
     }
 
-    if (unit[0x0F] <= 9) {
-        hp = (i16)((i16)ovr21_roll_dice(1, (i16)die) + (i16)ovr12_get_stat_mod(unit[0x1A], 4));
+    if (unit->level <= 9) {
+        hp = (i16)((i16)ovr21_roll_dice(1, (i16)die) + (i16)ovr12_get_stat_mod(unit->region_idx, 4));
     } else {
         hp = (i16)post9;
     }
@@ -994,14 +964,14 @@ u8 ovr15_roll_level_hp(u8 *unit)
 }
 
 /* Apply AD&D Prime Requisite +5% / +10% experience point bonus */
-u32 ovr15_apply_prime_req_xp(u8 *unit, u32 xp)
+u32 ovr15_apply_prime_req_xp(Unit *unit, u32 xp)
 {
-    u8 *reg;
+    Region *reg;
     u8 cls;
     i16 bonus;
 
-    reg = (u8 *)g_temp_allocs[unit[0x1A]];
-    cls = g_unit_defs[unit[0x0D]].extra[0x1A];
+    reg = g_temp_allocs[unit->region_idx];
+    cls = g_unit_defs[unit->unit_type].extra[0x1A];
     if (cls == 0xFF) {
         cls = 0;
     }
@@ -1009,32 +979,32 @@ u32 ovr15_apply_prime_req_xp(u8 *unit, u32 xp)
     bonus = 0;
     switch (cls) {
     case 0: /* Fighter: STR */
-        if (reg[0x29] >= 16)      bonus = 10;
-        else if (reg[0x29] >= 13) bonus = 5;
+        if (reg->abilities[0] >= 16)      bonus = 10;
+        else if (reg->abilities[0] >= 13) bonus = 5;
         break;
     case 1: /* Mage: INT */
-        if (reg[0x2A] >= 16)      bonus = 10;
-        else if (reg[0x2A] >= 13) bonus = 5;
+        if (reg->abilities[1] >= 16)      bonus = 10;
+        else if (reg->abilities[1] >= 13) bonus = 5;
         break;
     case 2: /* Cleric: WIS */
-        if (reg[0x2B] >= 16)      bonus = 10;
-        else if (reg[0x2B] >= 13) bonus = 5;
+        if (reg->abilities[2] >= 16)      bonus = 10;
+        else if (reg->abilities[2] >= 13) bonus = 5;
         break;
     case 3: /* Thief: DEX */
-        if (reg[0x2C] >= 16)      bonus = 10;
-        else if (reg[0x2C] >= 13) bonus = 5;
+        if (reg->abilities[3] >= 16)      bonus = 10;
+        else if (reg->abilities[3] >= 13) bonus = 5;
         break;
     case 4: /* Dwarf: STR */
-        if (reg[0x29] >= 16)      bonus = 10;
-        else if (reg[0x29] >= 13) bonus = 5;
+        if (reg->abilities[0] >= 16)      bonus = 10;
+        else if (reg->abilities[0] >= 13) bonus = 5;
         break;
     case 5: /* Elf: STR & INT */
-        if (reg[0x29] >= 13 && reg[0x2A] >= 16)      bonus = 10;
-        else if (reg[0x29] >= 13 && reg[0x2A] >= 13) bonus = 5;
+        if (reg->abilities[0] >= 13 && reg->abilities[1] >= 16)      bonus = 10;
+        else if (reg->abilities[0] >= 13 && reg->abilities[1] >= 13) bonus = 5;
         break;
     case 6: /* Halfling: STR & DEX */
-        if (reg[0x29] >= 13 && reg[0x2C] >= 13)      bonus = 10;
-        else if (reg[0x29] >= 13 || reg[0x2C] >= 13) bonus = 5;
+        if (reg->abilities[0] >= 13 && reg->abilities[3] >= 13)      bonus = 10;
+        else if (reg->abilities[0] >= 13 || reg->abilities[3] >= 13) bonus = 5;
         break;
     }
 
@@ -1182,8 +1152,8 @@ u16 ovr15_pick_cull_unit(void)
     u8 reg_idx;
     u8 max_enemy_reg, max_friend_reg;
     u16 max_enemy_cnt, max_friend_cnt;
-    u8 *reg;
-    u8 *u;
+    Region *reg;
+    Unit *u;
     u16 start_idx, i;
     u16 cnt;
 
@@ -1193,13 +1163,13 @@ u16 ovr15_pick_cull_unit(void)
     max_enemy_reg = 0xFF;
 
     for (reg_idx = 0; reg_idx < g_temp_alloc_count; reg_idx++) {
-        reg = (u8 *)g_temp_allocs[reg_idx];
-        cnt = read_u16_le(reg + 0x45);
-        if (reg[0x3F] == 0 && cnt > max_friend_cnt) {
+        reg = g_temp_allocs[reg_idx];
+        cnt = reg->total_units;
+        if (reg->side == 0 && cnt > max_friend_cnt) {
             max_friend_reg = reg_idx;
             max_friend_cnt = cnt;
         }
-        if (reg[0x3F] != 0 && cnt > max_enemy_cnt) {
+        if (reg->side != 0 && cnt > max_enemy_cnt) {
             max_enemy_reg = reg_idx;
             max_enemy_cnt = cnt;
         }
@@ -1209,9 +1179,9 @@ u16 ovr15_pick_cull_unit(void)
         start_idx = ovr17_rand_range((i16)g_unit_count);
         i = start_idx;
         do {
-            u = UNIT_PTR(i);
-            if (u[0x1A] == max_enemy_reg &&
-                !ovr23_tile_in_view(read_i16_le(u + 0), read_i16_le(u + 2))) {
+            u = &g_units[i];
+            if (u->region_idx == max_enemy_reg &&
+                !ovr23_tile_in_view(u->x, u->y)) {
                 return i;
             }
             i++;
@@ -1225,10 +1195,10 @@ u16 ovr15_pick_cull_unit(void)
         start_idx = ovr17_rand_range((i16)g_unit_count);
         i = start_idx;
         do {
-            u = UNIT_PTR(i);
-            if (u[0x1A] == max_friend_reg &&
-                !ovr23_tile_in_view(read_i16_le(u + 0), read_i16_le(u + 2)) &&
-                (u[0x33] & 3U) == 0) {
+            u = &g_units[i];
+            if (u->region_idx == max_friend_reg &&
+                !ovr23_tile_in_view(u->x, u->y) &&
+                (u->order_flags & 3U) == 0) {
                 return i;
             }
             i++;

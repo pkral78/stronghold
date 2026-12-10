@@ -7,43 +7,27 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
-static void write_i16_le(u8 *p, i16 v)
-{
-    u16 u = (u16)v;
-    p[0] = (u8)(u & 0xFFU);
-    p[1] = (u8)(u >> 8);
-}
+#include "endian.h"
 
 /* Computes sight radius of building `tile_def_idx` with elevation
  * scaling and region bonus. */
 i16 ovr34_bldg_sight_radius(i16 tile_def_idx)
 {
-    u8 *td;
+    TileDef *td;
     i16 radius;
     u8 slope;
     u8 owner;
 
-    td = g_tile_defs + (u32)(u16)tile_def_idx * 9U;
-    radius = read_i16_le(&g_bldg_defs[td[0]].props[18]);
-    slope = ovr10_tile_slope_class(read_i16_le(td + 4), read_i16_le(td + 6));
+    td = &g_tile_defs[(u16)tile_def_idx];
+    radius = rd_i16_le(&g_bldg_defs[td->bldg_id].props[18]);
+    slope = ovr10_tile_slope_class(td->x, td->y);
     if (slope == 3) {
         radius = (i16)((radius * 3) >> 1);
     } else if (slope == 4) {
         radius = (i16)(radius << 1);
     }
-    owner = td[2];
-    if (owner != 0xFFU && (((u8 *)g_temp_allocs[owner])[0x5D] & 8U) != 0) {
+    owner = td->region_idx;
+    if (owner != 0xFFU && (g_temp_allocs[owner]->flags & 8U) != 0) {
         radius = (i16)(radius + 5);
     }
     return radius;
@@ -63,8 +47,8 @@ void ovr34_clear_command_mode(void)
     i16 rad;
     u8 utype;
     u8 owner;
-    u8 *u;
-    u8 *td;
+    Unit *u;
+    TileDef *td;
 
     if (!g_units_dirty) {
         return;
@@ -74,8 +58,8 @@ void ovr34_clear_command_mode(void)
     ovr00_fn_0a67(g_map_flags, 0, 0, 0x93, 0x3B, 0xFFF7U);
 
     for (i = 0; i < g_unit_count; i++) {
-        u = (u8 *)g_units + (u32)i * 0x37U;
-        utype = u[0x0D];
+        u = &g_units[i];
+        utype = u->unit_type;
         if (g_unit_defs[utype].stats[0] == 0) {
             if (utype == 3) {
                 rad = 15;
@@ -84,8 +68,8 @@ void ovr34_clear_command_mode(void)
             } else {
                 rad = 5;
             }
-            ux = read_i16_le(u + 0);
-            uy = read_i16_le(u + 2);
+            ux = u->x;
+            uy = u->y;
             x1 = (i16)(ovr24_tile_to_map_x((i16)(ux - rad * 2)) - 2);
             x2 = (i16)(ovr24_tile_to_map_x((i16)(ux + rad * 2)) + 1);
             if (x1 < 0) x1 = 0;
@@ -99,13 +83,13 @@ void ovr34_clear_command_mode(void)
     }
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
-        td = g_tile_defs + (u32)i * 9U;
-        if (read_i16_le(&g_bldg_defs[td[0]].props[18]) != 0) {
-            owner = td[2];
-            if (owner != 0xFFU && ((u8 *)g_temp_allocs[owner])[0x3F] == 0) {
+        td = &g_tile_defs[i];
+        if (rd_i16_le(&g_bldg_defs[td->bldg_id].props[18]) != 0) {
+            owner = td->region_idx;
+            if (owner != 0xFFU && g_temp_allocs[owner]->side == 0) {
                 rad = ovr34_bldg_sight_radius((i16)i);
-                ux = read_i16_le(td + 4);
-                uy = read_i16_le(td + 6);
+                ux = td->x;
+                uy = td->y;
                 x1 = (i16)(ovr24_tile_to_map_x((i16)(ux - rad * 2)) - 2);
                 x2 = (i16)(ovr24_tile_to_map_x((i16)(ux + rad * 2)) + 1);
                 if (x1 < 0) x1 = 0;
@@ -266,7 +250,7 @@ void ovr34_command_region(u8 party)
     void *saved_bg;
     u8 *off_fb;
     RectBuf rect;
-    u8 *u;
+    Unit *u;
 
     if (!g_map_overlay_mode) {
         return;
@@ -277,7 +261,7 @@ void ovr34_command_region(u8 party)
     if (reg_idx == 0xFFU) {
         return;
     }
-    cls = (i8)((u8 *)g_temp_allocs[reg_idx])[0x2F];
+    cls = g_temp_allocs[reg_idx]->char_class;
     if (cls == -1) {
         return;
     }
@@ -287,7 +271,7 @@ void ovr34_command_region(u8 party)
             msg_buf,
             "Define region to command %s loyal to %s.",
             g_class_plural[cls],
-            (char *)g_temp_allocs[reg_idx]
+            g_temp_allocs[reg_idx]->name
         )
     );
 
@@ -392,10 +376,10 @@ void ovr34_command_region(u8 party)
 
                 found = 0;
                 for (i = 0; i < g_unit_count; i++) {
-                    u = (u8 *)g_units + (u32)i * 0x37U;
-                    if (u[0x1A] == reg_idx &&
-                        read_i16_le(u + 0) >= tx1 && read_i16_le(u + 0) <= tx2 &&
-                        read_i16_le(u + 2) >= ty1 && read_i16_le(u + 2) <= ty2) {
+                    u = &g_units[i];
+                    if (u->region_idx == reg_idx &&
+                        u->x >= tx1 && u->x <= tx2 &&
+                        u->y >= ty1 && u->y <= ty2) {
                         found++;
                     }
                 }
@@ -408,7 +392,7 @@ void ovr34_command_region(u8 party)
                         (int)found,
                         g_class_unit_names[cls],
                         ovr41_plural_s(found),
-                        ovr45_fit_text(fit_buf, (char *)g_temp_allocs[reg_idx], g_font, 0x43, 3)
+                        ovr45_fit_text(fit_buf, g_temp_allocs[reg_idx]->name, g_font, 0x43, 3)
                     ),
                     g_screen_fb
                 );
@@ -442,12 +426,12 @@ void ovr34_command_region(u8 party)
             memset(dirty_parties, 0, sizeof(dirty_parties));
             found = 0;
             for (i = 0; i < g_unit_count; i++) {
-                u = (u8 *)g_units + (u32)i * 0x37U;
-                if (u[0x1A] == reg_idx &&
-                    read_i16_le(u + 0) >= tx1 && read_i16_le(u + 0) <= tx2 &&
-                    read_i16_le(u + 2) >= ty1 && read_i16_le(u + 2) <= ty2) {
+                u = &g_units[i];
+                if (u->region_idx == reg_idx &&
+                    u->x >= tx1 && u->x <= tx2 &&
+                    u->y >= ty1 && u->y <= ty2) {
                     if (action < 2U) {
-                        ovr34_set_tile_stance(party, read_i16_le(u + 0), read_i16_le(u + 2));
+                        ovr34_set_tile_stance(party, u->x, u->y);
                     } else {
                         ovr34_apply_unit_cmd((char)action, (i16)i, dirty_parties);
                     }
@@ -520,67 +504,67 @@ cleanup:
 /* Updates the 19-byte stance override entry for `(x, y)` in g_seg11_items. */
 void ovr34_set_tile_stance(u8 party, i16 x, i16 y)
 {
-    u8 rec[19];
+    TileOrderRec rec;
     i16 mx;
     u16 i;
 
     mx = ovr24_tile_to_map_x(x);
     for (i = 0; i < g_seg11_count; i++) {
-        if (ovr24_tile_to_map_x(read_i16_le(&g_seg11_items[i][0])) == mx &&
-            read_i16_le(&g_seg11_items[i][2]) == y) {
-            memcpy(rec, g_seg11_items[i], 19);
+        if (ovr24_tile_to_map_x(g_seg11_items[i].x) == mx &&
+            g_seg11_items[i].y == y) {
+            rec = g_seg11_items[i];
             break;
         }
     }
 
     if (i >= g_seg11_count) {
-        memcpy(rec, g_default_stance, 19);
+        rec = g_default_stance;
     }
 
-    write_i16_le(rec + 0, g_map_seed_y);
-    write_i16_le(rec + 2, g_map_seed_x);
-    rec[4 + party] = (u8)g_party_stance_x[party];
-    rec[9 + party] = (u8)g_party_stance_y[party];
+    rec.x = g_map_seed_y;
+    rec.y = g_map_seed_x;
+    rec.stance_x[party] = g_party_stance_x[party];
+    rec.stance_y[party] = g_party_stance_y[party];
 
     if (i < g_seg11_count) {
         if (i + 1U < g_seg11_count) {
-            memmove(g_seg11_items[i], g_seg11_items[i + 1], (size_t)(g_seg11_count - i - 1U) * 19U);
+            memmove(&g_seg11_items[i], &g_seg11_items[i + 1],
+                    (size_t)(g_seg11_count - i - 1U) * sizeof(TileOrderRec));
         }
         g_seg11_count--;
-        if (memcmp(g_default_stance, rec, 19) == 0) {
+        if (memcmp(&g_default_stance, &rec, sizeof(TileOrderRec)) == 0) {
             return;
         }
     } else {
-        if (memcmp(g_default_stance, rec, 19) == 0) {
+        if (memcmp(&g_default_stance, &rec, sizeof(TileOrderRec)) == 0) {
             return;
         }
         if (g_seg11_count >= 300U) {
-            memmove(g_seg11_items[0], g_seg11_items[1], 299U * 19U);
+            memmove(&g_seg11_items[0], &g_seg11_items[1], 299U * sizeof(TileOrderRec));
             g_seg11_count = 299;
         }
     }
 
-    write_i16_le(rec + 0, mx);
-    write_i16_le(rec + 2, y);
-    memcpy(g_seg11_items[g_seg11_count], rec, 19);
+    rec.x = mx;
+    rec.y = y;
+    g_seg11_items[g_seg11_count] = rec;
     g_seg11_count++;
 }
 
 /* Applies Unassign (2), Ready (3), or Home (4) to `unit_idx`. */
 void ovr34_apply_unit_cmd(char cmd, i16 unit_idx, char *dirty_parties)
 {
-    u8 *u;
+    Unit *u = &g_units[(u16)unit_idx];
 
-    u = (u8 *)g_units + (u32)(u16)unit_idx * 0x37U;
-    u[0x33] &= 0xF8U;
+    u->order_flags &= 0xF8U;
     if (cmd == 3) {
-        u[0x33] |= 1U;
+        u->order_flags |= 1U;
         ovr14_update_unit_order(unit_idx, 0, 0, dirty_parties);
     } else if (cmd == 4) {
-        u[0x33] |= 2U;
-        write_i16_le(u + 4, read_i16_le(u + 0));
-        write_i16_le(u + 6, read_i16_le(u + 2));
-        u[0x33] &= 0xFAU;
+        u->order_flags |= 2U;
+        u->home_x = u->x;
+        u->home_y = u->y;
+        u->order_flags &= 0xFAU;
         ovr14_update_unit_order(unit_idx, 0, 0, dirty_parties);
     }
 }

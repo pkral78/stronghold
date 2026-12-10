@@ -7,16 +7,9 @@
 #include "plat_input.h"
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
 #define MAX_DAT_ENTRIES DAT_MAX_ENTRIES
-
-static void write_u32_le(u8 *p, u32 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)((v >> 8) & 0xFFU);
-    p[2] = (u8)((v >> 16) & 0xFFU);
-    p[3] = (u8)((v >> 24) & 0xFFU);
-}
 
 /* Return next DatEntry slot from preloaded STRONG.DAT directory */
 DatEntry *ovr44_next_dat_entry(void)
@@ -915,12 +908,12 @@ void ovr44_init_dat(char pack_mode)
         for (di = 0; di < g_dat_count; di++) {
             memset(rec, 0, sizeof(rec));
             rec[0] = g_dat_entries[di].flag;
-            write_u32_le(rec + 1, g_dat_entries[di].offset);
-            write_u32_le(rec + 5, g_dat_entries[di].size);
+            wr_u32_le(rec + 1, g_dat_entries[di].offset);
+            wr_u32_le(rec + 5, g_dat_entries[di].size);
             (void)plat_fs_write(g_dat_out_fd, rec, DAT_DISK_RECORD_SIZE);
         }
         (void)plat_fs_seek(g_dat_out_fd, 0, SEEK_SET);
-        write_u32_le(pos_buf, g_dat_write_pos);
+        wr_u32_le(pos_buf, g_dat_write_pos);
         (void)plat_fs_write(g_dat_out_fd, pos_buf, 4U);
         plat_fs_close(g_dat_out_fd);
         g_dat_out_fd = -1;

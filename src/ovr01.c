@@ -9,11 +9,7 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)((u16)p[0] | ((u16)p[1] << 8));
-}
+#include "endian.h"
 
 /*
  * Draw a party slot's mini priority bar under its right-panel stance triangle.
@@ -194,8 +190,8 @@ void ovr01_tick_anim(void)
             if (g_sparkle_frame != 0 && g_sparkle_frame < 5) {
                 rect.x1 = g_sel_ent_x;
                 rect.y1 = g_sel_ent_y;
-                rect.x2 = (i16)(g_sel_ent_x + read_i16_le((const u8 *)g_temp_buf_434 + 5) - 1);
-                rect.y2 = (i16)(g_sel_ent_y + read_i16_le((const u8 *)g_temp_buf_434 + 7) - 1);
+                rect.x2 = (i16)(g_sel_ent_x + rd_i16_le((const u8 *)g_temp_buf_434 + 5) - 1);
+                rect.y2 = (i16)(g_sel_ent_y + rd_i16_le((const u8 *)g_temp_buf_434 + 7) - 1);
                 rect.fb = g_screen_fb;
 
                 ovr08_hide_cursor(&rect);
@@ -610,7 +606,7 @@ void ovr01_redraw_panel(void)
         g_text_y = 0x62;
         ovr02_draw_line(
             ovr45_fit_text(name_buf,
-                           (char *)g_temp_allocs[(u8)g_party_exists[g_active_party]],
+                           g_temp_allocs[(u8)g_party_exists[g_active_party]]->name,
                            g_font, 0x54, 3),
             g_font, 0x13F, 0x0E);
 

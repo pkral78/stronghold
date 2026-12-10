@@ -480,7 +480,7 @@ void ovr09_gen_map(void)
                 ovr09_get_water_mask((i16)(x - 1), y) == 0 &&
                 ovr10_tile_slope_class(x, y) == 2) {
                 obj_id = (x >= 2) ? g_map_objs[(i32)(x - 2) * MAP_H + y] : 0;
-                tile_type = g_tile_defs[(u32)obj_id * 9U];
+                tile_type = g_tile_defs[obj_id].bldg_id;
                 if (g_bldg_defs[tile_type].tile_class < 2 &&
                     ovr10_tile_slope_class(x, y) < 3) {
                     g_map_objs[(i32)(x - 1) * MAP_H + y] = (u16)(ovr17_rand_range(5) + 0x92);
@@ -499,24 +499,24 @@ void ovr09_init_tile_defs(void)
     i16 i;
 
     for (i = 0; i < 0xF8; i++) {
-        g_tile_defs[i * 9]     = (u8)i;
-        g_tile_defs[i * 9 + 1] = 0xFF;
-        g_tile_defs[i * 9 + 2] = 0xFF;
+        g_tile_defs[i].bldg_id    = (u8)i;
+        g_tile_defs[i].condition  = 0xFF;
+        g_tile_defs[i].region_idx = 0xFF;
     }
 }
 
 /* Allocate core world/map/unit tables and build projection tables */
 void ovr09_alloc_world(void)
 {
-    g_tile_defs = (u8 *)ovr17_alloc(0x2A30UL);
-    memset(g_tile_defs, 0, 0x2A30U);
+    g_tile_defs = (TileDef *)ovr17_alloc(1200UL * sizeof(TileDef));
+    memset(g_tile_defs, 0, 1200U * sizeof(TileDef));
     ovr09_init_tile_defs();
     g_tile_def_count = 0xF8;
 
     g_map_objs  = (u16 *)ovr17_alloc(0x4560UL);
     g_map_flags = (u16 *)ovr17_alloc(0x4560UL);
     g_map_elev  = (i8 *)ovr17_alloc(0x22B0UL);
-    g_units     = ovr17_alloc(0x80E8UL);
+    g_units     = (Unit *)ovr17_alloc(600UL * sizeof(Unit));
     g_map_extra = ovr17_alloc(0x6541UL);
 
     ovr09_build_proj_tables();

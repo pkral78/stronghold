@@ -7,33 +7,7 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static u32 read_u32_le(const u8 *p)
-{
-    return (u32)p[0] |
-           ((u32)p[1] << 8) |
-           ((u32)p[2] << 16) |
-           ((u32)p[3] << 24);
-}
-
-static void write_u16_le(u8 *p, u16 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)(v >> 8);
-}
-
-static void write_u32_le(u8 *p, u32 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)((v >> 8) & 0xFFU);
-    p[2] = (u8)((v >> 16) & 0xFFU);
-    p[3] = (u8)((v >> 24) & 0xFFU);
-}
+#include "endian.h"
 
 /* Remap LBM pixel indices (0x50..0x7f <-> 0x80..0xcf) and palette */
 void ovr20_remap_lbm_palette(LbmImage *lbm)
@@ -235,16 +209,16 @@ DatEntry *ovr20_pack_typed(void *buf)
     case 0:
         return (DatEntry *)buf;
     case 1:
-        size = read_u32_le(p + 1) + 9UL;
+        size = rd_u32_le(p + 1) + 9UL;
         break;
     case 2:
-        size = read_u32_le(p + 6) + 14UL;
+        size = rd_u32_le(p + 6) + 14UL;
         break;
     case 3:
-        size = (u32)read_u16_le(p + 5) + 13UL;
+        size = (u32)rd_u16_le(p + 5) + 13UL;
         break;
     case 4:
-        size = read_u32_le(p + 12) + 20UL;
+        size = rd_u32_le(p + 12) + 20UL;
         break;
     case 5:
         break;
@@ -309,27 +283,27 @@ void ovr20_load_sounds(char pack_mode)
                 buf = (u8 *)ovr17_alloc(len + 13UL);
                 g_snd_entries[i] = buf;
                 buf[0] = 3;
-                write_u32_le(buf + 1, 0UL);
-                write_u16_le(buf + 5, (u16)len);
+                wr_u32_le(buf + 1, 0UL);
+                wr_u16_le(buf + 5, (u16)len);
                 if (len >= max_len) {
                     max_len = len + 13UL;
                 }
                 if (ovr17_read_file((i16)fh, buf + 13, len) != 0) {
                     fatal_error(0x20);
                 }
-                write_u16_le(buf + 11, ovr20_voc_sample_rate(hdr[30]));
+                wr_u16_le(buf + 11, ovr20_voc_sample_rate(hdr[30]));
             } else {
                 len = ovr17_get_file_size(g_snd_file_ids[i]);
                 buf = (u8 *)ovr17_alloc(len + 13UL);
                 g_snd_entries[i] = buf;
                 buf[0] = 3;
-                write_u32_le(buf + 1, 0UL);
-                write_u16_le(buf + 5, (u16)len);
+                wr_u32_le(buf + 1, 0UL);
+                wr_u16_le(buf + 5, (u16)len);
                 fh = ovr17_open_file(g_snd_file_ids[i]);
                 if (ovr17_read_file((i16)fh, buf + 13, len) != 0) {
                     fatal_error(0x20);
                 }
-                write_u16_le(buf + 11, 0);
+                wr_u16_le(buf + 11, 0);
             }
             ovr17_close_file((i16)fh);
             g_snd_entries[i] = ovr20_pack_typed(g_snd_entries[i]);

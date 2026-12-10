@@ -9,44 +9,11 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
-#define UNIT_AT(idx) ((u8 *)g_units + (u32)(u16)(idx) * 0x37U)
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
-static u32 read_u32_le(const u8 *p)
-{
-    return (u32)p[0] |
-           ((u32)p[1] << 8) |
-           ((u32)p[2] << 16) |
-           ((u32)p[3] << 24);
-}
-
-static void write_u16_le(u8 *p, u16 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)(v >> 8);
-}
-
-static void write_u32_le(u8 *p, u32 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)((v >> 8) & 0xFFU);
-    p[2] = (u8)((v >> 16) & 0xFFU);
-    p[3] = (u8)((v >> 24) & 0xFFU);
-}
-
-static u16 udef_w3c(const UnitDef *d) { return read_u16_le(d->extra + 0x10); }
-static u16 udef_w3e(const UnitDef *d) { return read_u16_le(d->extra + 0x12); }
-static u16 udef_w40(const UnitDef *d) { return read_u16_le(d->extra + 0x14); }
+static u16 udef_w3c(const UnitDef *d) { return rd_u16_le(d->extra + 0x10); }
+static u16 udef_w3e(const UnitDef *d) { return rd_u16_le(d->extra + 0x12); }
+static u16 udef_w40(const UnitDef *d) { return rd_u16_le(d->extra + 0x14); }
 
 static const i16 s_lunge_dx[4] = { 54, 39, 29, 16 };
 
@@ -83,8 +50,8 @@ char *ovr41_plural_s_alt(i16 count)
 /* Check a unit's XP against g_xp_tables and apply level-up + rolled HP gain. */
 void ovr41_level_up_unit(void *unit)
 {
-    u8 *u = (u8 *)unit;
-    u8 cls = g_unit_defs[u[0x0D]].extra[0x1A];
+    Unit *u = (Unit *)unit;
+    u8 cls = g_unit_defs[u->unit_type].extra[0x1A];
     u32 next_xp;
     u8 hp_gain;
 
@@ -92,31 +59,31 @@ void ovr41_level_up_unit(void *unit)
         cls = 0;
     }
 
-    next_xp = g_xp_tables[cls][u[0x0F]];
+    next_xp = g_xp_tables[cls][u->level];
     if (next_xp == 0UL) {
-        write_u32_le(u + 0x10, g_xp_tables[cls][u[0x0F] - 1] + 1UL);
-    } else if (read_u32_le(u + 0x10) >= next_xp) {
-        write_u32_le(u + 0x10, next_xp + 1UL);
-        u[0x0F]++;
+        u->xp = g_xp_tables[cls][u->level - 1] + 1UL;
+    } else if (u->xp >= next_xp) {
+        u->xp = next_xp + 1UL;
+        u->level++;
         hp_gain = ovr15_roll_level_hp(u);
-        u[0x31] = (u8)(u[0x31] + hp_gain);
-        u[0x32] = (u8)(u[0x32] + hp_gain);
+        u->cur_hp = (u8)(u->cur_hp + hp_gain);
+        u->max_hp = (u8)(u->max_hp + hp_gain);
     }
 }
 
 /* Award XP to killer for defeating count members of victim's unit. */
 void ovr41_award_kill_xp(void *victim, u8 count, void *killer)
 {
-    u8 *k = (u8 *)killer;
+    Unit *k = (Unit *)killer;
     u32 xp;
 
     if (count == 0) {
         return;
     }
-    if ((i8)g_unit_defs[k[0x0D]].extra[0x1A] != -1) {
+    if ((i8)g_unit_defs[k->unit_type].extra[0x1A] != -1) {
         xp = ovr41_get_monster_xp(victim) * (u32)count;
         xp = ovr15_apply_prime_req_xp(k, xp);
-        write_u32_le(k + 0x10, read_u32_le(k + 0x10) + xp);
+        k->xp += xp;
         ovr41_level_up_unit(k);
     }
 }
@@ -125,13 +92,13 @@ void ovr41_award_kill_xp(void *victim, u8 count, void *killer)
 void ovr41_dec_unit_count(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    u8 *u = e->unit;
+    Unit *u = e->unit;
 
     if (g_debug_flag) {
         printf("kill 4\r");
     }
-    if (u[0x0E] != 0) {
-        u[0x0E]--;
+    if (u->count != 0) {
+        u->count--;
     }
     g_combat_dirty = 1;
 }
@@ -149,14 +116,14 @@ void ovr41_dec_if_active(void *ent)
 void ovr41_inc_unit_count(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    e->unit[0x0E]++;
+    e->unit->count++;
 }
 
 /* Remove display entity ent_idx from g_entities[], fixing target indices & grid. */
 void ovr41_remove_entity(i16 ent_idx, i16 flag)
 {
     DisplayEntity *e = &g_entities[ent_idx];
-    u8 *u = e->unit;
+    Unit *u = e->unit;
     i16 unit_idx = e->unit_idx;
     u8 still_present = 0;
     i16 i;
@@ -184,11 +151,11 @@ void ovr41_remove_entity(i16 ent_idx, i16 flag)
     g_entity_count--;
 
     if (flag && !still_present &&
-        read_i16_le(u + 2) == g_map_seed_x &&
-        (u16)(g_map_seed_y - 2) <= read_u16_le(u + 0)) {
-        write_u16_le(u + 8, read_u16_le(u + 4));
-        write_u16_le(u + 10, read_u16_le(u + 6));
-        ovr14_on_unit_exit_view(u, u[0x0C]);
+        u->y == g_map_seed_x &&
+        (u16)(g_map_seed_y - 2) <= (u16)u->x) {
+        u->dest_x = u->home_x;
+        u->dest_y = u->home_y;
+        ovr14_on_unit_exit_view(u, u->move_dir);
     }
 }
 
@@ -200,7 +167,7 @@ char *ovr41_party_class_name(u8 party, i16 singular)
     if (g_party_exists[party] == -1) {
         return "";
     }
-    cls = ((u8 *)g_temp_allocs[(u8)g_party_exists[party]])[0x2F];
+    cls = (u8)g_temp_allocs[(u8)g_party_exists[party]]->char_class;
     return singular ? g_class_singular[cls] : g_class_plural[cls];
 }
 
@@ -227,7 +194,7 @@ void ovr41_update_party_ui(u8 party)
     }
 
     for (i = 0; i < (i16)g_entity_count; i++) {
-        if ((i8)g_entities[i].unit[0x1A] == reg_id) {
+        if ((i8)g_entities[i].unit->region_idx == reg_id) {
             count++;
         }
     }
@@ -239,7 +206,7 @@ void ovr41_update_party_ui(u8 party)
             "The %d unit%s loyal to %s %s %d%% recruiting, %d%% training, and %d%% building.",
             (int)count,
             ovr41_plural_s(count),
-            (char *)g_temp_allocs[(u8)reg_id],
+            g_temp_allocs[(u8)reg_id]->name,
             ovr41_is_or_are(count),
             (int)recruit, (int)train, (int)build),
         g_screen_fb);
@@ -271,7 +238,7 @@ void ovr41_debug_draw_grids(void)
 u8 ovr41_kill_entity(void *killer, void *victim)
 {
     DisplayEntity *v = (DisplayEntity *)victim;
-    u8 *vu = v->unit;
+    Unit *vu = v->unit;
     UnitDef *vd = v->unit_def;
 
     if (v->state == 2) {
@@ -285,7 +252,7 @@ u8 ovr41_kill_entity(void *killer, void *victim)
         }
     }
 
-    if (vu[0x0E] == 0 || (vu[0x0E] % 16U) == 1U ||
+    if (vu->count == 0 || (vu->count % 16U) == 1U ||
         (v->status_flags & 0x0AE4U) != 0 ||
         (udef_w3e(vd) & 4U) != 0) {
         v->cur_hp = 0;
@@ -300,7 +267,7 @@ u8 ovr41_kill_entity(void *killer, void *victim)
     }
 
     ovr12_reset_ent_anim(v);
-    ovr25_on_unit_casualty(UNIT_AT(v->unit_idx)[0x1A]);
+    ovr25_on_unit_casualty(g_units[(u16)v->unit_idx].region_idx);
 
     if ((v->status_flags & 0x0AE4U) == 0) {
         ovr41_dec_unit_count(v);
@@ -444,7 +411,7 @@ u8 ovr41_try_turn_undead(void *ent)
     }
 
     roll = ovr21_roll_dice(2, 6);
-    if (roll < ovr41_turn_undead_target(target_hd, e->unit[0x0F])) {
+    if (roll < ovr41_turn_undead_target(target_hd, e->unit->level)) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg_buf, "%s fails to turn.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf))),
@@ -453,8 +420,8 @@ u8 ovr41_try_turn_undead(void *ent)
         return 1;
     }
 
-    budget = (i16)ovr41_turn_undead_roll(target_hd, e->unit[0x0F]);
-    destroys = ovr41_turn_undead_destroys(target_hd, e->unit[0x0F]);
+    budget = (i16)ovr41_turn_undead_roll(target_hd, e->unit->level);
+    destroys = ovr41_turn_undead_destroys(target_hd, e->unit->level);
     turned_cnt = 0;
 
     for (i = 0; i < (i16)g_entity_count && budget != 0; i++) {
@@ -463,10 +430,10 @@ u8 ovr41_try_turn_undead(void *ent)
             cand->side != e->side &&
             (cand->status_flags & 4U) == 0 &&
             cand->state == 0 &&
-            (turned_cnt == 0 || (i16)cand->unit[0x0F] <= budget) &&
+            (turned_cnt == 0 || (i16)cand->unit->level <= budget) &&
             cand->unit_def->extra[0x16] <= target_hd) {
 
-            members = ((cand->status_flags & 0x0AE4U) == 0) ? cand->unit[0x0E] : 1;
+            members = ((cand->status_flags & 0x0AE4U) == 0) ? cand->unit->count : 1;
             while (members != 0 && budget != 0) {
                 if (!destroys) {
                     ovr41_dec_if_active(cand);
@@ -481,10 +448,10 @@ u8 ovr41_try_turn_undead(void *ent)
                     ovr41_kill_entity(e, cand);
                 }
                 turned_cnt++;
-                if (budget < (i16)cand->unit[0x0F]) {
+                if (budget < (i16)cand->unit->level) {
                     budget = 0;
                 } else {
-                    budget = (i16)(budget - (i16)cand->unit[0x0F]);
+                    budget = (i16)(budget - (i16)cand->unit->level);
                 }
                 members--;
             }
@@ -526,11 +493,11 @@ void ovr41_debug_add_gold(i16 step)
 
     tile_idx = g_map_objs[(i32)(g_map_seed_y - 1) * 60 + g_map_seed_x];
     if (tile_idx > 247U) {
-        bldg = (u8)(g_tile_defs[(u32)tile_idx * 9U] + (u8)step);
+        bldg = (u8)(g_tile_defs[tile_idx].bldg_id + (u8)step);
         if (bldg > 247U) {
             bldg = 0;
         }
-        g_tile_defs[(u32)tile_idx * 9U] = bldg;
+        g_tile_defs[tile_idx].bldg_id = bldg;
         ovr10_redraw_minimap();
         ovr02_show_msg_vga(
             ovr17_vsprintf_ret(buf, "Building %d %s.", (int)bldg, g_bldg_defs[bldg].name));
@@ -542,19 +509,19 @@ void ovr41_debug_spawn_all(void)
 {
     char buf[80];
     u16 i;
-    u8 *u;
+    Unit *u;
 
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_AT(i);
-        if (read_u16_le(u + 0) >= (u16)(g_map_seed_y - 2) &&
-            read_u16_le(u + 0) <= (u16)(g_map_seed_y + 1) &&
-            read_i16_le(u + 2) == g_map_seed_x) {
-            u[0x0D]++;
-            if (u[0x0D] > 41) {
-                u[0x0D] = 0;
+        u = &g_units[i];
+        if ((u16)u->x >= (u16)(g_map_seed_y - 2) &&
+            (u16)u->x <= (u16)(g_map_seed_y + 1) &&
+            u->y == g_map_seed_x) {
+            u->unit_type++;
+            if (u->unit_type > 41) {
+                u->unit_type = 0;
             }
             ovr02_show_msg_vga(
-                ovr17_vsprintf_ret(buf, "Enemy %s.", g_unit_defs[u[0x0D]].name));
+                ovr17_vsprintf_ret(buf, "Enemy %s.", g_unit_defs[u->unit_type].name));
         }
     }
     g_msg_active = 0;
@@ -994,11 +961,11 @@ void ovr41_cast_cure_spell(void *caster, i16 target_idx)
     }
 
     c->status_flags &= (u16)~0x0008U;
-    if (c->unit[0x0F] < 8) {
+    if (c->unit->level < 8) {
         tier = 0;
-    } else if (c->unit[0x0F] < 10) {
+    } else if (c->unit->level < 10) {
         tier = 1;
-    } else if (c->unit[0x0F] < 12) {
+    } else if (c->unit->level < 12) {
         tier = 2;
     } else {
         tier = 3;
@@ -1096,7 +1063,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     }
 
     if (dmg != 0 && (udef_w40(ad) & 8U) != 0) {
-        dmg = (i16)(dmg + (i16)ovr12_get_stat_mod(a->unit[0x1A], 0));
+        dmg = (i16)(dmg + (i16)ovr12_get_stat_mod(a->unit->region_idx, 0));
         if (dmg < 1) {
             dmg = 1;
         }
@@ -1146,20 +1113,20 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
 
     /* Blast spore disease */
     if (!killed && (udef_w3e(ad) & 4U) != 0) {
-        if (!ovr27_saving_throw(t, 0) && (read_u16_le(t->unit + 0x14) & 1U) == 0) {
+        if (!ovr27_saving_throw(t, 0) && (t->unit->status_flags & 1U) == 0) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg, "%s infects %s with blast spore disease.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
                                    ovr12_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
             ovr11_play_sound_pan(5, 0, (u16)ovr11_screen_x_to_pan(&t->x));
-            write_u16_le(t->unit + 0x14, (u16)(read_u16_le(t->unit + 0x14) | 1U));
+            t->unit->status_flags |= 1U;
         }
     }
 
     /* Single energy drain */
     if (!killed && (udef_w3e(ad) & 0x0400U) != 0 &&
-        ovr17_rand_range((i16)a->unit[0x0E]) == 0) {
+        ovr17_rand_range((i16)a->unit->count) == 0) {
         if (ovr27_drain_levels(a, t, 1)) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg, "%s drains all energy from %s.",
@@ -1177,7 +1144,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
 
     /* Double energy drain */
     if (!killed && (udef_w3e(ad) & 0x0800U) != 0 &&
-        ovr17_rand_range((i16)a->unit[0x0E]) == 0) {
+        ovr17_rand_range((i16)a->unit->count) == 0) {
         if (ovr27_drain_levels(a, t, 2)) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg, "%s drains all energy from %s.",
@@ -1216,16 +1183,16 @@ void ovr41_debug_reveal_map(void)
 /* Return XP value for defeating a single member of unit. */
 u32 ovr41_get_monster_xp(void *unit)
 {
-    u8 *u = (u8 *)unit;
-    u8 uid = u[0x0D];
+    Unit *u = (Unit *)unit;
+    u8 uid = u->unit_type;
     UnitDef *def = &g_unit_defs[uid];
     u8 lv;
 
     if ((i8)def->extra[0x1A] == -1) {
-        return (u32)read_u16_le(def->extra + 0x1C);
+        return (u32)rd_u16_le(def->extra + 0x1C);
     }
 
-    lv = u[0x0F];
+    lv = u->level;
     if (lv < 22) {
         return (u32)s_hd_xp_table[lv];
     }

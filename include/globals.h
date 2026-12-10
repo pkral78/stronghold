@@ -8,16 +8,6 @@
  * Offsets in comments refer to the original STRONG.EXE layout.
  */
 
-/* Current 19-byte tile-order record (must remain packed/contiguous for SAVE.000) */
-typedef struct PACKED {
-    i16 x;            /* +0x00 (DGROUP 0x9074) */
-    i16 y;            /* +0x02 (DGROUP 0x9076) */
-    i8  stance_x[5];  /* +0x04 (DGROUP 0x9078) */
-    i8  stance_y[5];  /* +0x09 (DGROUP 0x907d) */
-    u8  priority[5];  /* +0x0e (DGROUP 0x9082) */
-} TileOrderRec;
-STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
-
 extern u8       g_compass_dir;         /* DGROUP 0x00d8 */
 extern u8       g_msg_active;          /* DGROUP 0x00d9 */
 extern i16      g_party_bar_y[5];      /* DGROUP 0x00da */
@@ -105,7 +95,7 @@ extern u8       g_in_menu;             /* DGROUP 0x0844 */
 extern u8       g_fx_suppress_845;     /* DGROUP 0x0845 */
 extern i8       g_bldg_filter_type;    /* DGROUP 0x0862 */
 extern i8       g_bldg_filter_reg;     /* DGROUP 0x0863 */
-extern u8       g_default_stance[19];  /* DGROUP 0x086e */
+extern TileOrderRec g_default_stance;    /* DGROUP 0x086e */
 extern u16      g_seg11_count;         /* DGROUP 0x0881 */
 extern u16      g_seg11_cur_idx;       /* DGROUP 0x0883 */
 extern i8       g_dir_dx[4];           /* DGROUP 0x0885 */
@@ -175,7 +165,7 @@ extern u32      g_msg_start_tick;      /* DGROUP 0x898a */
 extern i16      g_sub_err;             /* DGROUP 0x898e */
 extern u8       g_hud_dirty;           /* DGROUP 0x8990 */
 extern i32      g_state_8991;          /* DGROUP 0x8991..0x8994 (common fund) */
-extern u8      *g_tile_defs;           /* DGROUP 0x8995 */
+extern TileDef *g_tile_defs;           /* DGROUP 0x8995 */
 extern u16      g_tile_def_count;      /* DGROUP 0x8999 */
 extern i16      g_map_seed_x;          /* DGROUP 0x899d */
 extern i16      g_map_seed_y;          /* DGROUP 0x899f */
@@ -279,7 +269,7 @@ extern TileOrderRec g_cur_stance;      /* DGROUP 0x9074..0x9086 (19-byte tile or
 #define g_party_priority (g_cur_stance.priority)
 extern u16       g_anim_table_count;   /* DGROUP 0x9088 */
 extern AnimTable *g_anim_tables;       /* DGROUP 0x908a */
-extern void     *g_units;              /* DGROUP 0x908e */
+extern Unit     *g_units;              /* DGROUP 0x908e */
 extern AnimTable *g_fx_anim_table;     /* DGROUP 0x9092 */
 extern u8        g_world_flag_9096;    /* DGROUP 0x9096 */
 extern u16       g_unit_count;         /* DGROUP 0x9097 */
@@ -362,7 +352,7 @@ extern void           *g_snd_entries[138];            /* seg[9] */
 extern DisplayEntity   g_entities[24];                /* seg[10] */
 extern u8              g_ent_grid_air[10][105];       /* seg[10] */
 extern u8              g_ent_grid_gnd[10][105];       /* seg[10] */
-extern u8              g_seg11_items[300][19];        /* seg[11] */
+extern TileOrderRec    g_seg11_items[300];            /* seg[11] */
 extern u8              g_bldg_hdr[270];               /* seg[12] */
 extern BldgDef         g_bldg_defs[248];              /* seg[12] */
 extern UnitDef         g_unit_defs[42];               /* seg[12] */
@@ -376,7 +366,7 @@ extern u32             g_file_sizes[544];             /* seg[13] */
 extern u32             g_file_pos[544];               /* seg[13] */
 extern u32             g_file_aux[544];               /* seg[13] */
 extern int             g_file_handles[544];           /* seg[13] */
-extern void           *g_temp_allocs[80];             /* seg[14] */
+extern Region         *g_temp_allocs[80];             /* seg[14] */
 extern i16             g_snd_file_ids[138];           /* seg[15] */
 extern i16             g_snd_is_voc[138];             /* seg[15] */
 extern u32             g_xp_tables[7][37];            /* seg[16] */

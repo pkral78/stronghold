@@ -11,34 +11,7 @@
 #include "plat_video.h"
 #include "plat_input.h"
 
-#define REG_PTR(idx)  ((u8 *)g_temp_allocs[(u8)(idx)])
-#define TILE_PTR(idx) ((u8 *)g_tile_defs + (u32)(idx) * 9U)
-#define UNIT_PTR(idx) ((u8 *)g_units + (u32)(idx) * 0x37U)
 #define COMMON_FUND   (g_state_8991)
-
-static i16 rd_i16(const u8 *p)
-{
-    u16 v = (u16)((u16)p[0] | ((u16)p[1] << 8));
-    return (i16)v;
-}
-
-static u16 rd_u16(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static u32 rd_u32(const u8 *p)
-{
-    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
-}
-
-static void wr_u32(u8 *p, u32 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)((v >> 8) & 0xFFU);
-    p[2] = (u8)((v >> 16) & 0xFFU);
-    p[3] = (u8)((v >> 24) & 0xFFU);
-}
 
 typedef struct {
     u8    group_id;
@@ -141,15 +114,15 @@ static u8 s_band_counts[7] = { 12, 12, 12, 12, 9, 8, 8 };
 void ovr21_reset_kingdom_ui(void)
 {
     int i;
-    u8 *reg;
+    Region *reg;
 
     for (i = 0; i < 5; i++) {
         g_party_exists[i] = -1;
     }
     for (i = 0; i < (int)g_temp_alloc_count; i++) {
-        reg = REG_PTR(i);
-        if (reg[0x3D] != 0 && (i8)reg[0x89] != -1) {
-            g_party_exists[reg[0x89]] = (i8)i;
+        reg = g_temp_allocs[i];
+        if (reg->is_active != 0 && (i8)reg->party_idx != -1) {
+            g_party_exists[reg->party_idx] = (i8)i;
         }
     }
 }
@@ -214,7 +187,7 @@ u8 ovr21_roll_dice(i16 num, i16 sides)
  * ------------------------------------------------------------------------- */
 void ovr21_roll_lord_stats(void *reg)
 {
-    u8 *r = (u8 *)reg;
+    Region *r = (Region *)reg;
     u8 i;
     u8 val;
 
@@ -223,9 +196,9 @@ void ovr21_roll_lord_stats(void *reg)
         if (val > 18) {
             val = 18;
         }
-        r[0x29 + i] = val;
+        r->abilities[i] = val;
     }
-    r[0x28] |= 0x20;
+    r->sheet_flags |= 0x20;
 }
 
 /* -------------------------------------------------------------------------
@@ -249,9 +222,9 @@ char *ovr21_ordinal_suffix(u8 n)
  * ------------------------------------------------------------------------- */
 u8 ovr21_capped_lord_lvl(void *reg)
 {
-    u8 *r = (u8 *)reg;
-    u8 cls = r[0x2F];
-    u8 lvl = r[0x30];
+    Region *r = (Region *)reg;
+    u8 cls = (u8)r->char_class;
+    u8 lvl = r->level;
 
     if (cls == 4 && lvl > 12) return 12;
     if (cls == 5 && lvl > 10) return 10;
@@ -265,9 +238,9 @@ u8 ovr21_capped_lord_lvl(void *reg)
  * ------------------------------------------------------------------------- */
 u8 ovr21_lord_has_rank(void *reg)
 {
-    u8 *r = (u8 *)reg;
-    u8 cls = r[0x2F];
-    u8 lvl = r[0x30];
+    Region *r = (Region *)reg;
+    u8 cls = (u8)r->char_class;
+    u8 lvl = r->level;
 
     if (cls == 4 && lvl >= 12) return 1;
     if (cls == 5 && lvl >= 10) return 1;
@@ -281,9 +254,9 @@ u8 ovr21_lord_has_rank(void *reg)
  * ------------------------------------------------------------------------- */
 char ovr21_lord_rank_letter(void *reg)
 {
-    u8 *r = (u8 *)reg;
-    u8 cls = r[0x2F];
-    u8 lvl = r[0x30];
+    Region *r = (Region *)reg;
+    u8 cls = (u8)r->char_class;
+    u8 lvl = r->level;
 
     if (cls == 4 && lvl >= 12) return (char)(lvl + '7');
     if (cls == 5 && lvl >= 10) return (char)(lvl + '9');
@@ -297,36 +270,36 @@ char ovr21_lord_rank_letter(void *reg)
  * ------------------------------------------------------------------------- */
 char *ovr21_get_lord_title(void *reg)
 {
-    u8 *r = (u8 *)reg;
-    i8 cls = (i8)r[0x2F];
+    Region *r = (Region *)reg;
+    i8 cls = r->char_class;
 
     if (cls == -1) {
         return "";
     }
-    if (r[0x86] == 0) {
-        if (r[0x30] < 9 && (cls != 6 || r[0x30] < 8)) {
+    if (r->castle_rank == 0) {
+        if (r->level < 9 && (cls != 6 || r->level < 8)) {
             return "";
         }
-        return s_class_titles[(u8)cls][r[0x34]];
+        return s_class_titles[(u8)cls][r->gender];
     }
-    return g_castle_titles[r[0x86]][r[0x34]];
+    return g_castle_titles[r->castle_rank][r->gender];
 }
 
 /* -------------------------------------------------------------------------
  * ovr21_get_popularity
- * Average popularity (reg+0x84) across all active player regions.
+ * Average popularity (reg->morale) across all active player regions.
  * ------------------------------------------------------------------------- */
 u16 ovr21_get_popularity(void)
 {
     u16 sum = 0;
     u8 count = 0;
     int i;
-    u8 *r;
+    Region *r;
 
     for (i = 0; i < (int)g_temp_alloc_count; i++) {
-        r = REG_PTR(i);
-        if (r[0x3D] != 0 && r[0x3F] == 0) {
-            sum = (u16)(sum + (u16)r[0x84]);
+        r = g_temp_allocs[i];
+        if (r->is_active != 0 && r->side == 0) {
+            sum = (u16)(sum + (u16)r->morale);
             count++;
         }
     }
@@ -365,10 +338,10 @@ void ovr21_draw_rjust_col(char *str, i16 right_x, u8 color)
  * ------------------------------------------------------------------------- */
 void ovr21_draw_lord_sheet(void *reg)
 {
-    u8 *r = (u8 *)reg;
+    Region *r = (Region *)reg;
     char buf2[120];
     char buf1[120];
-    u8 flags = r[0x28];
+    u8 flags = r->sheet_flags;
     u8 preg;
     i16 title_w;
     int i;
@@ -380,7 +353,7 @@ void ovr21_draw_lord_sheet(void *reg)
             g_text_x = 0x15;
             g_text_y = (u16)y;
             ovr02_draw_clipped(s_stat_names[i], g_font_2, 222, 0xE0);
-            ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)r[0x29 + i]), 0x33);
+            ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)r->abilities[i]), 0x33);
             y += 10;
         }
     }
@@ -392,17 +365,17 @@ void ovr21_draw_lord_sheet(void *reg)
         ovr02_draw_clipped(
             ovr17_vsprintf_ret(buf2, "%s%s, ",
                                ovr21_get_lord_title(r),
-                               ovr45_fit_text(buf1, (char *)r, g_font_2, (i16)(125 - title_w), 3)),
+                               ovr45_fit_text(buf1, r->name, g_font_2, (i16)(125 - title_w), 3)),
             g_font_2, 222, 0x50);
     }
 
     if ((flags & 4) != 0) {
-        ovr02_draw_clipped(ovr17_fmt_temp("%s ", s_align_names[r[0x33]]),
+        ovr02_draw_clipped(ovr17_fmt_temp("%s ", s_align_names[r->alignment]),
                            g_font_2, 222, 0x50);
     }
 
     if ((flags & 1) != 0) {
-        ovr02_draw_clipped(ovr17_fmt_temp("%s", g_class_names[r[0x2F]]),
+        ovr02_draw_clipped(ovr17_fmt_temp("%s", g_class_names[(u8)r->char_class]),
                            g_font_2, 222, 0x50);
     }
 
@@ -412,31 +385,31 @@ void ovr21_draw_lord_sheet(void *reg)
 
         g_text_x = 0x37;
         ovr02_draw_clipped("Population", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)rd_i16(r + 0x4D)), 0x7D);
+        ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)(i16)r->population), 0x7D);
 
         g_text_x = 0x82;
-        ovr22_init_region_ai(r[0x51]);
+        ovr22_init_region_ai(r->self_idx);
         ovr02_draw_clipped("Food prod.", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)rd_u16(r + 0x4F)), 0xDC);
+        ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)r->food_prod), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x82;
         ovr02_draw_clipped("Food stored", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr21_fmt_commas(buf2, rd_u32(r + 0x60)), 0xDC);
+        ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)r->food_stored), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
         ovr02_draw_clipped("Housing", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)rd_i16(r + 0x5B)), 0x7D);
+        ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)(i16)r->housing), 0x7D);
 
         g_text_x = 0x82;
         ovr02_draw_clipped("Food storage", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr21_fmt_commas(buf2, rd_u32(r + 0x7E)), 0xDC);
+        ovr21_draw_rjust(ovr21_fmt_commas(buf2, r->granary_cap), 0xDC);
 
         g_text_y = (u16)(g_text_y + 15U);
-        if (rd_i16(r + 0xA0) != 0) {
+        if (r->max_trade != 0) {
             g_text_x = 0x37;
-            trade_amt = rd_i16(r + 0xA2);
+            trade_amt = r->last_trade;
             if (trade_amt < 0) {
                 ovr02_draw_clipped("Food sold", g_font_2, 222, 0xE0);
                 ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)(i32)(-(int)trade_amt)), 0x7D);
@@ -446,28 +419,28 @@ void ovr21_draw_lord_sheet(void *reg)
             }
             g_text_x = 0x82;
             ovr02_draw_clipped("Max. trade", g_font_2, 222, 0xE0);
-            ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)(i32)rd_i16(r + 0xA0)), 0xDC);
+            ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)(i32)r->max_trade), 0xDC);
         }
 
         g_text_y = (u16)(g_text_y + 15U);
         g_text_x = 0x37;
         ovr02_draw_clipped("Income", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr21_fmt_commas(buf1, (u32)(i32)rd_i16(r + 0x54)), 0xDC);
+        ovr21_draw_rjust(ovr21_fmt_commas(buf1, (u32)(i32)r->income), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
         ovr02_draw_clipped("Gold", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr21_fmt_commas(buf1, rd_u32(r + 0x56)), 0xDC);
+        ovr21_draw_rjust(ovr21_fmt_commas(buf1, (u32)r->gold), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
         ovr02_draw_clipped("Vault storage", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr21_fmt_commas(buf1, rd_u32(r + 0x8A)), 0xDC);
+        ovr21_draw_rjust(ovr21_fmt_commas(buf1, r->vault_cap), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
         ovr02_draw_clipped("Fund Access", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr21_fmt_commas(buf2, ovr45_get_region_fund(r[0x51])), 0xDC);
+        ovr21_draw_rjust(ovr21_fmt_commas(buf2, ovr45_get_region_fund(r->self_idx)), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
@@ -476,7 +449,7 @@ void ovr21_draw_lord_sheet(void *reg)
 
         preg = ovr21_find_player_region();
         g_text_y = (u16)(g_text_y + 15U);
-        if (r[0x86] != 0 && preg != 0xFF && REG_PTR(preg)[0x86] < 9) {
+        if (r->castle_rank != 0 && preg != 0xFF && g_temp_allocs[preg]->castle_rank < 9) {
             ovr21_draw_rjust_col("popularity", 0x7D, 0xE0);
             ovr21_draw_rjust_col("city blocks", 0xDC, 0xE0);
 
@@ -502,12 +475,12 @@ void ovr21_draw_lord_sheet(void *reg)
  * ------------------------------------------------------------------------- */
 i16 ovr21_can_raise_stat(u8 stat_idx, void *reg)
 {
-    u8 *r = (u8 *)reg;
+    Region *r = (Region *)reg;
     u8 i;
 
-    if (r[0x29 + stat_idx] < 18) {
+    if (r->abilities[stat_idx] < 18) {
         for (i = 0; i < 3; i++) {
-            if (r[0x29 + i] > 10 && stat_idx != i) {
+            if (r->abilities[i] > 10 && stat_idx != i) {
                 return 1;
             }
         }
@@ -521,14 +494,14 @@ i16 ovr21_can_raise_stat(u8 stat_idx, void *reg)
  * ------------------------------------------------------------------------- */
 i16 ovr21_adjust_stats_ui(void *reg)
 {
-    u8 *r = (u8 *)reg;
+    Region *r = (Region *)reg;
     char *items[4];
     u8 choice;
     u8 nitems;
     u8 stat_map[4];
     u8 chosen_up;
     u8 i;
-    u8 cls = r[0x2F];
+    u8 cls = (u8)r->char_class;
 
     for (;;) {
         memset(items, 0, sizeof(items));
@@ -564,7 +537,7 @@ i16 ovr21_adjust_stats_ui(void *reg)
         items[0] = "Cancel";
         nitems = 1;
         for (i = 0; i < 3; i++) {
-            if (r[0x29 + i] > 10 && chosen_up != i) {
+            if (r->abilities[i] > 10 && chosen_up != i) {
                 stat_map[nitems] = i;
                 items[nitems] = s_stat_names[i];
                 nitems++;
@@ -575,8 +548,8 @@ i16 ovr21_adjust_stats_ui(void *reg)
             return 0;
         }
         if (choice != 1) {
-            r[0x29 + chosen_up]++;
-            r[0x29 + stat_map[choice - 1]] = (u8)(r[0x29 + stat_map[choice - 1]] - 2U);
+            r->abilities[chosen_up]++;
+            r->abilities[stat_map[choice - 1]] = (u8)(r->abilities[stat_map[choice - 1]] - 2U);
             ovr21_enter_card_mode();
             ovr21_draw_lord_sheet(r);
         }
@@ -589,7 +562,7 @@ i16 ovr21_adjust_stats_ui(void *reg)
  * ------------------------------------------------------------------------- */
 i16 ovr21_pick_alignment_ui(void *reg)
 {
-    u8 *r = (u8 *)reg;
+    Region *r = (Region *)reg;
     u8 choice;
     u8 confirm;
 
@@ -599,8 +572,8 @@ i16 ovr21_pick_alignment_ui(void *reg)
         if (choice == 0) {
             return 0;
         }
-        r[0x33] = (u8)(choice - 1);
-        r[0x28] |= 4;
+        r->alignment = (u8)(choice - 1);
+        r->sheet_flags |= 4;
         if (g_world_flag_90e5 != 0) {
             return 1;
         }
@@ -619,13 +592,13 @@ i16 ovr21_pick_alignment_ui(void *reg)
  * ------------------------------------------------------------------------- */
 i16 ovr21_pick_gender_ui(void *reg)
 {
-    u8 *r = (u8 *)reg;
+    Region *r = (Region *)reg;
     u8 choice;
 
     ovr33_card_msg("Male or female?");
     choice = ovr28_run_menu(s_sex_names, 2, NULL, 0);
     if (choice != 0) {
-        r[0x34] = (u8)(choice - 1);
+        r->gender = (u8)(choice - 1);
     }
     return (choice != 0) ? 1 : 0;
 }
@@ -651,22 +624,22 @@ i8 ovr21_wisdom_save_mod(u8 stat_val)
  * ------------------------------------------------------------------------- */
 void ovr21_roll_lord_hp(void *reg)
 {
-    u8 *r = (u8 *)reg;
+    Region *r = (Region *)reg;
     int total = 0;
     int i;
     int roll;
 
-    for (i = 0; i < (int)r[0x30]; i++) {
-        roll = (int)ovr17_rand_range((u16)s_hd_by_class[r[0x2F]]) +
-               (int)ovr21_wisdom_save_mod(r[0x2D]) + 1;
+    for (i = 0; i < (int)r->level; i++) {
+        roll = (int)ovr17_rand_range((u16)s_hd_by_class[(u8)r->char_class]) +
+               (int)ovr21_wisdom_save_mod(r->abilities[4]) + 1;
         if (roll < 1) {
             roll = 1;
         }
         total += roll;
     }
-    r[0x31] = (u8)total;
-    r[0x32] = (u8)total;
-    r[0x28] |= 0x10;
+    r->cur_hp = (u8)total;
+    r->max_hp = (u8)total;
+    r->sheet_flags |= 0x10;
 }
 
 /* -------------------------------------------------------------------------
@@ -702,7 +675,7 @@ void *ovr21_create_lord(void)
     u8 codes[12];
     char *items[11];
     char msg_buf[80];
-    u8 *reg;
+    Region *reg;
     int i;
     int nitems;
     u16 choice;
@@ -710,12 +683,12 @@ void *ovr21_create_lord(void)
 
     ovr11_purge_sound(1);
     ovr13_refresh_minimap_2d();
-    reg = (u8 *)ovr17_alloc(0xAEU);
+    reg = (Region *)ovr17_alloc(sizeof(Region));
 
     do {
         for (;;) {
-            memset(reg, 0, 0xAE);
-            reg[0x51] = 0xFF;
+            memset(reg, 0, sizeof(Region));
+            reg->self_idx = 0xFF;
 
             for (;;) {
                 if (g_state_4a12 == 0U) {
@@ -739,15 +712,15 @@ void *ovr21_create_lord(void)
                 }
 
                 codes[nitems] = 6;
-                items[nitems] = (reg[0x2D] >= 9) ? g_class_names[4] : NULL;
+                items[nitems] = (reg->abilities[4] >= 9) ? g_class_names[4] : NULL;
                 nitems++;
 
                 codes[nitems] = 7;
-                items[nitems] = (reg[0x2A] >= 9) ? g_class_names[5] : NULL;
+                items[nitems] = (reg->abilities[1] >= 9) ? g_class_names[5] : NULL;
                 nitems++;
 
                 codes[nitems] = 8;
-                items[nitems] = (reg[0x2D] >= 9 && reg[0x2C] >= 9) ? g_class_names[6] : NULL;
+                items[nitems] = (reg->abilities[4] >= 9 && reg->abilities[3] >= 9) ? g_class_names[6] : NULL;
                 nitems++;
 
                 ovr33_card_msg("Reroll ability scores, or select the character's class.");
@@ -767,27 +740,27 @@ void *ovr21_create_lord(void)
 
             choice--;
             if (g_difficulty < 2) {
-                reg[0x5D] |= 4;
+                reg->flags |= 4;
             } else {
-                reg[0x5D] |= 6;
+                reg->flags |= 6;
             }
 
-            reg[0x2F] = (u8)(choice - 1);
-            reg[0x3E] = ovr21_class_to_unit_type(reg[0x2F]);
-            reg[0x30] = 6;
-            wr_u32(reg + 0x35, g_xp_tables[reg[0x2F]][reg[0x30] - 1]);
-            reg[0x28] |= 8;
-            reg[0x28] |= 1;
+            reg->char_class = (i8)(choice - 1);
+            reg->unit_type = ovr21_class_to_unit_type((u8)reg->char_class);
+            reg->level = 6;
+            reg->xp = g_xp_tables[(u8)reg->char_class][reg->level - 1];
+            reg->sheet_flags |= 8;
+            reg->sheet_flags |= 1;
 
             if (g_difficulty == 1) {
-                wr_u32(reg + 0x56, 500U);
+                reg->gold = 500;
             } else if (g_difficulty == 2) {
-                wr_u32(reg + 0x56, 300U);
+                reg->gold = 300;
             } else {
-                wr_u32(reg + 0x56, 100U);
+                reg->gold = 100;
             }
-            reg[0x85] = 7;
-            reg[0x89] = 0xFF;
+            reg->ai_build_grp = 7;
+            reg->party_idx = 0xFF;
 
             ovr21_draw_lord_sheet(reg);
             if (!ovr21_adjust_stats_ui(reg)) {
@@ -821,15 +794,15 @@ void *ovr21_create_lord(void)
                         }
 
                         ovr33_card_msg("");
-                        strncpy((char *)reg, name_in, 0x27);
-                        reg[0x27] = '\0';
+                        strncpy(reg->name, name_in, 0x27);
+                        reg->name[0x27] = '\0';
                         ovr17_free(name_in);
 
-                        ovr33_card_msg(ovr17_vsprintf_ret(msg_buf, "Keep %s.", (char *)reg));
+                        ovr33_card_msg(ovr17_vsprintf_ret(msg_buf, "Keep %s.", reg->name));
                         choice = (u16)ovr28_run_menu(s_keep_disc, 2, NULL, 0);
                         if (choice != 0) {
                             if (choice != 2) {
-                                reg[0x28] |= 2;
+                                reg->sheet_flags |= 2;
                                 ovr21_enter_card_mode();
                                 ovr21_draw_lord_sheet(reg);
                                 g_state_4a12 = 0U;
@@ -885,7 +858,7 @@ void ovr21_click_lord_row(u8 reg_idx)
 void ovr21_overview(void)
 {
     int i;
-    u8 *reg;
+    Region *reg;
     u16 choice;
 
     ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
@@ -898,12 +871,12 @@ void ovr21_overview(void)
     g_vga_fb = g_screen_fb;
 
     for (i = 0; i < (int)g_temp_alloc_count; i++) {
-        reg = REG_PTR(i);
-        if (reg[0x3D] != 0 &&
-            rd_i16(reg + 0x39) == g_map_seed_y &&
-            rd_i16(reg + 0x3B) == g_map_seed_x) {
+        reg = g_temp_allocs[i];
+        if (reg->is_active != 0 &&
+            reg->castle_x == g_map_seed_y &&
+            reg->castle_y == g_map_seed_x) {
             if (g_debug_level_up != 0) {
-                wr_u32(reg + 0x56, rd_u32(reg + 0x56) + 10000U);
+                reg->gold = (i32)((u32)reg->gold + 10000U);
                 g_debug_level_up = 0;
             }
             ovr21_show_leader((u8)i);
@@ -919,14 +892,14 @@ void ovr21_overview(void)
             ovr41_redraw_all();
             return;
         }
-        reg = (u8 *)ovr21_create_lord();
+        reg = (Region *)ovr21_create_lord();
         if (reg == NULL) {
             ovr33_close_card();
             ovr41_redraw_all();
             return;
         }
         i = 0;
-        while (i < (int)g_temp_alloc_count && REG_PTR(i)[0x28] != 0) {
+        while (i < (int)g_temp_alloc_count && g_temp_allocs[i]->sheet_flags != 0) {
             i++;
         }
         if (i < (int)g_temp_alloc_count) {
@@ -939,20 +912,20 @@ void ovr21_overview(void)
             g_world_flag_90e4 = (u8)(g_temp_alloc_count + 1);
             g_temp_alloc_count = g_world_flag_90e4;
         }
-        reg[0x28] |= 0x40;
-        reg[0x51] = (u8)(g_world_flag_90e4 - 1);
+        reg->sheet_flags |= 0x40;
+        reg->self_idx = (u8)(g_world_flag_90e4 - 1);
         g_temp_allocs[g_world_flag_90e4 - 1] = reg;
         if (g_world_flag_90e5 == 0) {
-            reg[0x86] = 1;
+            reg->castle_rank = 1;
         }
         g_world_flag_90e5++;
     } else {
         ovr21_enter_card_mode();
-        reg = REG_PTR(g_world_flag_90e4 - 1);
+        reg = g_temp_allocs[g_world_flag_90e4 - 1];
         ovr21_draw_lord_sheet(reg);
     }
 
-    ovr33_card_msg(ovr17_fmt_temp("Place %s here.", (char *)reg));
+    ovr33_card_msg(ovr17_fmt_temp("Place %s here.", reg->name));
     choice = (u16)ovr28_run_menu(s_place_cont, 2, NULL, 0);
     if (choice == 1) {
         if (g_world_flag_90e5 == 1) {
@@ -969,7 +942,7 @@ void ovr21_overview(void)
 
 /* -------------------------------------------------------------------------
  * ovr21_find_player_region
- * Return region index of the primary player stronghold (reg+0x86 != 0),
+ * Return region index of the primary player stronghold (reg->castle_rank != 0),
  * or 0xFF if none exists.
  * ------------------------------------------------------------------------- */
 u8 ovr21_find_player_region(void)
@@ -977,7 +950,7 @@ u8 ovr21_find_player_region(void)
     u8 i;
 
     for (i = 0; i < g_temp_alloc_count; i++) {
-        if (REG_PTR(i)[0x86] != 0) {
+        if (g_temp_allocs[i]->castle_rank != 0) {
             return i;
         }
     }
@@ -991,12 +964,12 @@ u8 ovr21_find_player_region(void)
 u8 ovr21_find_next_leader(u8 cur_reg)
 {
     u8 preg = ovr21_find_player_region();
-    u8 side = REG_PTR(cur_reg)[0x3F];
+    u8 side = g_temp_allocs[cur_reg]->side;
     u8 i = cur_reg;
 
     do {
         if (i < g_temp_alloc_count && i != preg && i != cur_reg &&
-            REG_PTR(i)[0x3D] != 0 && REG_PTR(i)[0x3F] == side) {
+            g_temp_allocs[i]->is_active != 0 && g_temp_allocs[i]->side == side) {
             return i;
         }
         i++;
@@ -1021,7 +994,7 @@ void ovr21_show_leader(u8 reg_idx)
     u8 stay;
     u8 choice;
     u8 codes[10];
-    u8 *reg;
+    Region *reg;
     u8 custom_prompt;
     u8 preg;
     u16 pop;
@@ -1038,10 +1011,10 @@ void ovr21_show_leader(u8 reg_idx)
 
     do {
         ovr21_enter_card_mode();
-        reg = REG_PTR(reg_idx);
-        if (reg[0x3F] == 0) {
-            g_map_seed_y = rd_i16(reg + 0x39);
-            g_map_seed_x = rd_i16(reg + 0x3B);
+        reg = g_temp_allocs[reg_idx];
+        if (reg->side == 0) {
+            g_map_seed_y = reg->castle_x;
+            g_map_seed_x = reg->castle_y;
         } else {
             g_map_seed_y = g_saved_map_y;
             g_map_seed_x = g_saved_map_x;
@@ -1061,11 +1034,11 @@ void ovr21_show_leader(u8 reg_idx)
                 if ((u8)g_state_6a88 == 0) {
                     ovr17_vsprintf_ret(prompt_buf, "Year %d. %s",
                                        (int)(g_world_state_91e4 + 1),
-                                       s_align_desc[reg[0x33]]);
+                                       s_align_desc[reg->alignment]);
                 } else {
                     ovr17_vsprintf_ret(prompt_buf, "Year %d. This leader %s",
                                        (int)(g_world_state_91e4 + 1),
-                                       s_align_win[reg[0x33]]);
+                                       s_align_win[reg->alignment]);
                 }
             } else {
                 prompt_buf[0] = '\0';
@@ -1073,22 +1046,22 @@ void ovr21_show_leader(u8 reg_idx)
         }
 
         nitems = 0;
-        if (reg[0x3F] == 0 && preg != 0xFF && preg != reg_idx) {
-            items[nitems] = g_castle_titles[REG_PTR(preg)[0x86]][REG_PTR(preg)[0x34]];
+        if (reg->side == 0 && preg != 0xFF && preg != reg_idx) {
+            items[nitems] = g_castle_titles[g_temp_allocs[preg]->castle_rank][g_temp_allocs[preg]->gender];
         } else {
             items[nitems] = NULL;
         }
         codes[nitems++] = 2;
 
-        if (reg[0x3F] == 0 && ovr21_find_next_leader(reg_idx) != 0xFF) {
+        if (reg->side == 0 && ovr21_find_next_leader(reg_idx) != 0xFF) {
             items[nitems] = "Next Leader";
         } else {
             items[nitems] = NULL;
         }
         codes[nitems++] = 3;
 
-        if (reg[0x3F] == 0) {
-            if ((reg[0x5D] & 2) == 0) {
+        if (reg->side == 0) {
+            if ((reg->flags & 2) == 0) {
                 items[nitems] = "Auto-build    \x7f";
             } else {
                 items[nitems] = "Auto-build";
@@ -1102,7 +1075,7 @@ void ovr21_show_leader(u8 reg_idx)
             codes[nitems++] = 5;
         }
 
-        if (reg[0x3F] == 0 && preg == reg_idx) {
+        if (reg->side == 0 && preg == reg_idx) {
             items[nitems] = "Total Census";
             codes[nitems++] = 6;
 
@@ -1116,7 +1089,7 @@ void ovr21_show_leader(u8 reg_idx)
         items[nitems] = "Done";
         codes[nitems++] = 1;
 
-        if (reg[0x3F] == 0 && played_snd == 0) {
+        if (reg->side == 0 && played_snd == 0) {
             if ((int)ovr37_needed_popularity() <= (int)pop) {
                 g_menu_open_snd = 0x41;
             } else if ((int)pop <= 30) {
@@ -1176,8 +1149,8 @@ void ovr21_show_leader(u8 reg_idx)
             break;
 
         case 8:
-            reg[0x5D] ^= 2;
-            if ((reg[0x5D] & 2) == 0) {
+            reg->flags ^= 2;
+            if ((reg->flags & 2) == 0) {
                 ovr17_vsprintf_ret(prompt_buf, "%s will now build homes automatically.",
                                    ovr15_format_lord_name(name_buf, reg));
             } else {
@@ -1256,24 +1229,24 @@ void ovr21_count_units_band(char reg_idx, u8 min_lvl, u8 max_lvl,
                             i16 *out_units, i16 *out_pop)
 {
     u16 i;
-    u8 *u;
+    Unit *u;
 
     *out_units = 0;
     *out_pop = 0;
 
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_PTR(i);
+        u = &g_units[i];
         if ((i8)reg_idx == -1) {
-            if (g_unit_defs[u[0x0D]].stats[0] == 0 &&
-                u[0x0F] >= min_lvl && u[0x0F] <= max_lvl) {
+            if (g_unit_defs[u->unit_type].stats[0] == 0 &&
+                u->level >= min_lvl && u->level <= max_lvl) {
                 (*out_units)++;
-                *out_pop = (i16)(*out_pop + (i16)u[0x0E]);
+                *out_pop = (i16)(*out_pop + (i16)u->count);
             }
         } else {
-            if (u[0x1A] == (u8)reg_idx &&
-                u[0x0F] >= min_lvl && u[0x0F] <= max_lvl) {
+            if (u->region_idx == (u8)reg_idx &&
+                u->level >= min_lvl && u->level <= max_lvl) {
                 (*out_units)++;
-                *out_pop = (i16)(*out_pop + (i16)u[0x0E]);
+                *out_pop = (i16)(*out_pop + (i16)u->count);
             }
         }
     }
@@ -1289,7 +1262,7 @@ i16 ovr21_count_bldg_group(char reg_idx, u8 grp,
 {
     i16 total = 0;
     u16 i;
-    u8 *td;
+    TileDef *td;
     u8 bid;
     u8 tier;
 
@@ -1302,10 +1275,10 @@ i16 ovr21_count_bldg_group(char reg_idx, u8 grp,
     *bl3 = 0;
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
-        td = TILE_PTR(i);
+        td = &g_tile_defs[i];
         if ((i8)reg_idx == -1) {
-            if (td[2] != 0xFF && REG_PTR(td[2])[0x3F] == 0) {
-                bid = td[0];
+            if (td->region_idx != 0xFF && g_temp_allocs[td->region_idx]->side == 0) {
+                bid = td->bldg_id;
                 if (g_bldg_defs[bid].props[23] == grp) {
                     total++;
                     tier = g_bldg_defs[bid].props[21];
@@ -1315,8 +1288,8 @@ i16 ovr21_count_bldg_group(char reg_idx, u8 grp,
                 }
             }
         } else {
-            if (td[2] == (u8)reg_idx) {
-                bid = td[0];
+            if (td->region_idx == (u8)reg_idx) {
+                bid = td->bldg_id;
                 if (g_bldg_defs[bid].props[23] == grp) {
                     total++;
                     tier = g_bldg_defs[bid].props[21];
@@ -1362,7 +1335,7 @@ void ovr21_show_property(u8 reg_idx)
     i16 btot, b1, b2, b3;
     int base;
     int i;
-    u8 *reg;
+    Region *reg;
 
     for (i = 0; i < 5; i++) {
         items[i] = s_prop_fixed[i];
@@ -1388,11 +1361,11 @@ void ovr21_show_property(u8 reg_idx)
             if (reg_idx == 0xFF) {
                 ovr02_draw_clipped("All property.", g_font_2, 222, 0x50);
             } else {
-                reg = REG_PTR(reg_idx);
+                reg = g_temp_allocs[reg_idx];
                 ovr02_draw_clipped(
                     ovr17_vsprintf_ret(hdr_buf, "Buildings belonging to %s%s",
                                        ovr21_get_lord_title(reg),
-                                       ovr45_fit_text(num_buf, (char *)reg, g_font_2, 105, 3)),
+                                       ovr45_fit_text(num_buf, reg->name, g_font_2, 105, 3)),
                     g_font_2, 222, 0x50);
             }
 
@@ -1498,7 +1471,7 @@ void ovr21_highlight_property(char reg_idx, i16 grp)
             ovr02_show_msg_vga(
                 ovr17_vsprintf_ret(msg_buf,
                                    "The damaged structures belonging to %s the %s are highlighted in red.",
-                                   (char *)REG_PTR((u8)reg_idx),
+                                   g_temp_allocs[(u8)reg_idx]->name,
                                    ovr22_get_region_class_name((u8)reg_idx)));
         }
     } else {
@@ -1517,7 +1490,7 @@ void ovr21_highlight_property(char reg_idx, i16 grp)
                     ovr17_vsprintf_ret(msg_buf,
                                        "The %s belonging to %s the %s are highlighted in red.",
                                        s_prop_groups[i].label,
-                                       (char *)REG_PTR((u8)reg_idx),
+                                       g_temp_allocs[(u8)reg_idx]->name,
                                        ovr22_get_region_class_name((u8)reg_idx)));
             }
         }
@@ -1543,16 +1516,16 @@ void ovr21_show_census(u8 reg_idx)
     i16 u_cnt;
     i16 pop_cnt;
     i16 w;
-    u8 *reg;
+    Region *reg;
     char *band_lbl;
 
     is_demi = 0;
     if (reg_idx == 0xFF) {
         nbands = 12;
-    } else if ((i8)REG_PTR(reg_idx)[0x2F] == -1) {
+    } else if (g_temp_allocs[reg_idx]->char_class == -1) {
         nbands = 12;
     } else {
-        u8 cls = REG_PTR(reg_idx)[0x2F];
+        u8 cls = (u8)g_temp_allocs[reg_idx]->char_class;
         nbands = s_band_counts[cls];
         if (cls > 3) {
             is_demi = 1;
@@ -1567,7 +1540,7 @@ void ovr21_show_census(u8 reg_idx)
         if (i < 5 || is_demi == 0) {
             items[nitems] = s_std_bands[i];
         } else {
-            u8 cls = REG_PTR(reg_idx)[0x2F];
+            u8 cls = (u8)g_temp_allocs[reg_idx]->char_class;
             items[nitems] = s_demi_bands[cls - 4][i - 5];
         }
         nitems++;
@@ -1587,12 +1560,12 @@ void ovr21_show_census(u8 reg_idx)
             if (reg_idx == 0xFF) {
                 ovr02_draw_clipped("Total population.", g_font_2, 222, 0x50);
             } else {
-                reg = REG_PTR(reg_idx);
+                reg = g_temp_allocs[reg_idx];
                 ovr02_draw_clipped(
                     ovr17_vsprintf_ret(line_buf, "%s population, loyal to %s%s",
-                                       g_class_names[reg[0x2F]],
+                                       g_class_names[(u8)reg->char_class],
                                        ovr21_get_lord_title(reg),
-                                       ovr45_fit_text(fit_buf, (char *)reg, g_font_2, 75, 3)),
+                                       ovr45_fit_text(fit_buf, reg->name, g_font_2, 75, 3)),
                     g_font_2, 222, 0x50);
             }
 
@@ -1610,7 +1583,7 @@ void ovr21_show_census(u8 reg_idx)
                 if (i < 5 || is_demi == 0) {
                     band_lbl = s_std_bands[i];
                 } else {
-                    u8 cls = REG_PTR(reg_idx)[0x2F];
+                    u8 cls = (u8)g_temp_allocs[reg_idx]->char_class;
                     band_lbl = s_demi_bands[cls - 4][i - 5];
                 }
                 ovr02_draw_clipped(band_lbl, g_font_2, 319, 0xE0);
@@ -1682,7 +1655,7 @@ void ovr21_highlight_census(char reg_idx, i16 band, char *label)
             ovr02_show_msg_vga(
                 ovr17_vsprintf_ret(msg_buf,
                                    "All units loyal to %s the %s are displayed.",
-                                   (char *)REG_PTR((u8)reg_idx),
+                                   g_temp_allocs[(u8)reg_idx]->name,
                                    ovr22_get_region_class_name((u8)reg_idx)));
         }
     } else if ((i8)reg_idx == -1) {
@@ -1693,7 +1666,7 @@ void ovr21_highlight_census(char reg_idx, i16 band, char *label)
             ovr17_vsprintf_ret(msg_buf,
                                "Only units of %s loyal to %s the %s are displayed.",
                                label,
-                               (char *)REG_PTR((u8)reg_idx),
+                               g_temp_allocs[(u8)reg_idx]->name,
                                ovr22_get_region_class_name((u8)reg_idx)));
     }
     plat_video_present();

@@ -5,22 +5,11 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
-#define UNIT_PTR(i) ((u8 *)g_units + (u32)(u16)(i) * 0x37U)
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
-static u16 udef_w3c(const UnitDef *d) { return read_u16_le(d->extra + 0x10); }
-static u16 udef_w3e(const UnitDef *d) { return read_u16_le(d->extra + 0x12); }
-static u16 udef_w40(const UnitDef *d) { return read_u16_le(d->extra + 0x14); }
+static u16 udef_w3c(const UnitDef *d) { return rd_u16_le(d->extra + 0x10); }
+static u16 udef_w3e(const UnitDef *d) { return rd_u16_le(d->extra + 0x12); }
+static u16 udef_w40(const UnitDef *d) { return rd_u16_le(d->extra + 0x14); }
 
 static u8   ovr49_find_spell_target(void *ent, u8 *out_id);
 static u8   ovr49_find_melee_target(void *ent, u8 *out_id);
@@ -50,11 +39,11 @@ static u8 ovr49_find_spell_target(void *ent_p, u8 *out_id)
 
     if (e->facing == 0) {
         step_x = 1;
-        x_start = (i16)((((i16)(i8)def->stats[0x1E] + read_i16_le(spec + 0x17) + e->x) >> 1) - 1);
+        x_start = (i16)((((i16)(i8)def->stats[0x1E] + rd_i16_le(spec + 0x17) + e->x) >> 1) - 1);
         x_end = (i16)(x_start + (((i16)(i8)def->stats[0x1F] - (i16)(i8)def->stats[0x1E]) >> 1));
     } else {
         step_x = -1;
-        x_start = (i16)((((-read_i16_le(spec + 0x17) - (i16)(i8)def->stats[0x1E]) + e->x) >> 1) + 1);
+        x_start = (i16)((((-rd_i16_le(spec + 0x17) - (i16)(i8)def->stats[0x1E]) + e->x) >> 1) + 1);
         x_end = (i16)(x_start - (((i16)(i8)def->stats[0x1F] - (i16)(i8)def->stats[0x1E]) >> 1));
     }
     if (x_start < 0) x_start = 0;
@@ -116,11 +105,11 @@ static u8 ovr49_find_melee_target(void *ent_p, u8 *out_id)
 
     if (e->facing == 0) {
         step_x = 1;
-        x_start = (i16)((((i16)(i8)def->stats[0x1B] + read_i16_le(spec + 0x17) + e->x) >> 1) - 1);
+        x_start = (i16)((((i16)(i8)def->stats[0x1B] + rd_i16_le(spec + 0x17) + e->x) >> 1) - 1);
         x_end = (i16)(x_start + (((i16)(i8)def->stats[0x1C] - (i16)(i8)def->stats[0x1B]) >> 1));
     } else {
         step_x = -1;
-        x_start = (i16)((((-read_i16_le(spec + 0x17) - (i16)(i8)def->stats[0x1B]) + e->x) >> 1) + 1);
+        x_start = (i16)((((-rd_i16_le(spec + 0x17) - (i16)(i8)def->stats[0x1B]) + e->x) >> 1) + 1);
         x_end = (i16)(x_start - (((i16)(i8)def->stats[0x1C] - (i16)(i8)def->stats[0x1B]) >> 1));
     }
     if (x_start < 0) x_start = 0;
@@ -170,8 +159,8 @@ u8 ovr49_ent_collides(void *ent_p)
     if (row < 0) row = 0;
     if (row > 7) row = 7;
 
-    x1 = (i16)((e->x - read_i16_le(spec + 0x17)) >> 1);
-    x2 = (i16)((e->x + read_i16_le(spec + 0x17)) >> 1);
+    x1 = (i16)((e->x - rd_i16_le(spec + 0x17)) >> 1);
+    x2 = (i16)((e->x + rd_i16_le(spec + 0x17)) >> 1);
     if (x1 < 0) x1 = 0;
     if (x2 < 0) x2 = 0;
     if (x1 > 0x68) x1 = 0x68;
@@ -333,7 +322,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 6;
-        } else if ((udef_w3c(def) & 1U) != 0 && e->unit[0x0F] >= 2 &&
+        } else if ((udef_w3c(def) & 1U) != 0 && e->unit->level >= 2 &&
                    ovr27_roll_cast_stat(e, 2) &&
                    ovr12_find_heal_target(e, &tid, (char)ent_idx)) {
             e->action_state = 3;
@@ -383,7 +372,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
             }
         } else if (e->y <= 0x14 && ovr17_rand_range(0x20) == 0 &&
                    (udef_w3c(def) & 0x4000U) != 0 && e->action_state != 4 &&
-                   e->unit[0x18] != 0) {
+                   e->unit->in_combat != 0) {
             e->action_state = 4;
             e->frame_num = 0;
             ovr11_play_sound_pan(0x32, 0, (u16)ovr11_screen_x_to_pan(&e->x));
@@ -502,8 +491,8 @@ void ovr49_mark_ent_grid(u8 ent_id, void *ent_p)
     if (row < 0) row = 0;
     if (row > 7) row = 7;
 
-    x1 = (i16)((e->x - read_i16_le(spec + 0x17)) >> 1);
-    x2 = (i16)((e->x + read_i16_le(spec + 0x17)) >> 1);
+    x1 = (i16)((e->x - rd_i16_le(spec + 0x17)) >> 1);
+    x2 = (i16)((e->x + rd_i16_le(spec + 0x17)) >> 1);
     if (x1 < 0) x1 = 0;
     if (x2 < 0) x2 = 0;
     if (x1 > 0x68) x1 = 0x68;
@@ -725,18 +714,18 @@ void ovr49_render_entities(void)
 
         moved = 1;
         if (e->dy > 0) {
-            e->y = (i16)(e->y + read_i16_le(spec + 0x11));
+            e->y = (i16)(e->y + rd_i16_le(spec + 0x11));
         } else if (e->dy < 0) {
-            e->y = (i16)(e->y - read_i16_le(spec + 0x11));
+            e->y = (i16)(e->y - rd_i16_le(spec + 0x11));
         } else {
             moved = 0;
         }
 
         if (e->y > 0x14) {
             if (e->dy > 0) {
-                e->y = (i16)(e->y + read_i16_le(spec + 0x11));
+                e->y = (i16)(e->y + rd_i16_le(spec + 0x11));
             } else if (e->dy < 0) {
-                e->y = (i16)(e->y - read_i16_le(spec + 0x11));
+                e->y = (i16)(e->y - rd_i16_le(spec + 0x11));
             }
         }
 
@@ -762,7 +751,7 @@ void ovr49_render_entities(void)
 
         if (ovr49_is_fleeing(e) && e->y >= 0 &&
             (e->x < 0 || e->x >= 0xD3 ||
-             (u16)(e->screen_y - read_i16_le(frame + 9)) >= 0x96U)) {
+             (u16)(e->screen_y - rd_i16_le(frame + 9)) >= 0x96U)) {
             e->flee_state = 2;
         } else if (e->is_flying == 0 && ovr49_col_blocked(e->x)) {
             e->x = old_x;
@@ -877,14 +866,14 @@ void ovr49_render_entities(void)
             if ((e->status_flags & 100U) != 0) {
                 u8 st = e->action_timer;
                 e->action_timer--;
-                ovr06_blit(g_ui_strip_8b65[st & 3U], sx, (i16)(sy - read_i16_le(spec + 0x0D)),
+                ovr06_blit(g_ui_strip_8b65[st & 3U], sx, (i16)(sy - rd_i16_le(spec + 0x0D)),
                            &clip, 0x10, 0);
             }
         } else if (e->state == 1) {
             if ((udef_w40(e->unit_def) & 2U) == 0) {
                 ovr06_blit(frame + 6, sx, sy, &clip, 0x10, (char)e->facing);
                 ovr06_blit(g_ui_strip_8b65[e->action_timer & 3U], sx,
-                           (i16)(sy - read_i16_le(spec + 0x0D)),
+                           (i16)(sy - rd_i16_le(spec + 0x0D)),
                            &clip, 0x10, 0);
                 if (e->action_timer == 0) {
                     e->state = 0;
@@ -968,9 +957,9 @@ void ovr49_render_entities(void)
                 e->spell_id = 0;
                 e->proj_y = (u8)((i8)spec[0x15] + (i8)sy);
                 if (e->facing == 0) {
-                    e->proj_x = (i16)(sx + read_i16_le(spec + 0x13));
+                    e->proj_x = (i16)(sx + rd_i16_le(spec + 0x13));
                 } else {
-                    e->proj_x = (i16)(sx - read_i16_le(spec + 0x13));
+                    e->proj_x = (i16)(sx - rd_i16_le(spec + 0x13));
                 }
                 e->proj_facing = e->facing;
             } else if (e->atk_mode == 0 && (udef_w3c(e->unit_def) & 8U) == 0) {
@@ -979,7 +968,7 @@ void ovr49_render_entities(void)
             } else if (e->atk_mode == 3) {
                 DisplayEntity *te = &g_entities[tid - 1];
                 if (ovr12_ent_facing_other(e, te) && (te->status_flags & 0x0800U) == 0) {
-                    if ((read_u16_le(te->unit + 0x14) & 2U) == 0 ||
+                    if ((te->unit->status_flags & 2U) == 0 ||
                         ovr17_rand_range(2) != 0 ||
                         (e->status_flags & 0x0800U) == 0) {
                         ovr41_dec_if_active(te);
@@ -1122,8 +1111,8 @@ void ovr49_render_entities(void)
 
     /* Clean up depleted in-view units that have no remaining display entities */
     for (uidx = (i16)((i16)g_unit_count - 1); uidx >= 0; uidx--) {
-        u8 *u = UNIT_PTR(uidx);
-        if (u[0x0E] == 0 && ovr23_tile_in_view(read_i16_le(u + 0), read_i16_le(u + 2))) {
+        Unit *u = &g_units[(u16)uidx];
+        if (u->count == 0 && ovr23_tile_in_view(u->x, u->y)) {
             for (i = (i16)((i16)g_entity_count - 1); i >= 0; i--) {
                 if (g_entities[i].unit_idx == uidx) {
                     break;

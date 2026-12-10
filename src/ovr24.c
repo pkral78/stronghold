@@ -6,33 +6,9 @@
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
 #define MAP_W        148
-#define UNIT_STRIDE  55U
-
-#define UNIT_PTR(i)  ((u8 *)g_units + (u32)(u16)(i) * UNIT_STRIDE)
-#define REG_PTR(i)   ((u8 *)g_temp_allocs[(i)])
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
-static void write_u16_le(u8 *p, u16 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)(v >> 8);
-}
-
-static void write_i16_le(u8 *p, i16 v)
-{
-    write_u16_le(p, (u16)v);
-}
 
 /* Snaps tile X coordinate to its 4-tile sector center. */
 i16 ovr24_tile_to_map_x(i16 x)
@@ -40,29 +16,29 @@ i16 ovr24_tile_to_map_x(i16 x)
     return (i16)((x + 2) & ~3);
 }
 
-/* Recomputes the in-combat flag (unit +0x18) for every unit pair sharing a tile. */
+/* Recomputes the in_combat flag for every unit pair sharing a tile. */
 void ovr24_reset_world_sim(void)
 {
     u16 i, j;
 
     for (i = 0; i < g_unit_count; i++) {
-        UNIT_PTR(i)[0x18] = 0;
+        g_units[i].in_combat = 0;
     }
 
     for (i = 0; i < g_unit_count; i++) {
-        u8 *u = UNIT_PTR(i);
-        if (u[0x18] == 0) {
-            u8 side = g_unit_defs[u[0x0D]].stats[0];
-            i16 xm = ovr24_tile_to_map_x(read_i16_le(u + 0x00));
-            i16 uy = read_i16_le(u + 0x02);
+        Unit *u = &g_units[i];
+        if (u->in_combat == 0) {
+            u8 side = g_unit_defs[u->unit_type].stats[0];
+            i16 xm = ovr24_tile_to_map_x(u->x);
+            i16 uy = u->y;
 
             for (j = 0; j < g_unit_count; j++) {
-                u8 *u2 = UNIT_PTR(j);
-                if (read_i16_le(u2 + 0x02) == uy &&
-                    g_unit_defs[u2[0x0D]].stats[0] != side &&
-                    ovr24_tile_to_map_x(read_i16_le(u2 + 0x00)) == xm) {
-                    u[0x18] = 1;
-                    u2[0x18] = 1;
+                Unit *u2 = &g_units[j];
+                if (u2->y == uy &&
+                    g_unit_defs[u2->unit_type].stats[0] != side &&
+                    ovr24_tile_to_map_x(u2->x) == xm) {
+                    u->in_combat = 1;
+                    u2->in_combat = 1;
                     break;
                 }
             }
@@ -73,13 +49,13 @@ void ovr24_reset_world_sim(void)
 /* Computes an off-screen combat rating for world unit `unit_idx`. */
 i8 ovr24_unit_combat_rating(i16 unit_idx)
 {
-    u8 *u = UNIT_PTR(unit_idx);
+    Unit *u = &g_units[(u16)unit_idx];
     i8 rating;
 
-    rating = (i8)((i8)u[0x0F] +
+    rating = (i8)((i8)u->level +
                   ovr12_get_unit_weapon_bonus(u) +
-                  (i8)g_unit_defs[u[0x0D]].extra[22] +
-                  (i8)g_unit_defs[u[0x0D]].extra[24] +
+                  (i8)g_unit_defs[u->unit_type].extra[22] +
+                  (i8)g_unit_defs[u->unit_type].extra[24] +
                   9 -
                   ovr33_calc_ac(u));
     if (rating < 0) {
@@ -101,11 +77,11 @@ void ovr24_resolve_tile_battle(u16 first_idx)
     u8 losing_side;
     u8 best_victim_lvl, best_killer_lvl;
     u16 victim_idx, killer_idx;
-    u8 *u;
+    Unit *u;
 
-    u = UNIT_PTR(first_idx);
-    ty = read_i16_le(u + 0x02);
-    txm = ovr24_tile_to_map_x(read_i16_le(u + 0x00));
+    u = &g_units[first_idx];
+    ty = u->y;
+    txm = ovr24_tile_to_map_x(u->x);
 
     memset(power, 0, sizeof(power));
     best_mag[0] = -127;
@@ -119,15 +95,15 @@ void ovr24_resolve_tile_battle(u16 first_idx)
         u8 rating;
         u16 w0, w1;
 
-        u = UNIT_PTR(cur);
-        uid = u[0x0D];
-        u[0x19] = 1;
+        u = &g_units[cur];
+        uid = u->unit_type;
+        u->battle_done = 1;
         side = g_unit_defs[uid].stats[0];
         rating = (u8)ovr24_unit_combat_rating((i16)cur);
-        power[side] += (i32)((u32)rating * (u32)rating * (u32)u[0x0E]);
+        power[side] += (i32)((u32)rating * (u32)rating * (u32)u->count);
 
-        w0 = read_u16_le(g_unit_defs[uid].extra + 16);
-        w1 = read_u16_le(g_unit_defs[uid].extra + 18);
+        w0 = rd_u16_le(g_unit_defs[uid].extra + 16);
+        w1 = rd_u16_le(g_unit_defs[uid].extra + 18);
         if ((w0 & 8U) == 0 && (w1 & 0x0020U) == 0) {
             i8 b = ovr12_get_unit_weapon_bonus(u);
             if (best_wpn[side] < b) {
@@ -143,7 +119,7 @@ void ovr24_resolve_tile_battle(u16 first_idx)
         if (best_mag[side] < 2 && (w0 & 2U) != 0) {
             best_mag[side] = 2;
         }
-        if (best_wpn[side] < 2 && (w0 & 2U) != 0 && u[0x0F] >= 5) {
+        if (best_wpn[side] < 2 && (w0 & 2U) != 0 && u->level >= 5) {
             best_wpn[side] = 2;
         }
 
@@ -151,8 +127,8 @@ void ovr24_resolve_tile_battle(u16 first_idx)
         do {
             cur++;
         } while (cur < g_unit_count &&
-                 (read_i16_le(UNIT_PTR(cur) + 0x02) != ty ||
-                  ovr24_tile_to_map_x(read_i16_le(UNIT_PTR(cur) + 0x00)) != txm));
+                 (g_units[cur].y != ty ||
+                  ovr24_tile_to_map_x(g_units[cur].x) != txm));
     } while (cur < g_unit_count);
 
     max_pwr = 200;
@@ -190,27 +166,27 @@ void ovr24_resolve_tile_battle(u16 first_idx)
     killer_idx = 0xFFFFU;
 
     for (i = first_idx; i <= last_idx; i++) {
-        u = UNIT_PTR(i);
-        if (read_i16_le(u + 0x02) == ty &&
-            ovr24_tile_to_map_x(read_i16_le(u + 0x00)) == txm) {
-            u8 uid = u[0x0D];
+        u = &g_units[i];
+        if (u->y == ty &&
+            ovr24_tile_to_map_x(u->x) == txm) {
+            u8 uid = u->unit_type;
             if (g_unit_defs[uid].stats[0] == losing_side) {
-                if (u[0x0F] < best_victim_lvl ||
-                    (u[0x0F] == best_victim_lvl && ovr17_rand_range(2) == 0)) {
-                    u16 w1 = read_u16_le(g_unit_defs[uid].extra + 18);
-                    u16 w2 = read_u16_le(g_unit_defs[uid].extra + 20);
+                if (u->level < best_victim_lvl ||
+                    (u->level == best_victim_lvl && ovr17_rand_range(2) == 0)) {
+                    u16 w1 = rd_u16_le(g_unit_defs[uid].extra + 18);
+                    u16 w2 = rd_u16_le(g_unit_defs[uid].extra + 20);
                     u8 win_side = (u8)(losing_side ^ 1U);
                     if (((w2 & 0x0040U) == 0 || best_mag[win_side] >= 2) &&
                         ((w1 & 0x0008U) == 0 || best_mag[win_side] >= 1) &&
                         ((w1 & 0x0010U) == 0 || best_wpn[win_side] >= 0)) {
-                        best_victim_lvl = u[0x0F];
+                        best_victim_lvl = u->level;
                         victim_idx = i;
                     }
                 }
             } else {
-                if (u[0x0F] > best_killer_lvl ||
-                    (u[0x0F] == best_killer_lvl && ovr17_rand_range(2) == 0)) {
-                    best_killer_lvl = u[0x0F];
+                if (u->level > best_killer_lvl ||
+                    (u->level == best_killer_lvl && ovr17_rand_range(2) == 0)) {
+                    best_killer_lvl = u->level;
                     killer_idx = i;
                 }
             }
@@ -222,9 +198,9 @@ void ovr24_resolve_tile_battle(u16 first_idx)
     }
 
     if (victim_idx == 0xFFFFU) {
-        u8 *ku = UNIT_PTR(killer_idx);
-        u8 kuid = ku[0x0D];
-        ovr14_on_unit_exit_view(ku, ku[0x0C]);
+        Unit *ku = &g_units[killer_idx];
+        u8 kuid = ku->unit_type;
+        ovr14_on_unit_exit_view(ku, ku->move_dir);
         ovr14_update_unit_order((i16)killer_idx, 0, 0, NULL);
         if (g_unit_defs[kuid].stats[0] == 0) {
             ovr02_show_msg_modal(
@@ -235,31 +211,31 @@ void ovr24_resolve_tile_battle(u16 first_idx)
                 g_screen_fb);
         }
     } else {
-        u8 *vu = UNIT_PTR(victim_idx);
-        u8 *ku = UNIT_PTR(killer_idx);
-        u8 kuid = ku[0x0D];
+        Unit *vu = &g_units[victim_idx];
+        Unit *ku = &g_units[killer_idx];
+        u8 kuid = ku->unit_type;
         u16 kw1;
 
-        if ((u16)vu[0x0E] <= losses) {
-            losses = (u16)vu[0x0E];
+        if ((u16)vu->count <= losses) {
+            losses = (u16)vu->count;
         }
-        vu[0x0E] = (u8)(vu[0x0E] - (u8)losses);
+        vu->count = (u8)(vu->count - (u8)losses);
         ovr41_award_kill_xp(vu, (u8)losses, ku);
-        ovr25_on_unit_casualty(vu[0x1A]);
+        ovr25_on_unit_casualty(vu->region_idx);
 
-        if (vu[0x0E] == 0) {
+        if (vu->count == 0) {
             return;
         }
 
         ovr24_try_rust_weapon((i16)victim_idx);
 
-        kw1 = read_u16_le(g_unit_defs[kuid].extra + 18);
-        if ((kw1 & 4U) != 0 && (read_u16_le(vu + 0x14) & 1U) == 0) {
+        kw1 = rd_u16_le(g_unit_defs[kuid].extra + 18);
+        if ((kw1 & 4U) != 0 && (vu->status_flags & 1U) == 0) {
             if (!ovr27_unit_saving_throw(vu, 0)) {
-                write_u16_le(vu + 0x14, (u16)(read_u16_le(vu + 0x14) | 1U));
+                vu->status_flags |= 1U;
                 ovr02_show_msg_modal(
                     ovr17_fmt_temp("Intelligence reports %s unit infected with disease. (%d, %d)",
-                                   g_unit_defs[vu[0x0D]].name,
+                                   g_unit_defs[vu->unit_type].name,
                                    (int)txm,
                                    (int)ty),
                     g_screen_fb);
@@ -273,13 +249,13 @@ void ovr24_resolve_tile_battle(u16 first_idx)
                     if (g_debug_flag != 0) {
                         printf("kill 3\r");
                     }
-                    if (vu[0x0E] != 0) {
-                        vu[0x0E]--;
+                    if (vu->count != 0) {
+                        vu->count--;
                     }
                 }
                 ovr02_show_msg_modal(
                     ovr17_fmt_temp("Intelligence reports %s unit drained of energy. (%d, %d)",
-                                   g_unit_defs[vu[0x0D]].name,
+                                   g_unit_defs[vu->unit_type].name,
                                    (int)txm,
                                    (int)ty),
                     g_screen_fb);
@@ -299,15 +275,15 @@ void ovr24_tick_battles(u8 *dirty_out)
     }
 
     for (i = 0; i < g_unit_count; i++) {
-        UNIT_PTR(i)[0x19] = 0;
+        g_units[i].battle_done = 0;
     }
 
     for (i = 0; i < g_unit_count; i++) {
-        u8 *u = UNIT_PTR(i);
-        if (u[0x18] != 0 && u[0x19] == 0) {
+        Unit *u = &g_units[i];
+        if (u->in_combat != 0 && u->battle_done == 0) {
             if (!(g_map_overlay_mode == 0 &&
-                  read_i16_le(u + 0x02) == g_map_seed_x &&
-                  ovr24_tile_to_map_x(read_i16_le(u + 0x00)) == ovr24_tile_to_map_x(g_map_seed_y))) {
+                  u->y == g_map_seed_x &&
+                  ovr24_tile_to_map_x(u->x) == ovr24_tile_to_map_x(g_map_seed_y))) {
                 ovr24_resolve_tile_battle(i);
             }
         }
@@ -316,10 +292,10 @@ void ovr24_tick_battles(u8 *dirty_out)
 
     g_sub_err = 0x20;
     for (j = (i16)((i16)g_unit_count - 1); j >= 0; j--) {
-        u8 *u = UNIT_PTR(j);
-        if (u[0x0E] == 0) {
+        Unit *u = &g_units[(u16)j];
+        if (u->count == 0) {
             if (g_map_overlay_mode == 0 &&
-                ovr23_tile_in_view(read_i16_le(u + 0x00), read_i16_le(u + 0x02))) {
+                ovr23_tile_in_view(u->x, u->y)) {
                 i16 k;
                 for (k = (i16)((i16)g_entity_count - 1); k >= 0; k--) {
                     if (g_entities[k].unit_idx == j) {
@@ -327,7 +303,7 @@ void ovr24_tick_battles(u8 *dirty_out)
                     }
                 }
                 if (k < 0) {
-                    if (g_unit_defs[u[0x0D]].stats[0] == 0) {
+                    if (g_unit_defs[u->unit_type].stats[0] == 0) {
                         ovr11_play_music(8, 0);
                     } else {
                         ovr11_play_music(11, 0);
@@ -337,9 +313,9 @@ void ovr24_tick_battles(u8 *dirty_out)
             } else {
                 ovr02_show_msg_modal(
                     ovr17_fmt_temp("Intelligence reports %s unit destroyed. (%d, %d)",
-                                   g_unit_defs[u[0x0D]].name,
-                                   (int)ovr24_tile_to_map_x(read_i16_le(u + 0x00)),
-                                   (int)read_i16_le(u + 0x02)),
+                                   g_unit_defs[u->unit_type].name,
+                                   (int)ovr24_tile_to_map_x(u->x),
+                                   (int)u->y),
                     g_screen_fb);
                 ovr15_remove_unit((u16)j);
             }
@@ -351,11 +327,11 @@ void ovr24_tick_battles(u8 *dirty_out)
 /* Returns 1 if region reg_idx's stronghold structure can be destroyed. */
 u8 ovr24_stronghold_vulnerable(u8 reg_idx)
 {
-    u8 *reg = REG_PTR(reg_idx);
-    i16 rx = read_i16_le(reg + 0x39);
-    i16 ry = read_i16_le(reg + 0x3B);
+    Region *reg = g_temp_allocs[reg_idx];
+    i16 rx = reg->castle_x;
+    i16 ry = reg->castle_y;
     u16 obj;
-    u8 *td;
+    TileDef *td;
 
     if (reg_idx == ovr21_find_player_region()) {
         obj = g_map_objs[(i32)(rx - 2) * 60 + ry];
@@ -363,12 +339,12 @@ u8 ovr24_stronghold_vulnerable(u8 reg_idx)
         obj = g_map_objs[(i32)(rx - 1) * 60 + ry];
     }
 
-    td = g_tile_defs + (u32)obj * 9U;
-    if (td[2] == reg_idx) {
-        if ((read_u16_le(g_bldg_defs[td[0]].props + 5) & 4U) == 0) {
+    td = &g_tile_defs[obj];
+    if (td->region_idx == reg_idx) {
+        if ((rd_u16_le(g_bldg_defs[td->bldg_id].props + 5) & 4U) == 0) {
             return 1;
         }
-        if (reg[0x3F] == 0 && td[1] == 0) {
+        if (reg->side == 0 && td->condition == 0) {
             return 1;
         }
         return 0;
@@ -396,19 +372,19 @@ void ovr24_tick_events(void)
     }
 
     for (r = 0; r < g_temp_alloc_count; r++) {
-        u8 *reg = REG_PTR(r);
-        if (reg[0x3D] == 0) {
+        Region *reg = g_temp_allocs[r];
+        if (reg->is_active == 0) {
             continue;
         }
 
         {
-            u8 uid = reg[0x3E];
-            u8 side = reg[0x3F];
+            u8 uid = reg->unit_type;
+            u8 side = reg->side;
             u16 enemy_mask = (u16)(0x1000U << (1U - (side != 0 ? 1U : 0U)));
             u8 friendly_mask = 0;
-            i16 rx = read_i16_le(reg + 0x39);
+            i16 rx = reg->castle_x;
             i16 rxm = ovr24_tile_to_map_x(rx);
-            i16 ry = read_i16_le(reg + 0x3B);
+            i16 ry = reg->castle_y;
             u16 flags = 0;
             i16 dx;
 
@@ -434,7 +410,7 @@ void ovr24_tick_events(void)
                     enemy_fallen = 1;
                 }
 
-                if ((read_u16_le(g_unit_defs[uid].extra + 20) & 0x0800U) != 0) {
+                if ((rd_u16_le(g_unit_defs[uid].extra + 20) & 0x0800U) != 0) {
                     ovr02_show_msg_modal(
                         ovr17_vsprintf_ret(msg_buf, "Mindark's keep destroyed. (%d, %d)",
                                            (int)rxm, (int)ry),
@@ -454,31 +430,31 @@ void ovr24_tick_events(void)
                 }
 
                 g_dig_loop_track = -1;
-                reg[0x3D] = 0;
+                reg->is_active = 0;
                 any_fallen = 1;
                 ovr21_reset_kingdom_ui();
                 ovr02_wait_sound(0x5A);
 
                 memset(sides_alive, 0, sizeof(sides_alive));
                 if (side == 0) {
-                    ovr40_show_promotion(1, g_unit_defs[reg[0x3E]].name, NULL, 4);
+                    ovr40_show_promotion(1, g_unit_defs[reg->unit_type].name, NULL, 4);
                 } else if (!ovr37_on_enemy_defeated((u8)r)) {
                     for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-                        if (REG_PTR(i)[0x3D] != 0) {
-                            sides_alive[REG_PTR(i)[0x3F]] = 1;
+                        if (g_temp_allocs[i]->is_active != 0) {
+                            sides_alive[g_temp_allocs[i]->side] = 1;
                         }
                     }
                     if (sides_alive[1] == 0 && g_world_flag_9210 >= 2 && g_state_6a88 == 0 &&
                         player_reg != 0xFFU) {
-                        u8 *preg = REG_PTR(player_reg);
-                        if (preg[0x33] == 2 || (preg[0x33] == 1 && preg[0x86] >= 9)) {
+                        Region *preg = g_temp_allocs[player_reg];
+                        if (preg->alignment == 2 || (preg->alignment == 1 && preg->castle_rank >= 9)) {
                             won_game = 1;
                         }
                     }
                     if (won_game != 0) {
-                        ovr40_show_promotion(2, g_unit_defs[reg[0x3E]].name, NULL, 5);
+                        ovr40_show_promotion(2, g_unit_defs[reg->unit_type].name, NULL, 5);
                     } else {
-                        ovr40_show_promotion(3, g_unit_defs[reg[0x3E]].name, NULL, 6);
+                        ovr40_show_promotion(3, g_unit_defs[reg->unit_type].name, NULL, 6);
                     }
                 }
                 ovr24_on_stronghold_fallen((u8)r);
@@ -490,12 +466,12 @@ void ovr24_tick_events(void)
         player_reg = ovr21_find_player_region();
         memset(sides_alive, 0, sizeof(sides_alive));
         for (r = 0; r < g_temp_alloc_count; r++) {
-            if (REG_PTR(r)[0x3D] != 0) {
-                sides_alive[REG_PTR(r)[0x3F]] = 1;
+            if (g_temp_allocs[r]->is_active != 0) {
+                sides_alive[g_temp_allocs[r]->side] = 1;
             }
         }
 
-        if (player_reg == 0xFFU || REG_PTR(player_reg)[0x3D] == 0) {
+        if (player_reg == 0xFFU || g_temp_allocs[player_reg]->is_active == 0) {
             ovr11_play_music(0x44, 0);
             g_midi_loop_track = 0x44;
             ovr02_show_msg_modal("Your main stronghold has been destroyed. Game over.", g_screen_fb);
@@ -540,12 +516,12 @@ void ovr24_tick_events(void)
 void ovr24_try_rust_weapon(i16 unit_idx)
 {
     if ((((uint64_t)(u32)rand() * 8ULL) / ((uint64_t)(u32)RAND_MAX + 1ULL)) == 0ULL) {
-        u8 *u = UNIT_PTR(unit_idx);
-        if ((read_u16_le(g_unit_defs[u[0x0D]].extra + 16) & 0x2000U) != 0) {
+        Unit *u = &g_units[(u16)unit_idx];
+        if ((rd_u16_le(g_unit_defs[u->unit_type].extra + 16) & 0x2000U) != 0) {
             i8 b = ovr12_get_unit_weapon_bonus(u);
             if (b >= 0) {
-                u8 base = (u8)(u[0x36] - (u[0x36] % 6U));
-                u[0x36] = (u8)(base + (u8)ovr22_wrap_mod6((i8)(b - 1)));
+                u8 base = (u8)(u->equip_packed - (u->equip_packed % 6U));
+                u->equip_packed = (u8)(base + (u8)ovr22_wrap_mod6((i8)(b - 1)));
             }
         }
     }
@@ -554,7 +530,7 @@ void ovr24_try_rust_weapon(i16 unit_idx)
 /* Reassigns surviving units of a fallen stronghold and unclaims its buildings. */
 void ovr24_on_stronghold_fallen(u8 reg_idx)
 {
-    u8 *reg = REG_PTR(reg_idx);
+    Region *reg = g_temp_allocs[reg_idx];
     u16 best_ally_d = 0xFFFFU;
     u16 best_tgt_d = 0xFFFFU;
     u8 ally_reg = 0xFF;
@@ -562,12 +538,12 @@ void ovr24_on_stronghold_fallen(u8 reg_idx)
     u8 i;
     u16 u_idx, t_idx;
 
-    if (reg[0x3F] == 0) {
+    if (reg->side == 0) {
         for (i = 0; i < g_temp_alloc_count; i++) {
-            u8 *o = REG_PTR(i);
-            if (o[0x3D] != 0 && o[0x3F] == reg[0x3F]) {
-                u16 d = (u16)(abs((int)read_i16_le(o + 0x39) - (int)read_i16_le(reg + 0x39)) +
-                              abs((int)read_i16_le(o + 0x3B) - (int)read_i16_le(reg + 0x3B)));
+            Region *o = g_temp_allocs[i];
+            if (o->is_active != 0 && o->side == reg->side) {
+                u16 d = (u16)(abs((int)o->castle_x - (int)reg->castle_x) +
+                              abs((int)o->castle_y - (int)reg->castle_y));
                 if (d < best_ally_d) {
                     best_ally_d = d;
                     ally_reg = i;
@@ -576,10 +552,10 @@ void ovr24_on_stronghold_fallen(u8 reg_idx)
         }
     } else {
         for (i = 0; i < g_temp_alloc_count; i++) {
-            u8 *o = REG_PTR(i);
-            if (o[0x3D] != 0 && o[0x3F] == 0) {
-                u16 d = (u16)(abs((int)read_i16_le(o + 0x39) - (int)read_i16_le(reg + 0x39)) +
-                              abs((int)read_i16_le(o + 0x3B) - (int)read_i16_le(reg + 0x3B)) * 2);
+            Region *o = g_temp_allocs[i];
+            if (o->is_active != 0 && o->side == 0) {
+                u16 d = (u16)(abs((int)o->castle_x - (int)reg->castle_x) +
+                              abs((int)o->castle_y - (int)reg->castle_y) * 2);
                 if (d < best_tgt_d) {
                     best_tgt_d = d;
                     tgt_reg = i;
@@ -589,21 +565,21 @@ void ovr24_on_stronghold_fallen(u8 reg_idx)
     }
 
     for (u_idx = 0; u_idx < g_unit_count; u_idx++) {
-        u8 *u = UNIT_PTR(u_idx);
-        if (u[0x1A] == reg_idx) {
-            u[0x1A] = ally_reg;
+        Unit *u = &g_units[u_idx];
+        if (u->region_idx == reg_idx) {
+            u->region_idx = ally_reg;
             if (tgt_reg != 0xFFU) {
-                u8 *tr = REG_PTR(tgt_reg);
-                write_i16_le(u + 0x08, read_i16_le(tr + 0x39));
-                write_i16_le(u + 0x0A, read_i16_le(tr + 0x3B));
+                Region *tr = g_temp_allocs[tgt_reg];
+                u->dest_x = tr->castle_x;
+                u->dest_y = tr->castle_y;
             }
         }
     }
 
     for (t_idx = 0xF8U; t_idx < g_tile_def_count; t_idx++) {
-        u8 *td = g_tile_defs + (u32)t_idx * 9U;
-        if (td[2] == reg_idx) {
-            td[2] = 0xFF;
+        TileDef *td = &g_tile_defs[t_idx];
+        if (td->region_idx == reg_idx) {
+            td->region_idx = 0xFF;
         }
     }
 }
@@ -611,24 +587,24 @@ void ovr24_on_stronghold_fallen(u8 reg_idx)
 /* Checks cure by cleric/temple or progression of blast spore disease. */
 void ovr24_tick_unit_disease(i16 unit_idx)
 {
-    u8 *u = UNIT_PTR(unit_idx);
+    Unit *u = &g_units[(u16)unit_idx];
 
-    if ((read_u16_le(u + 0x14) & 1U) == 0) {
+    if ((u->status_flags & 1U) == 0) {
         return;
     }
 
     {
-        i16 xm = ovr24_tile_to_map_x(read_i16_le(u + 0x00));
-        i16 uy = read_i16_le(u + 0x02);
+        i16 xm = ovr24_tile_to_map_x(u->x);
+        i16 uy = u->y;
 
-        if (u[0x18] == 0) {
+        if (u->in_combat == 0) {
             u8 cured = 0;
             u16 i;
 
             for (i = 0; i < g_unit_count; i++) {
-                u8 *u2 = UNIT_PTR(i);
-                if ((read_u16_le(g_unit_defs[u2[0x0D]].extra + 16) & 1U) != 0 &&
-                    u2[0x0F] >= 6) {
+                Unit *u2 = &g_units[i];
+                if ((rd_u16_le(g_unit_defs[u2->unit_type].extra + 16) & 1U) != 0 &&
+                    u2->level >= 6) {
                     cured = 1;
                     break;
                 }
@@ -637,17 +613,17 @@ void ovr24_tick_unit_disease(i16 unit_idx)
                 i16 dx;
                 for (dx = 0; dx < 4; dx++) {
                     u8 bid = ovr45_get_tile_bldg((i16)(xm + dx - 2), uy);
-                    if ((read_u16_le(g_bldg_defs[bid].props + 5) & 0x0100U) != 0) {
+                    if ((rd_u16_le(g_bldg_defs[bid].props + 5) & 0x0100U) != 0) {
                         cured = 1;
                         break;
                     }
                 }
             }
             if (cured) {
-                write_u16_le(u + 0x14, (u16)(read_u16_le(u + 0x14) & (u16)~1U));
+                u->status_flags &= (u16)~1U;
                 ovr02_show_msg_modal(
                     ovr17_fmt_temp("Intelligence reports %s unit cured of disease. (%d, %d)",
-                                   g_unit_defs[u[0x0D]].name,
+                                   g_unit_defs[u->unit_type].name,
                                    (int)xm,
                                    (int)uy),
                     g_screen_fb);
@@ -658,21 +634,21 @@ void ovr24_tick_unit_disease(i16 unit_idx)
         if (ovr17_rand_range(40) == 0) {
             u16 i;
             for (i = 0; i < g_unit_count; i++) {
-                u8 *u2 = UNIT_PTR(i);
-                if ((read_u16_le(g_unit_defs[u2[0x0D]].extra + 18) & 4U) != 0) {
+                Unit *u2 = &g_units[i];
+                if ((rd_u16_le(g_unit_defs[u2->unit_type].extra + 18) & 4U) != 0) {
                     break;
                 }
             }
             if (i < g_unit_count) {
-                u8 *spore = UNIT_PTR(i);
+                Unit *spore = &g_units[i];
                 ovr02_show_msg_modal(
                     ovr17_fmt_temp(
                         "Intelligence reports %s unit succombs to blast spore disease. (%d, %d)",
-                        g_unit_defs[u[0x0D]].name,
+                        g_unit_defs[u->unit_type].name,
                         (int)xm,
                         (int)uy),
                     g_screen_fb);
-                ovr15_promote_unit(unit_idx, spore[0x0D], (char)spore[0x1A]);
+                ovr15_promote_unit(unit_idx, spore->unit_type, (char)spore->region_idx);
             }
         }
     }

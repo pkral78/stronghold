@@ -11,10 +11,43 @@
 #include "globals.h"
 
 STATIC_ASSERT(sizeof(SoundHdr) == 13, "SoundHdr must be 13 bytes");
+STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
+STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
+STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
 STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
 STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
 STATIC_ASSERT(sizeof(AnimSpec) == 30, "AnimSpec must be 30 bytes");
 STATIC_ASSERT(sizeof(SpriteDesc) == 30, "SpriteDesc must be 30 bytes");
+
+STATIC_ASSERT(offsetof(Unit, xp) == 0x10 &&
+              offsetof(Unit, region_idx) == 0x1A &&
+              offsetof(Unit, path_steps) == 0x1B &&
+              offsetof(Unit, path_idx) == 0x2F &&
+              offsetof(Unit, order_flags) == 0x33 &&
+              offsetof(Unit, path_fail_day) == 0x34 &&
+              offsetof(Unit, equip_packed) == 0x36,
+              "Unit layout mismatch");
+STATIC_ASSERT(offsetof(Region, abilities) == 0x29 &&
+              offsetof(Region, xp) == 0x35 &&
+              offsetof(Region, side) == 0x3F &&
+              offsetof(Region, gold) == 0x56 &&
+              offsetof(Region, food_stored) == 0x60 &&
+              offsetof(Region, granary_cap) == 0x7E &&
+              offsetof(Region, vault_cap) == 0x8A &&
+              offsetof(Region, build_tier_cap) == 0x9A &&
+              offsetof(Region, thief_count) == 0xAD,
+              "Region layout mismatch");
+STATIC_ASSERT(offsetof(TileDef, x) == 4 &&
+              offsetof(TileDef, y) == 6 &&
+              offsetof(TileDef, mine_timer) == 8,
+              "TileDef layout mismatch");
+STATIC_ASSERT(offsetof(BuildQueueEntry, width_tiles) == 0x07 &&
+              offsetof(BuildQueueEntry, work_rem) == 0x0B &&
+              offsetof(BuildQueueEntry, work_total) == 0x0C &&
+              offsetof(BuildQueueEntry, flags) == 0x0D &&
+              offsetof(BuildQueueEntry, last_work_day) == 0x0F &&
+              offsetof(BuildQueueEntry, frame) == 0x11,
+              "BuildQueueEntry layout mismatch");
 
 static int s_fatal_count = 0;
 static int s_last_fatal_err = 0;

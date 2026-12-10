@@ -71,8 +71,8 @@ u8 ovr10_rel_bldg(i16 dx, i16 dy)
 
     if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
         tile_idx = g_map_objs[(i32)mx * 60 + (i32)my];
-        g_tile_bldg_stage = (u16)g_tile_defs[(u32)tile_idx * 9U + 1U];
-        return g_tile_defs[(u32)tile_idx * 9U];
+        g_tile_bldg_stage = (u16)g_tile_defs[tile_idx].condition;
+        return g_tile_defs[tile_idx].bldg_id;
     }
     return 0;
 }

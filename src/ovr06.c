@@ -4,29 +4,9 @@
 #include "plat_input.h"
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
 typedef i16 (*RowDecodeFn)(const u8 *rle_src, u8 *row_buf, i16 width);
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
-
-static void write_u16_le(u8 *p, u16 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)(v >> 8);
-}
-
-static void write_i16_le(u8 *p, i16 v)
-{
-    write_u16_le(p, (u16)v);
-}
 
 u8 *ovr06_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
 {
@@ -61,10 +41,10 @@ u8 *ovr06_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
     if (rle_len > max_rle) {
         fatal_error(5);
     }
-    write_u16_le(hdr + 3, 0);
-    write_u16_le(hdr + 1, rle_len);
-    write_i16_le(hdr + 5, w);
-    write_i16_le(hdr + 7, h);
+    wr_u16_le(hdr + 3, 0);
+    wr_u16_le(hdr + 1, rle_len);
+    wr_i16_le(hdr + 5, w);
+    wr_i16_le(hdr + 7, h);
     hdr[0] = 1;
     base = (u8 *)ovr17_realloc(base, (u32)rle_len + hdr_len - 1U);
     return base;
@@ -80,8 +60,8 @@ u8 *ovr06_capture_anchored(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 
     u8 *p;
 
     p = ovr06_compress_rect(src, x1, y1, x2, y2, 15);
-    write_i16_le(p + 1, ax);
-    write_i16_le(p + 3, ay);
+    wr_i16_le(p + 1, ax);
+    wr_i16_le(p + 3, ay);
     p[0] = 2;
     return p;
 }
@@ -105,8 +85,8 @@ void ovr06_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
         fatal_error(0x1A);
     }
     rle = s + 9;
-    w = read_i16_le(s + 5);
-    rows = read_i16_le(s + 7);
+    w = rd_i16_le(s + 5);
+    rows = rd_i16_le(s + 7);
     while (rows != 0) {
         n = ovr00_fn_0241(rle, dst_fb + off, w);
         rle += n;
@@ -128,8 +108,8 @@ void ovr06_blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
         ovr06_blit_rle(s, dst_off, dst_fb);
     } else if (s != NULL) {
         rle = s + 9;
-        w = read_i16_le(s + 5);
-        for (rows = read_i16_le(s + 7); rows != 0; rows--) {
+        w = rd_i16_le(s + 5);
+        for (rows = rd_i16_le(s + 7); rows != 0; rows--) {
             n = ovr00_fn_03fc(rle, dst_fb + off, w);
             rle += n;
             off += 320U;
@@ -164,8 +144,8 @@ void ovr06_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
     cy1 = clip->y1;
     cx2 = clip->x2;
     cy2 = clip->y2;
-    w = read_i16_le(s + 5);
-    h = read_i16_le(s + 7);
+    w = rd_i16_le(s + 5);
+    h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
         ovr06_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, flip);
@@ -228,8 +208,8 @@ void ovr06_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
     cy1 = clip->y1;
     cx2 = clip->x2;
     cy2 = clip->y2;
-    w = read_i16_le(s + 5);
-    h = read_i16_le(s + 7);
+    w = rd_i16_le(s + 5);
+    h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
         ovr06_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, 0);
@@ -312,8 +292,8 @@ void ovr06_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char
     bit = 1;
     dec_fn = (flip == 0) ? ovr00_fn_0203 : ovr00_fn_03b6;
     rle = s + 9;
-    w = read_u16_le(s + 5);
-    h = read_u16_le(s + 7);
+    w = rd_u16_le(s + 5);
+    h = rd_u16_le(s + 7);
     for (row = 0; row < h && cur_y <= cy2; row++) {
         n = dec_fn(rle, row_buf, (i16)w);
         rle += n;
@@ -379,10 +359,10 @@ void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
     cy1 = clip->y1;
     cx2 = clip->x2;
     cy2 = clip->y2;
-    ax = read_i16_le(s + 1);
-    ay = read_i16_le(s + 3);
-    w = read_u16_le(s + 10);
-    h = read_u16_le(s + 12);
+    ax = rd_i16_le(s + 1);
+    ay = rd_i16_le(s + 3);
+    w = rd_u16_le(s + 10);
+    h = rd_u16_le(s + 12);
 
     if (flip == 0) {
         x = (i16)(x - (((i32)scale * (i32)ax) >> 4));
@@ -460,9 +440,9 @@ void ovr06_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
             ovr06_blit_scaled(s, x, y, clip, scale, flip);
         }
     } else if (s[0] == 2) {
-        ax = read_i16_le(s + 1);
-        ay = read_i16_le(s + 3);
-        w = read_i16_le(s + 10);
+        ax = rd_i16_le(s + 1);
+        ay = rd_i16_le(s + 3);
+        w = rd_i16_le(s + 10);
         if (flip == 0) {
             if (scale == 16) {
                 ovr06_blit_clipped(s + 5, (i16)(x - ax), (i16)(y - ay), clip, 0);
@@ -602,8 +582,8 @@ void ovr06_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
         return;
     }
     scale = (s1 > s2) ? s1 : s2;
-    w = read_u16_le(s + 5);
-    h = read_u16_le(s + 7);
+    w = rd_u16_le(s + 5);
+    h = rd_u16_le(s + 7);
     y1 = (i16)(y1 - (((i32)h * (i32)scale) >> 4));
     bit = 1;
     dec_fn = (flip == 0) ? ovr00_fn_0203 : ovr00_fn_03b6;

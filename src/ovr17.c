@@ -11,16 +11,9 @@
 #include "plat_fs.h"
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
 #define FILE_TABLE_COUNT 544
-
-static u32 read_u32_le(const u8 *p)
-{
-    return (u32)p[0] |
-           ((u32)p[1] << 8) |
-           ((u32)p[2] << 16) |
-           ((u32)p[3] << 24);
-}
 
 static u32 range_avail_bytes(const void *ptr, const u8 *buf, u32 buf_size)
 {
@@ -215,7 +208,7 @@ u32 ovr17_load_dat_directory(void)
         return 0U;
     }
 
-    dir_off = read_u32_le(g_dat_image);
+    dir_off = rd_u32_le(g_dat_image);
     if (dir_off < 4U || dir_off > g_dat_image_size) {
         fatal_error(0x47);
         return 0U;
@@ -242,8 +235,8 @@ u32 ovr17_load_dat_directory(void)
     for (i = 0U; i < entry_count; i++) {
         const u8 *rec = g_dat_image + dir_off + i * DAT_DISK_RECORD_SIZE;
         g_dat_entries[i].flag   = rec[0];
-        g_dat_entries[i].offset = read_u32_le(rec + 1);
-        g_dat_entries[i].size   = read_u32_le(rec + 5);
+        g_dat_entries[i].offset = rd_u32_le(rec + 1);
+        g_dat_entries[i].size   = rd_u32_le(rec + 5);
         g_dat_entries[i].data   = NULL;
     }
 

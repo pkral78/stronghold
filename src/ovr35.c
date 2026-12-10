@@ -3,11 +3,7 @@
  */
 #include "strong.h"
 #include "globals.h"
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
+#include "endian.h"
 
 /* Building variant lists (length-prefixed byte arrays) */
 static u8 s_grp_inn[]         = { 1, 4 };
@@ -136,7 +132,7 @@ u8 ovr35_region_class(u8 reg_idx)
 {
     i8 cls;
 
-    cls = (i8)((u8 *)g_temp_allocs[reg_idx])[0x2F];
+    cls = g_temp_allocs[reg_idx]->char_class;
     if (cls == -1) {
         return 0;
     }
@@ -151,7 +147,7 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
     u8 player_reg;
     u8 guild_cnt;
     u16 i;
-    u8 *u;
+    Unit *u;
 
     req = g_bldg_defs[bldg_id].props[24];
     if (req == 1) {
@@ -160,8 +156,8 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
     req &= 0x7FU;
     if ((g_bldg_defs[bldg_id].props[24] & 0x80U) == 0) {
         for (i = 0; i < g_unit_count; i++) {
-            u = (u8 *)g_units + (u32)i * 0x37U;
-            if (u[0x1A] == reg_idx && u[0x0F] >= req) {
+            u = &g_units[i];
+            if (u->region_idx == reg_idx && u->level >= req) {
                 return 1;
             }
         }
@@ -172,7 +168,7 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
     if (player_reg == 0xFFU) {
         return 0;
     }
-    if (((u8 *)g_temp_allocs[player_reg])[0x86] < req) {
+    if (g_temp_allocs[player_reg]->castle_rank < req) {
         return 0;
     }
     if (g_bldg_defs[bldg_id].props[23] == 0x12) {
@@ -185,7 +181,7 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
         if (guild_cnt >= 5) {
             return 0;
         }
-        if (((u8 *)g_temp_allocs[player_reg])[0x86] < (u8)(guild_cnt + 4U)) {
+        if (g_temp_allocs[player_reg]->castle_rank < (u8)(guild_cnt + 4U)) {
             return 0;
         }
         return 1;
@@ -205,9 +201,9 @@ void ovr35_sort_build_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
     char *tmp_lbl;
 
     for (i = 0; i < count - 1; i++) {
-        cost_i = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
+        cost_i = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
         for (j = (i16)(i + 1); j < count; j++) {
-            cost_j = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[j])].props[9]);
+            cost_j = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[j])].props[9]);
             if (cost_j < cost_i) {
                 tmp_id = ids[j];
                 ids[j] = ids[i];
@@ -217,13 +213,13 @@ void ovr35_sort_build_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
                 labels[j] = labels[i];
                 labels[i] = tmp_lbl;
 
-                cost_i = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
+                cost_i = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
             }
         }
     }
 
     for (i = 0; i < count; i++) {
-        cost_i = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
+        cost_i = rd_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
         tmp_lbl = labels[i];
         if ((i32)cost_i > ovr45_get_avail_gold(reg_idx)) {
             tmp_lbl[0] = '%';
@@ -261,7 +257,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
     u8 unit_type;
     u8 bldg_id;
 
-    unit_type = ((u8 *)g_temp_allocs[reg_idx])[0x3E];
+    unit_type = g_temp_allocs[reg_idx]->unit_type;
     class_bit = (u8)(1U << (g_unit_defs[unit_type].extra[0x1A] & 0x1FU));
 
     ids[0] = (i16)ovr35_region_class(reg_idx);
@@ -281,7 +277,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
 
     ovr35_sort_build_menu(ids, labels, count, reg_idx);
 
-    bldg_id = ovr35_group_first_bldg(((u8 *)g_temp_allocs[reg_idx])[0x85]);
+    bldg_id = ovr35_group_first_bldg(g_temp_allocs[reg_idx]->ai_build_grp);
     ovr17_vsprintf_ret(
         prompt,
         "Building is now %s.  Select type of building.",
@@ -290,7 +286,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
 
     sel = ovr28_run_paged_menu_0(labels, count, prompt);
     if (sel != 0) {
-        ((u8 *)g_temp_allocs[reg_idx])[0x85] = (u8)ids[sel - 1];
+        g_temp_allocs[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
     }
 }
 

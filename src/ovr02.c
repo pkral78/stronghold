@@ -4,17 +4,7 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static void write_u16_le(u8 *p, u16 v)
-{
-    p[0] = (u8)(v & 0xFFU);
-    p[1] = (u8)(v >> 8);
-}
+#include "endian.h"
 
 static void copy_glyph_rect(u8 *src, u8 *dst, i16 w, i16 h)
 {
@@ -99,7 +89,7 @@ u8 *ovr02_font_parse(u8 *lbm_pixels)
         copy_glyph_rect(lbm_pixels + src_offs[glyph],
                         font + glyph_offs[glyph] + 0x121,
                         widths[glyph], h);
-        write_u16_le(font + glyph * 2U + 1U, glyph_offs[glyph]);
+        wr_u16_le(font + glyph * 2U + 1U, glyph_offs[glyph]);
         font[glyph + 0xC1] = widths[glyph];
     }
     return font;
@@ -146,7 +136,7 @@ void ovr02_draw_char(char ch, u8 *font, u8 color)
     h = font[0];
     w = font[idx + 0xC1];
     dst = g_vga_fb + (i32)g_text_y * 320 + (i32)g_text_x;
-    src = font + (u32)read_u16_le(font + (u32)idx * 2U + 1U) + 0x121U;
+    src = font + (u32)rd_u16_le(font + (u32)idx * 2U + 1U) + 0x121U;
     if (g_font_mode == 2) {
         for (row = 0; row < h; row++) {
             for (col = 0; col < (i16)w; col++) {

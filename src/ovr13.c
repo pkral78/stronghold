@@ -8,20 +8,6 @@
 
 #define MAP_W        148
 #define MAP_H         60
-#define UNIT_STRIDE   55
-
-#define REG_PTR(i)   ((u8 *)g_temp_allocs[(i)])
-#define UNIT_PTR(i)  ((u8 *)g_units + (u32)(i) * UNIT_STRIDE)
-
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static i16 read_i16_le(const u8 *p)
-{
-    return (i16)read_u16_le(p);
-}
 
 /* Advances the 6-frame sun/clock animation on the bottom bar. */
 void ovr13_step_sun_anim(void)
@@ -94,15 +80,15 @@ void ovr13_draw_minimap_units_filt(void)
     i16 sx, sy;
     i16 unit_type;
     u8 col;
-    u8 *u;
+    Unit *u;
 
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_PTR(i);
-        ux = read_i16_le(u + 0x00);
-        uy = (i16)(read_i16_le(u + 0x02) + 1);
-        unit_type = (i16)u[0x0D];
+        u = &g_units[i];
+        ux = u->x;
+        uy = (i16)(u->y + 1);
+        unit_type = (i16)u->unit_type;
 
-        if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ovr13_unit_matches_filter((i16)i) != 0 &&
@@ -112,14 +98,14 @@ void ovr13_draw_minimap_units_filt(void)
             sx = (i16)((ux - g_mini_2d_x) * 2 + 0xEF);
             col = ovr13_get_pixel(sx, sy, &g_mini_rect);
 
-            if (u[0x18] != 0) {
+            if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
+            } else if ((u->status_flags & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1U) != 0) {
+            } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u[0x0D]].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].stats[0] != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -138,7 +124,7 @@ void ovr13_draw_minimap_units(void)
     i16 sx, sy;
     i16 unit_type;
     u8 col;
-    u8 *u;
+    Unit *u;
 
     if (g_unit_filter_mode != -1) {
         ovr13_draw_minimap_units_filt();
@@ -146,12 +132,12 @@ void ovr13_draw_minimap_units(void)
     }
 
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_PTR(i);
-        ux = read_i16_le(u + 0x00);
-        uy = (i16)(read_i16_le(u + 0x02) + 1);
-        unit_type = (i16)u[0x0D];
+        u = &g_units[i];
+        ux = u->x;
+        uy = (i16)(u->y + 1);
+        unit_type = (i16)u->unit_type;
 
-        if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_mini_2d_x && ux <= g_mini_2d_x + 34 &&
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
@@ -159,14 +145,14 @@ void ovr13_draw_minimap_units(void)
             sx = (i16)((ux - g_mini_2d_x) * 2 + 0xEF);
             col = ovr13_get_pixel(sx, sy, &g_mini_rect);
 
-            if (u[0x18] != 0) {
+            if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
+            } else if ((u->status_flags & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1U) != 0) {
+            } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u[0x0D]].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].stats[0] != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -184,15 +170,15 @@ void ovr13_draw_minimap_castles(void)
     u8 i;
     i16 cx, cy;
     i16 sx, sy;
-    u8 *reg;
+    Region *reg;
 
     player_reg = ovr21_find_player_region();
     for (i = 0; i < g_temp_alloc_count; i++) {
-        reg = REG_PTR(i);
-        if (reg[0x3D] != 0) {
-            cx = read_i16_le(reg + 0x39);
-            cy = read_i16_le(reg + 0x3B);
-            if ((reg[0x3F] == 0 || g_debug_flag != 0 ||
+        reg = g_temp_allocs[i];
+        if (reg->is_active != 0) {
+            cx = reg->castle_x;
+            cy = reg->castle_y;
+            if ((reg->side == 0 || g_debug_flag != 0 ||
                  (g_map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= g_mini_2d_x && cx <= g_mini_2d_x + 34 &&
                 cy + 1 >= g_mini_2d_y && cy <= g_mini_2d_y + 15) {
@@ -350,7 +336,7 @@ void ovr13_draw_overview_units(void)
     i16 sx, sy;
     i16 unit_type;
     u8 col;
-    u8 *u;
+    Unit *u;
 
     if (g_unit_filter_mode != -1) {
         ovr13_draw_overview_units_filt();
@@ -358,12 +344,12 @@ void ovr13_draw_overview_units(void)
     }
 
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_PTR(i);
-        ux = read_i16_le(u + 0x00);
-        uy = (i16)(read_i16_le(u + 0x02) + 1);
-        unit_type = (i16)u[0x0D];
+        u = &g_units[i];
+        ux = u->x;
+        uy = (i16)(u->y + 1);
+        unit_type = (i16)u->unit_type;
 
-        if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_view_2d_x && ux <= g_view_2d_x + 105 &&
@@ -372,14 +358,14 @@ void ovr13_draw_overview_units(void)
             sx = (i16)((ux - g_view_2d_x) * 2 + 12);
             col = ovr13_get_pixel(sx, sy, &g_view_rect);
 
-            if (u[0x18] != 0) {
+            if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
+            } else if ((u->status_flags & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1U) != 0) {
+            } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u[0x0D]].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].stats[0] != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -393,19 +379,19 @@ void ovr13_draw_overview_units(void)
 
 u8 ovr13_unit_matches_filter(i16 unit_idx)
 {
-    u8 *u = UNIT_PTR(unit_idx);
+    Unit *u = &g_units[unit_idx];
 
     if (g_unit_filter_mode != -2) {
-        if (u[0x0F] < g_unit_lvl_min[(u8)g_unit_filter_mode] ||
-            u[0x0F] > g_unit_lvl_max[(u8)g_unit_filter_mode]) {
+        if (u->level < g_unit_lvl_min[(u8)g_unit_filter_mode] ||
+            u->level > g_unit_lvl_max[(u8)g_unit_filter_mode]) {
             return 0;
         }
     }
 
     if (g_unit_filter_reg == -1) {
-        return (u8)(g_unit_defs[u[0x0D]].stats[0] == 0);
+        return (u8)(g_unit_defs[u->unit_type].stats[0] == 0);
     }
-    return (u8)((i8)u[0x1A] == g_unit_filter_reg);
+    return (u8)((i8)u->region_idx == g_unit_filter_reg);
 }
 
 void ovr13_draw_overview_units_filt(void)
@@ -415,15 +401,15 @@ void ovr13_draw_overview_units_filt(void)
     i16 sx, sy;
     i16 unit_type;
     u8 col;
-    u8 *u;
+    Unit *u;
 
     for (i = 0; i < g_unit_count; i++) {
-        u = UNIT_PTR(i);
-        ux = read_i16_le(u + 0x00);
-        uy = (i16)(read_i16_le(u + 0x02) + 1);
-        unit_type = (i16)u[0x0D];
+        u = &g_units[i];
+        ux = u->x;
+        uy = (i16)(u->y + 1);
+        unit_type = (i16)u->unit_type;
 
-        if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
+        if ((u->in_combat != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ovr13_unit_matches_filter((i16)i) != 0 &&
@@ -433,14 +419,14 @@ void ovr13_draw_overview_units_filt(void)
             sx = (i16)((ux - g_view_2d_x) * 2 + 12);
             col = ovr13_get_pixel(sx, sy, &g_view_rect);
 
-            if (u[0x18] != 0) {
+            if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
+            } else if ((u->status_flags & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1U) != 0) {
+            } else if ((u->order_flags & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u[0x0D]].stats[0] != 0) {
+                if (g_unit_defs[u->unit_type].stats[0] != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -458,7 +444,7 @@ void ovr13_draw_overview_castles(void)
     u8 i;
     i16 cx, cy;
     i16 sx, sy;
-    u8 *reg;
+    Region *reg;
 
     if (g_bldg_filter_type != -1) {
         return;
@@ -466,11 +452,11 @@ void ovr13_draw_overview_castles(void)
 
     player_reg = ovr21_find_player_region();
     for (i = 0; i < g_temp_alloc_count; i++) {
-        reg = REG_PTR(i);
-        if (reg[0x3D] != 0) {
-            cx = read_i16_le(reg + 0x39);
-            cy = read_i16_le(reg + 0x3B);
-            if ((reg[0x3F] == 0 || g_debug_flag != 0 ||
+        reg = g_temp_allocs[i];
+        if (reg->is_active != 0) {
+            cx = reg->castle_x;
+            cy = reg->castle_y;
+            if ((reg->side == 0 || g_debug_flag != 0 ||
                  (g_map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= g_view_2d_x && cx <= g_view_2d_x + 105 &&
                 cy >= g_view_2d_y && cy <= g_view_2d_y + 47) {
@@ -671,22 +657,22 @@ void ovr13_draw_overview_bldgs(void)
     u8 bldg_id;
     i16 bx, by;
     i16 sx, sy, w;
-    u8 *td;
+    TileDef *td;
 
     if (g_bldg_filter_type == -1) {
         return;
     }
 
     for (i = 0xF8; i < g_tile_def_count; i++) {
-        td = g_tile_defs + (u32)i * 9U;
-        reg_idx = td[2];
+        td = &g_tile_defs[i];
+        reg_idx = td->region_idx;
         if (reg_idx != 0xFF &&
-            REG_PTR(reg_idx)[0x3F] == 0 &&
+            g_temp_allocs[reg_idx]->side == 0 &&
             ((i8)reg_idx == g_bldg_filter_reg || g_bldg_filter_reg == -1)) {
-            bx = read_i16_le(td + 4);
-            by = read_i16_le(td + 6);
-            bldg_id = td[0];
-            if (((g_bldg_filter_type == -2 && td[1] < 8) ||
+            bx = td->x;
+            by = td->y;
+            bldg_id = td->bldg_id;
+            if (((g_bldg_filter_type == -2 && td->condition < 8) ||
                  (i8)g_bldg_defs[bldg_id].props[23] == g_bldg_filter_type) &&
                 bx >= g_view_2d_x && bx <= g_view_2d_x + 105 &&
                 by >= g_view_2d_y && by <= g_view_2d_y + 47) {

@@ -6,6 +6,7 @@
 #include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
+#include "endian.h"
 
 /* FLI file header (128 bytes) */
 typedef struct PACKED {
@@ -30,19 +31,6 @@ typedef struct PACKED {
 } FliFrameHdr;
 STATIC_ASSERT(sizeof(FliFrameHdr) == 16, "FliFrameHdr must be 16 bytes");
 
-static u16 read_u16_le(const u8 *p)
-{
-    return (u16)((u16)p[0] | ((u16)p[1] << 8));
-}
-
-static u32 read_u32_le(const u8 *p)
-{
-    return (u32)p[0] |
-           ((u32)p[1] << 8) |
-           ((u32)p[2] << 16) |
-           ((u32)p[3] << 24);
-}
-
 /* Decode all sub-chunks in a single FLI frame into g_screen_fb and update pal_out. */
 void ovr43_decode_frame(void *frame_hdr, u8 *chunk_ptr, u8 *pal_out)
 {
@@ -54,8 +42,8 @@ void ovr43_decode_frame(void *frame_hdr, u8 *chunk_ptr, u8 *pal_out)
     memcpy(&fhdr, frame_hdr, sizeof(fhdr));
     g_vga_fb = g_screen_fb;
     for (i = 0; i < (i16)fhdr.chunks; i++) {
-        u32 chunk_size = read_u32_le(chunk_ptr);
-        u16 chunk_type = read_u16_le(chunk_ptr + 4);
+        u32 chunk_size = rd_u32_le(chunk_ptr);
+        u16 chunk_type = rd_u16_le(chunk_ptr + 4);
         data = chunk_ptr + 6;
         switch (chunk_type) {
         case 11: /* FLI_COLOR */

@@ -176,9 +176,9 @@ void ovr38_enter_victory(void)
         entry_buf,
         sizeof(entry_buf),
         "%c%s%s@%d",
-        (int)(((u8 *)g_temp_allocs[reg_idx])[0x86] + 0x2F),
+        (int)(g_temp_allocs[reg_idx]->castle_rank + 0x2F),
         ovr21_get_lord_title(g_temp_allocs[reg_idx]),
-        (char *)g_temp_allocs[reg_idx],
+        g_temp_allocs[reg_idx]->name,
         (int)g_state_6a86
     );
 

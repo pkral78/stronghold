@@ -1,13 +1,9 @@
 #include "gfx.h"
+#include "endian.h"
 
 #include <string.h>
 
 #define FB_W 320
-
-static u16 read_le16(const u8 *p)
-{
-    return (u16)p[0] | (u16)((u16)p[1] << 8);
-}
 
 void ovr00_fn_0aac(const u8 *src, u8 *dst, i16 rows)
 {
@@ -52,9 +48,9 @@ void ovr00_fn_0af7(const u8 *src, u8 *dst)
         return;
     }
 
-    skip_lines = read_le16(src);
+    skip_lines = rd_u16_le(src);
     src += 2;
-    change_lines = read_le16(src);
+    change_lines = rd_u16_le(src);
     src += 2;
     row_off = (u32)skip_lines * FB_W;
 
@@ -113,7 +109,7 @@ void ovr00_fn_0bde(const u8 *src, u8 *pal)
         return;
     }
 
-    packets = read_le16(src);
+    packets = rd_u16_le(src);
     src += 2;
 
     for (p = 0; p < packets; p++) {
