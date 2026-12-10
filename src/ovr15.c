@@ -521,7 +521,7 @@ u8 *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 re
     flags2 = read_u16_le(&g_unit_defs[unit_type].extra[0x12]);
     if ((flags2 & 0x1000U) == 0) {
         if ((flags2 & 0x2000U) == 0) {
-            if (((i32)rand() * 2L) / 0x8000L == 0L) {
+            if (rand() <= (RAND_MAX / 2)) {
                 write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
             }
         } else {
@@ -593,7 +593,7 @@ void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
     u[0x31] = g_unit_defs[new_type].extra[0x0F];
     u[0x32] = g_unit_defs[new_type].extra[0x0F];
 
-    if (((i32)rand() * 2L) / 0x8000L == 0L) {
+    if (rand() <= (RAND_MAX / 2)) {
         write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
     }
 

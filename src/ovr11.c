@@ -54,7 +54,7 @@ void ovr11_poll_sound(void)
                 return;
             }
             snd_id = (u8)(0x76 + ovr17_rand_range(4));
-            if (((i32)rand() * 2L) / 32768L == 0L) {
+            if (rand() <= (RAND_MAX / 2)) {
                 g_ambient_delay = 0;
             } else {
                 g_ambient_delay = (u16)(0x80 + ovr17_rand_range(0x48));

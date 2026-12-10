@@ -887,7 +887,6 @@ u8 ovr01_check_input(void)
         return 1;
     }
     if (btn & 2U) {
-        g_wait_aborted = 1;
         return 2;
     }
     if (plat_kbhit()) {
