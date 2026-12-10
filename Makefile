@@ -2,9 +2,11 @@
 #
 # Targets:
 #   make host   -> build/host/strong_test  (macOS/POSIX Clang, ASan + UBSan)
-#   make dos32  -> build/dos32/STRONG.EXE  (32-bit DOS DJGPP GCC + CWSDSTUB)
-#   make test   -> run C unit tests under Clang ASan + UBSan
-#   make clean  -> remove build/
+#   make dos32    -> build/dos32/STRONG.EXE  (32-bit DOS DJGPP GCC + CWSDSTUB)
+#   make test     -> run C unit tests under Clang ASan + UBSan
+#   make verify32 -> run headless DOSBox-X 32-bit pixel/save verification
+#   make play32   -> launch build/dos32/STRONG.EXE interactively in DOSBox-X
+#   make clean    -> remove build/
 
 HOST_CC      := clang
 HOST_CFLAGS  := -std=c11 -Wall -Wextra -Werror -g -O1 \
@@ -108,7 +110,7 @@ DOS_SRCS := $(COMMON_SRCS) \
 HOST_OBJS := $(patsubst %.c,build/host/obj/%.o,$(HOST_SRCS))
 DOS_OBJS  := $(patsubst %.c,build/dos32/obj/%.o,$(DOS_SRCS))
 
-.PHONY: all host dos32 test clean
+.PHONY: all host dos32 test verify32 play32 clean
 
 all: host dos32
 
@@ -146,6 +148,12 @@ test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load b
 	build/tests/test_gfx_rng
 	build/tests/test_dat_load
 	build/tests/test_cursor_sync
+
+verify32: dos32
+	python3 tools/verify_dos32.py
+
+play32: dos32
+	tools/run_dosbox32.sh
 
 build/tests/test_plat: tests/test_plat.c src/plat/host/plat_video_host.c src/plat/host/plat_input_host.c src/plat/host/plat_fs_host.c src/plat/host/plat_audio_null.c $(HEADERS)
 	@mkdir -p $(dir $@)
