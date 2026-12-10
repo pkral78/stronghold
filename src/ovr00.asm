@@ -790,7 +790,6 @@ _ovr00_fn_03b6 PROC FAR
         push    di
         push    ds
         push    es
-        std
         xor     ch, ch
         lds     si, [bp+6h]
         les     dx, [bp+0Ah]
@@ -823,6 +822,7 @@ L_03e1:
 L_03ed:
         cmp     di, dx
         jnc     L_03cc
+        cld
         sub     si, [bp+6h]
         mov     ax, si
         pop     es
@@ -990,10 +990,10 @@ L_04e5:
         neg     si
 L_04f3:
         push    si
-        mov     word ptr [bp-6h], 560h
+        mov     word ptr [bp-6h], offset L_0560
         cmp     bx, cx
         jng     L_0504
-        mov     word ptr [bp-6h], 578h
+        mov     word ptr [bp-6h], offset L_0578
         xchg    bx, cx
 L_0504:
         shl     bx, 1
@@ -1045,6 +1045,7 @@ L_054b:
         mov     al, [bp+0Eh]
         rep     stosb
         jmp     short L_058f
+L_0560:
         mov     al, [bp+0Eh]
 L_0563:
         stosb
@@ -1058,6 +1059,7 @@ L_056f:
         add     di, bx
         loop    L_0563
         jmp     short L_058f
+L_0578:
         mov     al, [bp+0Eh]
 L_057b:
         stosb
@@ -1761,6 +1763,7 @@ L_09b8:
 L_09c5:
         pop     cx
         loop    L_0999
+        cld
         retn
 _ovr00_fn_0846 ENDP
 

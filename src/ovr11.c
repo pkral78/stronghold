@@ -181,6 +181,7 @@ void far ovr11_play_sound_pan(byte snd_id, int mode, word pan)
     g_allow_oom_null = 0;
 
     if (g_snd_buf_1 == NULL) {
+        g_dig_busy_lock = 0;
         return;
     }
 
@@ -251,6 +252,7 @@ void far ovr11_play_midi(byte snd_id, int mode)
     g_allow_oom_null = 0;
 
     if (g_snd_buf_2 == NULL) {
+        g_midi_busy_lock = 0;
         return;
     }
 

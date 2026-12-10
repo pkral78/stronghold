@@ -21,7 +21,7 @@ byte far * far ovr06_compress_rect(byte far *src, int x1, int y1, int x2, int y2
 
     w = x2 - x1 + 1;
     h = y2 - y1 + 1;
-    max_rle = (word)((w + ((word)w >> 7) + 1) * h);
+    max_rle = (word)((w + ((word)w >> 7) + 2) * h);
     base = (byte far *)ovr17_alloc((dword)max_rle + hdr_len - 1);
     hdr = base + hdr_len - 10;
     src_p = src + x1 + y1 * 320;

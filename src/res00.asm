@@ -625,6 +625,7 @@ _rng_next_byte PROC FAR
         mov     di, si
         inc     di
         rep     movsb
+        cld
         mov     al, cs:rng_state[0]
         pop     cx
         pop     ds

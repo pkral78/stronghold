@@ -155,7 +155,7 @@ void far * far ovr32_realloc(void far *ptr, dword size)
 
     if (need_paras < cur_size) {
         next_seg = seg + cur_size;
-        if (BLK_PREV_USED(next_seg) == 0) {
+        if (next_seg < g_heap_end && BLK_PREV_USED(next_seg) == 0) {
             BLK_SIZE(seg + need_paras) = (cur_size - need_paras) + BLK_SIZE(next_seg);
         } else {
             BLK_SIZE(seg + need_paras) = cur_size - need_paras;
@@ -169,19 +169,21 @@ void far * far ovr32_realloc(void far *ptr, dword size)
 
     /* Try to expand into an immediately following free block */
     next_seg  = seg + cur_size;
-    next_size = BLK_SIZE(next_seg);
-    if (BLK_PREV_USED(next_seg) == 0 && cur_size + next_size >= need_paras) {
-        BLK_SIZE(seg) = need_paras;
-        if (cur_size + next_size > need_paras) {
-            word rem_seg = seg + need_paras;
-            BLK_SIZE(rem_seg)      = (cur_size + next_size) - need_paras;
-            BLK_PREV_USED(rem_seg) = 0;
-            BLK_PREV_FREE(rem_seg) = seg;
-            ovr32_fixup_next_prev(rem_seg);
-        } else {
-            ovr32_fixup_next_prev(seg);
+    if (next_seg < g_heap_end && BLK_PREV_USED(next_seg) == 0) {
+        next_size = BLK_SIZE(next_seg);
+        if (cur_size + next_size >= need_paras) {
+            BLK_SIZE(seg) = need_paras;
+            if (cur_size + next_size > need_paras) {
+                word rem_seg = seg + need_paras;
+                BLK_SIZE(rem_seg)      = (cur_size + next_size) - need_paras;
+                BLK_PREV_USED(rem_seg) = 0;
+                BLK_PREV_FREE(rem_seg) = seg;
+                ovr32_fixup_next_prev(rem_seg);
+            } else {
+                ovr32_fixup_next_prev(seg);
+            }
+            return ptr;
         }
-        return ptr;
     }
 
     /* Otherwise relocate to first fitting low block below g_lru_min_seg */

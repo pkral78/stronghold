@@ -385,7 +385,7 @@ DatEntry far * far g_ui_strip_91ec[4];
 byte far       g_dialog_cancelled;
 byte far       g_world_flag_9210;
 char far       g_orig_cwd[80];
-byte           g_slot_frame[2];
+byte           g_slot_frame[4];
 byte           g_anim_dirty;
 void far * far * far g_anim_ptrs[3];
 word far       g_heap_end;

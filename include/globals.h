@@ -331,7 +331,7 @@ extern DatEntry far * far g_ui_strip_91ec[4];  /* DGROUP 0x91ec */
 extern byte far       g_dialog_cancelled;    /* DGROUP 0x91fc (DAT_2ca3_08cc) */
 extern byte far       g_world_flag_9210;     /* DGROUP 0x9210 (DAT_2ca3_08e0) */
 extern char far       g_orig_cwd[80];        /* DGROUP 0x9212 */
-extern byte           g_slot_frame[2];       /* DGROUP 0x9200 */
+extern byte           g_slot_frame[4];       /* DGROUP 0x91fe..0x9201 (indexed by col+2 for col=-2..+1) */
 extern byte           g_anim_dirty;          /* DGROUP 0x9202 */
 extern void far * far * far g_anim_ptrs[3];  /* DGROUP 0x9203 */
 extern word far       g_heap_end;            /* DGROUP 0x9262 (DAT_2ca3_0932) */

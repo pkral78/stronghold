@@ -18,6 +18,14 @@ fi
 
 mkdir -p "$STAGE/STRONG.SAV"
 cp "$ROOT/build/STRONG.EXE" "$STAGE/STRONG.EXE"
+rm -f "$STAGE/CRASH.BIN"
+
+TRAP_CMD=""
+if command -v nasm >/dev/null 2>&1 && [[ -f "$ROOT/tools/trap06.asm" ]]; then
+    nasm -f bin "$ROOT/tools/trap06.asm" -o "$STAGE/TRAP06.COM"
+    TRAP_CMD="TRAP06.COM"
+fi
+
 if [[ ! -f "$STAGE/STRONG.DAT" ]]; then
     cp "$ROOT/original/STRONG.DAT" "$STAGE/STRONG.DAT"
 fi
@@ -47,8 +55,14 @@ sbtype=sb16
 [autoexec]
 mount c "$STAGE"
 c:
+$TRAP_CMD
 STRONG.EXE
 exit
 EOF
 
-exec dosbox-x -fastlaunch -conf "$CONF" "$@"
+dosbox-x -fastlaunch -conf "$CONF" "$@" || true
+
+if [[ -f "$STAGE/CRASH.BIN" ]]; then
+    echo ""
+    python3 "$ROOT/tools/decode_crash.py" "$STAGE/CRASH.BIN" "$ROOT/build/STRONG.MAP"
+fi
