@@ -70,7 +70,7 @@ void packer_free_lbm(LbmImage *lbm)
     res_free(lbm);
 }
 
-/* Copy a 3x3 block of building sprite pointers in seg[12] tables */
+/* Copy a 3x3 block of building sprite pointers in g_bldg_sprites_{a,b} */
 void packer_copy_bldg_3x3(i16 src_row, i16 dst_row)
 {
     i16 r, c;

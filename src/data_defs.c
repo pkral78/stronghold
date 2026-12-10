@@ -6,7 +6,7 @@
 #include "strong.h"
 #include "globals.h"
 
-/* Unit animation specification records (originally DGROUP 0x0958..0x19a1) */
+/* Unit animation specification records (139 entries referenced by g_unit_defs) */
 static AnimSpec s_unit_anims[139] = {
     {  0,   8,   1,  27,  21,  0, 25,  8, 23,  1,  0,  0,   0,  5, 0xFF,  0,  8, 1, 0xFF }, /*   0 */
     {  1,  44,   1,  63,  21,  0, 25,  7, 23,  1,  1,  0,   0,  5, 0xFF,  0,  8, 1, 0xFF }, /*   1 */
@@ -149,7 +149,7 @@ static AnimSpec s_unit_anims[139] = {
     {  3,  32,  27,  58,  46, 23, 27,  7, 18,  0,  0, 18, -12,  5, 0x02, -1,  4, 0, 0xFF } /* 138 */
 };
 
-/* Shared combat/spell FX animation specifications (originally DGROUP 0x19a2..0x1aaf) */
+/* Shared combat and spell FX animation specifications */
 AnimSpec g_fx_anims[9] = {
     {  9,  42,   0,  54,  19, 22, 27,  0,  7, 15, 15,  0,   0,  5, 0xFF,  4,  5, 2, 0xFF }, /* 0 */
     { 10,   4,   0,  34,  19,  0, 27, 15,  7,  0,  0,  0,   0,  5, 0xFF, -1,  7, 0, 0xFF }, /* 1 */

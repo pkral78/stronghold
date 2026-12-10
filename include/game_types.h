@@ -59,31 +59,31 @@ typedef struct DatEntry {
 
 /* Animation specification record (139 unit entries + 9 FX entries in data_defs.c) */
 typedef struct {
-    u8  slot;
-    u16 src_x1;
-    i16 src_y1;
-    i16 src_x2;
-    u16 src_y2;
-    u8  step_x;
-    u8  step_y;
-    u16 anchor_x;
-    i16 anchor_y;
-    i16 move_dx;
-    i16 move_dy;
-    i16 proj_off_x;
-    i16 proj_off_y;
-    i16 half_width;
-    u8  hit_frame;
-    i8  loop_frame;
-    u8  num_frames;
-    u8  flags;
-    u8  sfx_id;
+    u8  slot;        /* animation slot index in AnimTable (0..21) */
+    u16 src_x1;      /* sprite sheet crop left X */
+    i16 src_y1;      /* sprite sheet crop top Y */
+    i16 src_x2;      /* sprite sheet crop right X */
+    u16 src_y2;      /* sprite sheet crop bottom Y */
+    u8  step_x;      /* per-frame horizontal sheet advance (px) */
+    u8  step_y;      /* per-frame vertical sheet advance (px) */
+    u16 anchor_x;    /* sprite hot-spot X offset */
+    i16 anchor_y;    /* sprite hot-spot Y offset */
+    i16 move_dx;     /* world subtile X step per frame */
+    i16 move_dy;     /* world depth row Y step per frame */
+    i16 proj_off_x;  /* projectile spawn X offset from anchor */
+    i16 proj_off_y;  /* projectile spawn Y offset from anchor */
+    i16 half_width;  /* entity horizontal collision half-width */
+    u8  hit_frame;   /* frame index triggering melee/ranged hit (0xFF = none) */
+    i8  loop_frame;  /* restart frame on completion (-1 = one-shot) */
+    u8  num_frames;  /* total frames in sequence */
+    u8  flags;       /* bitmask: 0x01=walk cycle, 0x02=projectile, 0x04=directional */
+    u8  sfx_id;      /* sound effect ID played on hit/trigger (0xFF = none) */
 } AnimSpec;
 
 /* Animation lookup table (22 spec ptrs + 22 frame ptrs) */
 typedef struct {
-    AnimSpec *specs[22];
-    DatEntry *frames[22];
+    AnimSpec *specs[22];  /* animation specifications indexed by slot */
+    DatEntry *frames[22]; /* packed frame sprite lists indexed by slot */
 } AnimTable;
 
 /* DIGPAK / MIDPAK sound resource header (13 = 0x0d bytes on disk in STRONG.DAT) */
@@ -98,200 +98,200 @@ STATIC_ASSERT(sizeof(SoundHdr) == 13, "SoundHdr must be 13 bytes");
 
 /* Building / terrain tile definition (248 entries in data_defs.c) */
 typedef struct {
-    char *name;
-    char *desc;
-    char *action;
-    u8    bldg_kind;
-    u8    width_tiles;
-    u8    build_height;
-    u8    demolish_height;
-    u8    wall_flags;
-    u8    class_mask;
-    u8    build_time;
-    u16   flags;
-    i16   income;
-    u16   cost;
-    u8    housing;
-    u8    food_or_trade;
-    u8    craft_prod;
-    u16   storage_cap;
-    u8    upgrade_delta;
-    u8    is_upgraded_tier;
-    i16   sight_radius;
-    u8    durability;
-    u8    tier;
-    i8    ambient_snd;
-    u8    group_id;
-    u8    req_rank_or_level;
+    char *name;              /* display name (lowercase) */
+    char *desc;              /* advisor/build-menu description format string */
+    char *action;            /* verb phrase used in status messages */
+    u8    bldg_kind;         /* category (0=terrain, 1=player bldg, 2=outpost/keep, 3+=monster/special) */
+    u8    width_tiles;       /* footprint width in map tiles (1..3) */
+    u8    build_height;      /* construction scaffold height class */
+    u8    demolish_height;   /* rubble/demolition height class */
+    u8    wall_flags;        /* wall/road/plot orientation and placement flags */
+    u8    class_mask;        /* bitmask of character classes allowed to construct */
+    u8    build_time;        /* base construction work days */
+    u16   flags;             /* building attribute bitmask (farm, vault, tower, etc.) */
+    i16   income;            /* seasonal tax/production gold delta */
+    u16   cost;              /* construction cost in gold pieces */
+    u8    housing;           /* population housing capacity added */
+    u8    food_or_trade;     /* seasonal food output or trade bonus */
+    u8    craft_prod;        /* weapon/armor/mirror seasonal production points */
+    u16   storage_cap;       /* granary or vault storage capacity added */
+    u8    upgrade_delta;     /* building ID offset to next upgraded tier (0 = max) */
+    u8    is_upgraded_tier;  /* non-zero if built by upgrading an earlier tier */
+    i16   sight_radius;      /* fog-of-war reveal radius around tile */
+    u8    durability;        /* max structural hit points / condition */
+    u8    tier;              /* building tier (1..3) */
+    i8    ambient_snd;       /* ambient sound ID (< 0 = inverted/conditional, 0 = none) */
+    u8    group_id;          /* build-menu category group (0xFF = non-buildable) */
+    u8    req_rank_or_level; /* minimum castle rank or lord level required */
 } BldgDef;
 
 /* Unit / monster definition (42 entries in data_defs.c) */
 typedef struct {
-    u8        side;
-    u8        unit_id;
-    u8        anim_count;
-    i8        melee_min_x;
-    i8        melee_max_x;
-    i8        melee_max_y;
-    i8        ranged_min_x;
-    i8        ranged_max_x;
-    i8        ranged_max_y;
-    i8        breath_min_x;
-    i8        breath_max_x;
-    i8        breath_max_y;
-    char     *name;
-    AnimSpec *anims;
-    i16       anim_lbm_base[3];
-    i16       anim_lbm_var[3];
-    u8        dmg_dice_num;
-    u8        dmg_dice_sides;
-    u8        dmg_bonus;
-    u8        base_hp;
-    u16       flags1;
-    u16       flags2;
-    u16       flags3;
-    u8        undead_hd;
-    u8        base_level;
-    u8        power_bonus;
-    u8        alignment;
-    i8        char_class;
-    i8        base_ac;
-    u16       xp_value;
-    u8        reserved_1e[3];
-    u8        stronghold_bldg_id;
-    u8        lair_bldg_base;
-    u8        reserved_23;
-    u8        attack_snd;
-    i8        death_snd;
-    i8        fly_y_offset;
-    u8        monster_tier;
-    i16       port_lbm_ids[6];
-    char     *weapon;
-    u8        spawn_chance;
+    u8        side;               /* 0=player/humanoid, 1=enemy monster */
+    u8        unit_id;            /* canonical unit type ID (0..41) */
+    u8        anim_count;         /* number of AnimSpec entries in anims[] */
+    i8        melee_min_x;        /* melee attack minimum X range */
+    i8        melee_max_x;        /* melee attack maximum X range */
+    i8        melee_max_y;        /* melee attack maximum depth row range */
+    i8        ranged_min_x;       /* ranged/spell attack minimum X range */
+    i8        ranged_max_x;       /* ranged/spell attack maximum X range */
+    i8        ranged_max_y;       /* ranged/spell attack maximum depth row range */
+    i8        breath_min_x;       /* special/breath attack minimum X range */
+    i8        breath_max_x;       /* special/breath attack maximum X range */
+    i8        breath_max_y;       /* special/breath attack maximum depth row range */
+    char     *name;               /* unit or monster display name */
+    AnimSpec *anims;              /* pointer into s_unit_anims[] */
+    i16       anim_lbm_base[3];   /* LBM file IDs for base animation sheets (-1 = none) */
+    i16       anim_lbm_var[3];    /* LBM file IDs for variant/female sheets (-1 = none) */
+    u8        dmg_dice_num;       /* attack damage dice count */
+    u8        dmg_dice_sides;     /* attack damage die sides */
+    u8        dmg_bonus;          /* flat attack damage bonus */
+    u8        base_hp;            /* hit points per level/HD */
+    u16       flags1;             /* primary ability/combat bitmask */
+    u16       flags2;             /* secondary immunity/spell bitmask */
+    u16       flags3;             /* tertiary special-trait bitmask */
+    u8        undead_hd;          /* undead hit dice for Cleric turning (0 = living) */
+    u8        base_level;         /* starting level / hit dice */
+    u8        power_bonus;        /* THAC0 / combat power bonus */
+    u8        alignment;          /* 0=Lawful, 1=Neutral, 2=Chaotic */
+    i8        char_class;         /* 0..6 for player classes, -1 for monsters */
+    i8        base_ac;            /* D&D base Armor Class (lower is better) */
+    u16       xp_value;           /* XP awarded on defeat */
+    u8        reserved_1e[3];     /* unused padding in static table */
+    u8        stronghold_bldg_id; /* player stronghold building ID */
+    u8        lair_bldg_base;     /* enemy lair building ID base */
+    u8        reserved_23;        /* unused byte in static table */
+    u8        attack_snd;         /* primary attack sound effect ID */
+    i8        death_snd;          /* death sound effect ID (-1 = none) */
+    i8        fly_y_offset;       /* vertical flight hover offset in pixels */
+    u8        monster_tier;       /* threat tier for enemy wave spawning */
+    i16       port_lbm_ids[6];    /* portrait LBM file IDs (-1 = unused) */
+    char     *weapon;             /* weapon/attack description string */
+    u8        spawn_chance;       /* relative monster spawn weight */
 } UnitDef;
 
 /* Runtime pointer arrays separated from g_unit_defs[42] for 32/64-bit portability */
 typedef struct {
-    AnimTable *anim_base[3];
-    AnimTable *anim_var[5];
-    DatEntry  *port_spr[6];
-    DatEntry  *port_pal[6];
+    AnimTable *anim_base[3]; /* base animation tables (up to 3 variants) */
+    AnimTable *anim_var[5];  /* alternate/female animation tables */
+    DatEntry  *port_spr[6];  /* loaded portrait sprite handles */
+    DatEntry  *port_pal[6];  /* loaded portrait palette handles */
 } UnitRuntime;
 
 /* Runtime unit record (55 = 0x37 bytes on disk in SAVE.000) */
 typedef struct PACKED {
-    i16 x;               /* +0x00 */
-    i16 y;               /* +0x02 */
-    i16 home_x;          /* +0x04 */
-    i16 home_y;          /* +0x06 */
-    i16 dest_x;          /* +0x08 */
-    i16 dest_y;          /* +0x0A */
-    u8  move_dir;        /* +0x0C */
-    u8  unit_type;       /* +0x0D */
-    u8  count;           /* +0x0E */
-    u8  level;           /* +0x0F */
-    u32 xp;              /* +0x10 */
-    u16 status_flags;    /* +0x14 (0x0001=diseased, 0x0002=mirrored shield) */
-    u16 trait_flags;     /* +0x16 (0x0001=female/variant) */
-    u8  in_combat;       /* +0x18 */
-    u8  battle_done;     /* +0x19 */
-    u8  region_idx;      /* +0x1A */
-    u8  path_steps[20];  /* +0x1B..+0x2E */
-    u8  path_idx;        /* +0x2F */
-    u8  path_len;        /* +0x30 */
-    u8  cur_hp;          /* +0x31 */
-    u8  max_hp;          /* +0x32 */
-    u8  order_flags;     /* +0x33 (0x01=ready, 0x02=home/guard, 0x04=rally, 0x08=raid busy) */
-    u16 path_fail_day;   /* +0x34 */
-    u8  equip_packed;    /* +0x36 */
+    i16 x;               /* +0x00: current map tile X */
+    i16 y;               /* +0x02: current map tile Y */
+    i16 home_x;          /* +0x04: home stronghold / lair tile X */
+    i16 home_y;          /* +0x06: home stronghold / lair tile Y */
+    i16 dest_x;          /* +0x08: movement destination tile X */
+    i16 dest_y;          /* +0x0A: movement destination tile Y */
+    u8  move_dir;        /* +0x0C: last movement step direction (0..7) */
+    u8  unit_type;       /* +0x0D: index into g_unit_defs[42] */
+    u8  count;           /* +0x0E: number of troops/creatures in squad */
+    u8  level;           /* +0x0F: current unit experience level */
+    u32 xp;              /* +0x10: accumulated experience points */
+    u16 status_flags;    /* +0x14: 0x0001=diseased, 0x0002=mirrored shield */
+    u16 trait_flags;     /* +0x16: 0x0001=female/alternate sprite variant */
+    u8  in_combat;       /* +0x18: non-zero when engaged in battle */
+    u8  battle_done;     /* +0x19: battle resolution flag for current tick */
+    u8  region_idx;      /* +0x1A: owning region index in g_regions[] */
+    u8  path_steps[20];  /* +0x1B..+0x2E: cached A* step directions */
+    u8  path_idx;        /* +0x2F: current index within path_steps[] */
+    u8  path_len;        /* +0x30: total valid steps in path_steps[] */
+    u8  cur_hp;          /* +0x31: current hit points */
+    u8  max_hp;          /* +0x32: maximum hit points */
+    u8  order_flags;     /* +0x33: 0x01=ready, 0x02=home/guard, 0x04=rally, 0x08=raid busy */
+    u16 path_fail_day;   /* +0x34: g_game_day of last pathfinding failure */
+    u8  equip_packed;    /* +0x36: packed weapon_tier + 6 * armor_tier */
 } Unit;
 STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
 
 /* Runtime region / lord record (174 = 0xAE bytes on disk in SAVE.000) */
 typedef struct PACKED {
-    char name[40];          /* +0x00 */
-    u8   sheet_flags;       /* +0x28 */
-    u8   abilities[6];      /* +0x29 (STR, INT, WIS, DEX, CON, CHA) */
-    i8   char_class;        /* +0x2F */
-    u8   level;             /* +0x30 */
-    u8   cur_hp;            /* +0x31 */
-    u8   max_hp;            /* +0x32 */
-    u8   alignment;         /* +0x33 */
-    u8   gender;            /* +0x34 */
-    u32  xp;                /* +0x35 */
-    i16  castle_x;          /* +0x39 */
-    i16  castle_y;          /* +0x3B */
-    u8   is_active;         /* +0x3D */
-    u8   unit_type;         /* +0x3E */
-    u8   side;              /* +0x3F */
-    u8   ai_enabled;        /* +0x40 */
-    u16  near_own_units;    /* +0x41 */
-    u16  near_enemies;      /* +0x43 */
-    u16  total_units;       /* +0x45 */
-    u16  home_units;        /* +0x47 */
-    u8   target_region;     /* +0x49 */
-    u8   ai_state;          /* +0x4A */
-    i16  target_unit;       /* +0x4B */
-    u16  population;        /* +0x4D */
-    u16  food_prod;         /* +0x4F */
-    u8   self_idx;          /* +0x51 */
-    u8   train_speed;       /* +0x52 */
-    u8   max_train_lvl;     /* +0x53 */
-    i16  income;            /* +0x54 */
-    i32  gold;              /* +0x56 */
-    u8   place_mode;        /* +0x5A */
-    u16  housing;           /* +0x5B */
-    u8   flags;             /* +0x5D */
-    i16  war_timer;         /* +0x5E */
-    i32  food_stored;       /* +0x60 */
-    u16  weap_prod[3];      /* +0x64 */
-    i16  weap_avail[3];     /* +0x6A */
-    u16  arm_prod[3];       /* +0x70 */
-    i16  arm_avail[4];      /* +0x76 */
-    u32  granary_cap;       /* +0x7E */
-    u16  unused_82;         /* +0x82 */
-    u8   morale;            /* +0x84 */
-    u8   ai_build_grp;      /* +0x85 */
-    u8   castle_rank;       /* +0x86 */
-    u16  fund_share;        /* +0x87 */
-    u8   party_idx;         /* +0x89 */
-    u32  vault_cap;         /* +0x8A */
-    i16  recruit_avail[3];  /* +0x8E */
-    u16  recruit_cap[3];    /* +0x94 */
-    u8   build_tier_cap[3]; /* +0x9A */
-    u8   pad_9d[3];         /* +0x9D */
-    i16  max_trade;         /* +0xA0 */
-    i16  last_trade;        /* +0xA2 */
-    u8   unit_size_cap;     /* +0xA4 */
-    u8   mason_count;       /* +0xA5 */
-    u8   mirror_prod;       /* +0xA6 */
-    u8   mirror_avail;      /* +0xA7 */
-    u8   border_bldgs;      /* +0xA8 */
-    u8   masterwork_pct;    /* +0xA9 */
-    u8   thief_tiers[3];    /* +0xAA */
-    u8   thief_count;       /* +0xAD */
+    char name[40];          /* +0x00: lord or monster lair name */
+    u8   sheet_flags;       /* +0x28: lord sheet/setup status bitmask */
+    u8   abilities[6];      /* +0x29: D&D ability scores (STR, INT, WIS, DEX, CON, CHA) */
+    i8   char_class;        /* +0x2F: class index (0..6) or -1 for monster region */
+    u8   level;             /* +0x30: lord experience level */
+    u8   cur_hp;            /* +0x31: lord current hit points */
+    u8   max_hp;            /* +0x32: lord maximum hit points */
+    u8   alignment;         /* +0x33: 0=Lawful, 1=Neutral, 2=Chaotic */
+    u8   gender;            /* +0x34: 0=male, 1=female */
+    u32  xp;                /* +0x35: lord experience points */
+    i16  castle_x;          /* +0x39: stronghold / lair tile X */
+    i16  castle_y;          /* +0x3B: stronghold / lair tile Y */
+    u8   is_active;         /* +0x3D: non-zero if region exists on map */
+    u8   unit_type;         /* +0x3E: primary unit type index in g_unit_defs[] */
+    u8   side;              /* +0x3F: 0=player, 1=enemy */
+    u8   ai_enabled;        /* +0x40: non-zero when AI manages region */
+    u16  near_own_units;    /* +0x41: friendly units counted near castle */
+    u16  near_enemies;      /* +0x43: hostile units counted near castle */
+    u16  total_units;       /* +0x45: total units owned by this region */
+    u16  home_units;        /* +0x47: units currently stationed at home */
+    u8   target_region;     /* +0x49: AI target region index (0xFF = none) */
+    u8   ai_state;          /* +0x4A: AI strategic posture state */
+    i16  target_unit;       /* +0x4B: AI target unit index (-1 = none) */
+    u16  population;        /* +0x4D: region civilian population */
+    u16  food_prod;         /* +0x4F: seasonal food production */
+    u8   self_idx;          /* +0x51: this region's index in g_regions[] */
+    u8   train_speed;       /* +0x52: unit training speed bonus */
+    u8   max_train_lvl;     /* +0x53: maximum trainable unit level */
+    i16  income;            /* +0x54: net seasonal gold income */
+    i32  gold;              /* +0x56: region treasury gold */
+    u8   place_mode;        /* +0x5A: stronghold placement state */
+    u16  housing;           /* +0x5B: total housing capacity */
+    u8   flags;             /* +0x5D: region status bitmask */
+    i16  war_timer;         /* +0x5E: cooldown / hostility timer */
+    i32  food_stored;       /* +0x60: stored grain/food reserves */
+    u16  weap_prod[3];      /* +0x64: seasonal weapon production by tier */
+    i16  weap_avail[3];     /* +0x6A: stockpiled weapons by tier */
+    u16  arm_prod[3];       /* +0x70: seasonal armor production by tier */
+    i16  arm_avail[4];      /* +0x76: stockpiled armor by tier */
+    u32  granary_cap;       /* +0x7E: maximum food storage capacity */
+    u16  unused_82;         /* +0x82: reserved save-format field */
+    u8   morale;            /* +0x84: citizen morale (0..100) */
+    u8   ai_build_grp;      /* +0x85: AI current construction focus group */
+    u8   castle_rank;       /* +0x86: lord title rank (0..9, indexes g_castle_titles) */
+    u16  fund_share;        /* +0x87: share contributed to g_common_fund */
+    u8   party_idx;         /* +0x89: player party slot index (0..4) */
+    u32  vault_cap;         /* +0x8A: maximum treasury gold capacity */
+    i16  recruit_avail[3];  /* +0x8E: available recruits by tier */
+    u16  recruit_cap[3];    /* +0x94: recruit pool cap by tier */
+    u8   build_tier_cap[3]; /* +0x9A: unlocked building tier caps */
+    u8   pad_9d[3];         /* +0x9D: reserved save-format padding */
+    i16  max_trade;         /* +0xA0: seasonal trade capacity */
+    i16  last_trade;        /* +0xA2: gold earned from last trade */
+    u8   unit_size_cap;     /* +0xA4: maximum troops per unit squad */
+    u8   mason_count;       /* +0xA5: active masons / repair workers */
+    u8   mirror_prod;       /* +0xA6: seasonal mirrored-shield production */
+    u8   mirror_avail;      /* +0xA7: stockpiled mirrored shields */
+    u8   border_bldgs;      /* +0xA8: border fortifications count */
+    u8   masterwork_pct;    /* +0xA9: masterwork equipment bonus chance (%) */
+    u8   thief_tiers[3];    /* +0xAA: thief guild tier counts */
+    u8   thief_count;       /* +0xAD: total thief guild buildings */
 } Region;
 STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
 
 /* Runtime tile building / terrain instance (9 bytes on disk in SAVE.000) */
 typedef struct PACKED {
-    u8  bldg_id;      /* +0x00 */
-    u8  condition;    /* +0x01 */
-    u8  region_idx;   /* +0x02 */
-    u8  active_flags; /* +0x03 */
-    i16 x;            /* +0x04 */
-    i16 y;            /* +0x06 */
-    u8  mine_timer;   /* +0x08 */
+    u8  bldg_id;      /* +0x00: building/terrain ID in g_bldg_defs[248] */
+    u8  condition;    /* +0x01: remaining structural durability */
+    u8  region_idx;   /* +0x02: owning region index (0xFF = neutral) */
+    u8  active_flags; /* +0x03: tile status/visibility/activity bitmask */
+    i16 x;            /* +0x04: map tile X coordinate */
+    i16 y;            /* +0x06: map tile Y coordinate */
+    u8  mine_timer;   /* +0x08: mine depletion or special tile timer */
 } TileDef;
 STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
 
 /* Current 19-byte tile-order record (must remain packed/contiguous for SAVE.000) */
 typedef struct PACKED {
-    i16 x;            /* +0x00 */
-    i16 y;            /* +0x02 */
-    i8  stance_x[5];  /* +0x04 */
-    i8  stance_y[5];  /* +0x09 */
-    u8  priority[5];  /* +0x0e */
+    i16 x;            /* +0x00: target map tile X */
+    i16 y;            /* +0x02: target map tile Y */
+    i8  stance_x[5];  /* +0x04: per-party tactical stance X slider (0..56) */
+    i8  stance_y[5];  /* +0x09: per-party tactical stance Y slider (0..28) */
+    u8  priority[5];  /* +0x0E: per-party tile priority level (0..4) */
 } TileOrderRec;
 STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
 
@@ -336,43 +336,43 @@ typedef struct {
 
 /* Spell definition (15 entries in data_rules.c) */
 typedef struct {
-    char *name;
-    char *prep;
-    u8    caster_type;
-    u8    spell_level;
-    u8    cast_sfx;
-    u8    fx_anim;
-    u8    ground_only;
-    u8    cast_chance;
-    u8    max_target_lvl;
-    u16   forbid_ent_status;
-    u16   req_ent_status;
-    u8    forbid_unit_status;
-    u8    req_unit_status;
-    u16   forbid_flags1;
-    u16   req_flags1;
-    u16   forbid_flags2;
-    u16   req_flags2;
-    u16   forbid_flags3;
-    u16   req_flags3;
+    char *name;               /* spell display name */
+    char *prep;               /* preposition used in combat log messages */
+    u8    caster_type;        /* required caster unit/class type */
+    u8    spell_level;        /* minimum caster level required */
+    u8    cast_sfx;           /* sound effect ID played on cast */
+    u8    fx_anim;            /* visual FX animation slot in g_fx_anims[] */
+    u8    ground_only;        /* non-zero if target must be grounded */
+    u8    cast_chance;        /* base percentage chance to cast */
+    u8    max_target_lvl;     /* maximum target level affected (0 = unlimited) */
+    u16   forbid_ent_status;  /* target entity status flags that block casting */
+    u16   req_ent_status;     /* target entity status flags required to cast */
+    u8    forbid_unit_status; /* target unit status flags that block casting */
+    u8    req_unit_status;    /* target unit status flags required to cast */
+    u16   forbid_flags1;      /* forbidden UnitDef::flags1 bits on target */
+    u16   req_flags1;         /* required UnitDef::flags1 bits on target */
+    u16   forbid_flags2;      /* forbidden UnitDef::flags2 bits on target */
+    u16   req_flags2;         /* required UnitDef::flags2 bits on target */
+    u16   forbid_flags3;      /* forbidden UnitDef::flags3 bits on target */
+    u16   req_flags3;         /* required UnitDef::flags3 bits on target */
 } SpellDef;
 
 /* Construction / timed map-effect queue entry (18 = 0x12 bytes on disk in SAVE.000, 50 entries) */
 typedef struct PACKED {
-    u16 timer;         /* +0x00 */
-    i16 x;             /* +0x02 */
-    i16 y;             /* +0x04 */
-    u8  max_frames;    /* +0x06 */
-    u8  width_tiles;   /* +0x07 */
-    u8  bldg_id;       /* +0x08 */
-    u8  region_idx;    /* +0x09 */
-    u8  pad_0a;        /* +0x0a */
-    u8  work_rem;      /* +0x0b */
-    u8  work_total;    /* +0x0c */
-    u8  flags;         /* +0x0d */
-    u8  state;         /* +0x0e */
-    u16 last_work_day; /* +0x0f..+0x10 */
-    u8  frame;         /* +0x11 */
+    u16 timer;         /* +0x00: animation/progress tick counter */
+    i16 x;             /* +0x02: map tile X coordinate */
+    i16 y;             /* +0x04: map tile Y coordinate */
+    u8  max_frames;    /* +0x06: total animation frames for current stage */
+    u8  width_tiles;   /* +0x07: footprint width in tiles */
+    u8  bldg_id;       /* +0x08: target building ID in g_bldg_defs[] */
+    u8  region_idx;    /* +0x09: owning region index */
+    u8  pad_0a;        /* +0x0A: reserved save-format byte */
+    u8  work_rem;      /* +0x0B: remaining construction work days */
+    u8  work_total;    /* +0x0C: total construction work days */
+    u8  flags;         /* +0x0D: construction mode flags (upgrade/demolish/etc.) */
+    u8  state;         /* +0x0E: entry state (0=empty, >0=active build/effect stage) */
+    u16 last_work_day; /* +0x0F..+0x10: g_game_day of last progress update */
+    u8  frame;         /* +0x11: current construction animation frame */
 } BuildQueueEntry;
 STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
 

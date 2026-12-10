@@ -56,7 +56,7 @@ static void put_pixel_clipped(u8 *dst_fb, i32 x, i32 y, u8 color)
 
 static u8 slope_base_shade(u8 e1, u8 e2, u8 e3, u8 base_offset)
 {
-    /* Match 8-bit add dl, bh; add dl, bl; adc dh, 0 in ovr00.asm. */
+    /* Wrap (e3 + e1) to 8 bits before adding e2 so the shade band matches original arithmetic. */
     u8 sum_lo = (u8)(e3 + e1);
     u16 sum = (u16)sum_lo + (u16)e2;
     u8 band = (u8)(sum >> 7);
