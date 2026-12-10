@@ -5,7 +5,7 @@
 #include "strong.h"
 #include "globals.h"
 
-dword far g_xp_tables[7][37] = {
+u32 g_xp_tables[7][37] = {
     { /* Fighter */
         0UL, 2000UL, 4000UL, 8000UL, 16000UL, 32000UL, 64000UL, 120000UL,
         240000UL, 360000UL, 480000UL, 600000UL, 720000UL, 840000UL, 960000UL, 1080000UL,

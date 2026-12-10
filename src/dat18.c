@@ -5,7 +5,7 @@
 #include "strong.h"
 #include "globals.h"
 
-SpellDef far g_spells[15] = {
+SpellDef g_spells[15] = {
     { "lightning bolt", "towards", { 0, 3, 0x5d, 0, 0, 0x64, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { "magic missile", "towards", { 0, 1, 0x39, 8, 0, 0x64, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 0 } },
     { "charm person", "on", { 0, 1, 0x39, 0x0e, 0, 0x64, 0xff, 0xe0, 3, 0, 0, 0, 0, 0x20, 0, 4, 0, 0, 0, 0, 0, 0x80, 0, 0, 0 } },
