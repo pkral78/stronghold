@@ -33,6 +33,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ORIGINAL_DIR = REPO_ROOT / "original"
 DOS32_EXE = REPO_ROOT / "build" / "dos32" / "STRONG.EXE"
+AIL32_DRIVERS_DIR = REPO_ROOT / "toolchain" / "ail32" / "drivers"
 GOLDEN_DIR = Path("/tmp/strong_golden")
 STAGE_ROOT = Path("/tmp/strong_verify_dos32")
 
@@ -258,6 +259,9 @@ def stage_run_dir(
     stage_dir: Path,
     exe_src: Path,
     custom_save000: Path | None = None,
+    *,
+    stage_ail32: bool = True,
+    enable_audio: bool = False,
 ) -> None:
     if stage_dir.exists():
         shutil.rmtree(stage_dir)
@@ -267,6 +271,11 @@ def stage_run_dir(
     shutil.copy2(exe_src, stage_dir / "STRONG.EXE")
     shutil.copy2(ORIGINAL_DIR / "STRONG.DAT", stage_dir / "STRONG.DAT")
 
+    if stage_ail32 and AIL32_DRIVERS_DIR.is_dir():
+        for drv in AIL32_DRIVERS_DIR.iterdir():
+            if drv.is_file() and drv.suffix.lower() in (".dll", ".opl", ".ad"):
+                shutil.copy2(drv, stage_dir / drv.name)
+
     for item in (ORIGINAL_DIR / "STRONG.SAV").iterdir():
         if item.is_file():
             shutil.copy2(item, sav_dir / item.name)
@@ -274,8 +283,12 @@ def stage_run_dir(
     if custom_save000 is not None:
         shutil.copy2(custom_save000, sav_dir / "SAVE.000")
 
-    # No-Sound GAME.CFG matching tools/capture_golden.py
-    (sav_dir / "GAME.CFG").write_bytes(b"3\r\n3\r\n0\r\n1\r\n")
+    if enable_audio:
+        # Sound Blaster + OPL3 enabled (dig=5, midi=5, irq=7, mouse=1)
+        (sav_dir / "GAME.CFG").write_bytes(b"5\r\n5\r\n7\r\n1\r\n")
+    else:
+        # No-Sound GAME.CFG matching tools/capture_golden.py
+        (sav_dir / "GAME.CFG").write_bytes(b"3\r\n3\r\n0\r\n1\r\n")
 
 
 def run_dosbox(
@@ -287,6 +300,11 @@ def run_dosbox(
     time_limit: int,
     use_snapvga: bool = True,
     label: str = "dosbox",
+    nosound: bool = True,
+    sbtype: str = "sb16",
+    oplmode: str = "opl3",
+    log_sblaster: bool = False,
+    extra_autoexec: str = "",
 ) -> Path:
     if use_snapvga:
         assemble_snapvga(stage_dir)
@@ -294,6 +312,8 @@ def run_dosbox(
     conf_path = stage_dir / "run.conf"
     log_path = stage_dir / "dosbox.log"
     snap_line = "SNAPVGA.COM\n" if use_snapvga else ""
+    sb_log_line = "sblaster=true\n" if log_sblaster else ""
+    extra_exec_block = f"{extra_autoexec.rstrip()}\n" if extra_autoexec else ""
 
     conf_path.write_text(
         f"""[sdl]
@@ -309,7 +329,7 @@ logfile={log_path}
 fileio=false
 vga=false
 misc=false
-
+{sb_log_line}
 [render]
 frameskip=10
 
@@ -324,16 +344,16 @@ ems=true
 umb=true
 
 [mixer]
-nosound=true
+nosound={"true" if nosound else "false"}
 
 [sblaster]
-sbtype=sb16
-oplmode=opl3
+sbtype={sbtype}
+oplmode={oplmode}
 
 [autoexec]
 mount c {stage_dir}
 c:
-{snap_line}{autotype_cmd}
+{extra_exec_block}{snap_line}{autotype_cmd}
 STRONG.EXE
 if errorlevel 1 goto err
 echo EXIT_OK > C:\\EXIT.TXT
@@ -559,7 +579,7 @@ def test_bidirectional_save() -> None:
 
     # Step 2b: Stage build/dos32/STRONG.EXE's SAVE.001 as SAVE.000 for original/STRONG.EXE (v1.0)
     orig_stage = STAGE_ROOT / "orig_load_dos32_save"
-    stage_run_dir(orig_stage, ORIGINAL_DIR / "STRONG.EXE", custom_save000=sav1_path)
+    stage_run_dir(orig_stage, ORIGINAL_DIR / "STRONG.EXE", custom_save000=sav1_path, stage_ail32=False)
 
     orig_autotype = (
         "AUTOTYPE -w 1.0 -p 0.04 "
@@ -588,6 +608,117 @@ def test_bidirectional_save() -> None:
     )
 
 
+def test_dos32_audio() -> None:
+    print("\n=== Test 3: AIL/32 32-Bit Audio Verification (SB16 Digital PCM + OPL3 XMIDI + Fallback) ===")
+
+    # Step 3a: Full SB16 + OPL3 audio enabled in GAME.CFG
+    if not AIL32_DRIVERS_DIR.is_dir() or not any(
+        p.suffix.lower() == ".dll" for p in AIL32_DRIVERS_DIR.iterdir()
+    ):
+        raise AssertionError(
+            f"Missing AIL/32 WR driver DLLs in {AIL32_DRIVERS_DIR}. Run ./tools/setup_djgpp.sh."
+        )
+
+    audio_stage = STAGE_ROOT / "dos32_audio"
+    stage_run_dir(audio_stage, DOS32_EXE, stage_ail32=True, enable_audio=True)
+
+    audio_autotype = (
+        "AUTOTYPE -w 1.0 -p 0.2 "
+        f"enter {_commas(20)} "
+        f"esc {_commas(10)} up , up , enter {_commas(15)} "
+        f"v {_commas(10)} "
+        f"esc {_commas(3)} down , down , down , down , enter"
+    )
+    audio_log_path = run_dosbox(
+        audio_stage,
+        audio_autotype,
+        cputype="pentium",
+        memsize=32,
+        time_limit=45,
+        use_snapvga=False,
+        label="dos32_audio",
+        nosound=False,
+        sbtype="sb16",
+        oplmode="opl3",
+        log_sblaster=True,
+        extra_autoexec="set STRONG_AUDIO_LOG=C:\\AUDIO.LOG",
+    )
+
+    check_log_clean(audio_log_path, "dos32_audio")
+    check_clean_exit(audio_stage, "dos32_audio")
+
+    alog_file = audio_stage / "AUDIO.LOG"
+    if not alog_file.is_file():
+        raise AssertionError("[dos32_audio] Missing C:\\AUDIO.LOG from plat_audio_ail32.c")
+    alog = alog_file.read_text(encoding="ascii", errors="replace")
+
+    dig_m = re.search(r"^DIG_INIT dll=(\S+) io=(\S+) irq=(\d+) dma=(\d+) dma_buf=(\d+)$", alog, re.M)
+    if not dig_m:
+        raise AssertionError(f"[dos32_audio] Digital driver failed to initialize:\n{alog}")
+    midi_m = re.search(r"^MIDI_INIT dll=(\S+) io=(\S+) tc=(\d+) state=(\d+) gtl=(\S+)$", alog, re.M)
+    if not midi_m:
+        raise AssertionError(f"[dos32_audio] XMIDI driver failed to initialize:\n{alog}")
+    shut_m = re.search(
+        r"^SHUTDOWN pcm=(\d+) xmi=(\d+) timbres=(\d+) dig_polls=(\d+) midi_polls=(\d+)$",
+        alog,
+        re.M,
+    )
+    if not shut_m:
+        raise AssertionError(f"[dos32_audio] Missing clean audio SHUTDOWN summary:\n{alog}")
+
+    pcm_cnt, xmi_cnt, timb_cnt, dig_polls, midi_polls = (int(x) for x in shut_m.groups())
+    if pcm_cnt < 1 or dig_polls < 1:
+        raise AssertionError(f"[dos32_audio] Expected active .VOC PCM playback (pcm={pcm_cnt}, dig_polls={dig_polls}):\n{alog}")
+    if xmi_cnt < 1 or timb_cnt < 1 or "status=1" not in alog:
+        raise AssertionError(f"[dos32_audio] Expected active .XMI playback + timbres (xmi={xmi_cnt}, timbres={timb_cnt}):\n{alog}")
+
+    db_log = audio_log_path.read_text(encoding="utf-8", errors="replace")
+    dma_hits = db_log.count("DMA Transfer:")
+    irq_hits = db_log.count("Raising IRQ")
+    if dma_hits < 1 or irq_hits < 1:
+        raise AssertionError(
+            f"[dos32_audio] Expected SB16 DMA transfers & IRQs in DOSBox-X log (dma={dma_hits}, irq={irq_hits})"
+        )
+
+    print(
+        f"  [audio]  SB16/OPL3 active: dig={dig_m.group(1)} ({dig_m.group(2)}/IRQ{dig_m.group(3)}/DMA{dig_m.group(4)}), "
+        f"midi={midi_m.group(1)} ({midi_m.group(5)}), "
+        f"pcm={pcm_cnt} (polls={dig_polls}, sb_dma={dma_hits}, sb_irq={irq_hits}), "
+        f"xmi={xmi_cnt} (timbres={timb_cnt}, polls={midi_polls})"
+    )
+
+    # Step 3b: Graceful fallback when no Sound Blaster hardware is present (sbtype=none)
+    nohw_stage = STAGE_ROOT / "dos32_audio_nohw"
+    stage_run_dir(nohw_stage, DOS32_EXE, stage_ail32=True, enable_audio=True)
+
+    nohw_autotype = (
+        "AUTOTYPE -w 1.0 -p 0.2 "
+        f"enter {_commas(15)} "
+        f"esc {_commas(8)} down , down , down , down , enter"
+    )
+    nohw_log_path = run_dosbox(
+        nohw_stage,
+        nohw_autotype,
+        cputype="pentium",
+        memsize=32,
+        time_limit=35,
+        use_snapvga=False,
+        label="dos32_audio_nohw",
+        nosound=True,
+        sbtype="none",
+        oplmode="none",
+        extra_autoexec="set STRONG_AUDIO_LOG=C:\\AUDIO.LOG",
+    )
+
+    check_log_clean(nohw_log_path, "dos32_audio_nohw")
+    check_clean_exit(nohw_stage, "dos32_audio_nohw")
+
+    nohw_alog = (nohw_stage / "AUDIO.LOG").read_text(encoding="ascii", errors="replace")
+    if "DIG_INIT none" not in nohw_alog or "MIDI_INIT none" not in nohw_alog:
+        raise AssertionError(f"[dos32_audio_nohw] Unexpected audio fallback log:\n{nohw_alog}")
+    print("  [audio]  sbtype=none fallback: graceful silent init & clean exit 0")
+
+
 def main() -> int:
     if not DOS32_EXE.is_file():
         print(f"ERROR: {DOS32_EXE} not found. Run `make dos32` first.", file=sys.stderr)
@@ -614,12 +745,13 @@ def main() -> int:
     try:
         test_dos32_golden_views()
         test_bidirectional_save()
+        test_dos32_audio()
         success = True
     finally:
         if success and STAGE_ROOT.exists():
             shutil.rmtree(STAGE_ROOT)
 
-    print("\nPASS: DOS32 32-bit DOSBox-X verification succeeded (100.00% pixel & palette parity, bidirectional SAVE.000 verified).")
+    print("\nPASS: DOS32 32-bit DOSBox-X verification succeeded (100.00% pixel & palette parity, bidirectional SAVE.000, and SB16/OPL3 AIL/32 audio verified).")
     return 0
 
 

@@ -4,12 +4,13 @@
 # never modified in place.
 #
 # Usage:
-#   tools/run_dosbox32.sh [--headless] [--reset-save] [--time-limit SEC] [-- <dosbox-x args...>]
+#   tools/run_dosbox32.sh [--headless] [--audio] [--reset-save] [--time-limit SEC] [-- <dosbox-x args...>]
 #
 # Environment overrides:
 #   STRONG_RUN32_DIR  Staging directory (default: /tmp/strong_play32)
 #   STRONG_EXE        Path to 32-bit STRONG.EXE (default: build/dos32/STRONG.EXE)
-#   STRONG_AIL32_DIR  Optional directory containing AIL/32 driver *.DLL files (Task 9)
+#   STRONG_AIL32_DIR  Directory containing AIL/32 WR *.DLL and SAMPLE.OPL/AD files
+#                     (default: toolchain/ail32/drivers)
 #   STRONG_CYCLES     DOSBox-X CPU cycles setting (default: 100000)
 #   DOSBOX_X          DOSBox-X binary name/path (default: dosbox-x)
 set -euo pipefail
@@ -17,11 +18,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE="${STRONG_RUN32_DIR:-/tmp/strong_play32}"
 EXE_PATH="${STRONG_EXE:-$ROOT/build/dos32/STRONG.EXE}"
-AIL32_DIR="${STRONG_AIL32_DIR:-$ROOT/build/dos32}"
+AIL32_DIR="${STRONG_AIL32_DIR:-$ROOT/toolchain/ail32/drivers}"
 CYCLES="${STRONG_CYCLES:-100000}"
 DOSBOX_BIN="${DOSBOX_X:-dosbox-x}"
 
 HEADLESS=0
+FORCE_AUDIO=0
 RESET_SAVE=0
 TIME_LIMIT=""
 EXTRA_ARGS=()
@@ -30,6 +32,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --headless)
             HEADLESS=1
+            shift
+            ;;
+        --audio)
+            FORCE_AUDIO=1
             shift
             ;;
         --reset-save)
@@ -70,11 +76,11 @@ if [[ -f "$CWSDPMI_SRC" ]]; then
     cp -f "$CWSDPMI_SRC" "$STAGE/CWSDPMI.EXE"
 fi
 
-# Stage AIL/32 driver *.DLL files if present (Task 9 sound support)
+# Stage AIL/32 WR driver *.DLL and FM timbre library (SAMPLE.OPL / SAMPLE.AD) if present
 if [[ -d "$AIL32_DIR" ]]; then
     shopt -s nullglob nocaseglob
-    for dll in "$AIL32_DIR"/*.dll; do
-        cp -f "$dll" "$STAGE/"
+    for drv in "$AIL32_DIR"/*.dll "$AIL32_DIR"/*.opl "$AIL32_DIR"/*.ad; do
+        cp -f "$drv" "$STAGE/"
     done
     shopt -u nullglob nocaseglob
 fi
@@ -91,6 +97,8 @@ if [[ "$RESET_SAVE" -eq 1 ]]; then
 fi
 if [[ -d "$ROOT/original/STRONG.SAV" ]] && [[ ! -f "$STAGE/STRONG.SAV/GAME.CFG" ]]; then
     cp "$ROOT/original/STRONG.SAV/"* "$STAGE/STRONG.SAV/"
+    # Enable Sound Blaster + OPL3 audio by default for interactive play
+    printf '5\r\n5\r\n7\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"
 fi
 
 LOG_PATH="$STAGE/dosbox32.log"
@@ -103,9 +111,13 @@ if [[ "$HEADLESS" -eq 1 ]]; then
     SDL_EXTRA="output=surface
 autolock=false"
     RENDER_EXTRA="frameskip=10"
-    MIXER_EXTRA="nosound=true"
-    # Ensure No-Sound GAME.CFG in headless mode so dummy audio cannot stall SB DMA
-    printf '3\r\n3\r\n0\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"
+    if [[ "$FORCE_AUDIO" -eq 1 ]]; then
+        MIXER_EXTRA="nosound=false"
+        printf '5\r\n5\r\n7\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"
+    else
+        MIXER_EXTRA="nosound=true"
+        printf '3\r\n3\r\n0\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"
+    fi
 fi
 
 cat > "$CONF" << EOF

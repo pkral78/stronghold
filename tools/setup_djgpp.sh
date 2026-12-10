@@ -13,6 +13,10 @@ TOOLCHAIN_DIR="$ROOT/toolchain"
 BUILD_GCC_DIR="$TOOLCHAIN_DIR/build-gcc"
 DJGPP_PREFIX="$TOOLCHAIN_DIR/djgpp"
 AIL32_DIR="$TOOLCHAIN_DIR/ail32"
+AIL32_DRIVERS_DIR="$AIL32_DIR/drivers"
+AIL2_ZIP="$TOOLCHAIN_DIR/AIL2.ZIP"
+JWASM_SRC_DIR="$TOOLCHAIN_DIR/jwasm-src"
+JWASM_BIN="$TOOLCHAIN_DIR/jwasm/jwasm"
 CWSDPMI_DIR="$DJGPP_PREFIX/share/cwsdpmi"
 
 MODE="full"
@@ -78,6 +82,20 @@ if [[ "$MODE" != "build" ]]; then
         git clone https://github.com/volkertb/ail32-djgpp "$AIL32_DIR"
     else
         echo "volkertb/ail32-djgpp already cloned at $AIL32_DIR"
+    fi
+
+    if [[ ! -d "$JWASM_SRC_DIR/.git" ]]; then
+        echo "Cloning https://github.com/Baron-von-Riedesel/JWasm into $JWASM_SRC_DIR ..."
+        git clone --depth 1 https://github.com/Baron-von-Riedesel/JWasm.git "$JWASM_SRC_DIR"
+    else
+        echo "Baron-von-Riedesel/JWasm already cloned at $JWASM_SRC_DIR"
+    fi
+
+    if [[ ! -f "$AIL2_ZIP" ]]; then
+        echo "Downloading Miles AIL/32 freeware SDK (AIL2.ZIP) ..."
+        curl -fL "http://www.thegleam.com/ke5fx/misc/AIL2.ZIP" -o "$AIL2_ZIP"
+    else
+        echo "AIL2.ZIP already downloaded at $AIL2_ZIP"
     fi
 fi
 
@@ -157,6 +175,30 @@ if [[ "$MODE" != "download" ]]; then
         done
     fi
 
+    # 4. Build JWasm (>= v2.21 with -djgpp support) for assembling ail32.asm
+    if [[ ! -x "$JWASM_BIN" ]] && [[ -d "$JWASM_SRC_DIR" ]]; then
+        echo "Building JWasm into $JWASM_BIN ..."
+        mkdir -p "$(dirname "$JWASM_BIN")"
+        if [[ "$(uname -s)" == "Darwin" ]]; then
+            make -C "$JWASM_SRC_DIR" -f CLUnix.mak -j4 extra_c_flags="-D__FreeBSD__ -DNDEBUG -O2" || true
+            clang "$JWASM_SRC_DIR/build/CLUnixR/"*.o -o "$JWASM_BIN"
+        else
+            make -C "$JWASM_SRC_DIR" -f GccUnix.mak -j4
+            cp -f "$JWASM_SRC_DIR/build/GccUnixR/jwasm" "$JWASM_BIN"
+        fi
+    fi
+
+    # 5. Extract Miles AIL/32 WR-variant driver DLLs + OPL/AD timbre banks
+    if [[ -f "$AIL2_ZIP" ]]; then
+        TMP_AIL2="$(mktemp -d)"
+        unzip -uoq "$AIL2_ZIP" REL105.ZIP -d "$TMP_AIL2"
+        unzip -uoq "$TMP_AIL2/REL105.ZIP" "RELEASE.105/WR/*.DLL" "RELEASE.105/SAMPLE.OPL" "RELEASE.105/SAMPLE.AD" -d "$TMP_AIL2"
+        mkdir -p "$AIL32_DRIVERS_DIR"
+        cp -f "$TMP_AIL2/RELEASE.105/WR/"*.DLL "$AIL32_DRIVERS_DIR/"
+        cp -f "$TMP_AIL2/RELEASE.105/SAMPLE.OPL" "$TMP_AIL2/RELEASE.105/SAMPLE.AD" "$AIL32_DRIVERS_DIR/"
+        rm -rf "$TMP_AIL2"
+    fi
+
     GCC_BIN="$DJGPP_PREFIX/bin/i586-pc-msdosdjgpp-gcc"
     if [[ ! -x "$GCC_BIN" ]]; then
         echo "ERROR: Expected compiler missing at $GCC_BIN" >&2
@@ -165,6 +207,10 @@ if [[ "$MODE" != "download" ]]; then
     echo ""
     echo "Installed DJGPP toolchain:"
     "$GCC_BIN" --version | head -n 2
+    if [[ -x "$JWASM_BIN" ]]; then
+        "$JWASM_BIN" -h | head -n 1
+    fi
     echo "CWSDPMI staged at: $CWSDPMI_DIR/bin/"
     echo "AIL/32 cloned at:  $AIL32_DIR"
+    echo "AIL/32 drivers at: $AIL32_DRIVERS_DIR"
 fi
