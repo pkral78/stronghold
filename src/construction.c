@@ -8,18 +8,18 @@
 #define MAP_FLAGS_AT(x, y) (g_map_flags[(i32)(y) * 148 + (x)])
 #define MAP_OBJ_AT(x, y)   (g_map_objs[(i32)(x) * 60 + (y)])
 
-static i16  ovr23_bldg_base_elev(i16 rel_col, i16 bldg_id);
-static i16  ovr23_scaff_base_elev(i16 rel_col, i16 width);
-static u8   ovr23_left_is_wide(i16 x, i16 y);
-static void ovr23_mark_view_ents_dirty(i16 x, i16 y);
-static u8   ovr23_edge_has_gate(i16 x, i16 y, u8 dir);
-static void ovr23_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip);
-static void ovr23_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip);
-static void ovr23_check_site_enemy(i16 qidx);
-static void ovr23_flood_tile(i16 x, i16 y);
-static u8   ovr23_calc_build_time(u8 base_time, u8 reg_idx, i16 qidx);
+static i16  build_bldg_base_elev(i16 rel_col, i16 bldg_id);
+static i16  build_scaff_base_elev(i16 rel_col, i16 width);
+static u8   build_left_is_wide(i16 x, i16 y);
+static void build_mark_view_ents_dirty(i16 x, i16 y);
+static u8   build_edge_has_gate(i16 x, i16 y, u8 dir);
+static void build_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip);
+static void build_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip);
+static void build_check_site_enemy(i16 qidx);
+static void build_flood_tile(i16 x, i16 y);
+static u8   build_calc_time(u8 base_time, u8 reg_idx, i16 qidx);
 
-void ovr23_refresh_build_sprites(void)
+void build_refresh_sprites(void)
 {
     u16 mask = 0;
     i16 sx, i, k, rel;
@@ -27,7 +27,7 @@ void ovr23_refresh_build_sprites(void)
     u8 w;
     BuildQueueEntry *q;
 
-    sx = ovr24_tile_to_map_x(g_map_seed_y);
+    sx = offscreen_tile_to_map_x(g_map_seed_y);
     for (i = 0; i < 4; i++) {
         mask |= (MAP_FLAGS_AT((i16)(sx + i - 2), g_map_seed_x) & 0x3000U);
     }
@@ -36,7 +36,7 @@ void ovr23_refresh_build_sprites(void)
     memset(g_view_build_slots, 0xFF, sizeof(g_view_build_slots));
     memset(g_view_build_cont, 0, sizeof(g_view_build_cont));
 
-    for (qidx = 0; qidx < g_world_flag_91df; qidx++) {
+    for (qidx = 0; qidx < g_build_queue_count; qidx++) {
         q = &g_build_queue[qidx];
         if (q->y == g_map_seed_x && (q->flags & 1U) != 0) {
             w = q->width_tiles;
@@ -75,11 +75,11 @@ void ovr23_refresh_build_sprites(void)
                 bldg_id = ovr45_get_tile_bldg((i16)(g_map_seed_y + i), g_map_seed_x);
                 owner = g_tile_defs[obj].region_idx;
                 if (obj >= 0xF8U && owner != 0xFFU &&
-                    g_temp_allocs[owner]->side == 0 &&
+                    g_regions[owner]->side == 0 &&
                     g_tile_defs[obj].condition <= min_lvl) {
                     min_lvl = g_tile_defs[obj].condition;
                 }
-                if (owner != 0xFFU && g_temp_allocs[owner]->side == 0) {
+                if (owner != 0xFFU && g_regions[owner]->side == 0) {
                     total_w = (i16)(total_w + (i16)g_bldg_defs[bldg_id].width_tiles);
                 }
                 amb = g_bldg_defs[bldg_id].ambient_snd;
@@ -137,20 +137,20 @@ void ovr23_refresh_build_sprites(void)
     }
 }
 
-u8 ovr23_advance_build_at(i16 x, i16 y, u8 side)
+u8 build_advance_at(i16 x, i16 y, u8 side)
 {
-    i16 sx = ovr24_tile_to_map_x(x);
+    i16 sx = offscreen_tile_to_map_x(x);
     u8 found = 0;
     u16 i;
     BuildQueueEntry *q;
 
-    for (i = 0; i < g_world_flag_91df; i++) {
+    for (i = 0; i < g_build_queue_count; i++) {
         q = &g_build_queue[i];
         if (q->y == y &&
             (u16)q->x <= (u16)(sx + 1) &&
             (u16)(sx - 2) <= (u16)(q->x + (i16)q->width_tiles - 1)) {
-            if (q->region_idx != 0xFFU && g_temp_allocs[q->region_idx]->side == side) {
-                q->last_work_day = g_world_state_9067;
+            if (q->region_idx != 0xFFU && g_regions[q->region_idx]->side == side) {
+                q->last_work_day = g_game_day;
                 if (q->work_rem != 0) {
                     q->work_rem--;
                 }
@@ -164,16 +164,16 @@ u8 ovr23_advance_build_at(i16 x, i16 y, u8 side)
     return found;
 }
 
-u8 ovr23_tile_in_view(i16 x, i16 y)
+u8 build_tile_in_view(i16 x, i16 y)
 {
-    if (ovr24_tile_to_map_x(x) == ovr24_tile_to_map_x(g_map_seed_y) &&
+    if (offscreen_tile_to_map_x(x) == offscreen_tile_to_map_x(g_map_seed_y) &&
         g_map_seed_x == y) {
         return 1;
     }
     return 0;
 }
 
-static i16 ovr23_bldg_base_elev(i16 rel_col, i16 bldg_id)
+static i16 build_bldg_base_elev(i16 rel_col, i16 bldg_id)
 {
     i16 e0, e1, e2, e3;
     i16 raw0, raw1, raw2, raw3;
@@ -201,7 +201,7 @@ static i16 ovr23_bldg_base_elev(i16 rel_col, i16 bldg_id)
     return avg;
 }
 
-static i16 ovr23_scaff_base_elev(i16 rel_col, i16 width)
+static i16 build_scaff_base_elev(i16 rel_col, i16 width)
 {
     i16 e0, e1, e2, e3;
     i16 raw0, raw1, raw2, raw3;
@@ -227,7 +227,7 @@ static i16 ovr23_scaff_base_elev(i16 rel_col, i16 width)
     return avg;
 }
 
-void ovr23_draw_3d_overlays(RectBuf *clip)
+void build_draw_3d_overlays(RectBuf *clip)
 {
     u8 drew = 0;
     u16 i;
@@ -239,7 +239,7 @@ void ovr23_draw_3d_overlays(RectBuf *clip)
         if (col > -3 && col < 2) {
             bldg_id = (i16)render3d_rel_bldg(col, 0);
             if (g_bldg_anim_flags[bldg_id][g_proj_sq_side[i]] != 0) {
-                elev = ovr23_bldg_base_elev(col, bldg_id);
+                elev = build_bldg_base_elev(col, bldg_id);
                 sprite_anim_draw(col, g_bldg_anim_flags[bldg_id][g_proj_sq_side[i]],
                            g_proj_sq_x1[i], (i16)((i16)g_proj_y_tbl[0] - elev), clip);
                 drew = 1;
@@ -247,13 +247,13 @@ void ovr23_draw_3d_overlays(RectBuf *clip)
             if (g_view_build_slots[col + 2] != -1) {
                 if (g_view_build_cont[col + 2] == 0) {
                     qidx = g_view_build_slots[col + 2];
-                    elev = ovr23_scaff_base_elev(col, (i16)g_build_queue[qidx].width_tiles);
-                    ovr23_draw_scaffold(g_proj_sq_x1[i], (i16)((i16)g_proj_y_tbl[0] - elev), qidx, clip);
+                    elev = build_scaff_base_elev(col, (i16)g_build_queue[qidx].width_tiles);
+                    build_draw_scaffold(g_proj_sq_x1[i], (i16)((i16)g_proj_y_tbl[0] - elev), qidx, clip);
                     drew = 1;
                 } else if (col == -2) {
                     qidx = g_view_build_slots[0];
-                    elev = ovr23_scaff_base_elev(-2, (i16)g_build_queue[qidx].width_tiles);
-                    ovr23_draw_scaffold((i16)(g_proj_sq_x1[i] - 0x30), (i16)((i16)g_proj_y_tbl[0] - elev), qidx, clip);
+                    elev = build_scaff_base_elev(-2, (i16)g_build_queue[qidx].width_tiles);
+                    build_draw_scaffold((i16)(g_proj_sq_x1[i] - 0x30), (i16)((i16)g_proj_y_tbl[0] - elev), qidx, clip);
                     drew = 1;
                 }
             }
@@ -264,24 +264,24 @@ void ovr23_draw_3d_overlays(RectBuf *clip)
     }
 }
 
-static u8 ovr23_left_is_wide(i16 x, i16 y)
+static u8 build_left_is_wide(i16 x, i16 y)
 {
     u8 b = g_tile_defs[MAP_OBJ_AT((i16)(x - 1), y)].bldg_id;
     return (g_bldg_defs[b].width_tiles >= 2) ? 1 : 0;
 }
 
-static void ovr23_mark_view_ents_dirty(i16 x, i16 y)
+static void build_mark_view_ents_dirty(i16 x, i16 y)
 {
     if (g_map_seed_x == y && x >= g_map_seed_y - 2 && x <= g_map_seed_y + 1) {
         g_clear_ents_on_draw = 1;
     }
 }
 
-u8 ovr23_edge_steep(i16 x, i16 y, u8 dir)
+u8 build_edge_steep(i16 x, i16 y, u8 dir)
 {
     u8 b;
 
-    if (!ovr14_tile_passable((i16)(x + (i16)g_dir_dx[dir]), (i16)(y + (i16)g_dir_dy[dir]))) {
+    if (!sim_tile_passable((i16)(x + (i16)g_dir_dx[dir]), (i16)(y + (i16)g_dir_dy[dir]))) {
         return 1;
     }
     switch (dir) {
@@ -313,11 +313,11 @@ u8 ovr23_edge_steep(i16 x, i16 y, u8 dir)
     return 0;
 }
 
-static u8 ovr23_edge_has_gate(i16 x, i16 y, u8 dir)
+static u8 build_edge_has_gate(i16 x, i16 y, u8 dir)
 {
     u8 b;
 
-    if (!ovr14_tile_passable((i16)(x + (i16)g_dir_dx[dir]), (i16)(y + (i16)g_dir_dy[dir]))) {
+    if (!sim_tile_passable((i16)(x + (i16)g_dir_dx[dir]), (i16)(y + (i16)g_dir_dy[dir]))) {
         return 0;
     }
     switch (dir) {
@@ -353,7 +353,7 @@ static u8 ovr23_edge_has_gate(i16 x, i16 y, u8 dir)
     return 0;
 }
 
-void ovr23_update_wall_tile(i16 x, i16 y)
+void build_update_wall_tile(i16 x, i16 y)
 {
     u8 d;
 
@@ -362,16 +362,16 @@ void ovr23_update_wall_tile(i16 x, i16 y)
     }
     MAP_FLAGS_AT(x, y) &= 0xFF0FU;
     for (d = 0; d < 4; d++) {
-        if (ovr23_edge_steep(x, y, d)) {
+        if (build_edge_steep(x, y, d)) {
             MAP_FLAGS_AT(x, y) |= (u16)(0x0010U << d);
         }
-        if (ovr23_edge_has_gate(x, y, d)) {
+        if (build_edge_has_gate(x, y, d)) {
             MAP_FLAGS_AT(x, y) |= (u16)(0x0100U << d);
         }
     }
 }
 
-void ovr23_finish_build(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
+void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
 {
     u16 old_obj, new_obj;
     u8 old_bldg;
@@ -379,29 +379,29 @@ void ovr23_finish_build(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
     old_obj = MAP_OBJ_AT(x, y);
     old_bldg = g_tile_defs[old_obj].bldg_id;
     if ((g_bldg_defs[old_bldg].flags & 4U) != 0) {
-        g_world_state_91e2 = 1;
+        g_events_dirty = 1;
     }
-    new_obj = ovr18_place_bldg(x, y, bldg_id, reg_idx);
+    new_obj = place_bldg(x, y, bldg_id, reg_idx);
 
     if ((g_bldg_defs[bldg_id].wall_flags & 2U) == 2U) {
-        ovr23_mark_view_ents_dirty(x, y);
+        build_mark_view_ents_dirty(x, y);
     }
     if ((g_bldg_defs[bldg_id].wall_flags & 0x0FU) != 0 ||
         (g_bldg_defs[old_bldg].wall_flags & 0x0FU) != 0) {
-        ovr23_update_wall_tile(x, y);
+        build_update_wall_tile(x, y);
     }
     if ((g_bldg_defs[old_bldg].wall_flags & 1U) != 0 ||
         (g_bldg_defs[bldg_id].wall_flags & 1U) != 0) {
-        ovr23_update_wall_tile(x, (i16)(y + 1));
+        build_update_wall_tile(x, (i16)(y + 1));
     }
     if ((g_bldg_defs[bldg_id].wall_flags & 2U) != 0 ||
         (g_bldg_defs[old_bldg].wall_flags & 2U) != 0) {
-        ovr23_update_wall_tile((i16)(x - 1), y);
+        build_update_wall_tile((i16)(x - 1), y);
     }
     if ((g_bldg_defs[bldg_id].wall_flags & 3U) == 3U ||
         (g_bldg_defs[old_bldg].wall_flags & 3U) == 3U) {
-        ovr23_update_wall_tile((i16)(x + 1), y);
-        ovr23_update_wall_tile(x, (i16)(y + 1));
+        build_update_wall_tile((i16)(x + 1), y);
+        build_update_wall_tile(x, (i16)(y + 1));
     }
 
     /* Placing a bridge clears water bits on spanned tiles and records flags in active_flags */
@@ -414,111 +414,111 @@ void ovr23_finish_build(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
             if ((MAP_FLAGS_AT((i16)(x - 1), (i16)(y + 1)) & 3U) != 0) {
                 g_tile_defs[new_obj].active_flags |= 8U;
                 MAP_FLAGS_AT((i16)(x - 1), (i16)(y + 1)) &= 0xFFFCU;
-                ovr23_update_wall_tile((i16)(x - 2), y);
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y - 1));
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y + 1));
+                build_update_wall_tile((i16)(x - 2), y);
+                build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
+                build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
             }
             if ((MAP_FLAGS_AT((i16)(x + 1), (i16)(y + 1)) & 3U) != 0) {
                 g_tile_defs[new_obj].active_flags |= 0x10U;
                 MAP_FLAGS_AT((i16)(x + 1), (i16)(y + 1)) &= 0xFFFCU;
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y - 1));
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y + 1));
-                ovr23_update_wall_tile((i16)(x + 2), y);
+                build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
+                build_update_wall_tile((i16)(x + 1), (i16)(y + 1));
+                build_update_wall_tile((i16)(x + 2), y);
             }
         }
         if ((g_bldg_defs[bldg_id].wall_flags & 8U) != 0) {
             if ((MAP_FLAGS_AT(x, y) & 3U) != 0) {
                 g_tile_defs[new_obj].active_flags |= 8U;
                 MAP_FLAGS_AT(x, y) &= 0xFFFCU;
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y - 1));
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y - 1));
-                ovr23_update_wall_tile(x, (i16)(y - 2));
+                build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
+                build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
+                build_update_wall_tile(x, (i16)(y - 2));
             }
             if ((MAP_FLAGS_AT(x, (i16)(y + 2)) & 3U) != 0) {
                 g_tile_defs[new_obj].active_flags |= 0x10U;
                 MAP_FLAGS_AT(x, (i16)(y + 2)) &= 0xFFFCU;
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y + 1));
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y + 1));
-                ovr23_update_wall_tile(x, (i16)(y + 2));
+                build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
+                build_update_wall_tile((i16)(x + 1), (i16)(y + 1));
+                build_update_wall_tile(x, (i16)(y + 2));
             }
         }
-        ovr23_update_wall_tile(x, y);
-        ovr23_update_wall_tile((i16)(x + 1), y);
-        ovr23_update_wall_tile((i16)(x - 1), y);
-        ovr23_update_wall_tile(x, (i16)(y - 1));
-        ovr23_update_wall_tile(x, (i16)(y + 1));
+        build_update_wall_tile(x, y);
+        build_update_wall_tile((i16)(x + 1), y);
+        build_update_wall_tile((i16)(x - 1), y);
+        build_update_wall_tile(x, (i16)(y - 1));
+        build_update_wall_tile(x, (i16)(y + 1));
     }
 
     /* Removing a bridge re-floods spanned tiles */
     if (g_bldg_defs[old_bldg].bldg_kind == 2) {
-        ovr23_mark_view_ents_dirty(x, y);
+        build_mark_view_ents_dirty(x, y);
         if ((g_tile_defs[old_obj].active_flags & 4U) != 0) {
-            ovr23_flood_tile(x, y);
+            build_flood_tile(x, y);
         }
         if (g_bldg_defs[old_bldg].wall_flags == 4) {
             if (ovr45_get_tile_bldg((i16)(x - 1), y) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 8U) != 0) {
-                ovr23_mark_view_ents_dirty((i16)(x - 1), y);
-                ovr23_flood_tile((i16)(x - 1), y);
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y - 1));
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y + 1));
-                ovr23_update_wall_tile((i16)(x - 2), y);
+                build_mark_view_ents_dirty((i16)(x - 1), y);
+                build_flood_tile((i16)(x - 1), y);
+                build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
+                build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
+                build_update_wall_tile((i16)(x - 2), y);
             }
             if (ovr45_get_tile_bldg((i16)(x + 1), y) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 0x10U) != 0) {
-                ovr23_mark_view_ents_dirty((i16)(x + 1), y);
-                ovr23_flood_tile((i16)(x + 1), y);
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y - 1));
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y + 1));
-                ovr23_update_wall_tile((i16)(x + 2), y);
+                build_mark_view_ents_dirty((i16)(x + 1), y);
+                build_flood_tile((i16)(x + 1), y);
+                build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
+                build_update_wall_tile((i16)(x + 1), (i16)(y + 1));
+                build_update_wall_tile((i16)(x + 2), y);
             }
         } else if (g_bldg_defs[old_bldg].wall_flags == 8) {
             if (ovr45_get_tile_bldg(x, (i16)(y - 1)) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 8U) != 0) {
-                ovr23_mark_view_ents_dirty(x, (i16)(y - 1));
-                ovr23_flood_tile(x, (i16)(y - 1));
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y - 1));
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y - 1));
-                ovr23_update_wall_tile(x, (i16)(y - 2));
+                build_mark_view_ents_dirty(x, (i16)(y - 1));
+                build_flood_tile(x, (i16)(y - 1));
+                build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
+                build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
+                build_update_wall_tile(x, (i16)(y - 2));
             }
             if (ovr45_get_tile_bldg(x, (i16)(y + 1)) == 0 &&
                 (g_tile_defs[old_obj].active_flags & 0x10U) != 0) {
-                ovr23_mark_view_ents_dirty(x, (i16)(y + 1));
-                ovr23_flood_tile(x, (i16)(y + 1));
-                ovr23_update_wall_tile((i16)(x - 1), (i16)(y + 1));
-                ovr23_update_wall_tile((i16)(x + 1), (i16)(y + 1));
-                ovr23_update_wall_tile(x, (i16)(y + 2));
+                build_mark_view_ents_dirty(x, (i16)(y + 1));
+                build_flood_tile(x, (i16)(y + 1));
+                build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
+                build_update_wall_tile((i16)(x + 1), (i16)(y + 1));
+                build_update_wall_tile(x, (i16)(y + 2));
             }
         }
-        ovr23_update_wall_tile(x, y);
-        ovr23_update_wall_tile((i16)(x + 1), y);
-        ovr23_update_wall_tile((i16)(x - 1), y);
-        ovr23_update_wall_tile(x, (i16)(y - 1));
-        ovr23_update_wall_tile(x, (i16)(y + 1));
+        build_update_wall_tile(x, y);
+        build_update_wall_tile((i16)(x + 1), y);
+        build_update_wall_tile((i16)(x - 1), y);
+        build_update_wall_tile(x, (i16)(y - 1));
+        build_update_wall_tile(x, (i16)(y + 1));
     }
 
-    if (g_bldg_defs[bldg_id].group_id == 0x12 && g_world_state_92c6 < 5U) {
-        g_world_arr_92bc[g_world_state_92c6] = new_obj;
-        g_world_state_92c6++;
+    if (g_bldg_defs[bldg_id].group_id == 0x12 && g_outpost_count < 5U) {
+        g_outpost_objs[g_outpost_count] = new_obj;
+        g_outpost_count++;
     }
     if (g_bldg_defs[bldg_id].sight_radius != 0 ||
         g_bldg_defs[old_bldg].sight_radius != 0) {
-        ovr34_clear_command_mode();
+        cmd_clear_mode();
     }
 }
 
-void ovr23_cancel_build(i16 queue_idx)
+void build_cancel(i16 queue_idx)
 {
-    if ((u16)(queue_idx + 1) < g_world_flag_91df) {
+    if ((u16)(queue_idx + 1) < g_build_queue_count) {
         memmove(&g_build_queue[queue_idx],
                 &g_build_queue[queue_idx + 1],
-                (size_t)(g_world_flag_91df - (u16)queue_idx - 1U) * sizeof(BuildQueueEntry));
+                (size_t)(g_build_queue_count - (u16)queue_idx - 1U) * sizeof(BuildQueueEntry));
     }
-    g_world_flag_91df--;
-    ovr23_refresh_build_sprites();
+    g_build_queue_count--;
+    build_refresh_sprites();
 }
 
-void ovr23_start_build(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, char flag)
+void build_start(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, char flag)
 {
     u16 i, evict_idx, oldest_age;
     i16 existing;
@@ -527,50 +527,50 @@ void ovr23_start_build(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, ch
     u8 *dirty = (u8 *)dirty_ptr;
 
     for (i = 0; i < (u16)g_bldg_defs[bldg_id].width_tiles; i++) {
-        existing = ovr23_find_build_at((i16)(x + (i16)i), y);
+        existing = build_find_at((i16)(x + (i16)i), y);
         if (existing >= 0) {
-            ovr23_cancel_build(existing);
+            build_cancel(existing);
         }
     }
 
-    if (ovr23_left_is_wide(x, y)) {
-        ovr23_finish_build((i16)(x - 1), y, 0, reg_idx);
-        if (ovr22_reveal_tile((u8)(x - 1), (u8)y)) {
+    if (build_left_is_wide(x, y)) {
+        build_finish((i16)(x - 1), y, 0, reg_idx);
+        if (region_reveal_tile((u8)(x - 1), (u8)y)) {
             *dirty = 1;
         }
     }
 
     for (i = 1; i < (u16)g_bldg_defs[bldg_id].width_tiles; i++) {
-        ovr23_finish_build((i16)(x + (i16)i), y, 0, reg_idx);
-        if (ovr22_reveal_tile((u8)(x + (i16)i), (u8)y)) {
+        build_finish((i16)(x + (i16)i), y, 0, reg_idx);
+        if (region_reveal_tile((u8)(x + (i16)i), (u8)y)) {
             *dirty = 1;
         }
     }
 
-    if (reg_idx != 0xFFU && g_temp_allocs[reg_idx]->side != 0) {
-        ovr23_finish_build(x, y, bldg_id, reg_idx);
-        if (ovr22_reveal_tile((u8)x, (u8)y)) {
+    if (reg_idx != 0xFFU && g_regions[reg_idx]->side != 0) {
+        build_finish(x, y, bldg_id, reg_idx);
+        if (region_reveal_tile((u8)x, (u8)y)) {
             *dirty = 1;
         }
         return;
     }
 
-    if (g_world_flag_91df >= 50U) {
+    if (g_build_queue_count >= 50U) {
         oldest_age = 0;
         evict_idx = 0xFFFFU;
-        for (i = 0; i < g_world_flag_91df; i++) {
+        for (i = 0; i < g_build_queue_count; i++) {
             q = &g_build_queue[i];
-            if (!ovr22_reveal_tile((u8)q->x, (u8)q->y) &&
-                (u16)(g_world_state_9067 - q->last_work_day) >= oldest_age) {
-                oldest_age = (u16)(g_world_state_9067 - q->last_work_day);
+            if (!region_reveal_tile((u8)q->x, (u8)q->y) &&
+                (u16)(g_game_day - q->last_work_day) >= oldest_age) {
+                oldest_age = (u16)(g_game_day - q->last_work_day);
                 evict_idx = i;
             }
         }
         if (evict_idx == 0xFFFFU) {
-            for (i = 0; i < g_world_flag_91df; i++) {
+            for (i = 0; i < g_build_queue_count; i++) {
                 q = &g_build_queue[i];
-                if ((u16)(g_world_state_9067 - q->last_work_day) >= oldest_age) {
-                    oldest_age = (u16)(g_world_state_9067 - q->last_work_day);
+                if ((u16)(g_game_day - q->last_work_day) >= oldest_age) {
+                    oldest_age = (u16)(g_game_day - q->last_work_day);
                     evict_idx = i;
                 }
             }
@@ -578,22 +578,22 @@ void ovr23_start_build(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, ch
         if (evict_idx == 0xFFFFU) {
             return;
         }
-        if (evict_idx + 1U < g_world_flag_91df) {
+        if (evict_idx + 1U < g_build_queue_count) {
             memmove(&g_build_queue[evict_idx],
                     &g_build_queue[evict_idx + 1U],
-                    (size_t)(g_world_flag_91df - evict_idx - 1U) * sizeof(BuildQueueEntry));
+                    (size_t)(g_build_queue_count - evict_idx - 1U) * sizeof(BuildQueueEntry));
         }
-        g_world_flag_91df--;
+        g_build_queue_count--;
     }
 
-    q = &g_build_queue[g_world_flag_91df];
+    q = &g_build_queue[g_build_queue_count];
     memset(q, 0, sizeof(BuildQueueEntry));
     q->bldg_id = bldg_id;
     q->x = x;
     q->y = y;
     q->region_idx = reg_idx;
 
-    if (!ovr23_left_is_wide(x, y)) {
+    if (!build_left_is_wide(x, y)) {
         old_bldg = g_tile_defs[MAP_OBJ_AT(x, y)].bldg_id;
     } else {
         old_bldg = g_tile_defs[MAP_OBJ_AT((i16)(x - 1), y)].bldg_id;
@@ -609,15 +609,15 @@ void ovr23_start_build(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, ch
         q->max_frames = old_h;
     }
 
-    q->last_work_day = g_world_state_9067;
+    q->last_work_day = g_game_day;
     q->timer = 0;
-    q->work_total = ovr23_calc_build_time(g_bldg_defs[bldg_id].build_time, reg_idx, (i16)g_world_flag_91df);
+    q->work_total = build_calc_time(g_bldg_defs[bldg_id].build_time, reg_idx, (i16)g_build_queue_count);
     if (q->work_total == 0) {
         q->work_total = 1;
     }
 
     if (bldg_id == 0) {
-        if (ovr23_left_is_wide(x, y)) {
+        if (build_left_is_wide(x, y)) {
             q->x--;
         }
         q->width_tiles = old_w;
@@ -631,8 +631,8 @@ void ovr23_start_build(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, ch
     } else {
         q->width_tiles = g_bldg_defs[bldg_id].width_tiles;
         if (flag != 0) {
-            ovr23_finish_build(x, y, 0, reg_idx);
-            if (ovr22_reveal_tile((u8)x, (u8)y)) {
+            build_finish(x, y, 0, reg_idx);
+            if (region_reveal_tile((u8)x, (u8)y)) {
                 *dirty = 1;
             }
         }
@@ -641,18 +641,18 @@ void ovr23_start_build(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, ch
 
     q->frame = 0;
     q->work_rem = q->work_total;
-    i = g_world_flag_91df;
-    g_world_flag_91df++;
-    ovr23_check_site_enemy((i16)i);
-    ovr23_refresh_build_sprites();
+    i = g_build_queue_count;
+    g_build_queue_count++;
+    build_check_site_enemy((i16)i);
+    build_refresh_sprites();
 }
 
-void ovr23_queue_build(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx)
+void build_queue(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx)
 {
-    ovr23_start_build(bldg_id, x, y, dirty_ptr, reg_idx, 1);
+    build_start(bldg_id, x, y, dirty_ptr, reg_idx, 1);
 }
 
-static void ovr23_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
+static void build_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
 {
     BuildQueueEntry *q = &g_build_queue[qidx];
     u16 stories = q->max_frames;
@@ -725,7 +725,7 @@ static void ovr23_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
     }
 }
 
-static void ovr23_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
+static void build_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
 {
     BuildQueueEntry *q = &g_build_queue[qidx];
     u8 w = q->width_tiles;
@@ -735,9 +735,9 @@ static void ovr23_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
     void *spr;
 
     if (w >= 2) {
-        ovr23_draw_scaffold_wide(sx, (i16)(sy + 10), qidx, clip);
+        build_draw_scaffold_wide(sx, (i16)(sy + 10), qidx, clip);
         if (w > 2) {
-            ovr23_draw_scaffold_wide((i16)(sx + 0x5E), (i16)(sy + 10), qidx, clip);
+            build_draw_scaffold_wide((i16)(sx + 0x5E), (i16)(sy + 10), qidx, clip);
         }
         return;
     }
@@ -803,12 +803,12 @@ static void ovr23_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
     }
 }
 
-i16 ovr23_find_build_at(i16 x, i16 y)
+i16 build_find_at(i16 x, i16 y)
 {
     u16 i;
     BuildQueueEntry *q;
 
-    for (i = 0; i < g_world_flag_91df; i++) {
+    for (i = 0; i < g_build_queue_count; i++) {
         q = &g_build_queue[i];
         if (q->y == y && x >= q->x && x <= q->x + (i16)q->width_tiles - 1) {
             return (i16)i;
@@ -817,7 +817,7 @@ i16 ovr23_find_build_at(i16 x, i16 y)
     return -1;
 }
 
-static void ovr23_check_site_enemy(i16 qidx)
+static void build_check_site_enemy(i16 qidx)
 {
     BuildQueueEntry *q = &g_build_queue[qidx];
     u8 reg_idx = q->region_idx;
@@ -826,45 +826,45 @@ static void ovr23_check_site_enemy(i16 qidx)
     u16 mask = 0;
     u8 k;
 
-    if (reg_idx == 0xFFU || g_temp_allocs[reg_idx]->side != 0) {
+    if (reg_idx == 0xFFU || g_regions[reg_idx]->side != 0) {
         return;
     }
-    sx = ovr24_tile_to_map_x(q->x);
+    sx = offscreen_tile_to_map_x(q->x);
     sy = q->y;
-    side = g_temp_allocs[reg_idx]->side;
+    side = g_regions[reg_idx]->side;
     for (k = 0; k < 4; k++) {
         mask |= (MAP_FLAGS_AT((i16)(sx + (i16)k - 2), sy) & 0x3000U);
     }
 
     if ((q->flags & 3U) == 1U &&
         mask == (u16)(0x1000U << (side ^ 1U)) &&
-        !ovr24_has_defenders_in_view(sx, sy, side)) {
-        if (ovr23_tile_in_view(sx, sy)) {
+        !offscreen_has_defenders_in_view(sx, sy, side)) {
+        if (build_tile_in_view(sx, sy)) {
             msg_show_vga("Construction abandoned.");
         }
-        if ((u16)(qidx + 1) < g_world_flag_91df) {
+        if ((u16)(qidx + 1) < g_build_queue_count) {
             memmove(&g_build_queue[qidx],
                     &g_build_queue[qidx + 1],
-                    (size_t)(g_world_flag_91df - (u16)qidx - 1U) * sizeof(BuildQueueEntry));
+                    (size_t)(g_build_queue_count - (u16)qidx - 1U) * sizeof(BuildQueueEntry));
         }
-        g_world_flag_91df--;
-        ovr23_refresh_build_sprites();
+        g_build_queue_count--;
+        build_refresh_sprites();
     } else if ((q->flags & 1U) == 0 &&
                (mask & (u16)(0x1000U << side)) != 0) {
         q->flags |= 1U;
     }
 }
 
-void ovr23_update_build_state(void)
+void build_update_state(void)
 {
     i16 i;
 
-    for (i = (i16)((i16)g_world_flag_91df - 1); i >= 0; i--) {
-        ovr23_check_site_enemy(i);
+    for (i = (i16)((i16)g_build_queue_count - 1); i >= 0; i--) {
+        build_check_site_enemy(i);
     }
 }
 
-u8 ovr23_check_build_special(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
+u8 build_check_special(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
 {
     u8 prop = g_bldg_defs[bldg_id].wall_flags;
     u8 nb;
@@ -875,40 +875,40 @@ u8 ovr23_check_build_special(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
     if (prop == 1) {
         nb = ovr45_get_tile_bldg(x, (i16)(y - 1));
         if (g_bldg_defs[nb].wall_flags == 2) {
-            ovr23_finish_build(x, y, (u8)(bldg_id + 2U), reg_idx);
+            build_finish(x, y, (u8)(bldg_id + 2U), reg_idx);
         } else {
-            ovr23_finish_build(x, y, bldg_id, reg_idx);
+            build_finish(x, y, bldg_id, reg_idx);
         }
         nb = ovr45_get_tile_bldg((i16)(x - 1), y);
         if (g_bldg_defs[nb].wall_flags == 2) {
-            ovr23_finish_build((i16)(x - 1), y, (u8)(nb + 1U), reg_idx);
+            build_finish((i16)(x - 1), y, (u8)(nb + 1U), reg_idx);
         }
         return 1;
     }
     if (prop == 2) {
         nb = ovr45_get_tile_bldg((i16)(x + 1), y);
         if (g_bldg_defs[nb].wall_flags == 1) {
-            ovr23_finish_build(x, y, (u8)(bldg_id + 1U), reg_idx);
+            build_finish(x, y, (u8)(bldg_id + 1U), reg_idx);
         } else {
-            ovr23_finish_build(x, y, bldg_id, reg_idx);
+            build_finish(x, y, bldg_id, reg_idx);
         }
         nb = ovr45_get_tile_bldg(x, (i16)(y + 1));
         if (g_bldg_defs[nb].wall_flags == 1) {
-            ovr23_finish_build(x, (i16)(y + 1), (u8)(nb + 2U), reg_idx);
+            build_finish(x, (i16)(y + 1), (u8)(nb + 2U), reg_idx);
         }
         return 1;
     }
     if (prop == 0x21U) {
         nb = ovr45_get_tile_bldg((i16)(x - 1), y);
         if (g_bldg_defs[nb].wall_flags == 2) {
-            ovr23_finish_build((i16)(x - 1), y, (u8)(nb + 1U), reg_idx);
+            build_finish((i16)(x - 1), y, (u8)(nb + 1U), reg_idx);
         }
         return 0;
     }
     if (prop == 0x22U) {
         nb = ovr45_get_tile_bldg(x, (i16)(y + 1));
         if (g_bldg_defs[nb].wall_flags == 1) {
-            ovr23_finish_build(x, (i16)(y + 1), (u8)(nb + 2U), reg_idx);
+            build_finish(x, (i16)(y + 1), (u8)(nb + 2U), reg_idx);
         }
         return 0;
     }
@@ -916,12 +916,12 @@ u8 ovr23_check_build_special(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
 }
 
 /* Finds a dry tile X in the 4-tile sector containing (x, y), or returns -1 if all water. */
-i16 ovr23_tile_region_owner(i16 x, i16 y)
+i16 build_tile_region_owner(i16 x, i16 y)
 {
     i16 sx, i;
 
     if ((MAP_FLAGS_AT(x, (i16)(y + 1)) & 3U) != 0) {
-        sx = ovr24_tile_to_map_x(x);
+        sx = offscreen_tile_to_map_x(x);
         for (i = 0; i < 4; i++) {
             if ((MAP_FLAGS_AT((i16)(sx + i - 2), (i16)(y + 1)) & 3U) == 0) {
                 return (i16)(sx + i - 2);
@@ -932,16 +932,16 @@ i16 ovr23_tile_region_owner(i16 x, i16 y)
     return x;
 }
 
-i16 ovr23_wrap_map_x(i16 x, i16 y)
+i16 build_wrap_map_x(i16 x, i16 y)
 {
-    i16 dry_x = ovr23_tile_region_owner(x, y);
+    i16 dry_x = build_tile_region_owner(x, y);
     if (dry_x < 0) {
         return x;
     }
     return dry_x;
 }
 
-static void ovr23_flood_tile(i16 x, i16 y)
+static void build_flood_tile(i16 x, i16 y)
 {
     i16 i, dry_x;
     u8 uid;
@@ -953,18 +953,18 @@ static void ovr23_flood_tile(i16 x, i16 y)
     for (i = (i16)((i16)g_unit_count - 1); i >= 0; i--) {
         u = &g_units[(u16)i];
         if (u->x == x && u->y == y) {
-            dry_x = ovr23_tile_region_owner(x, y);
+            dry_x = build_tile_region_owner(x, y);
             if (dry_x < 0) {
                 uid = u->unit_type;
                 if (g_unit_defs[uid].side == 0) {
                     msg_show_modal(
                         res_sprintf(msg_buf,
                             "%s unit drowns.  (%d, %d)",
-                            ovr15_format_lord_name(name_buf, g_unit_defs[uid].name),
+                            unit_format_lord_name(name_buf, g_unit_defs[uid].name),
                             (int)x, (int)y),
                         g_screen_fb);
                 }
-                ovr15_remove_unit((u16)i);
+                unit_remove((u16)i);
             } else {
                 u->x = dry_x;
             }
@@ -972,7 +972,7 @@ static void ovr23_flood_tile(i16 x, i16 y)
     }
 }
 
-static u8 ovr23_calc_build_time(u8 base_time, u8 reg_idx, i16 qidx)
+static u8 build_calc_time(u8 base_time, u8 reg_idx, i16 qidx)
 {
     u8 res = base_time;
     u8 tiers[3];
@@ -984,7 +984,7 @@ static u8 ovr23_calc_build_time(u8 base_time, u8 reg_idx, i16 qidx)
     }
 
     memset(tiers, 0, 3);
-    for (i = 0; i < g_world_flag_91df; i++) {
+    for (i = 0; i < g_build_queue_count; i++) {
         q = &g_build_queue[i];
         if (q->region_idx == reg_idx) {
             if ((q->flags & 4U) != 0) tiers[0]++;
@@ -994,14 +994,14 @@ static u8 ovr23_calc_build_time(u8 base_time, u8 reg_idx, i16 qidx)
     }
 
     q = &g_build_queue[qidx];
-    if (tiers[2] < g_temp_allocs[reg_idx]->build_tier_cap[2]) {
+    if (tiers[2] < g_regions[reg_idx]->build_tier_cap[2]) {
         res = (u8)(((i32)base_time * 7L) / 10L);
         q->flags |= 0x10U;
-    } else if (tiers[1] < g_temp_allocs[reg_idx]->build_tier_cap[1]) {
+    } else if (tiers[1] < g_regions[reg_idx]->build_tier_cap[1]) {
         /* Authentic 1993 quirk: (base_time * 8) / 100 instead of / 10 */
         res = (u8)(((u16)base_time << 3) / 100U);
         q->flags |= 8U;
-    } else if (tiers[0] < g_temp_allocs[reg_idx]->build_tier_cap[0]) {
+    } else if (tiers[0] < g_regions[reg_idx]->build_tier_cap[0]) {
         res = (u8)(((i32)base_time * 9L) / 10L);
         q->flags |= 4U;
     }

@@ -77,7 +77,7 @@ void ovr33_draw_portrait(void *unit_def, u8 slot, u8 *pal_out)
     u8 *sub_pal;
 
     pal_res = res_load(g_res_dialog_btns[6]);
-    ovr37_unpack_palette(pal_res, pal_out);
+    season_unpack_palette(pal_res, pal_out);
 
     spr = g_unit_rt[uid].port_spr[slot];
     pal_ent = g_unit_rt[uid].port_pal[slot];
@@ -209,8 +209,8 @@ i8 ovr33_calc_ac(void *unit)
     if (def->char_class == -1) {
         return def->base_ac;
     }
-    return (i8)(def->base_ac - ovr12_get_ac_bonus(unit) -
-                ovr12_get_stat_mod(u->region_idx, 3));
+    return (i8)(def->base_ac - ent_get_ac_bonus(unit) -
+                ent_get_stat_mod(u->region_idx, 3));
 }
 
 /* Format an XP value with commas, abbreviating >= 1,000,000 as "...K". */
@@ -275,7 +275,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     /* Unit name / title */
     g_text_y = 10;
     g_text_x = 135;
-    font_draw_clipped(ovr12_format_unit_title(card, line_buf), g_font_2, 222, 0xE0);
+    font_draw_clipped(ent_format_unit_title(card, line_buf), g_font_2, 222, 0xE0);
 
     /* Ready / Home / Unassigned checkboxes (player units or debug mode) */
     if (!g_suppress_msgs && (def->side == 0 || g_debug_flag)) {
@@ -328,7 +328,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     g_text_x = 135;
     reg_idx = u->region_idx;
     if (reg_idx != 0xFFU) {
-        lord_name = g_temp_allocs[reg_idx]->name;
+        lord_name = g_regions[reg_idx]->name;
         if (font_measure_str(lord_name, (u8 *)g_font_2) < 48) {
             font_draw_clipped(
                 ovr45_fit_text(line_buf,
@@ -366,7 +366,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
 
     if (def->char_class != -1 && u->region_idx != 0xFFU) {
         font_draw_clipped(
-            g_align_names[g_temp_allocs[u->region_idx]->alignment],
+            g_align_names[g_regions[u->region_idx]->alignment],
             g_font_2, 222, 0xE0);
     } else {
         font_draw_clipped(g_align_names[def->alignment], g_font_2, 222, 0xE0);
@@ -396,7 +396,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
 
     if (def->side != 0) {
         font_draw_clipped(
-            res_sprintf(line_buf, "XP value %lu", (unsigned long)ovr41_get_monster_xp(u)),
+            res_sprintf(line_buf, "XP value %lu", (unsigned long)combat_get_monster_xp(u)),
             g_font_2, 222, 0xE0);
     }
 
@@ -412,7 +412,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     g_text_y = 0x4A;
     g_text_x = 135;
     if (g_unit_defs[def->unit_id].weapon != NULL) {
-        bonus = ovr12_get_weapon_bonus(card);
+        bonus = ent_get_weapon_bonus(card);
         if (bonus == 0) {
             font_draw_clipped(
                 ovr33_format_weapon(tmp2, def->unit_id, bonus, is_female, card),
@@ -436,7 +436,7 @@ void ovr33_draw_unit_card(void *card, u8 *pal)
     g_text_y = 0x54;
     g_text_x = 135;
     if (def->side == 0) {
-        bonus = ovr12_get_armor_bonus(card);
+        bonus = ent_get_armor_bonus(card);
     } else {
         bonus = 0;
     }
@@ -475,10 +475,10 @@ char *ovr33_format_ready_status(u8 ent_idx, char *dst)
 
     if ((u->order_flags & 1U) != 0) {
         return res_sprintf(dst, "  %s is ready.",
-                                  ovr15_capitalize_temp(def->name));
+                                  unit_capitalize_temp(def->name));
     }
     return res_sprintf(dst, "  %s is not readied.",
-                              ovr15_capitalize_temp(def->name));
+                              unit_capitalize_temp(def->name));
 }
 
 /* Clear the primary-ready flag (bit 2) on all units belonging to reg_idx. */
@@ -511,7 +511,7 @@ void ovr33_toggle_ready(u8 ent_idx)
         ovr33_clear_region_ready((i8)u->region_idx);
         u->order_flags |= 4U;
         unit_idx = e->unit_idx;
-        ovr14_update_unit_order(unit_idx, 0, 0, tmp);
+        sim_update_unit_order(unit_idx, 0, 0, tmp);
     } else {
         u->order_flags &= (u8)~0x04U;
     }
@@ -527,7 +527,7 @@ void ovr33_toggle_ready(u8 ent_idx)
     } else {
         ovr33_card_msg(
             res_sprintf(msg_buf, "%s is no longer ready.",
-                               ovr15_capitalize_temp(def->name)));
+                               unit_capitalize_temp(def->name)));
     }
 }
 
@@ -539,13 +539,13 @@ u8 ovr33_is_home(i16 unit_idx)
     if ((u->order_flags & 2U) == 0) {
         return 0;
     }
-    if (ovr24_tile_to_map_x(u->x) != ovr24_tile_to_map_x(g_map_seed_y)) {
+    if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(g_map_seed_y)) {
         return 0;
     }
     if (u->y != g_map_seed_x) {
         return 0;
     }
-    if (ovr24_tile_to_map_x(u->home_x) != ovr24_tile_to_map_x(g_map_seed_y)) {
+    if (offscreen_tile_to_map_x(u->home_x) != offscreen_tile_to_map_x(g_map_seed_y)) {
         return 0;
     }
     if (u->home_y != g_map_seed_x) {
@@ -575,7 +575,7 @@ void ovr33_set_home(u8 ent_idx)
     def = e->unit_def;
     u = &g_units[(u16)unit_idx];
 
-    wx = ovr23_wrap_map_x(g_map_seed_y, g_map_seed_x);
+    wx = build_wrap_map_x(g_map_seed_y, g_map_seed_x);
     u->x = wx;
     u->y = g_map_seed_x;
     u->home_x = wx;
@@ -583,12 +583,12 @@ void ovr33_set_home(u8 ent_idx)
     u->order_flags |= 2U;
     u->order_flags &= (u8)~0x05U;
 
-    ovr14_update_unit_order(unit_idx, 0, 0, tmp);
+    sim_update_unit_order(unit_idx, 0, 0, tmp);
     ovr33_card_msg(
         res_sprintf(msg_buf,
                            "%s is now based at (%d, %d). This unit will remain home when attracted.",
-                           ovr15_capitalize_temp(def->name),
-                           (int)ovr24_tile_to_map_x(g_map_seed_y),
+                           unit_capitalize_temp(def->name),
+                           (int)offscreen_tile_to_map_x(g_map_seed_y),
                            (int)g_map_seed_x));
     ovr33_draw_unit_card(e, NULL);
 }
@@ -608,18 +608,18 @@ void ovr33_clear_home(u8 ent_idx)
     def = e->unit_def;
     u = &g_units[(u16)unit_idx];
 
-    wx = ovr23_wrap_map_x(g_map_seed_y, g_map_seed_x);
+    wx = build_wrap_map_x(g_map_seed_y, g_map_seed_x);
     u->x = wx;
     u->y = g_map_seed_x;
     u->home_x = wx;
     u->home_y = g_map_seed_x;
     u->order_flags &= (u8)~0x02U;
 
-    ovr14_update_unit_order(unit_idx, 0, 0, tmp);
+    sim_update_unit_order(unit_idx, 0, 0, tmp);
     ovr33_card_msg(
         res_sprintf(msg_buf,
                            "%s can now be called away from home.",
-                           ovr15_capitalize_temp(def->name)));
+                           unit_capitalize_temp(def->name)));
     ovr33_draw_unit_card(e, NULL);
 }
 
@@ -664,7 +664,7 @@ u8 ovr33_prev_entity(u8 ent_idx)
 /* Split the unit stack represented by display entity ent_idx. */
 void ovr33_split_entity(u8 ent_idx)
 {
-    ovr15_split_unit(g_entities[ent_idx].unit_idx);
+    unit_split(g_entities[ent_idx].unit_idx);
 }
 
 /* Enter card view for entity ent_idx, draw card, and start class/monster theme. */
@@ -727,7 +727,7 @@ void ovr33_inspect_entity(u8 ent_idx)
     sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
     plat_video_present();
     g_force_exit_card = 0;
-    ovr14_main_menu();
+    orders_flush_cur_tile();
     ovr01_clear_card_bg();
     audio_stop_all();
     g_saved_active_party = g_active_party;
@@ -745,7 +745,7 @@ void ovr33_inspect_entity(u8 ent_idx)
             }
             if (g_xp_tables[cls][u->level] != 0UL) {
                 u->xp = g_xp_tables[cls][u->level];
-                ovr41_level_up_unit(u);
+                combat_level_up_unit(u);
             }
             g_debug_level_up--;
         }
@@ -756,7 +756,7 @@ void ovr33_inspect_entity(u8 ent_idx)
 
         u = &g_units[(u16)unit_idx];
         if (u->home_y == g_map_seed_x &&
-            ovr24_tile_to_map_x(u->home_x) == ovr24_tile_to_map_x(g_map_seed_y)) {
+            offscreen_tile_to_map_x(u->home_x) == offscreen_tile_to_map_x(g_map_seed_y)) {
             ovr39_draw_banner_crest(e->unit->region_idx);
         }
 
@@ -862,8 +862,8 @@ void ovr33_inspect_entity(u8 ent_idx)
                         ovr33_open_card_view((i16)ent_idx);
                         u = &g_units[(u16)unit_idx];
                         if (u->home_y == g_map_seed_x &&
-                            ovr24_tile_to_map_x(u->home_x) ==
-                            ovr24_tile_to_map_x(g_map_seed_y)) {
+                            offscreen_tile_to_map_x(u->home_x) ==
+                            offscreen_tile_to_map_x(g_map_seed_y)) {
                             ovr39_draw_banner_crest(e->unit->region_idx);
                         }
                     }
@@ -880,7 +880,7 @@ void ovr33_inspect_entity(u8 ent_idx)
 
     if (!g_force_exit_card) {
         ovr33_close_card();
-        ovr41_redraw_all();
+        view_redraw_all();
     }
 }
 
@@ -920,7 +920,7 @@ void ovr33_close_card(void)
     sprite_blit(g_hud_overlay_sprite, 0, 0, &rect, 16, 0);
 
     pal_res = res_load(g_pal_entry);
-    ovr37_unpack_palette(pal_res, pal);
+    season_unpack_palette(pal_res, pal);
 
     gfx_fill_rect(rect.x1, rect.y1, rect.x2, rect.y2, 0, g_screen_fb);
     plat_video_set_palette(pal);
@@ -935,7 +935,7 @@ void ovr33_close_card(void)
     }
 
     g_bottom_bar_mode = 0xFF;
-    ovr14_refresh_bottom_bar();
+    sim_refresh_bottom_bar();
     plat_video_present();
     res_free(buf);
     audio_stop_all();

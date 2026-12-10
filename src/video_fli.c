@@ -129,7 +129,7 @@ u8 video_fli_play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
             if (aborted >= 1U) {
                 break;
             }
-            if (ovr14_elapsed_ticks(start_tick) >= (u32)delay_ticks) {
+            if (sim_elapsed_ticks(start_tick) >= (u32)delay_ticks) {
                 start_tick = plat_ticks();
                 break;
             }

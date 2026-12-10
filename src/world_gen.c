@@ -30,7 +30,7 @@ static int ascii_stricmp(const char *a, const char *b)
 }
 
 /* Draw main screen backdrop, HUD frame, overlay and bottom bar */
-void ovr09_draw_backdrop(void)
+void app_draw_backdrop(void)
 {
     sprite_blit_rle(g_backdrop_sprite, 0, g_screen_fb);
     sprite_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
@@ -43,7 +43,7 @@ void ovr09_draw_backdrop(void)
 }
 
 /* Copy path into g_tmp_path_buf, replace filename component with fname */
-char *ovr09_replace_fname(char *path, char *fname)
+char *app_replace_fname(char *path, char *fname)
 {
     i16 len;
 
@@ -58,7 +58,7 @@ char *ovr09_replace_fname(char *path, char *fname)
 }
 
 /* Strip trailing slash if path length > 3 (preserve "C:\") */
-char *ovr09_strip_slash(char *path)
+char *app_strip_slash(char *path)
 {
     i16 len = (i16)strlen(path);
 
@@ -69,7 +69,7 @@ char *ovr09_strip_slash(char *path)
 }
 
 /* Ensure path ends with a trailing backslash */
-char *ovr09_add_slash(char *path)
+char *app_add_slash(char *path)
 {
     i16 len = (i16)strlen(path);
 
@@ -81,18 +81,18 @@ char *ovr09_add_slash(char *path)
 }
 
 /* Portable no-op cleanup hook (CWD is managed by host/DOS launch environment) */
-void ovr09_cleanup(char *path)
+void app_cleanup(char *path)
 {
     (void)path;
 }
 
 /* Record launch CWD and build strong.sav\ path */
-void ovr09_setup_dirs(void)
+void app_setup_dirs(void)
 {
     if (plat_fs_getcwd(g_sav_path, (u32)sizeof(g_sav_path)) &&
         strlen(g_sav_path) + 13U < sizeof(g_sav_dir)) {
         strcpy(g_sav_dir, g_sav_path);
-        ovr09_add_slash(g_sav_dir);
+        app_add_slash(g_sav_dir);
         strcat(g_sav_dir, "strong.sav\\");
     } else {
         g_sav_path[0] = '\0';
@@ -101,13 +101,13 @@ void ovr09_setup_dirs(void)
 }
 
 /* Default mouse enabled flag */
-void ovr09_enable_mouse(void)
+void app_enable_mouse(void)
 {
     g_mouse_active = 1;
 }
 
 /* Read and validate <sav_dir>game.cfg (rewrite if mouse line missing) */
-void ovr09_load_config(void)
+void app_load_config(void)
 {
     char path[128];
     u8 crlf[2] = { '\r', '\n' };
@@ -159,7 +159,7 @@ void ovr09_load_config(void)
     /* Line 4: Mouse ('1' = enabled, '2' = disabled) */
     mouse_ch = cfg_read_char(fd);
     if (mouse_ch < '1' || mouse_ch > '2') {
-        ovr09_enable_mouse();
+        app_enable_mouse();
         rewrite = 1;
         mouse_ch = (g_mouse_active != 0) ? '1' : '2';
     } else if (mouse_ch == '1') {
@@ -190,11 +190,11 @@ void ovr09_load_config(void)
 }
 
 /* Full system initialization called from main() */
-void ovr09_init(void)
+void app_init(void)
 {
     cfg_detect_env();
-    ovr09_setup_dirs();
-    ovr09_load_config();
+    app_setup_dirs();
+    app_load_config();
     rng_seed(plat_ticks());
     (void)res_alloc(0xFA0FUL);
 
@@ -216,15 +216,15 @@ void ovr09_init(void)
     sprite_init_noise();
     cursor_init();
     plat_video_set_mode(0x13);
-    ovr09_build_remap_lut();
+    world_build_remap_lut();
     assets_init_gfx();
-    ovr09_alloc_world();
+    world_alloc();
     res_flush_msg();
     audio_play_music(0x53, 0);
 }
 
 /* Mark water triangle bits (1 and 2) in g_map_flags across full map */
-void ovr09_mark_water_tris(void)
+void world_mark_water_tris(void)
 {
     i16 x, y;
 
@@ -253,7 +253,7 @@ void ovr09_mark_water_tris(void)
 }
 
 /* Procedural heightmap, river carving, forest & rock placement */
-void ovr09_gen_map(void)
+void world_gen_map(void)
 {
     i8 drift[MAP_W];
     i8 cur_drift = 0;
@@ -399,9 +399,9 @@ void ovr09_gen_map(void)
         }
     }
 
-    ovr09_mark_water_tris();
-    ovr09_carve_rivers();
-    ovr09_mark_water_tris();
+    world_mark_water_tris();
+    world_carve_rivers();
+    world_mark_water_tris();
 
     /* Scatter trees (0x3d..0x42) and rocks/features (0x67..0x6f) by elevation */
     for (y = 0; y < MAP_H - 1; y++) {
@@ -409,7 +409,7 @@ void ovr09_gen_map(void)
             if (g_map_elev[(i32)y * MAP_W + x] != 0 &&
                 g_map_elev[(i32)y * MAP_W + x + 1] != 0 &&
                 g_map_elev[(i32)(y + 1) * MAP_W + x] != 0 &&
-                ovr09_get_water_mask(x, y) == 0) {
+                world_get_water_mask(x, y) == 0) {
                 elev = g_map_elev[(i32)y * MAP_W + x];
                 if (elev > 0x6A) {
                     r = (i16)res_rand_range(4);
@@ -476,8 +476,8 @@ void ovr09_gen_map(void)
                 g_map_elev[(i32)y * MAP_W + x + 1] <= g_map_elev[(i32)(y - 1) * MAP_W + x + 1] &&
                 g_map_elev[(i32)y * MAP_W + x] <= g_map_elev[(i32)(y + 1) * MAP_W + x] &&
                 g_map_elev[(i32)y * MAP_W + x + 1] <= g_map_elev[(i32)(y + 1) * MAP_W + x + 1] &&
-                ovr09_get_water_mask(x, y) == 0 &&
-                ovr09_get_water_mask((i16)(x - 1), y) == 0 &&
+                world_get_water_mask(x, y) == 0 &&
+                world_get_water_mask((i16)(x - 1), y) == 0 &&
                 render3d_tile_slope_class(x, y) == 2) {
                 obj_id = (x >= 2) ? g_map_objs[(i32)(x - 2) * MAP_H + y] : 0;
                 tile_type = g_tile_defs[obj_id].bldg_id;
@@ -490,11 +490,11 @@ void ovr09_gen_map(void)
         }
     }
 
-    ovr09_mark_slopes();
+    world_mark_slopes();
 }
 
 /* Initialize first 248 (0xf8) base tile definitions (9 bytes each) */
-void ovr09_init_tile_defs(void)
+void world_init_tile_defs(void)
 {
     i16 i;
 
@@ -506,11 +506,11 @@ void ovr09_init_tile_defs(void)
 }
 
 /* Allocate core world/map/unit tables and build projection tables */
-void ovr09_alloc_world(void)
+void world_alloc(void)
 {
     g_tile_defs = (TileDef *)res_alloc(1200UL * sizeof(TileDef));
     memset(g_tile_defs, 0, 1200U * sizeof(TileDef));
-    ovr09_init_tile_defs();
+    world_init_tile_defs();
     g_tile_def_count = 0xF8;
 
     g_map_objs  = (u16 *)res_alloc(0x4560UL);
@@ -519,15 +519,15 @@ void ovr09_alloc_world(void)
     g_units     = (Unit *)res_alloc(600UL * sizeof(Unit));
     g_map_extra = res_alloc(0x6541UL);
 
-    ovr09_build_proj_tables();
+    world_build_proj_tables();
 
-    g_temp_alloc_count = 0;
-    g_world_flag_909b  = 0;
+    g_region_count = 0;
+    g_game_unsaved  = 0;
     g_bottom_bar_mode   = 0xFF;
 }
 
 /* Precompute isometric viewport (432 squares) & minimap (36 squares) LUTs */
-void ovr09_build_proj_tables(void)
+void world_build_proj_tables(void)
 {
     u8 scales[10] = { 16, 12, 6, 4, 2, 1, 1, 1, 1, 1 };
     i16 row;
@@ -668,7 +668,7 @@ void ovr09_build_proj_tables(void)
 }
 
 /* Return 1 if tile (x, y) is non-zero land elevation */
-u8 ovr09_tile_is_land(i16 x, i16 y)
+u8 world_tile_is_land(i16 x, i16 y)
 {
     if (g_map_elev[(i32)y * MAP_W + x] == 0 ||
         g_map_elev[(i32)y * MAP_W + x + 1] == 0 ||
@@ -679,20 +679,20 @@ u8 ovr09_tile_is_land(i16 x, i16 y)
 }
 
 /* Reset active unit count to 0 */
-void ovr09_clear_units(void)
+void world_clear_units(void)
 {
     g_unit_count = 0;
 }
 
 /* Free per-session dynamic allocations and temp string ring */
-void ovr09_free_temp_buffers(void)
+void world_free_temp_buffers(void)
 {
     i16 i;
 
-    for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-        res_free(g_temp_allocs[i]);
+    for (i = 0; i < (i16)g_region_count; i++) {
+        res_free(g_regions[i]);
     }
-    g_temp_alloc_count = 0;
+    g_region_count = 0;
 
     if (g_view_save_top != NULL)  res_free(g_view_save_top);
     if (g_view_save_bot != NULL)  res_free(g_view_save_bot);
@@ -711,33 +711,33 @@ void ovr09_free_temp_buffers(void)
 }
 
 /* Purge audio and free session temp buffers */
-void ovr09_reset_session(void)
+void world_reset_session(void)
 {
     audio_purge(1);
-    ovr09_free_temp_buffers();
+    world_free_temp_buffers();
 }
 
 /* Reset all kingdom/world state and generate a new map */
-void ovr09_new_game_world(void)
+void world_new_game(void)
 {
     u8 pal[768];
     void *pal_src;
 
     g_tile_def_count = 0xF8;
-    ovr09_init_tile_defs();
-    g_world_flag_9096 = 0;
-    ovr09_reset_session();
+    world_init_tile_defs();
+    g_view_ents_synced = 0;
+    world_reset_session();
 
-    g_temp_alloc_count = 0;
-    g_world_flag_90e5  = 0;
-    g_world_flag_90e3  = 5;
-    g_world_flag_90e4  = 0;
-    g_world_flag_91df  = 0;
-    g_world_state_906f = 0;
-    g_world_state_906e = 0;
-    g_world_state_906d = 0;
-    g_world_state_9069 = 0UL;
-    g_world_flag_9210  = 0;
+    g_region_count = 0;
+    g_player_party_count  = 0;
+    g_max_party_members  = 5;
+    g_pending_place_reg  = 0;
+    g_build_queue_count  = 0;
+    g_ai_tick_timer = 0;
+    g_season_tick_timer = 0;
+    g_econ_tick_timer = 0;
+    g_sim_tick_count = 0UL;
+    g_enemy_wave  = 0;
 
     g_season_idx = (u8)(res_rand_range(4) * 3);
     if (g_suppress_msgs == 0) {
@@ -747,35 +747,35 @@ void ovr09_new_game_world(void)
         g_river_count = 20;
     }
 
-    ovr09_gen_map();
-    ovr14_init_regions();
-    ovr09_clear_units();
-    ovr24_reset_world_sim();
+    world_gen_map();
+    orders_clear_all();
+    world_clear_units();
+    offscreen_reset_world_sim();
 
     g_map_seed_y       = 0x48;
     g_map_seed_x       = 0x1E;
     g_game_in_progress = 1;
-    g_state_4a12       = 0UL;
-    g_world_state_9067 = 0;
-    memset(g_world_arr_92cd, 0, 2);
-    g_world_state_92cc = 0;
-    g_state_6a86       = 0;
-    g_state_6a88       = 0;
-    g_world_state_92ca = 0;
-    g_state_8991       = 0L;
+    g_lord_roll_seed       = 0UL;
+    g_game_day = 0;
+    memset(g_enemy_tier_defeated, 0, 2);
+    g_growth_promotions = 0;
+    g_enemies_defeated       = 0;
+    g_victory_recorded       = 0;
+    g_player_bldg_count = 0;
+    g_common_fund       = 0L;
     g_hud_dirty        = 0;
     g_cur_season       = 0;
-    g_world_state_92c8 = 0;
+    g_season_day = 0;
 
     if (g_difficulty > 2) {
-        g_world_state_91e6 = 2;
+        g_monster_threat = 2;
     }
-    g_world_state_91e4 = 0;
-    g_world_state_92c6 = 0;
-    g_world_state_91e2 = 0;
+    g_game_year = 0;
+    g_outpost_count = 0;
+    g_events_dirty = 0;
 
     pal_src = res_load(g_pal_entry);
-    ovr37_unpack_palette(pal_src, pal);
+    season_unpack_palette(pal_src, pal);
     if (g_suppress_msgs == 0) {
         plat_video_set_palette(pal);
     }
@@ -783,7 +783,7 @@ void ovr09_new_game_world(void)
 }
 
 /* Bounds-checked elevation lookup */
-u8 ovr09_get_elev(i16 x, i16 y)
+u8 world_get_elev(i16 x, i16 y)
 {
     if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) {
         return (u8)g_map_elev[(i32)y * MAP_W + x];
@@ -792,7 +792,7 @@ u8 ovr09_get_elev(i16 x, i16 y)
 }
 
 /* Bounds-checked elevation write */
-void ovr09_set_elev(i16 x, i16 y, u8 val)
+void world_set_elev(i16 x, i16 y, u8 val)
 {
     if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) {
         g_map_elev[(i32)y * MAP_W + x] = (i8)val;
@@ -800,7 +800,7 @@ void ovr09_set_elev(i16 x, i16 y, u8 val)
 }
 
 /* Bounds-checked water mask lookup (bits 0..1 of g_map_flags) */
-u8 ovr09_get_water_mask(i16 x, i16 y)
+u8 world_get_water_mask(i16 x, i16 y)
 {
     if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) {
         return (u8)(g_map_flags[(i32)y * MAP_W + x] & 3U);
@@ -809,22 +809,22 @@ u8 ovr09_get_water_mask(i16 x, i16 y)
 }
 
 /* Sum elevation of 4 corners of tile (x, y) */
-i16 ovr09_quad_elev_sum(i16 x, i16 y)
+i16 world_quad_elev_sum(i16 x, i16 y)
 {
-    return (i16)((i16)ovr09_get_elev(x, y) +
-                 (i16)ovr09_get_elev((i16)(x + 1), y) +
-                 (i16)ovr09_get_elev(x, (i16)(y + 1)) +
-                 (i16)ovr09_get_elev((i16)(x + 1), (i16)(y + 1)));
+    return (i16)((i16)world_get_elev(x, y) +
+                 (i16)world_get_elev((i16)(x + 1), y) +
+                 (i16)world_get_elev(x, (i16)(y + 1)) +
+                 (i16)world_get_elev((i16)(x + 1), (i16)(y + 1)));
 }
 
 /* Check if stepping into (x, y) from dir avoids touching existing water */
-i16 ovr09_river_dir_clear(i16 x, i16 y, u8 dir)
+i16 world_river_dir_clear(i16 x, i16 y, u8 dir)
 {
     u8 d;
 
     for (d = 0; d < 4; d++) {
         if (d != (u8)(dir ^ 2U) &&
-            ovr09_get_water_mask((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d])) != 0) {
+            world_get_water_mask((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d])) != 0) {
             return 0;
         }
     }
@@ -832,13 +832,13 @@ i16 ovr09_river_dir_clear(i16 x, i16 y, u8 dir)
 }
 
 /* Choose next downhill direction for river carving */
-u8 ovr09_pick_river_dir(i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
+u8 world_pick_river_dir(i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
 {
     u16 best_clean_elev, best_any_elev, cand_elev;
     u8 best_clean = 0xFF, best_any = 0xFF, any_clean = 0xFF, fallback = 0xFF;
     u8 start_dir, d, turn;
 
-    best_clean_elev = (u16)(ovr09_quad_elev_sum(x, y) + 20);
+    best_clean_elev = (u16)(world_quad_elev_sum(x, y) + 20);
     best_any_elev   = best_clean_elev;
     start_dir       = (u8)res_rand_range(4);
     d               = start_dir;
@@ -847,12 +847,12 @@ u8 ovr09_pick_river_dir(i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
         turn = (u8)((d - (u8)prev_dir) & 3U);
         if (turn != 2 && (*turn_cnt < 2 || *turn_dir != turn)) {
             fallback  = d;
-            cand_elev = (u16)ovr09_quad_elev_sum((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d]));
+            cand_elev = (u16)world_quad_elev_sum((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d]));
             if (cand_elev <= best_any_elev) {
                 best_any      = d;
                 best_any_elev = cand_elev;
             }
-            if (ovr09_river_dir_clear((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d]), d)) {
+            if (world_river_dir_clear((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d]), d)) {
                 any_clean = d;
                 if (cand_elev <= best_clean_elev) {
                     best_clean      = d;
@@ -881,7 +881,7 @@ u8 ovr09_pick_river_dir(i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
 }
 
 /* Mark water triangle flags for a single tile (x, y) */
-void ovr09_mark_water_cell(i16 x, i16 y)
+void world_mark_water_cell(i16 x, i16 y)
 {
     u16 *flag;
     i8 *el;
@@ -911,7 +911,7 @@ void ovr09_mark_water_cell(i16 x, i16 y)
 }
 
 /* Carve g_river_count rivers downhill toward the sea */
-void ovr09_carve_rivers(void)
+void world_carve_rivers(void)
 {
     u8 river_bits[16] = { 3, 6, 0, 1, 5, 3, 1, 0, 0, 2, 3, 5, 2, 0, 6, 3 };
     u8 corner_lut[8]  = { 0, 1, 1, 2, 2, 3, 3, 0 };
@@ -924,22 +924,22 @@ void ovr09_carve_rivers(void)
         y = (i16)res_rand_range(MAP_H - 1);
 
         min_e = 100;
-        e1 = ovr09_get_elev(x, y);                     if (e1 < min_e) min_e = e1;
-        e1 = ovr09_get_elev((i16)(x + 1), y);          if (e1 < min_e) min_e = e1;
-        e1 = ovr09_get_elev(x, (i16)(y + 1));          if (e1 < min_e) min_e = e1;
-        e1 = ovr09_get_elev((i16)(x + 1), (i16)(y + 1)); if (e1 < min_e) min_e = e1;
+        e1 = world_get_elev(x, y);                     if (e1 < min_e) min_e = e1;
+        e1 = world_get_elev((i16)(x + 1), y);          if (e1 < min_e) min_e = e1;
+        e1 = world_get_elev(x, (i16)(y + 1));          if (e1 < min_e) min_e = e1;
+        e1 = world_get_elev((i16)(x + 1), (i16)(y + 1)); if (e1 < min_e) min_e = e1;
 
-        ovr09_set_elev(x, y, min_e);
-        ovr09_set_elev((i16)(x + 1), y, min_e);
-        ovr09_set_elev(x, (i16)(y + 1), min_e);
-        ovr09_set_elev((i16)(x + 1), (i16)(y + 1), min_e);
+        world_set_elev(x, y, min_e);
+        world_set_elev((i16)(x + 1), y, min_e);
+        world_set_elev(x, (i16)(y + 1), min_e);
+        world_set_elev((i16)(x + 1), (i16)(y + 1), min_e);
 
         if (min_e == 0) {
-            ovr09_mark_water_cell(x, y);
-            ovr09_mark_water_cell((i16)(x - 1), y);
-            ovr09_mark_water_cell((i16)(x + 1), y);
-            ovr09_mark_water_cell(x, (i16)(y - 1));
-            ovr09_mark_water_cell(x, (i16)(y + 1));
+            world_mark_water_cell(x, y);
+            world_mark_water_cell((i16)(x - 1), y);
+            world_mark_water_cell((i16)(x + 1), y);
+            world_mark_water_cell(x, (i16)(y - 1));
+            world_mark_water_cell(x, (i16)(y + 1));
         }
 
         turn_dir = 0;
@@ -960,7 +960,7 @@ void ovr09_carve_rivers(void)
                 g_map_flags[(i32)y * MAP_W + x] |= 3U;
             }
 
-            next_dir = ovr09_pick_river_dir(x, y, (char)cur_dir, &turn_dir, &turn_cnt);
+            next_dir = world_pick_river_dir(x, y, (char)cur_dir, &turn_dir, &turn_cnt);
             if (next_dir == 0xFF || cur_dir == (u8)(next_dir ^ 2U) ||
                 river_bits[(u16)cur_dir * 4U + (u16)next_dir] == 0) {
                 break;
@@ -969,24 +969,24 @@ void ovr09_carve_rivers(void)
             g_map_flags[(i32)y * MAP_W + x] &= 0xFFFBU;
             g_map_flags[(i32)y * MAP_W + x] |= (u16)river_bits[(u16)cur_dir * 4U + (u16)next_dir];
 
-            e1 = ovr09_get_elev((i16)(x + (corner_lut[cur_dir * 2] & 1U)),
+            e1 = world_get_elev((i16)(x + (corner_lut[cur_dir * 2] & 1U)),
                                 (i16)(y + (corner_lut[cur_dir * 2] >> 1)));
-            e2 = ovr09_get_elev((i16)(x + (corner_lut[cur_dir * 2 + 1] & 1U)),
+            e2 = world_get_elev((i16)(x + (corner_lut[cur_dir * 2 + 1] & 1U)),
                                 (i16)(y + (corner_lut[cur_dir * 2 + 1] >> 1)));
             if (e1 < min_e) min_e = e1;
             if (e2 < min_e) min_e = e2;
 
-            ovr09_set_elev((i16)(x + (corner_lut[next_dir * 2] & 1U)),
+            world_set_elev((i16)(x + (corner_lut[next_dir * 2] & 1U)),
                            (i16)(y + (corner_lut[next_dir * 2] >> 1)), min_e);
-            ovr09_set_elev((i16)(x + (corner_lut[next_dir * 2 + 1] & 1U)),
+            world_set_elev((i16)(x + (corner_lut[next_dir * 2 + 1] & 1U)),
                            (i16)(y + (corner_lut[next_dir * 2 + 1] >> 1)), min_e);
 
             if (min_e == 0) {
-                ovr09_mark_water_cell(x, y);
-                ovr09_mark_water_cell((i16)(x - 1), y);
-                ovr09_mark_water_cell((i16)(x + 1), y);
-                ovr09_mark_water_cell(x, (i16)(y - 1));
-                ovr09_mark_water_cell(x, (i16)(y + 1));
+                world_mark_water_cell(x, y);
+                world_mark_water_cell((i16)(x - 1), y);
+                world_mark_water_cell((i16)(x + 1), y);
+                world_mark_water_cell(x, (i16)(y - 1));
+                world_mark_water_cell(x, (i16)(y + 1));
             }
 
             x = (i16)(x + g_dir_dx[next_dir]);
@@ -997,7 +997,7 @@ void ovr09_carve_rivers(void)
 }
 
 /* Precompute steep-slope impassability bits (bits 4..7) in g_map_flags */
-void ovr09_mark_slopes(void)
+void world_mark_slopes(void)
 {
     i16 x, y;
     u8 d;
@@ -1005,7 +1005,7 @@ void ovr09_mark_slopes(void)
     for (x = 0; x < MAP_W; x++) {
         for (y = 0; y < MAP_H; y++) {
             for (d = 0; d < 4; d++) {
-                if (ovr23_edge_steep(x, y, d) != 0) {
+                if (build_edge_steep(x, y, d) != 0) {
                     g_map_flags[(i32)y * MAP_W + x] |= (u16)(0x10U << d);
                 }
             }
@@ -1014,7 +1014,7 @@ void ovr09_mark_slopes(void)
 }
 
 /* Build 256-byte monochrome/shading color remap table from palette */
-void ovr09_build_remap_lut(void)
+void world_build_remap_lut(void)
 {
     u8 ramp[12] = { 1, 223, 222, 221, 2, 3, 4, 5, 6, 7, 8, 0 };
     u8 *pal;
@@ -1037,7 +1037,7 @@ void ovr09_build_remap_lut(void)
 }
 
 /* Strip spaces and lowercase answer string in-place */
-void ovr09_normalize_answer(char *str)
+void app_normalize_answer(char *str)
 {
     i16 r, w;
 
@@ -1054,7 +1054,7 @@ void ovr09_normalize_answer(char *str)
 }
 
 /* Original manual word lookup check */
-void ovr09_check_manual(void)
+void app_check_manual(void)
 {
     char msg[80];
     u8 idx, tries;
@@ -1094,7 +1094,7 @@ void ovr09_check_manual(void)
         hint[1] = '\0';
 
         input = ovr16_prompt_text(NULL, 6, hint);
-        ovr09_normalize_answer(input);
+        app_normalize_answer(input);
 
         if (g_dialog_cancelled != 0) {
             if (g_game_in_progress != 0) {

@@ -113,7 +113,7 @@ void render3d_draw_2d_views(void)
     } else {
         render2d_draw_overview_map();
     }
-    ovr14_refresh_bottom_bar();
+    sim_refresh_bottom_bar();
 }
 
 /*
@@ -169,7 +169,7 @@ void render3d_refresh_2d_views(void)
     }
 
     res_free(fb);
-    ovr14_refresh_bottom_bar();
+    sim_refresh_bottom_bar();
 }
 
 /*
@@ -262,7 +262,7 @@ void render3d_draw_foreground(RectBuf *clip)
                                   g_proj_sq_x1[sq],
                                   (i16)((i16)g_proj_y_tbl[0] - py_l), 16,
                                   99, 16, clip);
-                ovr15_block_ent_col((u16)(g_proj_sq_x1[sq] - 12));
+                unit_block_ent_col((u16)(g_proj_sq_x1[sq] - 12));
             }
         }
     }
@@ -325,13 +325,13 @@ void render3d_render_scene(void)
     if (g_map_overlay_mode) {
         render3d_render_mini_3d();
         render2d_draw_overview_map();
-        ovr14_refresh_bottom_bar();
+        sim_refresh_bottom_bar();
         return;
     }
 
     minimap_draw_2d();
     render3d_calc_cam_elev();
-    ovr23_refresh_build_sprites();
+    build_refresh_sprites();
 
     g_sub_err = 0x24;
     if (g_debug_flag) {
@@ -588,7 +588,7 @@ void render3d_render_scene(void)
     }
 
     if (g_clear_ents_on_draw) {
-        ovr15_clear_entities();
+        unit_clear_entities();
         g_clear_ents_on_draw = 0;
     }
 
@@ -605,12 +605,12 @@ void render3d_render_scene(void)
     if (!g_suppress_msgs) {
         font_draw_line(
             res_sprintf(coord_buf, "(%d, %d)",
-                               (int)ovr24_tile_to_map_x(g_map_seed_y), (int)g_map_seed_x),
+                               (int)offscreen_tile_to_map_x(g_map_seed_y), (int)g_map_seed_x),
             g_font_2, 0x13F, 0xE0);
     }
     g_vga_fb = saved_fb;
 
-    ovr12_draw_entities();
+    ent_draw_all();
 
     g_sub_err = 0x27;
     if (g_debug_flag) {
@@ -626,7 +626,7 @@ void render3d_render_scene(void)
                (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y + 1] & 3U));
     }
 
-    ovr14_refresh_bottom_bar();
+    sim_refresh_bottom_bar();
 }
 
 /*

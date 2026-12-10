@@ -55,17 +55,17 @@ void geom_draw_line(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, RectBuf *clip)
 {
     (void)x1; (void)y1; (void)x2; (void)y2; (void)color; (void)clip;
 }
-void ovr12_draw_entities(void) {}
+void ent_draw_all(void) {}
 void minimap_draw_2d(void) {}
 void render2d_draw_overview_map(void) {}
-void ovr14_refresh_bottom_bar(void) {}
-void ovr15_block_ent_col(u16 col2) { (void)col2; }
-void ovr15_clear_entities(void) {}
+void sim_refresh_bottom_bar(void) {}
+void unit_block_ent_col(u16 col2) { (void)col2; }
+void unit_clear_entities(void) {}
 void *res_alloc(u32 size) { (void)size; return g_scratch_fb; }
 void res_free(void *ptr) { (void)ptr; }
 char *res_sprintf(char *dst, const char *fmt, ...) { (void)fmt; dst[0] = '\0'; return dst; }
-void ovr23_refresh_build_sprites(void) {}
-i16  ovr24_tile_to_map_x(i16 x) { return x; }
+void build_refresh_sprites(void) {}
+i16  offscreen_tile_to_map_x(i16 x) { return x; }
 
 static u8 s_cursor_spr[4][17 * 17];
 static u8 s_expected_bg[64000];

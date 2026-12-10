@@ -38,7 +38,7 @@ char *ovr39_lord_title(void)
     u8 reg_idx;
 
     reg_idx = ovr21_find_player_region();
-    if (reg_idx == 0xFFU || g_temp_allocs[reg_idx]->gender == 0) {
+    if (reg_idx == 0xFFU || g_regions[reg_idx]->gender == 0) {
         return "lord";
     }
     return "lady";
@@ -83,14 +83,14 @@ void ovr39_draw_banner_crest(u8 reg_idx)
     i16 food;
     i32 gold;
 
-    if (reg_idx == 0xFFU || g_temp_allocs[reg_idx]->side != 0) {
+    if (reg_idx == 0xFFU || g_regions[reg_idx]->side != 0) {
         return;
     }
 
-    map_x = ovr24_tile_to_map_x(g_map_seed_y);
+    map_x = offscreen_tile_to_map_x(g_map_seed_y);
     for (pass = 0; pass < 4U; pass++) {
         for (dx = -2; dx < 2; dx++) {
-            if (ovr23_find_build_at((i16)(map_x + dx), g_map_seed_x) == -1) {
+            if (build_find_at((i16)(map_x + dx), g_map_seed_x) == -1) {
                 obj = ovr39_find_tile_bldg((i16)(map_x + dx), g_map_seed_x);
                 td = &g_tile_defs[obj];
                 bldg_id = td->bldg_id;
@@ -98,8 +98,8 @@ void ovr39_draw_banner_crest(u8 reg_idx)
 
                 if (pass == 0 &&
                     obj > 0xF7U &&
-                    owner < g_temp_alloc_count &&
-                    g_temp_allocs[owner]->side == 0 &&
+                    owner < g_region_count &&
+                    g_regions[owner]->side == 0 &&
                     td->condition < 8) {
                     if ((g_bldg_defs[bldg_id].flags & 0x80U) == 0) {
                         fmt = ovr39_load_help_text(8);
@@ -134,7 +134,7 @@ void ovr39_draw_banner_crest(u8 reg_idx)
         }
     }
 
-    reg = g_temp_allocs[reg_idx];
+    reg = g_regions[reg_idx];
     pop = reg->population;
     housing = reg->food_prod;
 

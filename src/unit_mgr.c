@@ -16,7 +16,7 @@ typedef struct PackFrameNode {
 } PackFrameNode;
 
 /* Slice animation sprite frames from LBM pixels according to AnimSpec array */
-AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
+AnimTable *unit_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
 {
     AnimTable *tbl;
     PackFrameNode **link_ptr;
@@ -136,7 +136,7 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
 }
 
 /* Load or pack one AnimTable from LBM resource or STRONG.DAT */
-AnimTable *ovr15_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pack_mode)
+AnimTable *unit_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pack_mode)
 {
     LbmImage *lbm;
     AnimTable *tbl;
@@ -146,21 +146,21 @@ AnimTable *ovr15_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pac
     }
     lbm = lbm_load(lbm_id, 0, 0);
     gfx_replace_color(lbm->pixels, 0xFF, 0);
-    tbl = ovr15_slice_anim_table(lbm->pixels, specs, (u16)count);
+    tbl = unit_slice_anim_table(lbm->pixels, specs, (u16)count);
     res_free(lbm->alloc);
     res_free(lbm);
-    ovr15_pack_anim_table(tbl, specs, (i16)count);
+    unit_pack_anim_table(tbl, specs, (i16)count);
     return tbl;
 }
 
 /* Allocate 79-slot AnimTable pool sized natively for 32-bit DOS or 64-bit host */
-void ovr15_alloc_anim_tables(void)
+void unit_alloc_anim_tables(void)
 {
     g_anim_tables = (AnimTable *)res_alloc((u32)(79U * sizeof(AnimTable)));
 }
 
 /* Pack or bind spell FX animations & all 42 unit animation/portrait tables */
-void ovr15_load_unit_anims(char pack_mode)
+void unit_load_anims(char pack_mode)
 {
     i16 i, j;
     UnitDef *def;
@@ -169,7 +169,7 @@ void ovr15_load_unit_anims(char pack_mode)
     LbmImage *lbm;
 
     g_anim_table_count = 0;
-    g_fx_anim_table = ovr15_load_anim_table(0x25, g_fx_anims, 9, pack_mode);
+    g_fx_anim_table = unit_load_anim_table(0x25, g_fx_anims, 9, pack_mode);
 
     for (i = 0; i < 42; i++) {
         def = &g_unit_defs[i];
@@ -177,20 +177,20 @@ void ovr15_load_unit_anims(char pack_mode)
         memset(rt, 0, sizeof(*rt));
 
         lbm_id = def->anim_lbm_base[0];
-        rt->anim_base[0] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
+        rt->anim_base[0] = unit_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
 
         lbm_id = def->anim_lbm_base[1];
         if (lbm_id == 0) {
             rt->anim_base[1] = rt->anim_base[0];
         } else {
-            rt->anim_base[1] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
+            rt->anim_base[1] = unit_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
         }
 
         lbm_id = def->anim_lbm_base[2];
         if (lbm_id == 0) {
             rt->anim_base[2] = rt->anim_base[1];
         } else {
-            rt->anim_base[2] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
+            rt->anim_base[2] = unit_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
         }
 
         for (j = 0; j < 3; j++) {
@@ -198,7 +198,7 @@ void ovr15_load_unit_anims(char pack_mode)
             if (lbm_id == 0) {
                 rt->anim_var[j] = rt->anim_base[j];
             } else {
-                rt->anim_var[j] = ovr15_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
+                rt->anim_var[j] = unit_load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
             }
         }
 
@@ -237,9 +237,9 @@ void ovr15_load_unit_anims(char pack_mode)
 }
 
 /* Clear active display entity list and occupancy grids if view uninitialized */
-void ovr15_clear_entities(void)
+void unit_clear_entities(void)
 {
-    if (!g_world_flag_9096) {
+    if (!g_view_ents_synced) {
         g_entity_count = 0;
         memset(g_ent_grid_gnd, 0, sizeof(g_ent_grid_gnd));
         memset(g_ent_grid_air, 0, sizeof(g_ent_grid_air));
@@ -248,7 +248,7 @@ void ovr15_clear_entities(void)
 }
 
 /* Mark an entire ground occupancy column as blocked (0xFF) */
-void ovr15_block_ent_col(u16 col2)
+void unit_block_ent_col(u16 col2)
 {
     u16 row;
     u16 col;
@@ -262,7 +262,7 @@ void ovr15_block_ent_col(u16 col2)
 }
 
 /* Clear live-sync mark on all display entities */
-void ovr15_unmark_entities(void)
+void unit_unmark_entities(void)
 {
     i16 i;
 
@@ -272,7 +272,7 @@ void ovr15_unmark_entities(void)
 }
 
 /* Synchronize visible display entities with active units in viewport */
-void ovr15_sync_view_entities(void)
+void unit_sync_view_entities(void)
 {
     u16 visible[600];
     u16 cnt_b, cnt_a;
@@ -281,7 +281,7 @@ void ovr15_sync_view_entities(void)
     i16 idx_a, idx_b;
     Unit *u;
 
-    ovr15_unmark_entities();
+    unit_unmark_entities();
     vis_count = 0;
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
@@ -325,11 +325,11 @@ void ovr15_sync_view_entities(void)
 
         while (cnt_a != 0 || cnt_b != 0) {
             if (cnt_a != 0) {
-                ovr15_add_display_entity((i16)visible[idx_a], 0, (u8)(g_world_flag_9096 == 0));
+                unit_add_display_entity((i16)visible[idx_a], 0, (u8)(g_view_ents_synced == 0));
                 cnt_a--;
             }
             if (cnt_b != 0) {
-                ovr15_add_display_entity((i16)visible[idx_b], 0, (u8)(g_world_flag_9096 == 0));
+                unit_add_display_entity((i16)visible[idx_b], 0, (u8)(g_view_ents_synced == 0));
                 cnt_b--;
             }
         }
@@ -344,16 +344,16 @@ void ovr15_sync_view_entities(void)
 
     for (i = 0; (i16)i < (i16)g_entity_count; i++) {
         if (g_entities[i].sync_mark == 0) {
-            ovr41_remove_entity((i16)i, 0);
+            combat_remove_entity((i16)i, 0);
             i--;
         }
     }
 
-    g_world_flag_9096 = 1;
+    g_view_ents_synced = 1;
 }
 
 /* Remove a unit record from g_units and fix up display entity indices */
-void ovr15_remove_unit(u16 unit_idx)
+void unit_remove(u16 unit_idx)
 {
     u16 i;
     DisplayEntity *ent;
@@ -362,7 +362,7 @@ void ovr15_remove_unit(u16 unit_idx)
     u8 is_monster;
     u8 reg_idx;
 
-    if (g_world_flag_9096) {
+    if (g_view_ents_synced) {
         for (i = 0; i < (u16)g_entity_count; i++) {
             ent = &g_entities[i];
             if ((u16)ent->unit_idx == unit_idx && ent->state != 2) {
@@ -384,7 +384,7 @@ void ovr15_remove_unit(u16 unit_idx)
                 (size_t)(g_unit_count - 1U - unit_idx) * sizeof(Unit));
     }
 
-    if (g_world_flag_9096) {
+    if (g_view_ents_synced) {
         for (i = 0; i < (u16)g_entity_count; i++) {
             ent = &g_entities[i];
             if ((u16)ent->unit_idx > unit_idx) {
@@ -396,26 +396,26 @@ void ovr15_remove_unit(u16 unit_idx)
 
     g_unit_count--;
     if (is_monster == 0 && (tx != 0 || ty != 0)) {
-        ovr14_update_region_unit(tx, ty, reg_idx, NULL);
+        sim_update_region_unit(tx, ty, reg_idx, NULL);
     }
-    ovr14_recount_units();
+    sim_recount_units();
 }
 
 /* Return 1 if a friendly garrisoned guard unit already occupies (x, y) */
-u8 ovr15_has_friendly_guard(i16 x, i16 y)
+u8 unit_has_friendly_guard(i16 x, i16 y)
 {
     i16 mx;
     u16 i;
     Unit *u;
 
-    mx = ovr24_tile_to_map_x(x);
+    mx = offscreen_tile_to_map_x(x);
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         if ((u->order_flags & 2U) != 0 &&
             u->home_y == y &&
-            ovr24_tile_to_map_x(u->home_x) == mx &&
+            offscreen_tile_to_map_x(u->home_x) == mx &&
             (i8)u->region_idx != -1 &&
-            g_temp_allocs[u->region_idx]->side == 0) {
+            g_regions[u->region_idx]->side == 0) {
             return 1;
         }
     }
@@ -423,7 +423,7 @@ u8 ovr15_has_friendly_guard(i16 x, i16 y)
 }
 
 /* Spawn a new unit record in g_units and optionally create its display entity */
-Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
+Unit *unit_spawn(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
 {
     u16 idx;
     Unit *u;
@@ -438,13 +438,13 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
     }
 
     g_units_dirty = 1;
-    if (g_world_flag_9210 < 2) {
+    if (g_enemy_wave < 2) {
         if (g_unit_count > 0x21BU) {
-            ovr15_remove_unit(ovr15_pick_cull_unit());
+            unit_remove(unit_pick_cull_unit());
             g_unit_count--;
         }
     } else if (g_unit_count > 599U) {
-        ovr15_remove_unit(ovr15_pick_cull_unit());
+        unit_remove(unit_pick_cull_unit());
         g_unit_count--;
     }
 
@@ -471,8 +471,8 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
     u->cur_hp = g_unit_defs[unit_type].base_hp;
     u->max_hp = g_unit_defs[unit_type].base_hp;
 
-    if (g_temp_allocs[region_idx]->char_class != -1) {
-        hp = (i16)((i16)g_unit_defs[unit_type].base_hp + (i16)ovr12_get_stat_mod(region_idx, 4));
+    if (g_regions[region_idx]->char_class != -1) {
+        hp = (i16)((i16)g_unit_defs[unit_type].base_hp + (i16)ent_get_stat_mod(region_idx, 4));
         if (hp < 1) {
             hp = 1;
         }
@@ -481,7 +481,7 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
     }
 
     if (g_unit_defs[unit_type].side == 0) {
-        if (!ovr15_has_friendly_guard(tx, ty)) {
+        if (!unit_has_friendly_guard(tx, ty)) {
             u->order_flags = 2;
         }
     } else if (tx == x && ty == y) {
@@ -500,11 +500,11 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
     }
 
     u->level = g_unit_defs[unit_type].base_level;
-    if ((g_temp_allocs[region_idx]->flags & 0x10U) != 0 &&
+    if ((g_regions[region_idx]->flags & 0x10U) != 0 &&
         g_unit_defs[unit_type].base_level < 5 &&
         g_unit_defs[unit_type].char_class != -1) {
         while (u->level < 5) {
-            hp_gain = ovr15_roll_level_hp(u);
+            hp_gain = unit_roll_level_hp(u);
             u->cur_hp = (u8)(u->cur_hp + hp_gain);
             u->max_hp = (u8)(u->max_hp + hp_gain);
             u->level++;
@@ -524,13 +524,13 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
 
     idx = g_unit_count;
     g_unit_count++;
-    ovr14_recount_units();
+    sim_recount_units();
 
-    if (g_world_flag_9096) {
+    if (g_view_ents_synced) {
         if ((u16)u->x >= (u16)(g_map_seed_y - 2) &&
             (u16)u->x <= (u16)(g_map_seed_y + 1) &&
             u->y == g_map_seed_x) {
-            ovr15_add_display_entity((i16)idx, 0, 0);
+            unit_add_display_entity((i16)idx, 0, 0);
         }
     }
 
@@ -538,7 +538,7 @@ Unit *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 
 }
 
 /* Convert/promote an existing unit to a new unit type & region */
-void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
+void unit_promote(i16 unit_idx, u8 new_type, char region_idx)
 {
     Unit *u;
     i16 i;
@@ -567,9 +567,9 @@ void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
         u->trait_flags |= 1U;
     }
 
-    ovr14_recount_units();
+    sim_recount_units();
 
-    if (g_world_flag_9096 &&
+    if (g_view_ents_synced &&
         (u16)u->x >= (u16)(g_map_seed_y - 2) &&
         (u16)u->x <= (u16)(g_map_seed_y + 1) &&
         u->y == g_map_seed_x) {
@@ -598,7 +598,7 @@ void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
 }
 
 /* Split a unit stack in half into a new g_units slot */
-void ovr15_split_unit(i16 unit_idx)
+void unit_split(i16 unit_idx)
 {
     u16 new_idx;
     u16 moved;
@@ -624,9 +624,9 @@ void ovr15_split_unit(i16 unit_idx)
     new_idx = g_unit_count;
     moved = (u16)dst->count;
     g_unit_count++;
-    ovr14_recount_units();
+    sim_recount_units();
 
-    if (g_world_flag_9096) {
+    if (g_view_ents_synced) {
         toggle = 0;
         for (i = 0; i < (i16)g_entity_count && moved != 0; i++) {
             ent = &g_entities[i];
@@ -643,7 +643,7 @@ void ovr15_split_unit(i16 unit_idx)
 }
 
 /* Copy string into g_capitalize_buf and capitalize first letter */
-char *ovr15_capitalize_temp(char *src)
+char *unit_capitalize_temp(char *src)
 {
     g_capitalize_buf = res_realloc(g_capitalize_buf, (u32)(strlen(src) + 1U));
     strcpy((char *)g_capitalize_buf, src);
@@ -652,7 +652,7 @@ char *ovr15_capitalize_temp(char *src)
 }
 
 /* Copy lord name into dst and capitalize first letter */
-char *ovr15_format_lord_name(char *dst, void *lord)
+char *unit_format_lord_name(char *dst, void *lord)
 {
     strcpy(dst, (char *)lord);
     dst[0] = (char)toupper((unsigned char)dst[0]);
@@ -660,7 +660,7 @@ char *ovr15_format_lord_name(char *dst, void *lord)
 }
 
 /* Pack all linked animation frame chains in an AnimTable into STRONG.DAT */
-void ovr15_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count)
+void unit_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count)
 {
     i16 i;
     u8 slot;
@@ -691,7 +691,7 @@ void ovr15_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count)
 }
 
 /* Verify that a display entity's occupancy grid footprint matches its ID */
-u8 ovr15_ent_grid_valid(u8 ent_idx)
+u8 unit_ent_grid_valid(u8 ent_idx)
 {
     DisplayEntity *ent = &g_entities[ent_idx];
     i16 ex = ent->x;
@@ -745,7 +745,7 @@ u8 ovr15_ent_grid_valid(u8 ent_idx)
 }
 
 /* Compute default vertical screen Y coordinate for a display entity */
-i16 ovr15_calc_ent_y(DisplayEntity *ent)
+i16 unit_calc_ent_y(DisplayEntity *ent)
 {
     AnimTable *atbl = ent->anim_tbl;
     AnimSpec *spr;
@@ -753,17 +753,17 @@ i16 ovr15_calc_ent_y(DisplayEntity *ent)
 
     if (ent->is_flying == 0) {
         spr = atbl->specs[0];
-        col = ovr12_clamp_ent_x(ent->x);
+        col = ent_clamp_x(ent->x);
         return (i16)(spr->anchor_y - (i16)g_terrain_y[col] + 0x93);
     } else {
         spr = atbl->specs[4];
-        col = ovr12_clamp_ent_x(ent->x);
+        col = ent_clamp_x(ent->x);
         return (i16)(spr->anchor_y - (i16)g_terrain_y[col] + 0xAC);
     }
 }
 
 /* Find non-colliding X/Y slot and insert display entity sorted by Y into g_entities */
-u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
+u8 unit_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
 {
     i16 start_x_tbl[4] = { 33, 81, 129, 177 };
     i16 step;
@@ -794,13 +794,13 @@ u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
 
     init_x = ent->x;
     step = (init_x < 0x6A) ? 1 : -1;
-    ovr49_update_ent_screen(ent);
+    battle_update_ent_screen(ent);
 
     for (;;) {
-        if ((ent->is_flying != 0 || !ovr49_col_blocked(ent->x)) &&
-            !ovr49_ent_collides(ent)) {
+        if ((ent->is_flying != 0 || !battle_col_blocked(ent->x)) &&
+            !battle_ent_collides(ent)) {
             if (ent->y == 0x20) {
-                ent->y = ovr15_calc_ent_y(ent);
+                ent->y = unit_calc_ent_y(ent);
             }
             ins_idx = 0;
             while (ins_idx < (i16)g_entity_count &&
@@ -813,8 +813,8 @@ u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
             }
             ent->sync_mark = 1;
             memcpy(&g_entities[ins_idx], ent, sizeof(DisplayEntity));
-            ovr12_shift_ent_grid((i16)(ins_idx + 1));
-            ovr49_mark_ent_grid((u8)(ins_idx + 1), &g_entities[ins_idx]);
+            ent_shift_grid((i16)(ins_idx + 1));
+            battle_mark_ent_grid((u8)(ins_idx + 1), &g_entities[ins_idx]);
             g_entity_count++;
 
             for (i = 0; i < (i16)g_entity_count; i++) {
@@ -849,12 +849,12 @@ u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
         } else {
             ent->y = (i16)res_rand_range(20);
         }
-        ovr49_update_ent_screen(ent);
+        battle_update_ent_screen(ent);
     }
 }
 
 /* Reuse or allocate a DisplayEntity for unit_idx in the current viewport */
-u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
+u8 unit_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
 {
     DisplayEntity ent;
     u8 is_fem;
@@ -865,19 +865,19 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
     AnimTable *atbl;
     i8 vel_x;
 
-    if (g_world_flag_9096) {
+    if (g_view_ents_synced) {
         for (i = 0; i < (i16)g_entity_count; i++) {
             cur = &g_entities[i];
             if (cur->sync_mark == 0 &&
                 cur->unit_idx == unit_idx &&
                 (cur->status_flags & 0x0AE4U) == 0) {
                 cur->sync_mark = 1;
-                if ((cur->is_flying == 0 && ovr49_col_blocked(cur->x)) ||
-                    !ovr15_ent_grid_valid((u8)i)) {
+                if ((cur->is_flying == 0 && battle_col_blocked(cur->x)) ||
+                    !unit_ent_grid_valid((u8)i)) {
                     memcpy(&ent, cur, sizeof(ent));
                     ent.target_idx = 0xFF;
-                    ovr41_remove_entity(i, 0);
-                    return ovr15_place_entity(&ent, dir, 1, random_y);
+                    combat_remove_entity(i, 0);
+                    return unit_place_entity(&ent, dir, 1, random_y);
                 }
                 return 1;
             }
@@ -895,7 +895,7 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
     ent.unit_idx = unit_idx;
     ent.unit_def = &g_unit_defs[u->unit_type];
 
-    if (!ovr15_battle_active()) {
+    if (!unit_battle_active()) {
         u->cur_hp = u->max_hp;
     }
     ent.max_hp = u->max_hp;
@@ -926,11 +926,11 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
         ent.facing = (u8)res_rand_range(2);
     }
 
-    return ovr15_place_entity(&ent, dir, 0, random_y);
+    return unit_place_entity(&ent, dir, 0, random_y);
 }
 
 /* Roll AD&D hit-point gain on level-up (1d4/1d6/1d8 + CON mod, or post-9 flat) */
-u8 ovr15_roll_level_hp(Unit *unit)
+u8 unit_roll_level_hp(Unit *unit)
 {
     i16 hp;
     u8 cls;
@@ -953,7 +953,7 @@ u8 ovr15_roll_level_hp(Unit *unit)
     }
 
     if (unit->level <= 9) {
-        hp = (i16)((i16)ovr21_roll_dice(1, (i16)die) + (i16)ovr12_get_stat_mod(unit->region_idx, 4));
+        hp = (i16)((i16)ovr21_roll_dice(1, (i16)die) + (i16)ent_get_stat_mod(unit->region_idx, 4));
     } else {
         hp = (i16)post9;
     }
@@ -964,13 +964,13 @@ u8 ovr15_roll_level_hp(Unit *unit)
 }
 
 /* Apply AD&D Prime Requisite +5% / +10% experience point bonus */
-u32 ovr15_apply_prime_req_xp(Unit *unit, u32 xp)
+u32 unit_apply_prime_req_xp(Unit *unit, u32 xp)
 {
     Region *reg;
     u8 cls;
     i16 bonus;
 
-    reg = g_temp_allocs[unit->region_idx];
+    reg = g_regions[unit->region_idx];
     cls = (u8)g_unit_defs[unit->unit_type].char_class;
     if (cls == 0xFF) {
         cls = 0;
@@ -1015,14 +1015,14 @@ u32 ovr15_apply_prime_req_xp(Unit *unit, u32 xp)
 }
 
 /* Return 1 if both friendly (0x1000) and enemy (0x2000) forces occupy current view */
-u8 ovr15_battle_active(void)
+u8 unit_battle_active(void)
 {
     i16 mx;
     u16 flags;
     u8 i;
 
     flags = 0;
-    mx = ovr24_tile_to_map_x(g_map_seed_y);
+    mx = offscreen_tile_to_map_x(g_map_seed_y);
     for (i = 0; i < 4; i++) {
         flags |= g_map_flags[(i32)g_map_seed_x * 0x94 + (mx + (i16)i) - 2] & 0x3000U;
     }
@@ -1030,7 +1030,7 @@ u8 ovr15_battle_active(void)
 }
 
 /* Update cursor target coordinates from currently selected display entity */
-void ovr15_update_sel_pos(void)
+void unit_update_sel_pos(void)
 {
     if (g_sel_entity < g_entity_count) {
         g_sel_ent_x = g_entities[g_sel_entity].screen_x;
@@ -1039,7 +1039,7 @@ void ovr15_update_sel_pos(void)
 }
 
 /* Select the leftmost (lowest screen_x, then screen_y) display entity */
-u8 ovr15_select_leftmost_ent(void)
+u8 unit_select_leftmost_ent(void)
 {
     i16 i;
     i8 best;
@@ -1064,7 +1064,7 @@ u8 ovr15_select_leftmost_ent(void)
 }
 
 /* Select the rightmost (highest screen_x, then screen_y) display entity */
-u8 ovr15_select_rightmost_ent(void)
+u8 unit_select_rightmost_ent(void)
 {
     i16 i;
     i8 best;
@@ -1089,7 +1089,7 @@ u8 ovr15_select_rightmost_ent(void)
 }
 
 /* Advance selection to next display entity to the right */
-u8 ovr15_select_next_ent(void)
+u8 unit_select_next_ent(void)
 {
     u16 i;
     u8 best;
@@ -1118,7 +1118,7 @@ u8 ovr15_select_next_ent(void)
 }
 
 /* Move selection to previous display entity to the left */
-u8 ovr15_select_prev_ent(void)
+u8 unit_select_prev_ent(void)
 {
     u16 i;
     u8 best;
@@ -1147,7 +1147,7 @@ u8 ovr15_select_prev_ent(void)
 }
 
 /* Pick an off-screen unit to cull when g_units approaches the 600-unit cap */
-u16 ovr15_pick_cull_unit(void)
+u16 unit_pick_cull_unit(void)
 {
     u8 reg_idx;
     u8 max_enemy_reg, max_friend_reg;
@@ -1162,8 +1162,8 @@ u16 ovr15_pick_cull_unit(void)
     max_enemy_cnt = 0;
     max_enemy_reg = 0xFF;
 
-    for (reg_idx = 0; reg_idx < g_temp_alloc_count; reg_idx++) {
-        reg = g_temp_allocs[reg_idx];
+    for (reg_idx = 0; reg_idx < g_region_count; reg_idx++) {
+        reg = g_regions[reg_idx];
         cnt = reg->total_units;
         if (reg->side == 0 && cnt > max_friend_cnt) {
             max_friend_reg = reg_idx;
@@ -1181,7 +1181,7 @@ u16 ovr15_pick_cull_unit(void)
         do {
             u = &g_units[i];
             if (u->region_idx == max_enemy_reg &&
-                !ovr23_tile_in_view(u->x, u->y)) {
+                !build_tile_in_view(u->x, u->y)) {
                 return i;
             }
             i++;
@@ -1197,7 +1197,7 @@ u16 ovr15_pick_cull_unit(void)
         do {
             u = &g_units[i];
             if (u->region_idx == max_friend_reg &&
-                !ovr23_tile_in_view(u->x, u->y) &&
+                !build_tile_in_view(u->x, u->y) &&
                 (u->order_flags & 3U) == 0) {
                 return i;
             }

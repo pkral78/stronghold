@@ -15,12 +15,12 @@ static AnimSpec *get_ent_spec(const DisplayEntity *e)
     return e->anim_tbl->specs[e->frame_idx];
 }
 
-u8 ovr12_any_anim_active(void)
+u8 ent_any_anim_active(void)
 {
     return (u8)(g_entity_count != 0 || g_scaffold_anim_active != 0 || g_anim_dirty != 0);
 }
 
-u16 ovr12_get_terrain_y(i16 x)
+u16 ent_get_terrain_y(i16 x)
 {
     if (x < 12) {
         x = 12;
@@ -31,7 +31,7 @@ u16 ovr12_get_terrain_y(i16 x)
     return g_terrain_y[x - 12];
 }
 
-i16 ovr12_clamp_ent_x(i16 x)
+i16 ent_clamp_x(i16 x)
 {
     if (x < 0) {
         x = 0;
@@ -42,23 +42,23 @@ i16 ovr12_clamp_ent_x(i16 x)
     return x;
 }
 
-u8 ovr12_ent_blocked(void *ent)
+u8 ent_is_blocked(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
 
     if ((e->y < 21 || e->flee_state == 1) && e->x <= 210 && e->x >= 0) {
-        return ovr49_ent_collides(ent);
+        return battle_ent_collides(ent);
     }
     return 1;
 }
 
-u8 ovr12_target_nonzero(u8 *p)
+u8 ent_target_nonzero(u8 *p)
 {
     return (u8)(*p != 0);
 }
 
 /* Scans ground and air collision grids in front of ent for an enemy target. */
-u8 ovr12_find_attack_target(void *ent, u8 *out_id)
+u8 ent_find_attack_target(void *ent, u8 *out_id)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     i16 x = e->x;
@@ -125,7 +125,7 @@ u8 ovr12_find_attack_target(void *ent, u8 *out_id)
                         DisplayEntity *te = &g_entities[g - 1];
                         if (te->side != side && te->state == 0) {
                             *out_id = g;
-                            if (ovr12_target_nonzero(out_id)) {
+                            if (ent_target_nonzero(out_id)) {
                                 return *out_id;
                             }
                         }
@@ -153,7 +153,7 @@ u8 ovr12_find_attack_target(void *ent, u8 *out_id)
 }
 
 /* Finds a wounded friendly entity (or self) within healing range. */
-u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
+u8 ent_find_heal_target(void *ent, u8 *out_id, char self_idx)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     UnitDef *udef = e->unit_def;
@@ -225,7 +225,7 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
                             tudef->side == side &&
                             (tudef->flags1 & 0x0020U) == 0) {
                             *out_id = g;
-                            if (ovr12_target_nonzero(out_id)) {
+                            if (ent_target_nonzero(out_id)) {
                                 DisplayEntity *te2 = &g_entities[*out_id - 1];
                                 if (te2->cur_hp < te2->max_hp &&
                                     (te2->status_flags & 0x0820U) == 0) {
@@ -256,7 +256,7 @@ u8 ovr12_find_heal_target(void *ent, u8 *out_id, char self_idx)
     return 0;
 }
 
-u8 ovr12_find_nearest_enemy(void *ent, i16 *dx_s, i16 *dy_s, u16 *dist)
+u8 ent_find_nearest_enemy(void *ent, i16 *dx_s, i16 *dy_s, u16 *dist)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     u8 side = e->side;
@@ -281,7 +281,7 @@ u8 ovr12_find_nearest_enemy(void *ent, i16 *dx_s, i16 *dy_s, u16 *dist)
     return (u8)(*dist != 0xFFFFU);
 }
 
-void ovr12_reset_ent_anim(void *ent)
+void ent_reset_anim(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
 
@@ -294,7 +294,7 @@ void ovr12_reset_ent_anim(void *ent)
     g_ent_step_flag = 0;
 }
 
-void ovr12_clear_ent_state(void *ent)
+void ent_clear_state(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
 
@@ -302,18 +302,18 @@ void ovr12_clear_ent_state(void *ent)
     g_ent_step_flag = 0;
 }
 
-void ovr12_end_ent_attack(void *ent)
+void ent_end_attack(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     UnitDef *udef = e->unit_def;
 
     if ((udef->flags3 & 4U) == 0) {
-        ovr12_reset_ent_anim(ent);
+        ent_reset_anim(ent);
     }
 }
 
 /* Prepends active status prefix (charmed, turned, stoned, etc.) to unit name. */
-char *ovr12_format_unit_title(void *ent, char *dst)
+char *ent_format_unit_title(void *ent, char *dst)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     u16 flags = e->status_flags;
@@ -345,9 +345,9 @@ char *ovr12_format_unit_title(void *ent, char *dst)
 }
 
 /* D&D ability score modifier (-3..+3). */
-i8 ovr12_get_stat_mod(u8 reg_idx, u8 stat_id)
+i8 ent_get_stat_mod(u8 reg_idx, u8 stat_id)
 {
-    u8 val = g_temp_allocs[reg_idx]->abilities[stat_id];
+    u8 val = g_regions[reg_idx]->abilities[stat_id];
 
     if (val < 4) {
         return -3;
@@ -370,7 +370,7 @@ i8 ovr12_get_stat_mod(u8 reg_idx, u8 stat_id)
     return 3;
 }
 
-i8 ovr12_get_unit_weapon_bonus(void *unit)
+i8 ent_get_unit_weapon_bonus(void *unit)
 {
     i8 v = (i8)(((Unit *)unit)->equip_packed % 6);
 
@@ -380,7 +380,7 @@ i8 ovr12_get_unit_weapon_bonus(void *unit)
     return v;
 }
 
-i8 ovr12_get_weapon_bonus(void *ent)
+i8 ent_get_weapon_bonus(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *unit = e->unit;
@@ -392,7 +392,7 @@ i8 ovr12_get_weapon_bonus(void *ent)
     return v;
 }
 
-i8 ovr12_get_ac_bonus(void *unit)
+i8 ent_get_ac_bonus(void *unit)
 {
     i8 v = (i8)((((Unit *)unit)->equip_packed / 6) % 6);
 
@@ -402,7 +402,7 @@ i8 ovr12_get_ac_bonus(void *unit)
     return v;
 }
 
-i8 ovr12_get_armor_bonus(void *ent)
+i8 ent_get_armor_bonus(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *unit = e->unit;
@@ -414,7 +414,7 @@ i8 ovr12_get_armor_bonus(void *ent)
     return v;
 }
 
-u8 ovr12_ent_can_act(void *ent)
+u8 ent_can_act(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
 
@@ -426,7 +426,7 @@ u8 ovr12_ent_can_act(void *ent)
     return 0;
 }
 
-u8 ovr12_ent_facing_other(void *other, void *ent)
+u8 ent_facing_other(void *other, void *ent)
 {
     DisplayEntity *o = (DisplayEntity *)other;
     DisplayEntity *e = (DisplayEntity *)ent;
@@ -442,7 +442,7 @@ u8 ovr12_ent_facing_other(void *other, void *ent)
 }
 
 /* Advances an in-flight projectile/missile toward its target display entity. */
-void ovr12_step_projectile(void *ent, AnimSpec *sp, void *frame)
+void ent_step_projectile(void *ent, AnimSpec *sp, void *frame)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     u8 *fr = (u8 *)frame;
@@ -462,9 +462,9 @@ void ovr12_step_projectile(void *ent, AnimSpec *sp, void *frame)
     dy = (i16)((te->screen_y - (i16)e->proj_y) - (tspr->anchor_y >> 1));
 
     if (abs(dx) < 4 && abs(dy) < 4) {
-        ovr41_finish_attack(ent, (i16)tgt_idx);
+        combat_finish_attack(ent, (i16)tgt_idx);
         g_ent_step_flag = 3;
-        ovr12_reset_ent_anim(ent);
+        ent_reset_anim(ent);
         return;
     }
 
@@ -500,17 +500,17 @@ void ovr12_step_projectile(void *ent, AnimSpec *sp, void *frame)
     dy = (i16)((te->screen_y - (i16)e->proj_y) - (tspr->anchor_y >> 1));
 
     if (abs(dx) < 4 && abs(dy) < 4) {
-        ovr41_finish_attack(ent, (i16)tgt_idx);
+        combat_finish_attack(ent, (i16)tgt_idx);
         g_ent_step_flag = 5;
-        ovr12_reset_ent_anim(ent);
+        ent_reset_anim(ent);
     } else if (e->proj_x < -14 || e->proj_x > 224) {
         g_ent_step_flag = 4;
-        ovr12_reset_ent_anim(ent);
+        ent_reset_anim(ent);
     } else {
         e->proj_frame++;
         if (e->proj_frame >= sp->num_frames) {
             if (sp->loop_frame == -1) {
-                ovr12_reset_ent_anim(ent);
+                ent_reset_anim(ent);
                 g_ent_step_flag = 6;
             } else {
                 e->proj_frame = (u8)sp->loop_frame;
@@ -520,7 +520,7 @@ void ovr12_step_projectile(void *ent, AnimSpec *sp, void *frame)
 }
 
 /* Renders overlay status/spell FX sprite on display entity ent_idx. */
-void ovr12_draw_ent_fx(u8 ent_idx, RectBuf *clip)
+void ent_draw_fx(u8 ent_idx, RectBuf *clip)
 {
     DisplayEntity *e = &g_entities[ent_idx];
     AnimTable *at = e->anim_tbl;
@@ -559,11 +559,11 @@ void ovr12_draw_ent_fx(u8 ent_idx, RectBuf *clip)
             e->fx_frame = (u8)fx_spec->loop_frame;
         }
     }
-    ovr12_refresh_ent_fx(e);
+    ent_refresh_fx(e);
 }
 
 /* Restarts persistent status FX loops (web = 13, sleep = 12). */
-void ovr12_refresh_ent_fx(void *ent)
+void ent_refresh_fx(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
 
@@ -580,7 +580,7 @@ void ovr12_refresh_ent_fx(void *ent)
 }
 
 /* Remaps entity IDs in collision grids and target slots after depth move. */
-void ovr12_reorder_ent_grid(i16 old_idx, i16 new_idx)
+void ent_reorder_grid(i16 old_idx, i16 new_idx)
 {
     i16 r, c, i;
 
@@ -646,7 +646,7 @@ void ovr12_reorder_ent_grid(i16 old_idx, i16 new_idx)
 }
 
 /* Removes 1-based ent_id from both collision grids and decrements higher IDs. */
-void ovr12_clear_ent_from_grid(i16 ent_id)
+void ent_clear_from_grid(i16 ent_id)
 {
     i16 r, c;
 
@@ -670,7 +670,7 @@ void ovr12_clear_ent_from_grid(i16 ent_id)
 }
 
 /* Increments all 1-based entity IDs >= min_id in both collision grids. */
-void ovr12_shift_ent_grid(i16 min_id)
+void ent_shift_grid(i16 min_id)
 {
     i16 r, c;
 
@@ -690,7 +690,7 @@ void ovr12_shift_ent_grid(i16 min_id)
 }
 
 /* Keeps g_entities sorted by ascending Y depth; returns 1 if moved down. */
-u8 ovr12_sort_ent_depth(i16 ent_idx)
+u8 ent_sort_depth(i16 ent_idx)
 {
     DisplayEntity tmp;
     i16 target;
@@ -706,7 +706,7 @@ u8 ovr12_sort_ent_depth(i16 ent_idx)
         memmove(&g_entities[target + 1], &g_entities[target],
                 (size_t)(ent_idx - target) * sizeof(DisplayEntity));
         memcpy(&g_entities[target], &tmp, sizeof(DisplayEntity));
-        ovr12_reorder_ent_grid(ent_idx, target);
+        ent_reorder_grid(ent_idx, target);
         return 0;
     }
 
@@ -721,7 +721,7 @@ u8 ovr12_sort_ent_depth(i16 ent_idx)
         memmove(&g_entities[ent_idx], &g_entities[ent_idx + 1],
                 (size_t)(target - ent_idx) * sizeof(DisplayEntity));
         memcpy(&g_entities[target], &tmp, sizeof(DisplayEntity));
-        ovr12_reorder_ent_grid(ent_idx, target);
+        ent_reorder_grid(ent_idx, target);
         return 1;
     }
 
@@ -729,7 +729,7 @@ u8 ovr12_sort_ent_depth(i16 ent_idx)
 }
 
 /* Marks display entities attached to unit as exiting/re-evaluating. */
-void ovr12_notify_unit_moved(void *unit)
+void ent_notify_unit_moved(void *unit)
 {
     i16 i;
 
@@ -745,7 +745,7 @@ void ovr12_notify_unit_moved(void *unit)
 }
 
 /* Captures viewport backdrop strips, syncs visible entities, and renders them. */
-void ovr12_draw_entities(void)
+void ent_draw_all(void)
 {
     if (g_view_save_top != NULL) {
         res_free(g_view_save_top);
@@ -762,25 +762,25 @@ void ovr12_draw_entities(void)
     g_sub_err = 0x29;
 
     if (g_entities_dirty != 0) {
-        ovr15_sync_view_entities();
+        unit_sync_view_entities();
     }
     g_entities_dirty = 0;
     g_combat_msg_fb = g_view_rect.fb;
     g_sub_err = 0x2A;
 
-    ovr49_render_entities();
-    if (ovr12_any_anim_active()) {
+    battle_render_entities();
+    if (ent_any_anim_active()) {
         g_ent_anim_active = 1;
     }
 }
 
 /* Double-buffers one animation tick of the 3D viewport entities to screen. */
-void ovr12_step_entities(void)
+void ent_step_all(void)
 {
     RectBuf view_clip = { 12, 7, 222, 150, g_screen_fb };
 
     g_ent_map_dirty = 0;
-    if (ovr12_any_anim_active()) {
+    if (ent_any_anim_active()) {
         g_ent_anim_active = 1;
     }
 
@@ -791,12 +791,12 @@ void ovr12_step_entities(void)
             g_combat_msg_fb = (u8 *)g_fli_buf;
             view_clip.fb = g_combat_msg_fb;
 
-            if (!ovr12_any_anim_active()) {
+            if (!ent_any_anim_active()) {
                 g_ent_anim_active = 0;
             }
-            ovr49_render_entities();
+            battle_render_entities();
             g_ent_frame_skip = 0;
-            ovr12_draw_sparkle();
+            ent_draw_sparkle();
 
             cursor_show(&view_clip);
             gfx_blit_rect(12, 7, 222, 150, g_combat_msg_fb, g_screen_fb);
@@ -812,7 +812,7 @@ void ovr12_step_entities(void)
 }
 
 /* Maps cleric level (1..36) to turn-undead table column. */
-u8 ovr12_cleric_turn_rank(u8 level)
+u8 ent_cleric_turn_rank(u8 level)
 {
     if (level > 8) {
         if (level <= 16) {
@@ -824,16 +824,16 @@ u8 ovr12_cleric_turn_rank(u8 level)
     return level;
 }
 
-u8 ovr12_can_turn_undead_hd(u8 undead_hd, u8 cleric_lv)
+u8 ent_can_turn_undead_hd(u8 undead_hd, u8 cleric_lv)
 {
     if (undead_hd == 0) {
         return 0;
     }
-    return (u8)((u16)(ovr12_cleric_turn_rank(cleric_lv) + 2) >= (u16)undead_hd);
+    return (u8)((u16)(ent_cleric_turn_rank(cleric_lv) + 2) >= (u16)undead_hd);
 }
 
 /* Scans visible entities for a turnable undead opponent. */
-u8 ovr12_find_turn_target(void *ent, u8 *out_id)
+u8 ent_find_turn_target(void *ent, u8 *out_id)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *unit = e->unit;
@@ -849,7 +849,7 @@ u8 ovr12_find_turn_target(void *ent, u8 *out_id)
         if (te->side != e->side &&
             (te->status_flags & 0x0AE4U) == 0 &&
             te->state == 0 &&
-            ovr12_can_turn_undead_hd(tudef->undead_hd, unit->level)) {
+            ent_can_turn_undead_hd(tudef->undead_hd, unit->level)) {
             e->status_flags |= 3U;
             *out_id = (u8)(i + 1);
             audio_play_sfx_pan(0x3B, 0, (u16)audio_screen_x_to_pan(&e->x));
@@ -860,7 +860,7 @@ u8 ovr12_find_turn_target(void *ent, u8 *out_id)
 }
 
 /* Blits the active selection sparkle frame into g_combat_msg_fb. */
-void ovr12_draw_sparkle(void)
+void ent_draw_sparkle(void)
 {
     if (g_sparkle_suppress != 0 && g_sparkle_frame != 0 && g_sparkle_frame <= 4) {
         sprite_blit_rle(g_res_star_sparkle[g_sparkle_frame - 1],
@@ -874,7 +874,7 @@ void ovr12_draw_sparkle(void)
 }
 
 /* Checks if attacker's magical weapon bonus can damage target monster. */
-u8 ovr12_weapon_hits_target(void *atk, void *def)
+u8 ent_weapon_hits_target(void *atk, void *def)
 {
     DisplayEntity *ae = (DisplayEntity *)atk;
     DisplayEntity *de = (DisplayEntity *)def;
@@ -886,7 +886,7 @@ u8 ovr12_weapon_hits_target(void *atk, void *def)
         return 1;
     }
 
-    bonus = ovr12_get_weapon_bonus(atk);
+    bonus = ent_get_weapon_bonus(atk);
     if ((dudef->flags3 & 0x0040U) != 0 && bonus <= 1) {
         return 0;
     }

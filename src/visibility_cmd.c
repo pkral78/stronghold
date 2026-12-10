@@ -10,7 +10,7 @@
 
 /* Computes sight radius of building `tile_def_idx` with elevation
  * scaling and region bonus. */
-i16 ovr34_bldg_sight_radius(i16 tile_def_idx)
+i16 vis_bldg_sight_radius(i16 tile_def_idx)
 {
     TileDef *td;
     i16 radius;
@@ -26,7 +26,7 @@ i16 ovr34_bldg_sight_radius(i16 tile_def_idx)
         radius = (i16)(radius << 1);
     }
     owner = td->region_idx;
-    if (owner != 0xFFU && (g_temp_allocs[owner]->flags & 8U) != 0) {
+    if (owner != 0xFFU && (g_regions[owner]->flags & 8U) != 0) {
         radius = (i16)(radius + 5);
     }
     return radius;
@@ -34,7 +34,7 @@ i16 ovr34_bldg_sight_radius(i16 tile_def_idx)
 
 /* Recomputes bit 3 (0x0008, currently visible) of `g_map_flags` from
  * all friendly units and lookout buildings when `g_units_dirty`. */
-void ovr34_clear_command_mode(void)
+void cmd_clear_mode(void)
 {
     u16 i;
     i16 x1;
@@ -69,8 +69,8 @@ void ovr34_clear_command_mode(void)
             }
             ux = u->x;
             uy = u->y;
-            x1 = (i16)(ovr24_tile_to_map_x((i16)(ux - rad * 2)) - 2);
-            x2 = (i16)(ovr24_tile_to_map_x((i16)(ux + rad * 2)) + 1);
+            x1 = (i16)(offscreen_tile_to_map_x((i16)(ux - rad * 2)) - 2);
+            x2 = (i16)(offscreen_tile_to_map_x((i16)(ux + rad * 2)) + 1);
             if (x1 < 0) x1 = 0;
             if (x2 > 0x93) x2 = 0x93;
             y1 = (i16)(uy - rad);
@@ -85,12 +85,12 @@ void ovr34_clear_command_mode(void)
         td = &g_tile_defs[i];
         if (g_bldg_defs[td->bldg_id].sight_radius != 0) {
             owner = td->region_idx;
-            if (owner != 0xFFU && g_temp_allocs[owner]->side == 0) {
-                rad = ovr34_bldg_sight_radius((i16)i);
+            if (owner != 0xFFU && g_regions[owner]->side == 0) {
+                rad = vis_bldg_sight_radius((i16)i);
                 ux = td->x;
                 uy = td->y;
-                x1 = (i16)(ovr24_tile_to_map_x((i16)(ux - rad * 2)) - 2);
-                x2 = (i16)(ovr24_tile_to_map_x((i16)(ux + rad * 2)) + 1);
+                x1 = (i16)(offscreen_tile_to_map_x((i16)(ux - rad * 2)) - 2);
+                x2 = (i16)(offscreen_tile_to_map_x((i16)(ux + rad * 2)) + 1);
                 if (x1 < 0) x1 = 0;
                 if (x2 > 0x93) x2 = 0x93;
                 y1 = (i16)(uy - rad);
@@ -105,7 +105,7 @@ void ovr34_clear_command_mode(void)
 
 /* Processes keyboard cursor movement and action hotkeys in 2D region
  * command mode. Returns 1 to abort, 0 to continue. */
-u8 ovr34_handle_region_key(i16 *x, i16 *y, u8 *action)
+u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
 {
     u16 key;
 
@@ -216,7 +216,7 @@ u8 ovr34_handle_region_key(i16 *x, i16 *y, u8 *action)
 }
 
 /* Interactive 2D drag-box unit command selector for `party`. */
-void ovr34_command_region(u8 party)
+void cmd_command_region(u8 party)
 {
     char fit_buf[120];
     char msg_buf[240];
@@ -260,7 +260,7 @@ void ovr34_command_region(u8 party)
     if (reg_idx == 0xFFU) {
         return;
     }
-    cls = g_temp_allocs[reg_idx]->char_class;
+    cls = g_regions[reg_idx]->char_class;
     if (cls == -1) {
         return;
     }
@@ -270,7 +270,7 @@ void ovr34_command_region(u8 party)
             msg_buf,
             "Define region to command %s loyal to %s.",
             g_class_plural[cls],
-            g_temp_allocs[reg_idx]->name
+            g_regions[reg_idx]->name
         )
     );
 
@@ -300,7 +300,7 @@ void ovr34_command_region(u8 party)
     g_wait_aborted = 0;
 
     do {
-        if (ovr34_handle_region_key(&kx, &ky, &action)) {
+        if (cmd_handle_region_key(&kx, &ky, &action)) {
             goto abort_sel;
         }
         if (kx != prev_kx || ky != prev_ky) {
@@ -340,7 +340,7 @@ void ovr34_command_region(u8 party)
         action = 0;
 
         do {
-            if (ovr34_handle_region_key(&kx, &ky, &action)) {
+            if (cmd_handle_region_key(&kx, &ky, &action)) {
                 goto abort_sel;
             }
             if (kx != prev_kx || ky != prev_ky) {
@@ -390,8 +390,8 @@ void ovr34_command_region(u8 party)
                         "%d %s%s loyal to %s found. Left click: set triangles. R: ready. U: unassign. H: home. Right click: abort.",
                         (int)found,
                         g_class_unit_names[cls],
-                        ovr41_plural_s(found),
-                        ovr45_fit_text(fit_buf, g_temp_allocs[reg_idx]->name, g_font, 0x43, 3)
+                        combat_plural_s(found),
+                        ovr45_fit_text(fit_buf, g_regions[reg_idx]->name, g_font, 0x43, 3)
                     ),
                     g_screen_fb
                 );
@@ -430,9 +430,9 @@ void ovr34_command_region(u8 party)
                     u->x >= tx1 && u->x <= tx2 &&
                     u->y >= ty1 && u->y <= ty2) {
                     if (action < 2U) {
-                        ovr34_set_tile_stance(party, u->x, u->y);
+                        cmd_set_tile_stance(party, u->x, u->y);
                     } else {
-                        ovr34_apply_unit_cmd((char)action, (i16)i, dirty_parties);
+                        cmd_apply_unit((char)action, (i16)i, dirty_parties);
                     }
                     found++;
                 }
@@ -440,7 +440,7 @@ void ovr34_command_region(u8 party)
 
             for (p = 0; p < 5; p++) {
                 if (dirty_parties[p] != 0) {
-                    ovr41_redraw_party_slider(p);
+                    view_redraw_party_slider(p);
                 }
             }
             render3d_redraw_minimap();
@@ -451,7 +451,7 @@ void ovr34_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "Priorities adjusted for %d %s%s.",
-                        (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
+                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
                     )
                 );
             } else if (action == 2U) {
@@ -459,7 +459,7 @@ void ovr34_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "%d %s%s unassigned.",
-                        (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
+                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
                     )
                 );
             } else if (action == 3U) {
@@ -467,7 +467,7 @@ void ovr34_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "%d %s%s readied.",
-                        (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
+                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
                     )
                 );
             } else if (action == 4U) {
@@ -475,7 +475,7 @@ void ovr34_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "%d %s%s homed.",
-                        (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
+                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
                     )
                 );
             }
@@ -500,23 +500,23 @@ cleanup:
     cursor_hide(&g_screen_rect);
 }
 
-/* Updates the 19-byte stance override entry for `(x, y)` in g_seg11_items. */
-void ovr34_set_tile_stance(u8 party, i16 x, i16 y)
+/* Updates the 19-byte stance override entry for `(x, y)` in g_tile_orders. */
+void cmd_set_tile_stance(u8 party, i16 x, i16 y)
 {
     TileOrderRec rec;
     i16 mx;
     u16 i;
 
-    mx = ovr24_tile_to_map_x(x);
-    for (i = 0; i < g_seg11_count; i++) {
-        if (ovr24_tile_to_map_x(g_seg11_items[i].x) == mx &&
-            g_seg11_items[i].y == y) {
-            rec = g_seg11_items[i];
+    mx = offscreen_tile_to_map_x(x);
+    for (i = 0; i < g_tile_order_count; i++) {
+        if (offscreen_tile_to_map_x(g_tile_orders[i].x) == mx &&
+            g_tile_orders[i].y == y) {
+            rec = g_tile_orders[i];
             break;
         }
     }
 
-    if (i >= g_seg11_count) {
+    if (i >= g_tile_order_count) {
         rec = g_default_stance;
     }
 
@@ -525,12 +525,12 @@ void ovr34_set_tile_stance(u8 party, i16 x, i16 y)
     rec.stance_x[party] = g_party_stance_x[party];
     rec.stance_y[party] = g_party_stance_y[party];
 
-    if (i < g_seg11_count) {
-        if (i + 1U < g_seg11_count) {
-            memmove(&g_seg11_items[i], &g_seg11_items[i + 1],
-                    (size_t)(g_seg11_count - i - 1U) * sizeof(TileOrderRec));
+    if (i < g_tile_order_count) {
+        if (i + 1U < g_tile_order_count) {
+            memmove(&g_tile_orders[i], &g_tile_orders[i + 1],
+                    (size_t)(g_tile_order_count - i - 1U) * sizeof(TileOrderRec));
         }
-        g_seg11_count--;
+        g_tile_order_count--;
         if (memcmp(&g_default_stance, &rec, sizeof(TileOrderRec)) == 0) {
             return;
         }
@@ -538,32 +538,32 @@ void ovr34_set_tile_stance(u8 party, i16 x, i16 y)
         if (memcmp(&g_default_stance, &rec, sizeof(TileOrderRec)) == 0) {
             return;
         }
-        if (g_seg11_count >= 300U) {
-            memmove(&g_seg11_items[0], &g_seg11_items[1], 299U * sizeof(TileOrderRec));
-            g_seg11_count = 299;
+        if (g_tile_order_count >= 300U) {
+            memmove(&g_tile_orders[0], &g_tile_orders[1], 299U * sizeof(TileOrderRec));
+            g_tile_order_count = 299;
         }
     }
 
     rec.x = mx;
     rec.y = y;
-    g_seg11_items[g_seg11_count] = rec;
-    g_seg11_count++;
+    g_tile_orders[g_tile_order_count] = rec;
+    g_tile_order_count++;
 }
 
 /* Applies Unassign (2), Ready (3), or Home (4) to `unit_idx`. */
-void ovr34_apply_unit_cmd(char cmd, i16 unit_idx, char *dirty_parties)
+void cmd_apply_unit(char cmd, i16 unit_idx, char *dirty_parties)
 {
     Unit *u = &g_units[(u16)unit_idx];
 
     u->order_flags &= 0xF8U;
     if (cmd == 3) {
         u->order_flags |= 1U;
-        ovr14_update_unit_order(unit_idx, 0, 0, dirty_parties);
+        sim_update_unit_order(unit_idx, 0, 0, dirty_parties);
     } else if (cmd == 4) {
         u->order_flags |= 2U;
         u->home_x = u->x;
         u->home_y = u->y;
         u->order_flags &= 0xFAU;
-        ovr14_update_unit_order(unit_idx, 0, 0, dirty_parties);
+        sim_update_unit_order(unit_idx, 0, 0, dirty_parties);
     }
 }

@@ -33,7 +33,7 @@ u8 ovr42_wait_abort(u32 ticks)
             }
             return 2;
         }
-        if (ovr14_elapsed_ticks(start_tick) >= ticks) {
+        if (sim_elapsed_ticks(start_tick) >= ticks) {
             return 0;
         }
     }
@@ -67,7 +67,7 @@ u8 ovr42_demo_wait(u8 ticks)
         if (key != 0) {
             break;
         }
-        if (ovr14_elapsed_ticks(g_msg_start_tick) >= (u32)ticks) {
+        if (sim_elapsed_ticks(g_msg_start_tick) >= (u32)ticks) {
             break;
         }
     }
@@ -93,7 +93,7 @@ void ovr42_end_demo(char mode, u8 *pal)
         }
     }
     cursor_hide(&g_screen_rect);
-    ovr09_draw_backdrop();
+    app_draw_backdrop();
     g_suppress_msgs = 0;
     sprite_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
     sprite_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
@@ -101,8 +101,8 @@ void ovr42_end_demo(char mode, u8 *pal)
     plat_video_present();
     g_bottom_bar_mode = 0;
     g_game_in_progress = 0;
-    g_world_flag_9096 = 0;
-    ovr09_reset_session();
+    g_view_ents_synced = 0;
+    world_reset_session();
     g_midi_loop_track = -1;
     g_dig_loop_track = -1;
     audio_stop_all();
@@ -191,14 +191,14 @@ void ovr42_populate_demo_city(u8 reg_idx)
             my = (i16)(g_map_seed_y + dy);
             mx = (i16)(g_map_seed_x + dx);
             if (dy > -11 || res_rand_range(3) == 0) {
-                if (mx == 0x24 && ovr24_tile_to_map_x(my) == ovr24_tile_to_map_x(0x48)) {
+                if (mx == 0x24 && offscreen_tile_to_map_x(my) == offscreen_tile_to_map_x(0x48)) {
                     continue;
                 }
                 if ((mx != g_map_seed_x || my < g_map_seed_y - 1 || my > g_map_seed_y + 1) &&
                     render3d_tile_flat(my, mx)) {
                     g_map_objs[(i32)my * 60 + mx] = (u16)bldgs[res_rand_range(14)];
                     if (res_rand_range(5) == 0) {
-                        ovr15_spawn_unit(my, mx, my, mx, units[res_rand_range(8)], 1, reg_idx);
+                        unit_spawn(my, mx, my, mx, units[res_rand_range(8)], 1, reg_idx);
                     }
                 }
             }
@@ -295,50 +295,50 @@ u8 ovr42_title_screen(void)
     g_party_mode = 0;
     g_difficulty = 0;
     g_suppress_msgs = 1;
-    ovr09_new_game_world();
+    world_new_game();
     g_suppress_msgs = 0;
     rng_seed(0xDAUL);
 
     g_spawn_y = 0x58;
     g_spawn_x = 0x24;
-    reg_nasher = ovr30_create_lord(10, 1, 2, 100);
+    reg_nasher = enemy_create_lord(10, 1, 2, 100);
     g_map_seed_y = g_spawn_y;
     g_map_seed_x = g_spawn_x;
-    strcpy(g_temp_allocs[reg_nasher]->name, "Nasher");
+    strcpy(g_regions[reg_nasher]->name, "Nasher");
 
-    reg_fordor = ovr30_create_lord(10, 1, 2, 100);
-    strcpy(g_temp_allocs[reg_fordor]->name, "Fordor");
+    reg_fordor = enemy_create_lord(10, 1, 2, 100);
+    strcpy(g_regions[reg_fordor]->name, "Fordor");
 
-    reg_kaunas = ovr30_create_lord(10, 1, 2, 100);
-    strcpy(g_temp_allocs[reg_kaunas]->name, "Kaunas");
+    reg_kaunas = enemy_create_lord(10, 1, 2, 100);
+    strcpy(g_regions[reg_kaunas]->name, "Kaunas");
 
     ovr42_populate_demo_city(reg_nasher);
 
     for (y = -2; y < 3; y++) {
         for (x = -1; x < 1; x++) {
-            ovr18_place_bldg((i16)(y + 0x48), (i16)(x + 0x24), 0, 0xFF);
+            place_bldg((i16)(y + 0x48), (i16)(x + 0x24), 0, 0xFF);
         }
     }
-    ovr18_place_bldg(0x49, 0x24, 0x40, 0xFF);
-    ovr18_place_bldg(0x47, 0x23, 0x3E, 0xFF);
-    ovr18_place_bldg(0x46, 0x23, 0x26, 0xFF);
-    ovr18_place_bldg(g_map_seed_y, g_map_seed_x, 0, 0xFF);
-    ovr18_place_bldg((i16)(g_map_seed_y - 1), g_map_seed_x, 0x8C, 0xFF);
+    place_bldg(0x49, 0x24, 0x40, 0xFF);
+    place_bldg(0x47, 0x23, 0x3E, 0xFF);
+    place_bldg(0x46, 0x23, 0x26, 0xFF);
+    place_bldg(g_map_seed_y, g_map_seed_x, 0, 0xFF);
+    place_bldg((i16)(g_map_seed_y - 1), g_map_seed_x, 0x8C, 0xFF);
 
-    ovr30_create_lord(4, 1, 1, 100);
-    reg_mindark = ovr30_create_lord(0x1A, 1, 1, 100);
-    strcpy(g_temp_allocs[reg_mindark]->name, "Mindark");
+    enemy_create_lord(4, 1, 1, 100);
+    reg_mindark = enemy_create_lord(0x1A, 1, 1, 100);
+    strcpy(g_regions[reg_mindark]->name, "Mindark");
 
-    ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 1, 1, 1);
-    ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
-    ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
-    ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 11, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 10, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 8, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 3, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 10, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 1, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 0, 1, 1);
+    unit_spawn(0x48, 0x24, 0x48, 0x24, 1, 1, 1);
+    unit_spawn(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
+    unit_spawn(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
+    unit_spawn(0x48, 0x24, 0x48, 0x24, 11, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 10, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 8, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 3, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 10, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 1, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 0, 1, 1);
     g_map_seed_y = (i16)(g_map_seed_y - 16);
 
     memset(pal, 0, sizeof(pal));
@@ -373,9 +373,9 @@ u8 ovr42_title_screen(void)
     res_evict_all();
     audio_play_music(0x2E, 3);
     g_suppress_msgs = 1;
-    ovr09_draw_backdrop();
+    app_draw_backdrop();
     raw_pal = res_load(g_pal_entry);
-    ovr37_unpack_palette(raw_pal, pal);
+    season_unpack_palette(raw_pal, pal);
     ovr42_remap_intro_pal(pal);
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
     plat_video_present();
@@ -389,10 +389,10 @@ u8 ovr42_title_screen(void)
     }
 
     fade_out_palette(pal);
-    ovr09_draw_backdrop();
+    app_draw_backdrop();
     ovr28_redraw_world();
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     ovr42_position_demo_entities();
     ovr42_draw_subtitle("A new land lies before you. Choose carefully", 0);
     ovr42_draw_subtitle("where you settle.", 1);
@@ -405,8 +405,8 @@ u8 ovr42_title_screen(void)
 
     cursor_hide(&g_screen_rect);
     g_map_seed_y = (i16)(g_map_seed_y + 4);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     cursor_show(&g_screen_rect);
     if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
@@ -415,8 +415,8 @@ u8 ovr42_title_screen(void)
 
     cursor_hide(&g_screen_rect);
     g_map_seed_y = (i16)(g_map_seed_y + 4);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     cursor_show(&g_screen_rect);
     if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
@@ -425,8 +425,8 @@ u8 ovr42_title_screen(void)
 
     cursor_hide(&g_screen_rect);
     g_map_seed_y = (i16)(g_map_seed_y + 4);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     ovr42_draw_subtitle("Your goal: Create a thriving community.", 0);
     ovr42_draw_subtitle("Balance building, money, and food production", 1);
     ovr42_draw_subtitle("to keep your people happy.", 2);
@@ -438,8 +438,8 @@ u8 ovr42_title_screen(void)
 
     cursor_hide(&g_screen_rect);
     g_map_seed_y = (i16)(g_map_seed_y + 4);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     cursor_show(&g_screen_rect);
     if (ovr42_demo_wait(75) >= 2U) {
         ovr42_end_demo(1, NULL);
@@ -527,20 +527,20 @@ u8 ovr42_title_screen(void)
     ovr28_redraw_world();
     g_map_seed_y = 0x68;
     g_map_seed_x = 0x10;
-    ovr18_place_bldg(0x68, 0x10, 0, 0xFF);
-    ovr18_place_bldg((i16)(g_map_seed_y - 1), g_map_seed_x, 0x86, 0xFF);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x0D, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x21, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x16, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x07, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x03, 1, 1);
-    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x05, 1, 1);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    place_bldg(0x68, 0x10, 0, 0xFF);
+    place_bldg((i16)(g_map_seed_y - 1), g_map_seed_x, 0x86, 0xFF);
+    unit_spawn((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x0D, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x21, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x16, 1, 1);
+    unit_spawn((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x07, 1, 1);
+    unit_spawn((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
+    unit_spawn((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
+    unit_spawn((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
+    unit_spawn((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
+    unit_spawn((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x03, 1, 1);
+    unit_spawn((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x05, 1, 1);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     ovr42_draw_subtitle("Force and fury meet magic spells as battles", 0);
     ovr42_draw_subtitle("play out in the courtyards of mighty castles.", 1);
     fade_game_palette(1);
@@ -554,8 +554,8 @@ u8 ovr42_title_screen(void)
     ovr42_reset_demo_units();
     g_map_seed_y = 0x58;
     g_map_seed_x = 0x24;
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     ovr42_draw_subtitle("Your people will fight bravely and work", 0);
     ovr42_draw_subtitle("hard. Your city will grow...", 1);
     fade_game_palette(1);
@@ -568,8 +568,8 @@ u8 ovr42_title_screen(void)
     cursor_hide(&g_screen_rect);
     ovr42_grow_demo_city();
     ovr42_draw_subtitle("and grow...", 2);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     cursor_show(&g_screen_rect);
     if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
@@ -579,8 +579,8 @@ u8 ovr42_title_screen(void)
     cursor_hide(&g_screen_rect);
     ovr42_grow_demo_city();
     ovr42_draw_subtitle("                     and grow...", 2);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     cursor_show(&g_screen_rect);
     if (ovr42_demo_wait(100) >= 2U) {
         ovr42_end_demo(1, NULL);
@@ -609,16 +609,16 @@ u8 ovr42_title_screen(void)
     cursor_hide(&g_screen_rect);
     g_spawn_y = 0x58;
     g_spawn_x = 0x1E;
-    reg_final = ovr30_create_lord(11, 1, 2, 100);
+    reg_final = enemy_create_lord(11, 1, 2, 100);
     g_map_seed_y = g_spawn_y;
     g_map_seed_x = (i16)(g_spawn_x + 2);
     ovr42_populate_demo_city(reg_nasher);
-    ovr18_place_bldg((i16)(g_map_seed_y - 1), (i16)(g_map_seed_x - 2), 0, reg_final);
-    ovr18_place_bldg(g_map_seed_y,            (i16)(g_map_seed_x - 2), 0, reg_final);
-    ovr18_place_bldg((i16)(g_map_seed_y + 1), (i16)(g_map_seed_x - 2), 0, reg_final);
-    ovr18_place_bldg((i16)(g_map_seed_y - 2), (i16)(g_map_seed_x - 2), 0x8B, reg_final);
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    place_bldg((i16)(g_map_seed_y - 1), (i16)(g_map_seed_x - 2), 0, reg_final);
+    place_bldg(g_map_seed_y,            (i16)(g_map_seed_x - 2), 0, reg_final);
+    place_bldg((i16)(g_map_seed_y + 1), (i16)(g_map_seed_x - 2), 0, reg_final);
+    place_bldg((i16)(g_map_seed_y - 2), (i16)(g_map_seed_x - 2), 0x8B, reg_final);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     fade_game_palette(1);
     ovr42_draw_subtitle("If you lead with wisdom and cunning...", 0);
     cursor_show(&g_screen_rect);
@@ -628,8 +628,8 @@ u8 ovr42_title_screen(void)
     }
 
     g_map_seed_x--;
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     cursor_hide(&g_screen_rect);
     ovr42_draw_subtitle("If you fight with valor and guile...", 1);
     cursor_show(&g_screen_rect);
@@ -639,8 +639,8 @@ u8 ovr42_title_screen(void)
     }
 
     g_map_seed_x--;
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(0);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(0);
     cursor_hide(&g_screen_rect);
     ovr42_draw_subtitle("You will truly be master of your...", 2);
     cursor_show(&g_screen_rect);
@@ -653,7 +653,7 @@ u8 ovr42_title_screen(void)
     fade_game_palette(0);
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
     plat_video_present();
-    ovr09_free_temp_buffers();
+    world_free_temp_buffers();
     if (video_fli_play(g_res_intro_assets[2], pal, 4) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
@@ -740,8 +740,8 @@ void ovr42_position_demo_entities(void)
             ent->y = 20;
         }
     }
-    ovr12_step_entities();
-    ovr12_step_entities();
-    ovr12_step_entities();
-    ovr12_step_entities();
+    ent_step_all();
+    ent_step_all();
+    ent_step_all();
+    ent_step_all();
 }

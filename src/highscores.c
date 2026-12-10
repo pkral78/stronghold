@@ -142,14 +142,14 @@ u8 ovr38_compare_score(u8 *a, u8 *b)
             enemies = (u16)(enemies * 10U + (u16)(*b - '0'));
         }
     }
-    if (enemies > g_state_6a86) {
+    if (enemies > g_enemies_defeated) {
         return 1;
     }
     return 0;
 }
 
 /* Inserts the current player's achievement into `high.txt` if not
- * already recorded (`g_state_6a88 == 0`). */
+ * already recorded (`g_victory_recorded == 0`). */
 void ovr38_enter_victory(void)
 {
     char entry_buf[200];
@@ -157,7 +157,7 @@ void ovr38_enter_victory(void)
     u8 reg_idx;
     i16 pos;
 
-    if (g_state_6a88 != 0) {
+    if (g_victory_recorded != 0) {
         return;
     }
     reg_idx = ovr21_find_player_region();
@@ -176,10 +176,10 @@ void ovr38_enter_victory(void)
         entry_buf,
         sizeof(entry_buf),
         "%c%s%s@%d",
-        (int)(g_temp_allocs[reg_idx]->castle_rank + 0x2F),
-        ovr21_get_lord_title(g_temp_allocs[reg_idx]),
-        g_temp_allocs[reg_idx]->name,
-        (int)g_state_6a86
+        (int)(g_regions[reg_idx]->castle_rank + 0x2F),
+        ovr21_get_lord_title(g_regions[reg_idx]),
+        g_regions[reg_idx]->name,
+        (int)g_enemies_defeated
     );
 
     pos = 5;
@@ -193,5 +193,5 @@ void ovr38_enter_victory(void)
 
     ovr38_save_highscores(list);
     ovr38_free_highscores(list);
-    g_state_6a88 = 1;
+    g_victory_recorded = 1;
 }

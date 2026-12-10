@@ -19,7 +19,7 @@ void ovr01_draw_party_btn(i16 party, u8 *fb)
     i16 y;
 
     if (party < 5 && g_party_exists[party] != -1) {
-        px = (u16)(((u16)ovr14_get_priority_px((u8)party) * 23U) / 81U);
+        px = (u16)(((u16)orders_get_priority_px((u8)party) * 23U) / 81U);
         y = (i16)(party * 13 + 0x91);
         if (px != 0) {
             gfx_fill_rect(0x124, y, (i16)(px + 0x123U), y, g_pal_hdr[6], fb);
@@ -42,8 +42,8 @@ void ovr01_set_priority(i16 level, u8 *fb)
         if (fb == g_screen_fb) {
             ovr01_clear_sparkle();
         }
-        max_lvl = ovr14_get_max_priority(g_active_party);
-        if (ovr23_tile_region_owner(g_map_seed_y, g_map_seed_x) < 0) {
+        max_lvl = orders_get_max_priority(g_active_party);
+        if (build_tile_region_owner(g_map_seed_y, g_map_seed_x) < 0) {
             max_lvl = 0;
         }
         if (level < 0) {
@@ -53,7 +53,7 @@ void ovr01_set_priority(i16 level, u8 *fb)
         }
         g_party_priority[g_active_party] = (u8)level;
 
-        px = (u16)ovr14_get_priority_px(g_active_party);
+        px = (u16)orders_get_priority_px(g_active_party);
         if (px != 0) {
             gfx_fill_rect(0xEA, 0x6D, (i16)(px + 0xE9U), 0x6F, g_pal_hdr[6], fb);
         }
@@ -143,7 +143,7 @@ void ovr01_redraw_view(void)
             g_sel_ent_x = 0x128;
             g_sel_ent_y = 0x73;
         } else {
-            g_sel_ent_x = (i16)((i16)ovr14_get_priority_px(g_active_party) + 0xE4);
+            g_sel_ent_x = (i16)((i16)orders_get_priority_px(g_active_party) + 0xE4);
             g_sel_ent_y = 0x68;
         }
     } else {
@@ -235,7 +235,7 @@ void ovr01_step_build_queue(void)
     u16 i;
     BuildQueueEntry *q;
 
-    if (ovr14_elapsed_ticks(g_build_last_tick) < 2UL) {
+    if (sim_elapsed_ticks(g_build_last_tick) < 2UL) {
         return;
     }
 
@@ -243,7 +243,7 @@ void ovr01_step_build_queue(void)
     need_minimap = 0;
     need_sprites = 0;
 
-    for (i = 0; i < g_world_flag_91df; i++) {
+    for (i = 0; i < g_build_queue_count; i++) {
         q = &g_build_queue[i];
         q->timer++;
         if (q->timer > 20000U) {
@@ -265,30 +265,30 @@ void ovr01_step_build_queue(void)
                 q->state = 2;
                 tx = q->x;
                 ty = q->y;
-                if (ovr23_tile_in_view(tx, ty) && q->bldg_id != 0) {
+                if (build_tile_in_view(tx, ty) && q->bldg_id != 0) {
                     audio_play_music(0x50, 0);
                 }
-                if (ovr22_reveal_tile((u8)tx, (u8)ty)) {
+                if (region_reveal_tile((u8)tx, (u8)ty)) {
                     need_minimap = 1;
                 }
-                if (!ovr23_check_build_special(tx, ty, q->bldg_id, q->region_idx)) {
-                    ovr23_finish_build(tx, ty, q->bldg_id, q->region_idx);
+                if (!build_check_special(tx, ty, q->bldg_id, q->region_idx)) {
+                    build_finish(tx, ty, q->bldg_id, q->region_idx);
                 }
                 q->timer = 0;
             }
         } else if (q->state == 2 && q->timer > 9U) {
-            if (i + 1U < g_world_flag_91df) {
+            if (i + 1U < g_build_queue_count) {
                 memmove(&g_build_queue[i], &g_build_queue[i + 1U],
-                        (size_t)(g_world_flag_91df - i - 1U) * sizeof(BuildQueueEntry));
+                        (size_t)(g_build_queue_count - i - 1U) * sizeof(BuildQueueEntry));
                 i--;
             }
-            g_world_flag_91df--;
+            g_build_queue_count--;
             need_sprites = 1;
         }
     }
 
     if (need_sprites) {
-        ovr23_refresh_build_sprites();
+        build_refresh_sprites();
     }
     if (need_minimap) {
         render3d_redraw_minimap();
@@ -313,12 +313,12 @@ void ovr01_step_anim_tick(void)
     if (g_debug_flag) {
         printf("%d \r", 2);
     }
-    ovr12_step_entities();
+    ent_step_all();
 
     if (g_pass_time_flag ||
-        ((!g_paused || (ovr15_battle_active() && !g_map_overlay_mode)) &&
-         ovr14_elapsed_ticks(g_sim_last_tick) > 90UL)) {
-        ovr14_sim_tick();
+        ((!g_paused || (unit_battle_active() && !g_map_overlay_mode)) &&
+         sim_elapsed_ticks(g_sim_last_tick) > 90UL)) {
+        sim_tick();
     }
 
     if (!g_hud_dirty) {
@@ -338,8 +338,8 @@ void ovr01_step_anim_tick(void)
         if (g_debug_flag) {
             printf("%d \r", 8);
         }
-        if ((u8)g_world_state_91e2) {
-            ovr24_tick_events();
+        if ((u8)g_events_dirty) {
+            battle_offscreen_tick_events();
         }
     }
 
@@ -377,7 +377,7 @@ u16 ovr01_wait_debug_key(void)
         g_sfx_enabled = (u8)!g_sfx_enabled;
     } else if (g_anim_enabled) {
         if (key == 0x1000U) { /* Alt+Q */
-            ovr30_debug_spawn(g_map_seed_y, g_map_seed_x);
+            enemy_debug_spawn(g_map_seed_y, g_map_seed_x);
         } else if (key == 0x1300U && !g_promo_reentry) { /* Alt+R */
             g_promo_reentry = 1;
             cursor_show(&g_screen_rect);
@@ -386,11 +386,11 @@ u16 ovr01_wait_debug_key(void)
             cursor_hide(&g_screen_rect);
             g_promo_reentry = 0;
         } else if (key == 0x1500U) { /* Alt+Y */
-            ovr41_debug_win();
+            combat_debug_petrify();
         } else if (key == 0x1900U && !g_promo_reentry) { /* Alt+P */
             g_promo_reentry = 1;
             cursor_show(&g_screen_rect);
-            ovr37_promote_castle((u8)res_rand_range(2));
+            victory_promote_castle((u8)res_rand_range(2));
             cursor_hide(&g_screen_rect);
             g_promo_reentry = 0;
         } else if (key == 0x1F00U) { /* Alt+S */
@@ -398,15 +398,15 @@ u16 ovr01_wait_debug_key(void)
         } else if (key == 0x2000U) { /* Alt+D */
             g_debug_flag = (u8)!g_debug_flag;
         } else if (key == 0x2100U) { /* Alt+F */
-            ovr41_debug_add_gold(10);
+            combat_debug_add_gold(10);
         } else if (key == 0x2200U) { /* Alt+G */
-            g_debug_flag_165 = 1;
+            g_debug_kill_player = 1;
         } else if (key == 0x2300U) { /* Alt+H */
             msg_show_vga(res_sprintf(buf, "The seed is %lx.", (unsigned long)g_world_seed));
         } else if (key == 0x2400U) { /* Alt+J */
             ovr47_debug_info();
         } else if (key == 0x2500U) { /* Alt+K */
-            g_debug_flag_164 = 1;
+            g_debug_kill_enemy = 1;
         } else if (key == 0x2600U) { /* Alt+L */
             g_debug_level_up++;
             msg_show_vga(
@@ -414,11 +414,11 @@ u16 ovr01_wait_debug_key(void)
                                    "Increase by %d levels.  Click on character for higher levels.",
                                    (int)g_debug_level_up));
         } else if (key == 0x2C00U) { /* Alt+Z */
-            ovr41_debug_reveal_map();
+            view_debug_reveal_map();
         } else if (key == 0x2E00U) { /* Alt+C */
-            ovr41_debug_spawn_all();
+            combat_debug_spawn_all();
         } else if (key == 0x3000U) { /* Alt+B */
-            ovr41_debug_add_gold(1);
+            combat_debug_add_gold(1);
         } else if (key == 0x3200U) { /* Alt+M */
             packer_dump_lru_lists();
         }
@@ -605,7 +605,7 @@ void ovr01_redraw_panel(void)
         g_text_y = 0x62;
         font_draw_line(
             ovr45_fit_text(name_buf,
-                           g_temp_allocs[(u8)g_party_exists[g_active_party]]->name,
+                           g_regions[(u8)g_party_exists[g_active_party]]->name,
                            g_font, 0x54, 3),
             g_font, 0x13F, 0x0E);
 
@@ -630,10 +630,10 @@ u8 ovr01_can_toggle_view(void)
     if (g_debug_flag) {
         return 1;
     }
-    if (g_world_flag_90e5 == 0) {
+    if (g_player_party_count == 0) {
         return 1;
     }
-    if (g_world_flag_90e5 == 1 && g_world_flag_90e4 != 0) {
+    if (g_player_party_count == 1 && g_pending_place_reg != 0) {
         return 1;
     }
     for (i = 0; i < 3; i++) {
@@ -730,7 +730,7 @@ void ovr01_handle_click(void)
         ((x > 0xDE && x < 0xEE && y > 7 && y < 0x33) ||
          (g_map_overlay_mode && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
           ovr01_can_toggle_view()))) {
-        ovr41_toggle_view();
+        view_toggle();
         return;
     }
 
@@ -743,8 +743,8 @@ void ovr01_handle_click(void)
 
     /* Bottom-left main menu button */
     if (x >= 9 && x <= 0x18 && y >= 0xB5 && y <= 0xC4 && !g_mouse_drag) {
-        ovr14_main_menu();
-        ovr41_refresh_hud();
+        orders_flush_cur_tile();
+        view_refresh_hud();
         return;
     }
 
@@ -770,7 +770,7 @@ void ovr01_handle_click(void)
         } else if (dir == 2) {
             dir = 3;
         }
-        ovr41_scroll_map(dir, 0);
+        view_scroll_map(dir, 0);
         ovr01_redraw_view();
         return;
     }
@@ -783,14 +783,14 @@ void ovr01_handle_click(void)
         ovr01_set_stance((i16)(x - 0xF3), (i16)(y - 0x3B));
         g_party_mode = 1;
         ovr01_redraw_view();
-        ovr41_update_party_ui(g_active_party);
+        view_update_party_ui(g_active_party);
         return;
     }
 
     /* Large priority slider bar */
     if (x >= 0xEA && x <= 0x13A && y >= 0x6D && y <= 0x6F && g_active_party <= 4) {
-        ovr01_set_priority(ovr14_px_to_priority((i16)(x - 0xEA), g_active_party), g_screen_fb);
-        ovr14_focus_party(g_active_party, (g_party_mode == 2) ? 0 : 1);
+        ovr01_set_priority(orders_px_to_priority((i16)(x - 0xEA), g_active_party), g_screen_fb);
+        orders_focus_party(g_active_party, (g_party_mode == 2) ? 0 : 1);
         g_party_mode = 2;
         ovr01_redraw_view();
         return;
@@ -808,7 +808,7 @@ void ovr01_handle_click(void)
                     g_active_party = (u8)row;
                     g_party_mode = 1;
                     ovr01_redraw_panel();
-                    ovr41_update_party_ui(g_active_party);
+                    view_update_party_ui(g_active_party);
                     ovr01_redraw_view();
                     return;
                 }
@@ -816,10 +816,10 @@ void ovr01_handle_click(void)
                     g_party_mode = 1;
                     ovr01_redraw_panel();
                     ovr01_redraw_view();
-                    ovr41_update_party_ui(g_active_party);
+                    view_update_party_ui(g_active_party);
                     return;
                 }
-                ovr34_command_region((u8)row);
+                cmd_command_region((u8)row);
                 return;
             }
         }
@@ -832,7 +832,7 @@ void ovr01_handle_click(void)
             g_party_mode = 2;
             ovr01_redraw_panel();
             ovr01_redraw_view();
-            ovr14_focus_party(g_active_party, 1);
+            orders_focus_party(g_active_party, 1);
             return;
         }
     }

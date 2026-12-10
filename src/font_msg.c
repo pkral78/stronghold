@@ -312,7 +312,7 @@ u8 wait_ticks(u32 ticks)
         if (inp != 0) {
             break;
         }
-    } while (ovr14_elapsed_ticks(g_msg_start_tick) < ticks);
+    } while (sim_elapsed_ticks(g_msg_start_tick) < ticks);
 
     if (was_busy) {
         cursor_hide(&g_screen_rect);

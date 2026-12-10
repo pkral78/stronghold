@@ -406,7 +406,7 @@ void assets_init_gfx(void)
     i16 i;
 
     p = res_load(g_pal_entry);
-    assets_unload_entry(ovr37_unpack_palette(p, pal));
+    assets_unload_entry(season_unpack_palette(p, pal));
     plat_video_set_palette(pal);
     assets_unload_entry(g_pal_entry);
 

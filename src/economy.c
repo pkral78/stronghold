@@ -8,35 +8,35 @@
 #include "globals.h"
 #include "plat_video.h"
 
-#define COMMON_FUND    (g_state_8991)
+#define COMMON_FUND    (g_common_fund)
 
 #define MAP_FLAGS_AT(x, y) (g_map_flags[(y) * 148 + (x)])
 #define MAP_ELEV_AT(x, y)  (g_map_elev[(y) * 148 + (x)])
 #define MAP_OBJ_AT(x, y)   (g_map_objs[(x) * 60 + (y)])
 
-static u8   ovr22_tile_flat_dry(int x, int y);
-static u16  ovr22_halve_for_dwarf(u8 reg_idx, u16 val);
-static i16  ovr22_scale_farm(u8 reg_idx, i16 val);
-static u8   ovr22_calc_unit_cap(u8 reg_idx);
-static u8   ovr22_try_recruit(int unit_idx);
-static void ovr22_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx);
-static u32  ovr22_base_train_xp(Unit *u);
-static void ovr22_try_equip_weapon(int unit_idx);
-static void ovr22_try_equip_armor(int unit_idx);
-static void ovr22_try_equip_shield(int unit_idx);
-static u32  ovr22_scale_xp(u32 xp, int bonus_pct);
-static u8   ovr22_can_build_tile(int x, int y);
-static u8   ovr22_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask);
-static u16  ovr22_find_monster_upgrade(int x, int y);
-static u16  ovr22_find_forest_upgrade(int x, int y, u8 reg_idx);
-static u8   ovr22_tile_flat_safe(int x, int y, u16 mask);
-static u8   ovr22_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2);
-static u8   ovr22_find_active_build(int *px, int *py, u8 reg_idx, u16 mask);
-static u8   ovr22_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold);
-static u16  ovr22_pick_ai_bldg(u8 reg_idx, int x, int y);
-static u8   ovr22_tile_in_close_view(u8 x, u8 y);
+static u8   econ_tile_flat_dry(int x, int y);
+static u16  econ_halve_for_dwarf(u8 reg_idx, u16 val);
+static i16  econ_scale_farm(u8 reg_idx, i16 val);
+static u8   econ_calc_unit_cap(u8 reg_idx);
+static u8   econ_try_recruit(int unit_idx);
+static void econ_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx);
+static u32  econ_base_train_xp(Unit *u);
+static void econ_try_equip_weapon(int unit_idx);
+static void econ_try_equip_armor(int unit_idx);
+static void econ_try_equip_shield(int unit_idx);
+static u32  econ_scale_xp(u32 xp, int bonus_pct);
+static u8   econ_can_build_tile(int x, int y);
+static u8   econ_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask);
+static u16  econ_find_monster_upgrade(int x, int y);
+static u16  econ_find_forest_upgrade(int x, int y, u8 reg_idx);
+static u8   econ_tile_flat_safe(int x, int y, u16 mask);
+static u8   econ_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2);
+static u8   econ_find_active_build(int *px, int *py, u8 reg_idx, u16 mask);
+static u8   econ_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold);
+static u16  econ_pick_ai_bldg(u8 reg_idx, int x, int y);
+static u8   econ_tile_in_close_view(u8 x, u8 y);
 
-static u8 ovr22_tile_flat_dry(int x, int y)
+static u8 econ_tile_flat_dry(int x, int y)
 {
     int e0, e1, mn, mx;
 
@@ -61,26 +61,26 @@ static u8 ovr22_tile_flat_dry(int x, int y)
     return 0;
 }
 
-char *ovr22_get_region_class_name(u8 reg_idx)
+char *region_get_class_name(u8 reg_idx)
 {
-    u8 cls = (u8)g_temp_allocs[reg_idx]->char_class;
+    u8 cls = (u8)g_regions[reg_idx]->char_class;
     if (cls < 7) {
         return g_class_singular[cls];
     }
     return "monster";
 }
 
-static u16 ovr22_halve_for_dwarf(u8 reg_idx, u16 val)
+static u16 econ_halve_for_dwarf(u8 reg_idx, u16 val)
 {
-    if (g_temp_allocs[reg_idx]->char_class == 4) {
+    if (g_regions[reg_idx]->char_class == 4) {
         val >>= 1;
     }
     return val;
 }
 
-static i16 ovr22_scale_farm(u8 reg_idx, i16 val)
+static i16 econ_scale_farm(u8 reg_idx, i16 val)
 {
-    Region *reg = g_temp_allocs[reg_idx];
+    Region *reg = g_regions[reg_idx];
     u16 bonus = reg->fund_share;
 
     if (bonus >= 10U) {
@@ -94,7 +94,7 @@ static i16 ovr22_scale_farm(u8 reg_idx, i16 val)
     return val;
 }
 
-i16 ovr22_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
+i16 econ_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
 {
     u16 val;
 
@@ -106,9 +106,9 @@ i16 ovr22_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
     }
 
     if ((g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
-        val = ovr22_halve_for_dwarf(reg_idx, (u16)g_bldg_defs[bldg_id].food_or_trade);
+        val = econ_halve_for_dwarf(reg_idx, (u16)g_bldg_defs[bldg_id].food_or_trade);
     } else if ((g_bldg_defs[bldg_id].flags & 0x80U) != 0) {
-        val = (u16)ovr22_scale_farm(reg_idx, (i16)g_bldg_defs[bldg_id].food_or_trade);
+        val = (u16)econ_scale_farm(reg_idx, (i16)g_bldg_defs[bldg_id].food_or_trade);
     } else {
         val = (u16)g_bldg_defs[bldg_id].food_or_trade;
     }
@@ -119,7 +119,7 @@ i16 ovr22_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
 
     if (g_bldg_defs[bldg_id].group_id == 0x19) {
         if (g_cur_season == 0) {
-            if (g_world_state_92c8 < 15U) {
+            if (g_season_day < 15U) {
                 val >>= 2;
             } else {
                 val >>= 1;
@@ -155,7 +155,7 @@ i16 ovr22_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
     return (i16)val;
 }
 
-i16 ovr22_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
+i16 econ_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
 {
     i16 val;
     (void)x;
@@ -167,7 +167,7 @@ i16 ovr22_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
     }
     if (g_bldg_defs[bldg_id].group_id == 0x19) {
         if (g_cur_season == 0) {
-            if (g_world_state_92c8 < 15U) {
+            if (g_season_day < 15U) {
                 val = (i16)((u16)val >> 2);
             } else {
                 val = (i16)((u16)val >> 1);
@@ -178,10 +178,10 @@ i16 ovr22_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
         return val;
     }
     if ((g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
-        return (i16)ovr22_halve_for_dwarf(reg_idx, (u16)val);
+        return (i16)econ_halve_for_dwarf(reg_idx, (u16)val);
     }
     if ((g_bldg_defs[bldg_id].flags & 0x80U) != 0) {
-        val = ovr22_scale_farm(reg_idx, val);
+        val = econ_scale_farm(reg_idx, val);
         if (g_cur_season == 1) {
             val = (i16)(val + (val / 4));
         } else if (g_cur_season == 2) {
@@ -193,10 +193,10 @@ i16 ovr22_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
 }
 
 /*
- * ovr22_init_region_ai
+ * region_init_ai
  * Recomputes all regional economic, storage, training, equipment, and morale totals.
  */
-void ovr22_init_region_ai(u8 reg_idx)
+void region_init_ai(u8 reg_idx)
 {
     Region *reg;
     u16 pop = 0;
@@ -220,7 +220,7 @@ void ovr22_init_region_ai(u8 reg_idx)
     if (reg_idx == 0xFF) {
         return;
     }
-    reg = g_temp_allocs[reg_idx];
+    reg = g_regions[reg_idx];
 
     memset(weap_prod, 0, sizeof(weap_prod));
     memset(arm_prod, 0, sizeof(arm_prod));
@@ -266,7 +266,7 @@ void ovr22_init_region_ai(u8 reg_idx)
             continue;
         }
         bldg_id = td->bldg_id;
-        sx = (int)ovr24_tile_to_map_x(td->x);
+        sx = (int)offscreen_tile_to_map_x(td->x);
         sy = (int)td->y;
 
         mask_here = 0;
@@ -359,8 +359,8 @@ void ovr22_init_region_ai(u8 reg_idx)
 
         housing = (u16)(housing + (u16)g_bldg_defs[bldg_id].housing);
         if (obj >= 0xF8U) {
-            food_prod = (u16)(food_prod + (u16)ovr22_calc_bldg_food(bldg_id, reg_idx, td->x, td->y));
-            income = (i16)(income + ovr22_calc_bldg_income(bldg_id, reg_idx, td->x, td->y));
+            food_prod = (u16)(food_prod + (u16)econ_calc_bldg_food(bldg_id, reg_idx, td->x, td->y));
+            income = (i16)(income + econ_calc_bldg_income(bldg_id, reg_idx, td->x, td->y));
         }
 
         if ((g_bldg_defs[bldg_id].flags & 1U) != 0 &&
@@ -438,13 +438,13 @@ void ovr22_init_region_ai(u8 reg_idx)
     reg->fund_share = farm_bonus;
     reg->train_speed = (max_train <= 0xFFU) ? (u8)max_train : 0xFF;
 
-    reg->morale = ovr36_calc_region_morale(reg_idx);
-    ovr22_calc_unit_cap(reg_idx);
+    reg->morale = region_calc_morale(reg_idx);
+    econ_calc_unit_cap(reg_idx);
 }
 
-static u8 ovr22_calc_unit_cap(u8 reg_idx)
+static u8 econ_calc_unit_cap(u8 reg_idx)
 {
-    Region *reg = g_temp_allocs[reg_idx];
+    Region *reg = g_regions[reg_idx];
     u8 cap;
 
     if (reg->side == 0) {
@@ -454,7 +454,7 @@ static u8 ovr22_calc_unit_cap(u8 reg_idx)
             cap = (u8)(base + 4U);
         }
     } else {
-        cap = (u8)(g_world_state_91e6 / 2U + 1U);
+        cap = (u8)(g_monster_threat / 2U + 1U);
     }
     if (cap > 10) {
         cap = 10;
@@ -463,7 +463,7 @@ static u8 ovr22_calc_unit_cap(u8 reg_idx)
     return cap;
 }
 
-static u8 ovr22_try_recruit(int unit_idx)
+static u8 econ_try_recruit(int unit_idx)
 {
     Unit *u = &g_units[unit_idx];
     u8 reg_idx = u->region_idx;
@@ -476,7 +476,7 @@ static u8 ovr22_try_recruit(int unit_idx)
     if ((g_unit_defs[u->unit_type].flags3 & 0x0800U) != 0) {
         return 0;
     }
-    reg = g_temp_allocs[reg_idx];
+    reg = g_regions[reg_idx];
     if (reg->side == 0 && reg->housing < reg->population) {
         return 0;
     }
@@ -491,7 +491,7 @@ static u8 ovr22_try_recruit(int unit_idx)
     return 0;
 }
 
-static void ovr22_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
+static void econ_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
 {
     u16 i;
     TileDef *td = &g_tile_defs[obj_idx];
@@ -499,7 +499,7 @@ static void ovr22_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
     i16 oy = td->y;
     u8 bldg_id;
 
-    for (i = 0; i < g_world_flag_91df; i++) {
+    for (i = 0; i < g_build_queue_count; i++) {
         if (g_build_queue[i].x == ox && g_build_queue[i].y == oy) {
             return;
         }
@@ -508,22 +508,22 @@ static void ovr22_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
     if ((g_bldg_defs[bldg_id].flags & 4U) != 0) {
         return;
     }
-    if (ovr22_reveal_tile((u8)ox, (u8)oy)) {
+    if (region_reveal_tile((u8)ox, (u8)oy)) {
         *dirty_out = 1;
     }
-    ovr23_queue_build(0, ox, oy, dirty_out, reg_idx);
+    build_queue(0, ox, oy, dirty_out, reg_idx);
     if (g_bldg_defs[bldg_id].width_tiles > 1) {
-        ovr23_queue_build(0, (i16)(ox + 1), oy, dirty_out, reg_idx);
+        build_queue(0, (i16)(ox + 1), oy, dirty_out, reg_idx);
         if (g_bldg_defs[bldg_id].width_tiles > 3) {
-            ovr23_queue_build(0, (i16)(ox + 2), oy, dirty_out, reg_idx);
-            ovr23_queue_build(0, (i16)(ox + 3), oy, dirty_out, reg_idx);
+            build_queue(0, (i16)(ox + 2), oy, dirty_out, reg_idx);
+            build_queue(0, (i16)(ox + 3), oy, dirty_out, reg_idx);
         }
     }
 }
 
-static u32 ovr22_base_train_xp(Unit *u)
+static u32 econ_base_train_xp(Unit *u)
 {
-    Region *reg = g_temp_allocs[u->region_idx];
+    Region *reg = g_regions[u->region_idx];
     u16 lvl = (u16)((u16)reg->train_speed + 1U);
     u8 cls;
 
@@ -543,7 +543,7 @@ static u32 ovr22_base_train_xp(Unit *u)
     return g_xp_tables[cls][lvl] / 30U;
 }
 
-i8 ovr22_wrap_mod6(i8 val)
+i8 econ_wrap_mod6(i8 val)
 {
     if (val < 0) {
         val = (i8)(val + 6);
@@ -551,7 +551,7 @@ i8 ovr22_wrap_mod6(i8 val)
     return val;
 }
 
-static void ovr22_try_equip_weapon(int unit_idx)
+static void econ_try_equip_weapon(int unit_idx)
 {
     Unit *u = &g_units[unit_idx];
     u8 reg_idx = u->region_idx;
@@ -561,19 +561,19 @@ static void ovr22_try_equip_weapon(int unit_idx)
     if (reg_idx == 0xFF) {
         return;
     }
-    cur = ovr12_get_unit_weapon_bonus(u);
-    reg = g_temp_allocs[reg_idx];
+    cur = ent_get_unit_weapon_bonus(u);
+    reg = g_regions[reg_idx];
     for (tier = 0; tier < 3; tier++) {
         i16 pool = reg->weap_avail[tier];
         if (pool != 0 && cur < tier) {
             reg->weap_avail[tier] = (i16)(pool - 1);
-            u->equip_packed = (u8)(u->equip_packed - (u->equip_packed % 6) + (u8)ovr22_wrap_mod6(tier));
+            u->equip_packed = (u8)(u->equip_packed - (u->equip_packed % 6) + (u8)econ_wrap_mod6(tier));
             return;
         }
     }
 }
 
-static void ovr22_try_equip_armor(int unit_idx)
+static void econ_try_equip_armor(int unit_idx)
 {
     Unit *u = &g_units[unit_idx];
     u8 reg_idx = u->region_idx;
@@ -584,8 +584,8 @@ static void ovr22_try_equip_armor(int unit_idx)
     if (reg_idx == 0xFF) {
         return;
     }
-    cur = ovr12_get_ac_bonus(u);
-    reg = g_temp_allocs[reg_idx];
+    cur = ent_get_ac_bonus(u);
+    reg = g_regions[reg_idx];
     for (tier = 0; tier < 4; tier++) {
         i16 pool = reg->arm_avail[tier];
         if (pool != 0 && (int)cur < (int)tier + 1) {
@@ -599,20 +599,20 @@ static void ovr22_try_equip_armor(int unit_idx)
             if (g_unit_defs[uid].char_class == 1 && best > 2) {
                 best = 2;
             }
-            u->equip_packed = (u8)(u->equip_packed + (u8)ovr22_wrap_mod6((i8)(best + 1)) * 6);
+            u->equip_packed = (u8)(u->equip_packed + (u8)econ_wrap_mod6((i8)(best + 1)) * 6);
             return;
         }
     }
 }
 
-static void ovr22_try_equip_shield(int unit_idx)
+static void econ_try_equip_shield(int unit_idx)
 {
     Unit *u = &g_units[unit_idx];
     u8 reg_idx = u->region_idx;
     Region *reg;
 
     if (reg_idx != 0xFF && (u->status_flags & 2U) == 0) {
-        reg = g_temp_allocs[reg_idx];
+        reg = g_regions[reg_idx];
         if (reg->mirror_avail != 0) {
             reg->mirror_avail--;
             u->status_flags |= 2U;
@@ -620,7 +620,7 @@ static void ovr22_try_equip_shield(int unit_idx)
     }
 }
 
-static u32 ovr22_scale_xp(u32 xp, int bonus_pct)
+static u32 econ_scale_xp(u32 xp, int bonus_pct)
 {
     if (bonus_pct != 0) {
         xp = (xp * (u32)(bonus_pct + 100)) / 100U;
@@ -628,7 +628,7 @@ static u32 ovr22_scale_xp(u32 xp, int bonus_pct)
     return xp;
 }
 
-void ovr22_economy_tick(void)
+void econ_tick(void)
 {
     u8 any_starved = 0;
     u8 redraw_mini = 0;
@@ -650,9 +650,9 @@ void ovr22_economy_tick(void)
         g_tile_defs[i].active_flags &= 0xFC;
     }
 
-    for (i = 0; i < (u16)g_temp_alloc_count; i++) {
-        if (g_temp_allocs[i]->is_active != 0) {
-            ovr22_init_region_ai((u8)i);
+    for (i = 0; i < (u16)g_region_count; i++) {
+        if (g_regions[i]->is_active != 0) {
+            region_init_ai((u8)i);
         }
     }
 
@@ -666,7 +666,7 @@ void ovr22_economy_tick(void)
         TileDef *td = &g_tile_defs[j];
         if ((td->active_flags & 3) == 0) {
             owner = td->region_idx;
-            max_roll = (owner == 0xFF || g_temp_allocs[owner]->side == 0) ? 150 : 1500;
+            max_roll = (owner == 0xFF || g_regions[owner]->side == 0) ? 150 : 1500;
             if (td->condition != 0) {
                 if ((int)res_rand_range((u16)max_roll) <
                     (int)(100 - g_bldg_defs[td->bldg_id].durability)) {
@@ -674,10 +674,10 @@ void ovr22_economy_tick(void)
                     td->condition--;
                     if ((g_bldg_defs[bldg_id].flags & 4U) == 0 &&
                         (td->condition == 0 || (g_bldg_defs[bldg_id].flags & 0x0200U) != 0)) {
-                        ovr22_demolish_obj((int)j, &redraw_mini, td->region_idx);
+                        econ_demolish_obj((int)j, &redraw_mini, td->region_idx);
                     } else if ((g_bldg_sprites_b[bldg_id][1] != NULL ||
                                 g_bldg_defs[bldg_id].wall_flags == 0x10) &&
-                               ovr22_tile_in_close_view((u8)td->x, (u8)td->y)) {
+                               econ_tile_in_close_view((u8)td->x, (u8)td->y)) {
                         redraw_mini = 1;
                     }
                 }
@@ -691,8 +691,8 @@ void ovr22_economy_tick(void)
     }
 
     /* Per-region treasury, food, housing, equipment production & theft */
-    for (i = 0; i < (u16)g_temp_alloc_count; i++) {
-        reg = g_temp_allocs[i];
+    for (i = 0; i < (u16)g_region_count; i++) {
+        reg = g_regions[i];
         if (reg->is_active == 0) {
             continue;
         }
@@ -714,10 +714,10 @@ void ovr22_economy_tick(void)
                                 }
                                 if ((g_bldg_defs[bldg_id].flags & 4U) == 0 &&
                                     (td->condition == 0 || (g_bldg_defs[bldg_id].flags & 0x0200U) != 0)) {
-                                    ovr22_demolish_obj((int)j, &redraw_mini, (u8)i);
+                                    econ_demolish_obj((int)j, &redraw_mini, (u8)i);
                                 } else if ((g_bldg_sprites_b[bldg_id][1] != NULL ||
                                             g_bldg_defs[bldg_id].wall_flags == 0x10) &&
-                                           ovr22_tile_in_close_view((u8)td->x, (u8)td->y)) {
+                                           econ_tile_in_close_view((u8)td->x, (u8)td->y)) {
                                     redraw_mini = 1;
                                 }
                             }
@@ -764,8 +764,8 @@ void ovr22_economy_tick(void)
                     reg->last_trade = (i16)trade_amt;
                 }
                 if (is_enemy == 0) {
-                    for (j = 0; deficit != 0 && j < (u16)g_temp_alloc_count; j++) {
-                        other = g_temp_allocs[j];
+                    for (j = 0; deficit != 0 && j < (u16)g_region_count; j++) {
+                        other = g_regions[j];
                         if (other->is_active != 0 && other->side == 0 &&
                             other->food_stored != 0) {
                             if (other->food_stored > (i32)deficit) {
@@ -828,7 +828,7 @@ void ovr22_economy_tick(void)
             }
         }
 
-        ovr25_tick_war_timer((i16)i);
+        ai_tick_war_timer((i16)i);
 
         /* Refresh available weapon/armor/shield craft pools */
         reg->weap_avail[0] = 0;
@@ -874,11 +874,11 @@ void ovr22_economy_tick(void)
         /* Thief guild skimming from allied player regions */
         if (reg->thief_tiers[0] != 0) {
             u16 pct = reg->thief_tiers[0];
-            for (j = 0; j < (u16)g_temp_alloc_count; j++) {
+            for (j = 0; j < (u16)g_region_count; j++) {
                 if (reg->gold >= (i32)reg->vault_cap) {
                     break;
                 }
-                other = g_temp_allocs[j];
+                other = g_regions[j];
                 if (other->is_active != 0 && other->income > 0 &&
                     other->side == 0 && j != i) {
                     steal = (i32)(((u32)(u16)other->income * (u32)pct) / 100U);
@@ -916,15 +916,15 @@ void ovr22_economy_tick(void)
             }
             if (td->mine_timer == 0) {
                 u8 mine_owner = td->region_idx;
-                if (mine_owner != 0xFF && g_temp_allocs[mine_owner]->side == 0) {
+                if (mine_owner != 0xFF && g_regions[mine_owner]->side == 0) {
                     audio_play_music(0x51, 0);
                     msg_show_vga(
                         res_fmt_temp("Mine exhausted at (%d, %d).",
-                            (int)ovr24_tile_to_map_x(td->x),
+                            (int)offscreen_tile_to_map_x(td->x),
                             (int)td->y));
                     wait_ticks((u32)g_msg_delay * 2U + 0x24U);
                 }
-                ovr22_demolish_obj((int)j, &redraw_mini, mine_owner);
+                econ_demolish_obj((int)j, &redraw_mini, mine_owner);
             }
         }
     }
@@ -936,14 +936,14 @@ void ovr22_economy_tick(void)
 
     /* Mark tiles that have custom stance records */
     gfx_map_flags_and_rect(g_map_flags, 0, 0, 0x93, 0x3B, 0xFFF7U);
-    for (i = 0; i < g_seg11_count; i++) {
-        MAP_FLAGS_AT(g_seg11_items[i].x, g_seg11_items[i].y) |= 8U;
+    for (i = 0; i < g_tile_order_count; i++) {
+        MAP_FLAGS_AT(g_tile_orders[i].x, g_tile_orders[i].y) |= 8U;
     }
 
     if (g_econ_unit_cursor >= g_unit_count) {
         g_econ_unit_cursor = 0;
-        for (i = 0; i < (u16)g_temp_alloc_count; i++) {
-            reg = g_temp_allocs[i];
+        for (i = 0; i < (u16)g_region_count; i++) {
+            reg = g_regions[i];
             if (reg->is_active != 0) {
                 reg->recruit_avail[0] = (i16)reg->recruit_cap[0];
                 reg->recruit_avail[1] = (i16)reg->recruit_cap[1];
@@ -956,10 +956,10 @@ void ovr22_economy_tick(void)
     p_reg = ovr21_find_player_region();
     if (p_reg == 0xFF || g_has_xp_bldg == 0) {
         xp_bonus = 0;
-    } else if (g_temp_allocs[p_reg]->castle_rank < 5) {
+    } else if (g_regions[p_reg]->castle_rank < 5) {
         xp_bonus = 40;
     } else {
-        xp_bonus = (int)g_temp_allocs[p_reg]->castle_rank * 4 + 20;
+        xp_bonus = (int)g_regions[p_reg]->castle_rank * 4 + 20;
     }
 
     /* Process up to 200 idle units per economy tick (build / train / recruit) */
@@ -979,16 +979,16 @@ void ovr22_economy_tick(void)
             if (g_unit_defs[uid].char_class == -1 || owner == 0xFF) {
                 do_recruit = 1;
             } else {
-                party = g_temp_allocs[owner]->party_idx;
+                party = g_regions[owner]->party_idx;
                 if (party < 5) {
                     sy = (int)u->y;
-                    sx = (int)ovr24_tile_to_map_x(u->x);
+                    sx = (int)offscreen_tile_to_map_x(u->x);
                     if ((MAP_FLAGS_AT(sx, sy) & 8U) == 0) {
                         pct_recruit = 0x22;
                         pct_train = 0x21;
                         pct_build = 0x22;
                     } else {
-                        ovr14_calc_stance_pcts(ovr14_find_tile_orders((i16)sx, (i16)sy), party,
+                        orders_calc_stance_pcts(orders_find_for_tile((i16)sx, (i16)sy), party,
                                                &pct_build, &pct_train, &pct_recruit);
                     }
                 } else {
@@ -1006,7 +1006,7 @@ void ovr22_economy_tick(void)
                 }
             }
 
-            if (do_build && !ovr23_advance_build_at(u->x, u->y, is_enemy)) {
+            if (do_build && !build_advance_at(u->x, u->y, is_enemy)) {
                 if (pct_train == 0 && pct_recruit == 0) {
                     if (res_rand_range(2) == 0) do_recruit = 1;
                     else do_train = 1;
@@ -1019,28 +1019,28 @@ void ovr22_economy_tick(void)
                 }
             }
 
-            if (do_recruit && !ovr22_try_recruit((int)i)) {
+            if (do_recruit && !econ_try_recruit((int)i)) {
                 do_train = 1;
             }
 
             if (do_train) {
                 if (g_unit_defs[uid].char_class != -1 && owner != 0xFF) {
-                    reg = g_temp_allocs[owner];
+                    reg = g_regions[owner];
                     if (reg->side != 0 || u->level < reg->max_train_lvl) {
-                        u32 xp = ovr22_scale_xp(
-                            ovr15_apply_prime_req_xp(u, (ovr22_base_train_xp(u) * 3U) >> 1),
+                        u32 xp = econ_scale_xp(
+                            unit_apply_prime_req_xp(u, (econ_base_train_xp(u) * 3U) >> 1),
                             xp_bonus);
                         u->xp += xp;
-                        ovr41_level_up_unit(u);
+                        combat_level_up_unit(u);
                     }
                 }
-                ovr22_try_equip_weapon((int)i);
-                ovr22_try_equip_armor((int)i);
-                ovr22_try_equip_shield((int)i);
+                econ_try_equip_weapon((int)i);
+                econ_try_equip_armor((int)i);
+                econ_try_equip_shield((int)i);
             }
 
             if (owner != 0xFF) {
-                reg = g_temp_allocs[owner];
+                reg = g_regions[owner];
                 excess = (int)u->count - (int)reg->unit_size_cap;
                 if (excess > 0) {
                     if (excess > 3) excess = 3;
@@ -1072,7 +1072,7 @@ void ovr22_economy_tick(void)
 
     g_econ_unit_cursor = i;
     g_units_dirty = 1;
-    ovr34_clear_command_mode();
+    cmd_clear_mode();
 
     g_sub_err = 0x44;
     if (g_debug_flag != 0) {
@@ -1087,11 +1087,11 @@ void ovr22_economy_tick(void)
                     msg_show_modal(
                         res_fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
                             g_unit_defs[u->unit_type].name,
-                            (int)ovr24_tile_to_map_x(u->x),
+                            (int)offscreen_tile_to_map_x(u->x),
                             (int)u->y),
                         g_screen_fb);
                 }
-                ovr15_remove_unit((i16)j);
+                unit_remove((i16)j);
             }
         }
     }
@@ -1101,12 +1101,12 @@ void ovr22_economy_tick(void)
     }
 }
 
-static u8 ovr22_can_build_tile(int x, int y)
+static u8 econ_can_build_tile(int x, int y)
 {
     u8 b;
     u16 i;
 
-    if (!ovr22_tile_flat_dry(x, y)) {
+    if (!econ_tile_flat_dry(x, y)) {
         return 0;
     }
     b = g_tile_defs[MAP_OBJ_AT(x, y)].bldg_id;
@@ -1120,7 +1120,7 @@ static u8 ovr22_can_build_tile(int x, int y)
     if (g_bldg_defs[g_tile_defs[MAP_OBJ_AT(x - 2, y)].bldg_id].width_tiles >= 3) return 0;
     if (g_bldg_defs[g_tile_defs[MAP_OBJ_AT(x - 3, y)].bldg_id].width_tiles >= 4) return 0;
 
-    for (i = 0; i < g_world_flag_91df; i++) {
+    for (i = 0; i < g_build_queue_count; i++) {
         if (g_build_queue[i].y == y &&
             x >= g_build_queue[i].x &&
             x < g_build_queue[i].x + (int)g_bldg_defs[g_build_queue[i].bldg_id].width_tiles) {
@@ -1130,7 +1130,7 @@ static u8 ovr22_can_build_tile(int x, int y)
     return 1;
 }
 
-static u8 ovr22_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask)
+static u8 econ_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask)
 {
     int sx, k;
     u16 m = 0;
@@ -1138,19 +1138,19 @@ static u8 ovr22_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask)
     if (g_tile_defs[MAP_OBJ_AT(x, y)].region_idx != reg_idx) {
         return 0;
     }
-    sx = (int)ovr24_tile_to_map_x((i16)x);
+    sx = (int)offscreen_tile_to_map_x((i16)x);
     for (k = -2; k < 2; k++) {
         m |= MAP_FLAGS_AT(sx + k, y);
     }
     return ((m & mask) == 0) ? 1 : 0;
 }
 
-static u16 ovr22_find_monster_upgrade(int x, int y)
+static u16 econ_find_monster_upgrade(int x, int y)
 {
     u16 obj = MAP_OBJ_AT(x, y);
     u8 b;
 
-    if (obj >= 0xF8U || ovr23_find_build_at((i16)x, (i16)y) != -1) {
+    if (obj >= 0xF8U || build_find_at((i16)x, (i16)y) != -1) {
         return 0;
     }
     b = g_tile_defs[obj].bldg_id;
@@ -1160,16 +1160,16 @@ static u16 ovr22_find_monster_upgrade(int x, int y)
     return (u16)b;
 }
 
-static u16 ovr22_find_forest_upgrade(int x, int y, u8 reg_idx)
+static u16 econ_find_forest_upgrade(int x, int y, u8 reg_idx)
 {
     u16 obj;
     u8 b;
 
-    if ((g_temp_allocs[reg_idx]->flags & 4) != 0) {
+    if ((g_regions[reg_idx]->flags & 4) != 0) {
         return 0;
     }
     obj = MAP_OBJ_AT(x, y);
-    if (obj >= 0xF8U || ovr23_find_build_at((i16)x, (i16)y) != -1) {
+    if (obj >= 0xF8U || build_find_at((i16)x, (i16)y) != -1) {
         return 0;
     }
     b = g_tile_defs[obj].bldg_id;
@@ -1177,7 +1177,7 @@ static u16 ovr22_find_forest_upgrade(int x, int y, u8 reg_idx)
         return 0;
     }
     if (g_bldg_defs[b].tier == 0) {
-        if (g_temp_allocs[reg_idx]->char_class == 5) {
+        if (g_regions[reg_idx]->char_class == 5) {
             return (u16)((u16)b + 0x18U);
         }
         return (u16)((u16)b + 6U);
@@ -1185,15 +1185,15 @@ static u16 ovr22_find_forest_upgrade(int x, int y, u8 reg_idx)
     return (u16)b;
 }
 
-static u8 ovr22_tile_flat_safe(int x, int y, u16 mask)
+static u8 econ_tile_flat_safe(int x, int y, u16 mask)
 {
-    if (!ovr22_tile_flat_dry(x, y)) {
+    if (!econ_tile_flat_dry(x, y)) {
         return 0;
     }
     return ((MAP_FLAGS_AT(x, y) & mask) == 0) ? 1 : 0;
 }
 
-static u8 ovr22_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2)
+static u8 econ_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2)
 {
     int sx, sy, step_x, step_y;
     u8 toggle = 0;
@@ -1236,14 +1236,14 @@ static u8 ovr22_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2)
     }
 }
 
-static u8 ovr22_find_active_build(int *px, int *py, u8 reg_idx, u16 mask)
+static u8 econ_find_active_build(int *px, int *py, u8 reg_idx, u16 mask)
 {
     u16 i, m;
     int sx, sy, k;
 
-    for (i = 0; i < g_world_flag_91df; i++) {
+    for (i = 0; i < g_build_queue_count; i++) {
         if (g_build_queue[i].region_idx == reg_idx) {
-            sx = (int)ovr24_tile_to_map_x(g_build_queue[i].x);
+            sx = (int)offscreen_tile_to_map_x(g_build_queue[i].x);
             sy = (int)g_build_queue[i].y;
             m = 0;
             for (k = -2; k < 2; k++) {
@@ -1259,19 +1259,19 @@ static u8 ovr22_find_active_build(int *px, int *py, u8 reg_idx, u16 mask)
     return 0;
 }
 
-static u8 ovr22_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold)
+static u8 econ_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold)
 {
     int ox = *px;
     int oy = *py;
-    u8 is_monster = g_temp_allocs[reg_idx]->side;
+    u8 is_monster = g_regions[reg_idx]->side;
     u16 side_mask = (u16)(0x1000U << is_monster);
     int r, d;
     i8 sx, sy;
 
-    if (ovr22_tile_owned_safe(ox, oy, reg_idx, side_mask)) {
+    if (econ_tile_owned_safe(ox, oy, reg_idx, side_mask)) {
         return 0;
     }
-    if (ovr22_find_active_build(px, py, reg_idx, side_mask)) {
+    if (econ_find_active_build(px, py, reg_idx, side_mask)) {
         return 0;
     }
 
@@ -1283,34 +1283,34 @@ static u8 ovr22_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_g
                     if (sx < 0) (*px)--;
                     *py = oy + (int)sy * r;
                     if (*px > 3 && *px < 0x90 && *py != 0 && *py < 0x3B) {
-                        if (ovr22_tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
-                        if (is_monster != 0 && ovr22_find_monster_upgrade(*px, *py) != 0) return 1;
+                        if (econ_tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
+                        if (is_monster != 0 && econ_find_monster_upgrade(*px, *py) != 0) return 1;
                         if (mode == 3 &&
-                            ovr22_tile_flat_safe(*px, *py, side_mask) &&
-                            ovr22_dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
+                            econ_tile_flat_safe(*px, *py, side_mask) &&
+                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
                         if ((mode & 1) == 0 && low_gold == 0 &&
-                            ovr22_can_build_tile(*px, *py) &&
-                            ovr22_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_can_build_tile(*px, *py) &&
+                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                         if ((mode & 2) == 0 &&
-                            ovr22_find_forest_upgrade(*px, *py, reg_idx) != 0 &&
-                            ovr22_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_find_forest_upgrade(*px, *py, reg_idx) != 0 &&
+                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                     }
 
                     *px = ox + (int)sx * r;
                     if (sx < 0) (*px)--;
                     *py = oy + (int)sy * d;
                     if (*px > 3 && *px < 0x90 && *py != 0 && *py < 0x3B) {
-                        if (ovr22_tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
-                        if (is_monster != 0 && ovr22_find_monster_upgrade(*px, *py) != 0) return 1;
+                        if (econ_tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
+                        if (is_monster != 0 && econ_find_monster_upgrade(*px, *py) != 0) return 1;
                         if ((mode & 3) == 3 &&
-                            ovr22_tile_flat_safe(*px, *py, side_mask) &&
-                            ovr22_dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
+                            econ_tile_flat_safe(*px, *py, side_mask) &&
+                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
                         if ((mode & 1) == 0 && low_gold == 0 &&
-                            ovr22_can_build_tile(*px, *py) &&
-                            ovr22_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_can_build_tile(*px, *py) &&
+                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                         if ((mode & 2) == 0 &&
-                            ovr22_find_forest_upgrade(*px, *py, reg_idx) != 0 &&
-                            ovr22_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_find_forest_upgrade(*px, *py, reg_idx) != 0 &&
+                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                     }
                 }
             }
@@ -1318,16 +1318,16 @@ static u8 ovr22_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_g
     }
 
     if ((mode & 1) == 0) {
-        g_temp_allocs[reg_idx]->flags |= 2;
+        g_regions[reg_idx]->flags |= 2;
     }
     *px = ox;
     *py = oy;
     return 0;
 }
 
-static u16 ovr22_pick_ai_bldg(u8 reg_idx, int x, int y)
+static u16 econ_pick_ai_bldg(u8 reg_idx, int x, int y)
 {
-    Region *reg = g_temp_allocs[reg_idx];
+    Region *reg = g_regions[reg_idx];
     u16 b;
 
     if ((reg->flags & 2) != 0 && (reg->flags & 4) != 0) {
@@ -1335,7 +1335,7 @@ static u16 ovr22_pick_ai_bldg(u8 reg_idx, int x, int y)
     }
 
     if (reg->side == 0) {
-        b = ovr22_find_forest_upgrade(x, y, reg_idx);
+        b = econ_find_forest_upgrade(x, y, reg_idx);
         if ((g_bldg_defs[b].flags & 0x20U) != 0) {
             return b;
         }
@@ -1355,7 +1355,7 @@ static u16 ovr22_pick_ai_bldg(u8 reg_idx, int x, int y)
         return b;
     }
 
-    b = ovr22_find_monster_upgrade(x, y);
+    b = econ_find_monster_upgrade(x, y);
     if ((g_bldg_defs[b].flags & 2U) != 0) {
         if (res_rand_range(0x14) == 0) return 0x72;
         if (res_rand_range(4) == 0) return 0x71;
@@ -1393,10 +1393,10 @@ static u16 ovr22_pick_ai_bldg(u8 reg_idx, int x, int y)
     }
 }
 
-void ovr22_expand_border(u8 reg_idx, u8 *flag_ptr)
+void region_expand_border(u8 reg_idx, u8 *flag_ptr)
 {
-    Region *reg = g_temp_allocs[reg_idx];
-    u8 out_idx = (u8)g_world_state_92c6;
+    Region *reg = g_regions[reg_idx];
+    u8 out_idx = (u8)g_outpost_count;
     u8 pick, seen, mode, low_gold, res;
     int tx, ty;
     u16 b;
@@ -1405,8 +1405,8 @@ void ovr22_expand_border(u8 reg_idx, u8 *flag_ptr)
         res_rand_range(100) < ((u16)reg->border_bldgs * 100U) / ((u16)reg->border_bldgs + 1U)) {
         pick = (u8)res_rand_range(reg->border_bldgs);
         seen = 0;
-        for (out_idx = 0; out_idx < (u8)g_world_state_92c6; out_idx++) {
-            u16 obj = g_world_arr_92bc[out_idx];
+        for (out_idx = 0; out_idx < (u8)g_outpost_count; out_idx++) {
+            u16 obj = g_outpost_objs[out_idx];
             if (g_bldg_defs[g_tile_defs[obj].bldg_id].group_id == 0x12 &&
                 g_tile_defs[obj].region_idx == reg_idx) {
                 if (seen == pick) break;
@@ -1415,8 +1415,8 @@ void ovr22_expand_border(u8 reg_idx, u8 *flag_ptr)
         }
     }
 
-    if (out_idx < (u8)g_world_state_92c6) {
-        u16 obj = g_world_arr_92bc[out_idx];
+    if (out_idx < (u8)g_outpost_count) {
+        u16 obj = g_outpost_objs[out_idx];
         tx = (int)g_tile_defs[obj].x;
         ty = (int)g_tile_defs[obj].y;
     } else {
@@ -1429,12 +1429,12 @@ void ovr22_expand_border(u8 reg_idx, u8 *flag_ptr)
     if ((reg->flags & 2) != 0) mode |= 1;
     if ((reg->flags & 4) != 0) mode |= 2;
 
-    res = ovr22_pick_expand_tile(&tx, &ty, reg_idx, mode, low_gold);
+    res = econ_pick_expand_tile(&tx, &ty, reg_idx, mode, low_gold);
     if (res != 0) {
         if (res != 1) {
             return;
         }
-        b = ovr22_pick_ai_bldg(reg_idx, tx, ty);
+        b = econ_pick_ai_bldg(reg_idx, tx, ty);
         if (b == 0) {
             tx = (int)reg->castle_x;
             ty = (int)reg->castle_y;
@@ -1446,54 +1446,54 @@ void ovr22_expand_border(u8 reg_idx, u8 *flag_ptr)
                     reg->gold -= (i32)g_bldg_defs[b].cost;
                 }
             }
-            ovr23_queue_build((u8)b, (i16)tx, (i16)ty, flag_ptr, reg_idx);
+            build_queue((u8)b, (i16)tx, (i16)ty, flag_ptr, reg_idx);
         }
     }
 
     if (reg->side == 0) {
         if (reg->housing < reg->population) {
-            ovr18_spawn_wave_unit(reg_idx, (i16)tx, (i16)ty, 1);
+            stronghold_spawn_wave_unit(reg_idx, (i16)tx, (i16)ty, 1);
         } else {
-            ovr18_spawn_wave_unit(reg_idx, (i16)tx, (i16)ty, 0);
+            stronghold_spawn_wave_unit(reg_idx, (i16)tx, (i16)ty, 0);
         }
     } else {
-        ovr18_spawn_wave_unit(reg_idx, 0, 0, 0);
+        stronghold_spawn_wave_unit(reg_idx, 0, 0, 0);
     }
 }
 
-void ovr22_season_tick(void)
+void econ_season_tick(void)
 {
     u8 redraw_mini = 0;
     int i;
     Region *reg;
 
-    for (i = 0; i < (int)g_temp_alloc_count; i++) {
-        reg = g_temp_allocs[i];
+    for (i = 0; i < (int)g_region_count; i++) {
+        reg = g_regions[i];
         if (reg->is_active != 0 &&
             (u8)res_rand_range(g_unit_defs[reg->unit_type].spawn_chance) < reg->abilities[5] &&
             (reg->side != 0 || reg->housing >= reg->population)) {
             if (g_unit_count < 540U) {
-                ovr22_expand_border((u8)i, &redraw_mini);
+                region_expand_border((u8)i, &redraw_mini);
             } else if (reg->side == 0) {
                 if (reg->total_units < 35U) {
-                    ovr22_expand_border((u8)i, &redraw_mini);
+                    region_expand_border((u8)i, &redraw_mini);
                 } else if (reg->total_units < 75U) {
                     if (res_rand_range(8) == 0) {
-                        ovr22_expand_border((u8)i, &redraw_mini);
+                        region_expand_border((u8)i, &redraw_mini);
                     }
                 } else if (res_rand_range(16) == 0) {
-                    ovr22_expand_border((u8)i, &redraw_mini);
+                    region_expand_border((u8)i, &redraw_mini);
                 }
             } else if ((i16)reg->home_units == 0) {
-                ovr22_expand_border((u8)i, &redraw_mini);
+                region_expand_border((u8)i, &redraw_mini);
             } else if (reg->total_units < 25U) {
-                ovr22_expand_border((u8)i, &redraw_mini);
+                region_expand_border((u8)i, &redraw_mini);
             } else if (reg->total_units < 50U) {
                 if (res_rand_range(8) == 0) {
-                    ovr22_expand_border((u8)i, &redraw_mini);
+                    region_expand_border((u8)i, &redraw_mini);
                 }
             } else if (res_rand_range(16) == 0) {
-                ovr22_expand_border((u8)i, &redraw_mini);
+                region_expand_border((u8)i, &redraw_mini);
             }
         }
     }
@@ -1505,7 +1505,7 @@ void ovr22_season_tick(void)
     }
 }
 
-u8 ovr22_reveal_tile(u8 x, u8 y)
+u8 region_reveal_tile(u8 x, u8 y)
 {
     int dy;
 
@@ -1526,7 +1526,7 @@ u8 ovr22_reveal_tile(u8 x, u8 y)
     return 1;
 }
 
-static u8 ovr22_tile_in_close_view(u8 x, u8 y)
+static u8 econ_tile_in_close_view(u8 x, u8 y)
 {
     int dy;
 
@@ -1549,9 +1549,9 @@ static u8 ovr22_tile_in_close_view(u8 x, u8 y)
 
 /* Computes region morale (0..100) from housing, jobs, and food
  * ratios relative to population, each capped at 200 and averaged /6. */
-u8 ovr36_calc_region_morale(u8 reg_idx)
+u8 region_calc_morale(u8 reg_idx)
 {
-    const Region *reg = g_temp_allocs[reg_idx];
+    const Region *reg = g_regions[reg_idx];
     u16 pop;
     u16 housing_pct;
     u16 jobs_pct;

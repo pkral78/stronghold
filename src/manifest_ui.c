@@ -652,7 +652,7 @@ void manifest_load_assets(char pack_mode)
     }
     assets_load_sounds(pack_mode);
     assets_load_sound_drivers(pack_mode);
-    ovr15_load_unit_anims(pack_mode);
+    unit_load_anims(pack_mode);
     manifest_load_help_texts(pack_mode);
     if (pack_mode) {
         g_res_intro_assets[2] = packer_pack_file(g_file_names[0x19f], 0);

@@ -30,8 +30,8 @@ u8        g_sparkle_frame    = 0;                       /* DGROUP 0x015f */
 u8        g_in_tick_anim     = 0;                       /* DGROUP 0x0160 */
 u8        g_pass_time_flag   = 0;                       /* DGROUP 0x0161 */
 u8        g_debug_level_up   = 0;                       /* DGROUP 0x0163 */
-u8        g_debug_flag_164   = 0;                       /* DGROUP 0x0164 */
-u8        g_debug_flag_165   = 0;                       /* DGROUP 0x0165 */
+u8        g_debug_kill_enemy   = 0;                       /* DGROUP 0x0164 */
+u8        g_debug_kill_player   = 0;                       /* DGROUP 0x0165 */
 u8        g_force_season_flag = 0;                      /* DGROUP 0x0166 */
 i16       g_promo_reentry    = 0;                       /* DGROUP 0x0167 */
 u8        g_font_mode        = 0;                       /* DGROUP 0x02f2 */
@@ -138,8 +138,8 @@ TileOrderRec g_default_stance = {                       /* DGROUP 0x086e */
     { 14, 14, 14, 14, 14 },
     {  0,  0,  0,  0,  0 }
 };
-u16       g_seg11_count      = 0;                       /* DGROUP 0x0881 */
-u16       g_seg11_cur_idx    = 0;                       /* DGROUP 0x0883 */
+u16       g_tile_order_count      = 0;                       /* DGROUP 0x0881 */
+u16       g_tile_order_cur_idx    = 0;                       /* DGROUP 0x0883 */
 
 i8        g_dir_dx[4]        = {  0,  1,  0, -1 };      /* DGROUP 0x0885 */
 i8        g_dir_dy[4]        = { -1,  0,  1,  0 };      /* DGROUP 0x0889 */
@@ -173,7 +173,7 @@ char     *g_castle_titles[10][2] = {                    /* DGROUP 0x4955 */
     { "King ",     "Queen "       },
     { "Emperor ",  "Emperess "    }
 };
-u32       g_state_4a12       = 0;                       /* DGROUP 0x4a12..0x4a15 */
+u32       g_lord_roll_seed       = 0;                       /* DGROUP 0x4a12..0x4a15 */
 u8        g_unit_lvl_min[12] = {                        /* DGROUP 0x4aee */
     0, 2, 3, 4, 5, 6, 11, 16, 20, 26, 31, 36
 };
@@ -200,8 +200,8 @@ i16       g_spawn_y          = 0;                       /* DGROUP 0x5df4 */
 i16       g_spawn_x          = 0;                       /* DGROUP 0x5df6 */
 u8        g_units_dirty      = 0;                       /* DGROUP 0x648e */
 u8        g_cur_season       = 0;                       /* DGROUP 0x693a */
-u16       g_state_6a86       = 0;                       /* DGROUP 0x6a86 */
-u16       g_state_6a88       = 0;                       /* DGROUP 0x6a88 */
+u16       g_enemies_defeated       = 0;                       /* DGROUP 0x6a86 */
+u16       g_victory_recorded       = 0;                       /* DGROUP 0x6a88 */
 u8        g_suppress_msgs    = 0;                       /* DGROUP 0x7144 */
 u8        g_last_build_reg   = 0xFF;                    /* DGROUP 0x74ac */
 u8        g_cursor_drawn     = 0;                       /* DGROUP 0x78e0 */
@@ -235,14 +235,14 @@ u32       g_last_anim_tick;
 u32       g_msg_start_tick;
 i16       g_sub_err;
 u8        g_hud_dirty;
-i32       g_state_8991;                                 /* DGROUP 0x8991..0x8994 */
+i32       g_common_fund;                                 /* DGROUP 0x8991..0x8994 */
 TileDef  *g_tile_defs;
 u16       g_tile_def_count;
 i16       g_map_seed_x;
 i16       g_map_seed_y;
 u8        g_pal_hdr[8];
 DatEntry *g_res_hud_buttons[9];
-u8        g_party_flag_9b;
+u8        g_view_2d_pref;
 u8        g_map_overlay_mode;
 void     *g_backdrop_sprite;
 void     *g_portrait_sprites[8];
@@ -325,20 +325,20 @@ void     *g_res_sun_anim_frames[6];
 void     *g_res_hourglass_frames[12];
 u16       g_path_fail_cnt;
 u16       g_path_req_cnt;
-u16       g_world_state_9067;
-u32       g_world_state_9069;                           /* DGROUP 0x9069..0x906c */
-u8        g_world_state_906d;
-u8        g_world_state_906e;
-u8        g_world_state_906f;
+u16       g_game_day;
+u32       g_sim_tick_count;                           /* DGROUP 0x9069..0x906c */
+u8        g_econ_tick_timer;
+u8        g_season_tick_timer;
+u8        g_ai_tick_timer;
 u32       g_sim_last_tick;
 TileOrderRec g_cur_stance;
 u16        g_anim_table_count;
 AnimTable *g_anim_tables;
 Unit      *g_units;
 AnimTable *g_fx_anim_table;
-u8         g_world_flag_9096;
+u8         g_view_ents_synced;
 u16        g_unit_count;
-u8         g_world_flag_909b;
+u8         g_game_unsaved;
 u8         g_input_cancelled;
 u8         g_difficulty;
 u8         g_world_id;
@@ -358,10 +358,10 @@ DatEntry  *g_pal_entry;
 i16        g_saved_map_x;
 i16        g_saved_map_y;
 i8         g_party_exists[5];
-u8         g_world_flag_90e3;
-u8         g_world_flag_90e4;
-u8         g_world_flag_90e5;
-u8         g_temp_alloc_count;
+u8         g_max_party_members;
+u8         g_pending_place_reg;
+u8         g_player_party_count;
+u8         g_region_count;
 u8         g_has_xp_bldg;
 u8         g_view_build_cont[4];
 DatEntry  *g_res_worker_dig[5];
@@ -372,14 +372,14 @@ DatEntry  *g_res_worker_hammer[17];
 DatEntry  *g_res_worker_walk[14];
 u8         g_scaffold_anim_active;
 i16        g_view_build_slots[4];
-u16        g_world_flag_91df;
-u16        g_world_state_91e2;
-u16        g_world_state_91e4;
-u16        g_world_state_91e6;
+u16        g_build_queue_count;
+u16        g_events_dirty;
+u16        g_game_year;
+u16        g_monster_threat;
 void      *g_map_extra;
 DatEntry  *g_res_spell_bolts[4];
 u8         g_dialog_cancelled;
-u8         g_world_flag_9210;
+u8         g_enemy_wave;
 char       g_orig_cwd[80];
 u8         g_slot_frame[4];
 u8         g_anim_dirty;
@@ -387,12 +387,12 @@ void     **g_anim_ptrs[3];
 void      *g_glyph_7f_sprite;
 DatEntry  *g_res_dialog_btns[7];
 DatEntry  *g_res_talkwin_parts[3];
-u16        g_world_arr_92bc[5];
-u16        g_world_state_92c6;
-u16        g_world_state_92c8;
-u16        g_world_state_92ca;
-u8         g_world_state_92cc;
-u8         g_world_arr_92cd[2];
+u16        g_outpost_objs[5];
+u16        g_outpost_count;
+u16        g_season_day;
+u16        g_player_bldg_count;
+u8         g_growth_promotions;
+u8         g_enemy_tier_defeated[2];
 DatEntry  *g_scene_sprites[31];
 DatEntry  *g_res_title_screens[5];
 DatEntry  *g_res_ssi_logo;
@@ -422,9 +422,9 @@ DisplayEntity g_entities[24];
 u8            g_ent_grid_air[10][105];
 u8            g_ent_grid_gnd[10][105];
 
-TileOrderRec g_seg11_items[300];
+TileOrderRec g_tile_orders[300];
 
-Region *g_temp_allocs[80];
+Region *g_regions[80];
 
 BuildQueueEntry g_build_queue[50];
 

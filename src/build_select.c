@@ -131,7 +131,7 @@ u8 ovr35_region_class(u8 reg_idx)
 {
     i8 cls;
 
-    cls = g_temp_allocs[reg_idx]->char_class;
+    cls = g_regions[reg_idx]->char_class;
     if (cls == -1) {
         return 0;
     }
@@ -167,12 +167,12 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
     if (player_reg == 0xFFU) {
         return 0;
     }
-    if (g_temp_allocs[player_reg]->castle_rank < req) {
+    if (g_regions[player_reg]->castle_rank < req) {
         return 0;
     }
     if (g_bldg_defs[bldg_id].group_id == 0x12) {
-        guild_cnt = (u8)g_world_state_92c6;
-        for (i = 0; i < g_world_flag_91df; i++) {
+        guild_cnt = (u8)g_outpost_count;
+        for (i = 0; i < g_build_queue_count; i++) {
             if (g_bldg_defs[g_build_queue[i].bldg_id].group_id == 0x12) {
                 guild_cnt++;
             }
@@ -180,7 +180,7 @@ u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
         if (guild_cnt >= 5) {
             return 0;
         }
-        if (g_temp_allocs[player_reg]->castle_rank < (u8)(guild_cnt + 4U)) {
+        if (g_regions[player_reg]->castle_rank < (u8)(guild_cnt + 4U)) {
             return 0;
         }
         return 1;
@@ -256,7 +256,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
     u8 unit_type;
     u8 bldg_id;
 
-    unit_type = g_temp_allocs[reg_idx]->unit_type;
+    unit_type = g_regions[reg_idx]->unit_type;
     class_bit = (u8)(1U << ((u8)g_unit_defs[unit_type].char_class & 0x1FU));
 
     ids[0] = (i16)ovr35_region_class(reg_idx);
@@ -276,7 +276,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
 
     ovr35_sort_build_menu(ids, labels, count, reg_idx);
 
-    bldg_id = ovr35_group_first_bldg(g_temp_allocs[reg_idx]->ai_build_grp);
+    bldg_id = ovr35_group_first_bldg(g_regions[reg_idx]->ai_build_grp);
     res_sprintf(
         prompt,
         "Building is now %s.  Select type of building.",
@@ -285,7 +285,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
 
     sel = ovr28_run_paged_menu_0(labels, count, prompt);
     if (sel != 0) {
-        g_temp_allocs[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
+        g_regions[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
     }
 }
 

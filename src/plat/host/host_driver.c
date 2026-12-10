@@ -378,7 +378,7 @@ static void host_script_hook(PlatHostEvent evt)
          * - Normal non-blocking checks inside ovr01_step_anim_tick() read the
          *   same tick value (unless a modal wait spins > 16 polls).
          * - Outside ovr01_step_anim_tick(), advance 1 tick every 8 polls so
-         *   bursts of timestamp snapshots (e.g. during ovr41_redraw_all) stay
+         *   bursts of timestamp snapshots (e.g. during view_redraw_all) stay
          *   within a single tick while poll/fade loops advance smoothly. */
         if (g_in_tick_anim != 0) {
             s_anim_tick_polls++;

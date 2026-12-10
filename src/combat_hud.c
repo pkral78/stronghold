@@ -31,19 +31,19 @@ static const u16 s_hd_xp_table[22] = {
 };
 
 /* Return "" for singular (count == 1), "s" for plural. */
-char *ovr41_plural_s(i16 count)
+char *combat_plural_s(i16 count)
 {
     return (count == 1) ? "" : "s";
 }
 
 /* Duplicate plural suffix helper. */
-char *ovr41_plural_s_alt(i16 count)
+char *combat_plural_s_alt(i16 count)
 {
     return (count == 1) ? "" : "s";
 }
 
 /* Check a unit's XP against g_xp_tables and apply level-up + rolled HP gain. */
-void ovr41_level_up_unit(void *unit)
+void combat_level_up_unit(void *unit)
 {
     Unit *u = (Unit *)unit;
     u8 cls = (u8)g_unit_defs[u->unit_type].char_class;
@@ -60,14 +60,14 @@ void ovr41_level_up_unit(void *unit)
     } else if (u->xp >= next_xp) {
         u->xp = next_xp + 1UL;
         u->level++;
-        hp_gain = ovr15_roll_level_hp(u);
+        hp_gain = unit_roll_level_hp(u);
         u->cur_hp = (u8)(u->cur_hp + hp_gain);
         u->max_hp = (u8)(u->max_hp + hp_gain);
     }
 }
 
 /* Award XP to killer for defeating count members of victim's unit. */
-void ovr41_award_kill_xp(void *victim, u8 count, void *killer)
+void combat_award_kill_xp(void *victim, u8 count, void *killer)
 {
     Unit *k = (Unit *)killer;
     u32 xp;
@@ -76,15 +76,15 @@ void ovr41_award_kill_xp(void *victim, u8 count, void *killer)
         return;
     }
     if (g_unit_defs[k->unit_type].char_class != -1) {
-        xp = ovr41_get_monster_xp(victim) * (u32)count;
-        xp = ovr15_apply_prime_req_xp(k, xp);
+        xp = combat_get_monster_xp(victim) * (u32)count;
+        xp = unit_apply_prime_req_xp(k, xp);
         k->xp += xp;
-        ovr41_level_up_unit(k);
+        combat_level_up_unit(k);
     }
 }
 
 /* Decrement the unit member count for display entity ent and flag combat dirty. */
-void ovr41_dec_unit_count(void *ent)
+void combat_dec_unit_count(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *u = e->unit;
@@ -99,23 +99,23 @@ void ovr41_dec_unit_count(void *ent)
 }
 
 /* Decrement member count only if entity is not paralyzed/stoned/charmed/turned. */
-void ovr41_dec_if_active(void *ent)
+void combat_dec_if_active(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     if ((e->status_flags & 0x0AE4U) == 0) {
-        ovr41_dec_unit_count(ent);
+        combat_dec_unit_count(ent);
     }
 }
 
 /* Increment the unit member count for display entity ent (e.g. uncharming). */
-void ovr41_inc_unit_count(void *ent)
+void combat_inc_unit_count(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     e->unit->count++;
 }
 
 /* Remove display entity ent_idx from g_entities[], fixing target indices & grid. */
-void ovr41_remove_entity(i16 ent_idx, i16 flag)
+void combat_remove_entity(i16 ent_idx, i16 flag)
 {
     DisplayEntity *e = &g_entities[ent_idx];
     Unit *u = e->unit;
@@ -123,7 +123,7 @@ void ovr41_remove_entity(i16 ent_idx, i16 flag)
     u8 still_present = 0;
     i16 i;
 
-    ovr12_clear_ent_from_grid((i16)(ent_idx + 1));
+    ent_clear_from_grid((i16)(ent_idx + 1));
 
     for (i = 0; i < (i16)g_entity_count; i++) {
         DisplayEntity *other = &g_entities[i];
@@ -150,30 +150,30 @@ void ovr41_remove_entity(i16 ent_idx, i16 flag)
         (u16)(g_map_seed_y - 2) <= (u16)u->x) {
         u->dest_x = u->home_x;
         u->dest_y = u->home_y;
-        ovr14_on_unit_exit_view(u, u->move_dir);
+        sim_on_unit_exit_view(u, u->move_dir);
     }
 }
 
 /* Return singular or plural class name string for party slot (0..4). */
-char *ovr41_party_class_name(u8 party, i16 singular)
+char *combat_party_class_name(u8 party, i16 singular)
 {
     u8 cls;
 
     if (g_party_exists[party] == -1) {
         return "";
     }
-    cls = (u8)g_temp_allocs[(u8)g_party_exists[party]]->char_class;
+    cls = (u8)g_regions[(u8)g_party_exists[party]]->char_class;
     return singular ? g_class_singular[cls] : g_class_plural[cls];
 }
 
 /* Return "is" for singular (count == 1) or "are" for plural. */
-char *ovr41_is_or_are(i16 count)
+char *combat_is_or_are(i16 count)
 {
     return (count == 1) ? "is" : "are";
 }
 
 /* Display party stance allocation summary in the bottom message bar. */
-void ovr41_update_party_ui(u8 party)
+void view_update_party_ui(u8 party)
 {
     char msg[120];
     u8 recruit;
@@ -194,21 +194,21 @@ void ovr41_update_party_ui(u8 party)
         }
     }
 
-    ovr14_get_stance_pcts(party, &build, &train, &recruit);
+    orders_get_stance_pcts(party, &build, &train, &recruit);
     msg_show(
         res_sprintf(
             msg,
             "The %d unit%s loyal to %s %s %d%% recruiting, %d%% training, and %d%% building.",
             (int)count,
-            ovr41_plural_s(count),
-            g_temp_allocs[(u8)reg_id]->name,
-            ovr41_is_or_are(count),
+            combat_plural_s(count),
+            g_regions[(u8)reg_id]->name,
+            combat_is_or_are(count),
             (int)recruit, (int)train, (int)build),
         g_screen_fb);
 }
 
 /* Debug overlay: draw ground and air entity collision grids into bottom lines. */
-void ovr41_debug_draw_grids(void)
+void combat_debug_draw_grids(void)
 {
     i16 r, c;
 
@@ -230,7 +230,7 @@ void ovr41_debug_draw_grids(void)
 
 /* Process an entity casualty: award XP to killer, transition state to dying/hurt,
  * notify casualty handler, and decrement unit count. */
-u8 ovr41_kill_entity(void *killer, void *victim)
+u8 combat_kill_entity(void *killer, void *victim)
 {
     DisplayEntity *v = (DisplayEntity *)victim;
     Unit *vu = v->unit;
@@ -243,7 +243,7 @@ u8 ovr41_kill_entity(void *killer, void *victim)
     if (killer != NULL) {
         DisplayEntity *k = (DisplayEntity *)killer;
         if (k->unit_def->side == k->side) {
-            ovr41_award_kill_xp(vu, 1, k->unit);
+            combat_award_kill_xp(vu, 1, k->unit);
         }
     }
 
@@ -261,38 +261,38 @@ u8 ovr41_kill_entity(void *killer, void *victim)
         v->frame_num = 0;
     }
 
-    ovr12_reset_ent_anim(v);
-    ovr25_on_unit_casualty(g_units[(u16)v->unit_idx].region_idx);
+    ent_reset_anim(v);
+    ai_on_unit_casualty(g_units[(u16)v->unit_idx].region_idx);
 
     if ((v->status_flags & 0x0AE4U) == 0) {
-        ovr41_dec_unit_count(v);
+        combat_dec_unit_count(v);
         return 1;
     }
     return 0;
 }
 
 /* Debug key (Alt+Y): petrify the first active on-screen entity. */
-void ovr41_debug_win(void)
+void combat_debug_petrify(void)
 {
     i16 i;
 
-    if (!g_world_flag_9096) {
+    if (!g_view_ents_synced) {
         return;
     }
     for (i = 0; i < (i16)g_entity_count; i++) {
         DisplayEntity *e = &g_entities[i];
         if ((e->status_flags & 0x0800U) == 0) {
-            ovr41_dec_if_active(e);
+            combat_dec_if_active(e);
             e->status_flags |= 0x0800U;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&e->x));
-            ovr14_on_entity_stoned();
+            sim_on_entity_stoned();
             return;
         }
     }
 }
 
 /* Blast spore / explosive death AoE (6d6 damage, save vs. death/breath for half). */
-void ovr41_blast_spore_aoe(i16 ent_idx)
+void combat_blast_spore_aoe(i16 ent_idx)
 {
     DisplayEntity *src = &g_entities[ent_idx];
     i16 i;
@@ -306,16 +306,16 @@ void ovr41_blast_spore_aoe(i16 ent_idx)
         DisplayEntity *dst = &g_entities[i];
         if (i != ent_idx && abs((int)src->x - (int)dst->x) < 50) {
             dmg = (i16)ovr21_roll_dice(6, 6);
-            if (ovr27_saving_throw(dst, 1)) {
+            if (spell_saving_throw(dst, 1)) {
                 dmg >>= 1;
             }
-            ovr41_apply_damage(src, dst, dmg);
+            combat_apply_damage(src, dst, dmg);
         }
     }
 }
 
 /* Position target entity relative to attacker during a lunge/knockback animation. */
-void ovr41_position_lunge(i16 ent_idx)
+void combat_position_lunge(i16 ent_idx)
 {
     DisplayEntity *src = &g_entities[ent_idx];
     DisplayEntity *tgt = &g_entities[src->target_idx];
@@ -340,9 +340,9 @@ void ovr41_position_lunge(i16 ent_idx)
 }
 
 /* Return 2d6 target number needed for a cleric to turn undead of rank undead_hd. */
-u8 ovr41_turn_undead_target(u8 undead_hd, u8 cleric_lv)
+u8 combat_turn_undead_target(u8 undead_hd, u8 cleric_lv)
 {
-    u8 rank = ovr12_cleric_turn_rank(cleric_lv);
+    u8 rank = ent_cleric_turn_rank(cleric_lv);
 
     if ((i16)undead_hd > (i16)rank + 2) return 13;
     if ((i16)undead_hd == (i16)rank + 2) return 11;
@@ -352,9 +352,9 @@ u8 ovr41_turn_undead_target(u8 undead_hd, u8 cleric_lv)
 }
 
 /* Roll total HD of undead affected by a successful Turn Undead attempt. */
-u8 ovr41_turn_undead_roll(u8 undead_hd, u8 cleric_lv)
+u8 combat_turn_undead_roll(u8 undead_hd, u8 cleric_lv)
 {
-    u8 rank = ovr12_cleric_turn_rank(cleric_lv);
+    u8 rank = ent_cleric_turn_rank(cleric_lv);
 
     if ((i16)rank + 1 >= (i16)undead_hd + 15) {
         return ovr21_roll_dice(4, 6);
@@ -366,15 +366,15 @@ u8 ovr41_turn_undead_roll(u8 undead_hd, u8 cleric_lv)
 }
 
 /* Return 1 if cleric destroys undead outright ("D" result on BECMI Turn table). */
-u8 ovr41_turn_undead_destroys(u8 undead_hd, u8 cleric_lv)
+u8 combat_turn_undead_destroys(u8 undead_hd, u8 cleric_lv)
 {
-    u8 rank = ovr12_cleric_turn_rank(cleric_lv);
+    u8 rank = ent_cleric_turn_rank(cleric_lv);
 
     return ((i16)rank + 1 >= (i16)undead_hd + 4) ? 1 : 0;
 }
 
 /* Execute a cleric's Turn Undead action if status bit 0x0002 is set. */
-u8 ovr41_try_turn_undead(void *ent)
+u8 combat_try_turn_undead(void *ent)
 {
     char title_buf[80];
     char msg_buf[80];
@@ -406,17 +406,17 @@ u8 ovr41_try_turn_undead(void *ent)
     }
 
     roll = ovr21_roll_dice(2, 6);
-    if (roll < ovr41_turn_undead_target(target_hd, e->unit->level)) {
+    if (roll < combat_turn_undead_target(target_hd, e->unit->level)) {
         msg_show_modal(
             res_sprintf(msg_buf, "%s fails to turn.",
-                               ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf))),
+                               unit_capitalize_temp(ent_format_unit_title(e, title_buf))),
             g_combat_msg_fb);
-        ovr12_reset_ent_anim(e);
+        ent_reset_anim(e);
         return 1;
     }
 
-    budget = (i16)ovr41_turn_undead_roll(target_hd, e->unit->level);
-    destroys = ovr41_turn_undead_destroys(target_hd, e->unit->level);
+    budget = (i16)combat_turn_undead_roll(target_hd, e->unit->level);
+    destroys = combat_turn_undead_destroys(target_hd, e->unit->level);
     turned_cnt = 0;
 
     for (i = 0; i < (i16)g_entity_count && budget != 0; i++) {
@@ -431,16 +431,16 @@ u8 ovr41_try_turn_undead(void *ent)
             members = ((cand->status_flags & 0x0AE4U) == 0) ? cand->unit->count : 1;
             while (members != 0 && budget != 0) {
                 if (!destroys) {
-                    ovr41_dec_if_active(cand);
+                    combat_dec_if_active(cand);
                     cand->dx = 0;
                     cand->dy = 0;
                     cand->status_flags |= 4U;
                     cand->state = 1;
                     cand->frame_num = 0;
                     cand->action_timer = 5;
-                    ovr12_reset_ent_anim(cand);
+                    ent_reset_anim(cand);
                 } else {
-                    ovr41_kill_entity(e, cand);
+                    combat_kill_entity(e, cand);
                 }
                 turned_cnt++;
                 if (budget < (i16)cand->unit->level) {
@@ -456,31 +456,31 @@ u8 ovr41_try_turn_undead(void *ent)
     if (turned_cnt == 0) {
         msg_show_modal(
             res_sprintf(msg_buf, "%s cannot turn.",
-                               ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf))),
+                               unit_capitalize_temp(ent_format_unit_title(e, title_buf))),
             g_combat_msg_fb);
     } else {
         if (destroys) {
             msg_show_modal(
                 res_sprintf(msg_buf, "%s destroys %d undead.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf)),
+                                   unit_capitalize_temp(ent_format_unit_title(e, title_buf)),
                                    (int)turned_cnt),
                 g_combat_msg_fb);
         } else {
             msg_show_modal(
                 res_sprintf(msg_buf, "%s turns %d undead.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf)),
+                                   unit_capitalize_temp(ent_format_unit_title(e, title_buf)),
                                    (int)turned_cnt),
                 g_combat_msg_fb);
         }
         audio_play_sfx_pan(0x3B, 0, (u16)audio_screen_x_to_pan(&e->x));
     }
 
-    ovr12_reset_ent_anim(e);
+    ent_reset_anim(e);
     return 1;
 }
 
 /* Debug key (Alt+B / Alt+F): cycle building ID on the current tile by step. */
-void ovr41_debug_add_gold(i16 step)
+void combat_debug_add_gold(i16 step)
 {
     char buf[81];
     u16 tile_idx;
@@ -500,7 +500,7 @@ void ovr41_debug_add_gold(i16 step)
 }
 
 /* Debug key (Alt+C): cycle unit/monster type IDs for units at the current tile. */
-void ovr41_debug_spawn_all(void)
+void combat_debug_spawn_all(void)
 {
     char buf[80];
     u16 i;
@@ -520,13 +520,13 @@ void ovr41_debug_spawn_all(void)
         }
     }
     g_msg_active = 0;
-    g_world_flag_9096 = 0;
-    ovr41_draw_sky(1);
+    g_view_ents_synced = 0;
+    view_rebuild_screen(1);
 }
 
 /* Full main-screen rebuild: stop music, reset noise/entities, render 3D/2D
  * viewports, redraw party names/slots/nav graph/right panel/pause button. */
-void ovr41_draw_sky(i16 play_sfx)
+void view_rebuild_screen(i16 play_sfx)
 {
     i16 i;
 
@@ -536,9 +536,9 @@ void ovr41_draw_sky(i16 play_sfx)
         audio_play_music(6, 0);
     }
 
-    ovr34_clear_command_mode();
-    g_map_overlay_mode = g_party_flag_9b;
-    if (!g_party_flag_9b && !ovr01_can_toggle_view()) {
+    cmd_clear_mode();
+    g_map_overlay_mode = g_view_2d_pref;
+    if (!g_view_2d_pref && !ovr01_can_toggle_view()) {
         g_map_overlay_mode = 1;
     }
 
@@ -551,7 +551,7 @@ void ovr41_draw_sky(i16 play_sfx)
 
     g_sub_err = 10;
     if (g_debug_flag) printf("%d \r", 10);
-    ovr15_clear_entities();
+    unit_clear_entities();
 
     g_sub_err = 11;
     if (g_debug_flag) printf("%d \r", 11);
@@ -559,7 +559,7 @@ void ovr41_draw_sky(i16 play_sfx)
 
     g_sub_err = 12;
     if (g_debug_flag) printf("%d \r", 12);
-    ovr14_draw_party_names();
+    orders_load_cur_tile();
 
     g_sub_err = 13;
     if (g_debug_flag) printf("%d \r", 13);
@@ -576,16 +576,16 @@ void ovr41_draw_sky(i16 play_sfx)
 
     g_sub_err = 15;
     if (g_debug_flag) printf("%d \r", 15);
-    ovr18_update_nav_nodes();
+    stronghold_update_nav_nodes();
 
     g_sub_err = 16;
     if (g_debug_flag) printf("%d \r", 16);
-    ovr41_init_nav_graph();
+    view_init_nav_graph();
 
     g_sub_err = 17;
     if (g_debug_flag) printf("%d \r", 17);
     if (!g_overview_unlocked) {
-        ovr41_disable_nav_node(8);
+        view_disable_nav_node(8);
     }
 
     g_sub_err = 18;
@@ -603,14 +603,14 @@ void ovr41_draw_sky(i16 play_sfx)
 }
 
 /* Refresh right-hand party panels, nav graph, and active party selection. */
-void ovr41_refresh_panels(void)
+void view_refresh_panels(void)
 {
     i16 i;
 
     sprite_init_noise();
     msg_reset_timer();
-    ovr15_clear_entities();
-    ovr14_draw_party_names();
+    unit_clear_entities();
+    orders_load_cur_tile();
     g_vga_fb = g_screen_fb;
 
     for (i = 0; i < 5; i++) {
@@ -618,10 +618,10 @@ void ovr41_refresh_panels(void)
         ovr01_draw_party_btn(i, g_screen_fb);
     }
 
-    ovr18_update_nav_nodes();
-    ovr41_init_nav_graph();
+    stronghold_update_nav_nodes();
+    view_init_nav_graph();
     if (!g_overview_unlocked) {
-        ovr41_disable_nav_node(8);
+        view_disable_nav_node(8);
     }
     g_active_party = g_saved_active_party;
     ovr01_redraw_panel();
@@ -629,7 +629,7 @@ void ovr41_refresh_panels(void)
 }
 
 /* Scroll camera North(0)/East(1)/South(2)/West(3) by normal or fast step. */
-void ovr41_scroll_map(i16 dir, i16 fast)
+void view_scroll_map(i16 dir, i16 fast)
 {
     u8 d = (u8)dir;
 
@@ -641,7 +641,7 @@ void ovr41_scroll_map(i16 dir, i16 fast)
             if (g_map_seed_x > 8) {
                 g_compass_dir = 0;
                 ovr01_redraw_panel();
-                ovr14_main_menu();
+                orders_flush_cur_tile();
                 g_map_seed_x = (i16)(g_map_seed_x - 8);
                 d = 0xFF;
             }
@@ -650,7 +650,7 @@ void ovr41_scroll_map(i16 dir, i16 fast)
             if (g_map_seed_y + 17 < 148) {
                 g_compass_dir = 2;
                 ovr01_redraw_panel();
-                ovr14_main_menu();
+                orders_flush_cur_tile();
                 g_map_seed_y = (i16)(g_map_seed_y + 16);
                 d = 0xFF;
             }
@@ -659,7 +659,7 @@ void ovr41_scroll_map(i16 dir, i16 fast)
             if (g_map_seed_x + 8 <= 57) {
                 g_compass_dir = 4;
                 ovr01_redraw_panel();
-                ovr14_main_menu();
+                orders_flush_cur_tile();
                 g_map_seed_x = (i16)(g_map_seed_x + 8);
                 d = 0xFF;
             }
@@ -668,7 +668,7 @@ void ovr41_scroll_map(i16 dir, i16 fast)
             if (g_map_seed_y - 17 >= 0) {
                 g_compass_dir = 6;
                 ovr01_redraw_panel();
-                ovr14_main_menu();
+                orders_flush_cur_tile();
                 g_map_seed_y = (i16)(g_map_seed_y - 16);
                 d = 0xFF;
             }
@@ -681,28 +681,28 @@ void ovr41_scroll_map(i16 dir, i16 fast)
         if (g_map_seed_x <= 1) return;
         g_compass_dir = 0;
         ovr01_redraw_panel();
-        ovr14_main_menu();
+        orders_flush_cur_tile();
         g_map_seed_x--;
         break;
     case 1:
         if (g_map_seed_y + 5 >= 148) return;
         g_compass_dir = 2;
         ovr01_redraw_panel();
-        ovr14_main_menu();
+        orders_flush_cur_tile();
         g_map_seed_y = (i16)(g_map_seed_y + 4);
         break;
     case 2:
         if (g_map_seed_x + 1 > 57) return;
         g_compass_dir = 4;
         ovr01_redraw_panel();
-        ovr14_main_menu();
+        orders_flush_cur_tile();
         g_map_seed_x++;
         break;
     case 3:
         if (g_map_seed_y - 6 < 0) return;
         g_compass_dir = 6;
         ovr01_redraw_panel();
-        ovr14_main_menu();
+        orders_flush_cur_tile();
         g_map_seed_y = (i16)(g_map_seed_y - 4);
         break;
     }
@@ -711,21 +711,21 @@ void ovr41_scroll_map(i16 dir, i16 fast)
         msg_show_vga("");
     }
     g_msg_active = 0;
-    g_world_flag_9096 = 0;
+    g_view_ents_synced = 0;
 
     g_sub_err = 0x33;
     if (g_debug_flag) printf("%d \r", 0x33);
-    ovr41_draw_sky(1);
+    view_rebuild_screen(1);
 
     g_sub_err = 0x35;
     if (g_debug_flag) printf("%d \r", 0x35);
 }
 
 /* Toggle between 3D isometric terrain view and 2D strategic map view. */
-void ovr41_toggle_view(void)
+void view_toggle(void)
 {
-    g_party_flag_9b = (u8)(!g_party_flag_9b);
-    g_map_overlay_mode = g_party_flag_9b;
+    g_view_2d_pref = (u8)(!g_view_2d_pref);
+    g_map_overlay_mode = g_view_2d_pref;
     ovr28_toggle_view_btn();
 
     if (!ovr01_can_toggle_view()) {
@@ -733,7 +733,7 @@ void ovr41_toggle_view(void)
         msg_show_vga("You cannot see the terrain here.");
         audio_stop_all();
     } else {
-        ovr15_clear_entities();
+        unit_clear_entities();
         render3d_redraw_scene_raw();
         if (g_map_overlay_mode) {
             audio_stop_all();
@@ -744,12 +744,12 @@ void ovr41_toggle_view(void)
 }
 
 /* Restore saved party selection, redraw screen/panel/sparkle, and reset sim timer. */
-void ovr41_redraw_all(void)
+void view_redraw_all(void)
 {
     ovr01_clear_sparkle();
     g_active_party = g_saved_active_party;
     g_party_mode = g_saved_party_mode;
-    ovr41_draw_sky(0);
+    view_rebuild_screen(0);
 
     if (g_active_party > 5) {
         g_active_party = 5;
@@ -770,7 +770,7 @@ void ovr41_redraw_all(void)
 }
 
 /* Open the bottom-left main menu dialog with button press/release animation. */
-void ovr41_refresh_hud(void)
+void view_refresh_hud(void)
 {
     ovr01_clear_card_bg();
     audio_stop_all();
@@ -785,11 +785,11 @@ void ovr41_refresh_hud(void)
     sprite_blit_rle(g_res_hud_buttons[6], 0xE249U, g_screen_fb);
     plat_video_present();
 
-    ovr41_redraw_all();
+    view_redraw_all();
 }
 
 /* Reset the 12-node keyboard focus navigation graph (right/left/down/up). */
-void ovr41_init_nav_graph(void)
+void view_init_nav_graph(void)
 {
     memcpy(g_nav_right, s_nav_right_init, 12);
     memcpy(g_nav_left,  s_nav_left_init,  12);
@@ -798,7 +798,7 @@ void ovr41_init_nav_graph(void)
 }
 
 /* Bypass a disabled UI node in the 12-node keyboard focus navigation graph. */
-void ovr41_disable_nav_node(i16 node)
+void view_disable_nav_node(i16 node)
 {
     i16 i;
 
@@ -822,7 +822,7 @@ void ovr41_disable_nav_node(i16 node)
 }
 
 /* Redraw a party's priority slider & mini bar while protecting the mouse cursor. */
-void ovr41_redraw_party_slider(i16 party)
+void view_redraw_party_slider(i16 party)
 {
     u8 need_hide = (u8)(g_cursor_busy == 0);
 
@@ -842,7 +842,7 @@ void ovr41_redraw_party_slider(i16 party)
 
 /* Apply damage from atk to def, checking paralysis, petrification, hit SFX,
  * uncharming on hit, and death. Returns 1 if def died, 0 otherwise. */
-u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
+u8 combat_apply_damage(void *atk, void *def, i16 dmg)
 {
     char atk_title[80];
     char def_title[80];
@@ -861,36 +861,36 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
         d->action_timer = 6;
         d->state = 1;
         d->frame_num = 0;
-        ovr12_reset_ent_anim(d);
+        ent_reset_anim(d);
 
         /* Paralysis touch */
         if (d->is_flying == 0 && (d->status_flags & 0x0200U) == 0 &&
             (ad->flags1 & 0x0040U) != 0) {
             msg_show_modal(
                 res_sprintf(msg, "%s is paralyzed by %s.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title)),
-                                   ovr12_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(d, def_title)),
+                                   ent_format_unit_title(a, atk_title)),
                 g_combat_msg_fb);
             audio_play_sfx_pan(3, 0, (u16)audio_screen_x_to_pan(&d->x));
-            ovr41_dec_if_active(d);
+            combat_dec_if_active(d);
             d->status_flags |= 0x0200U;
-            ovr14_refresh_bottom_bar();
+            sim_refresh_bottom_bar();
             return killed;
         }
 
         /* Petrification gaze/touch */
         if (d->is_flying == 0 && (d->status_flags & 0x0800U) == 0 &&
             (ad->flags3 & 0x0100U) != 0 &&
-            !ovr27_saving_throw(d, 2)) {
+            !spell_saving_throw(d, 2)) {
             msg_show_modal(
                 res_sprintf(msg, "%s is stoned by %s.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title)),
-                                   ovr12_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(d, def_title)),
+                                   ent_format_unit_title(a, atk_title)),
                 g_combat_msg_fb);
             d->status_flags |= 0x0800U;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&d->x));
-            ovr41_dec_if_active(d);
-            ovr14_refresh_bottom_bar();
+            combat_dec_if_active(d);
+            sim_refresh_bottom_bar();
             return killed;
         }
 
@@ -918,11 +918,11 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
             a->status_flags &= (u16)~0x0020U;
             msg_show_modal(
                 res_sprintf(msg, "%s is no longer charmed.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title))),
+                                   unit_capitalize_temp(ent_format_unit_title(d, def_title))),
                 g_combat_msg_fb);
             a->side = ad->side;
-            ovr41_inc_unit_count(a);
-            ovr14_refresh_bottom_bar();
+            combat_inc_unit_count(a);
+            sim_refresh_bottom_bar();
         }
     } else {
         if (dd->death_snd == -1) {
@@ -930,16 +930,16 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
         } else {
             audio_play_sfx_pan((u8)dd->death_snd, 0, (u16)audio_screen_x_to_pan(&d->x));
         }
-        ovr41_kill_entity(a, d);
+        combat_kill_entity(a, d);
         killed = 1;
     }
 
-    ovr14_refresh_bottom_bar();
+    sim_refresh_bottom_bar();
     return killed;
 }
 
 /* Cast a cleric Cure spell on target_idx scaled by caster's level. */
-void ovr41_cast_cure_spell(void *caster, i16 target_idx)
+void combat_cast_cure_spell(void *caster, i16 target_idx)
 {
     char target_title[80];
     char caster_title[80];
@@ -999,16 +999,16 @@ void ovr41_cast_cure_spell(void *caster, i16 target_idx)
     msg_show_modal(
         res_sprintf(msg,
                            "%s casts %s on %s to heal %d hitpoint%s for a total of %d hitpoint%s.",
-                           ovr15_capitalize_temp(ovr12_format_unit_title(c, caster_title)),
+                           unit_capitalize_temp(ent_format_unit_title(c, caster_title)),
                            s_cure_names[tier],
-                           ovr12_format_unit_title(tgt, target_title),
-                           (int)healed, ovr41_plural_s(healed),
-                           (int)tgt->cur_hp, ovr41_plural_s((i16)tgt->cur_hp)),
+                           ent_format_unit_title(tgt, target_title),
+                           (int)healed, combat_plural_s(healed),
+                           (int)tgt->cur_hp, combat_plural_s((i16)tgt->cur_hp)),
         g_combat_msg_fb);
 }
 
 /* Resolve a melee, missile, breath, spell, poison, disease, or energy-drain attack. */
-void ovr41_resolve_attack(void *atk, i16 target_idx)
+void combat_resolve_attack(void *atk, i16 target_idx)
 {
     char tgt_title[80];
     char atk_title[80];
@@ -1020,7 +1020,7 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     i16 dmg;
     u8 killed;
 
-    if (ovr41_try_turn_undead(a)) {
+    if (combat_try_turn_undead(a)) {
         return;
     }
     if (target_idx < 0 || target_idx >= (i16)g_entity_count) {
@@ -1034,12 +1034,12 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     }
 
     if ((a->status_flags & 8U) != 0) {
-        ovr41_cast_cure_spell(a, target_idx);
+        combat_cast_cure_spell(a, target_idx);
         return;
     }
 
     if (a->spell_id != 0) {
-        ovr27_resolve_spell_hit(a, target_idx);
+        spell_resolve_hit(a, target_idx);
         return;
     }
 
@@ -1049,34 +1049,34 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     /* Breath weapon vs. normal weapon damage roll */
     if (a->atk_mode == 4 && (ad->flags2 & 0x0200U) != 0) {
         dmg = (i16)a->cur_hp;
-        if (ovr27_save_vs_breath(t)) {
+        if (spell_save_vs_breath(t)) {
             dmg >>= 1;
         }
     } else {
         dmg = (i16)((i16)ovr21_roll_dice((i16)ad->dmg_dice_num, (i16)ad->dmg_dice_sides) +
-                    (i16)ad->dmg_bonus + (i16)ovr12_get_weapon_bonus(a));
+                    (i16)ad->dmg_bonus + (i16)ent_get_weapon_bonus(a));
     }
 
     if (dmg != 0 && (ad->flags3 & 8U) != 0) {
-        dmg = (i16)(dmg + (i16)ovr12_get_stat_mod(a->unit->region_idx, 0));
+        dmg = (i16)(dmg + (i16)ent_get_stat_mod(a->unit->region_idx, 0));
         if (dmg < 1) {
             dmg = 1;
         }
     }
 
     /* Immunity checks: non-magical, < +2 magical, missile immunity */
-    if ((td->flags2 & 8U) != 0 && ovr12_get_weapon_bonus(a) <= 0) {
+    if ((td->flags2 & 8U) != 0 && ent_get_weapon_bonus(a) <= 0) {
         msg_show_modal(
             res_sprintf(msg, "%s takes no damage from non-magical weapons.",
-                               ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
+                               unit_capitalize_temp(ent_format_unit_title(t, atk_title))),
             g_combat_msg_fb);
         audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
     }
-    if ((td->flags3 & 0x0040U) != 0 && ovr12_get_weapon_bonus(a) <= 1) {
+    if ((td->flags3 & 0x0040U) != 0 && ent_get_weapon_bonus(a) <= 1) {
         msg_show_modal(
             res_sprintf(msg, "%s takes no damage from less than +2 weapons.",
-                               ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
+                               unit_capitalize_temp(ent_format_unit_title(t, atk_title))),
             g_combat_msg_fb);
         audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
@@ -1084,35 +1084,35 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     if ((td->flags2 & 0x0010U) != 0 && a->atk_mode == 2) {
         msg_show_modal(
             res_sprintf(msg, "%s takes no damage from missile attacks.",
-                               ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
+                               unit_capitalize_temp(ent_format_unit_title(t, atk_title))),
             g_combat_msg_fb);
         audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
     }
 
-    killed = ovr41_apply_damage(a, t, dmg);
+    killed = combat_apply_damage(a, t, dmg);
 
     /* Poison */
     if (!killed && a->atk_mode == 0 && (ad->flags2 & 2U) != 0) {
-        if (!ovr27_saving_throw(t, 0)) {
+        if (!spell_saving_throw(t, 0)) {
             msg_show_modal(
                 res_sprintf(msg, "%s poisons %s.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
-                                   ovr12_format_unit_title(t, tgt_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(a, atk_title)),
+                                   ent_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
             audio_play_sfx_pan(0x55, 0, (u16)audio_screen_x_to_pan(&a->x));
-            ovr41_kill_entity(a, t);
+            combat_kill_entity(a, t);
             killed = 1;
         }
     }
 
     /* Blast spore disease */
     if (!killed && (ad->flags2 & 4U) != 0) {
-        if (!ovr27_saving_throw(t, 0) && (t->unit->status_flags & 1U) == 0) {
+        if (!spell_saving_throw(t, 0) && (t->unit->status_flags & 1U) == 0) {
             msg_show_modal(
                 res_sprintf(msg, "%s infects %s with blast spore disease.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
-                                   ovr12_format_unit_title(t, tgt_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(a, atk_title)),
+                                   ent_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
             audio_play_sfx_pan(5, 0, (u16)audio_screen_x_to_pan(&t->x));
             t->unit->status_flags |= 1U;
@@ -1122,17 +1122,17 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     /* Single energy drain */
     if (!killed && (ad->flags2 & 0x0400U) != 0 &&
         res_rand_range((i16)a->unit->count) == 0) {
-        if (ovr27_drain_levels(a, t, 1)) {
+        if (spell_drain_levels(a, t, 1)) {
             msg_show_modal(
                 res_sprintf(msg, "%s drains all energy from %s.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
-                                   ovr12_format_unit_title(t, tgt_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(a, atk_title)),
+                                   ent_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
         } else {
             msg_show_modal(
                 res_sprintf(msg, "%s drains a level from %s.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
-                                   ovr12_format_unit_title(t, tgt_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(a, atk_title)),
+                                   ent_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
         }
     }
@@ -1140,43 +1140,43 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     /* Double energy drain */
     if (!killed && (ad->flags2 & 0x0800U) != 0 &&
         res_rand_range((i16)a->unit->count) == 0) {
-        if (ovr27_drain_levels(a, t, 2)) {
+        if (spell_drain_levels(a, t, 2)) {
             msg_show_modal(
                 res_sprintf(msg, "%s drains all energy from %s.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
-                                   ovr12_format_unit_title(t, tgt_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(a, atk_title)),
+                                   ent_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
         } else {
             msg_show_modal(
                 res_sprintf(msg, "%s drains two levels from %s.",
-                                   ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
-                                   ovr12_format_unit_title(t, tgt_title)),
+                                   unit_capitalize_temp(ent_format_unit_title(a, atk_title)),
+                                   ent_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
         }
     }
 }
 
 /* Resolve an entity's attack and transition it out of the attack state. */
-void ovr41_finish_attack(void *atk, i16 target_idx)
+void combat_finish_attack(void *atk, i16 target_idx)
 {
-    ovr41_resolve_attack(atk, target_idx);
-    ovr12_end_ent_attack(atk);
+    combat_resolve_attack(atk, target_idx);
+    ent_end_attack(atk);
 }
 
 /* Debug key (Alt+Z): kill all hostile (side != 0) entities on screen. */
-void ovr41_debug_reveal_map(void)
+void view_debug_reveal_map(void)
 {
     i16 i;
 
     for (i = 0; i < (i16)g_entity_count; i++) {
         if (g_entities[i].side != 0) {
-            ovr41_kill_entity(NULL, &g_entities[i]);
+            combat_kill_entity(NULL, &g_entities[i]);
         }
     }
 }
 
 /* Return XP value for defeating a single member of unit. */
-u32 ovr41_get_monster_xp(void *unit)
+u32 combat_get_monster_xp(void *unit)
 {
     Unit *u = (Unit *)unit;
     u8 uid = u->unit_type;

@@ -23,8 +23,8 @@ extern u8       g_sparkle_frame;       /* DGROUP 0x015f */
 extern u8       g_in_tick_anim;        /* DGROUP 0x0160 */
 extern u8       g_pass_time_flag;      /* DGROUP 0x0161 */
 extern u8       g_debug_level_up;      /* DGROUP 0x0163 */
-extern u8       g_debug_flag_164;      /* DGROUP 0x0164 */
-extern u8       g_debug_flag_165;      /* DGROUP 0x0165 */
+extern u8       g_debug_kill_enemy;      /* DGROUP 0x0164 */
+extern u8       g_debug_kill_player;      /* DGROUP 0x0165 */
 extern u8       g_force_season_flag;   /* DGROUP 0x0166 */
 extern i16      g_promo_reentry;       /* DGROUP 0x0167 */
 extern u8       g_font_mode;           /* DGROUP 0x02f2 */
@@ -96,8 +96,8 @@ extern u8       g_sun_anim_suppress;     /* DGROUP 0x0845 */
 extern i8       g_bldg_filter_type;    /* DGROUP 0x0862 */
 extern i8       g_bldg_filter_reg;     /* DGROUP 0x0863 */
 extern TileOrderRec g_default_stance;    /* DGROUP 0x086e */
-extern u16      g_seg11_count;         /* DGROUP 0x0881 */
-extern u16      g_seg11_cur_idx;       /* DGROUP 0x0883 */
+extern u16      g_tile_order_count;         /* DGROUP 0x0881 */
+extern u16      g_tile_order_cur_idx;       /* DGROUP 0x0883 */
 extern i8       g_dir_dx[4];           /* DGROUP 0x0885 */
 extern i8       g_dir_dy[4];           /* DGROUP 0x0889 */
 extern void    *g_capitalize_buf;       /* DGROUP 0x1d05 */
@@ -116,7 +116,7 @@ extern u32      g_dat_entry_count;     /* number of parsed entries in STRONG.DAT
 extern u8       g_force_exit_card;     /* DGROUP 0x4926 */
 extern char    *g_align_names[3];      /* DGROUP 0x4927 */
 extern char    *g_castle_titles[10][2]; /* DGROUP 0x4955 */
-extern u32      g_state_4a12;          /* DGROUP 0x4a12..0x4a15 */
+extern u32      g_lord_roll_seed;          /* DGROUP 0x4a12..0x4a15 */
 extern u8       g_unit_lvl_min[12];    /* DGROUP 0x4aee */
 extern u8       g_unit_lvl_max[12];    /* DGROUP 0x4afa */
 extern i8       g_unit_filter_mode;    /* DGROUP 0x4b6d */
@@ -133,8 +133,8 @@ extern i16      g_spawn_y;             /* DGROUP 0x5df4 */
 extern i16      g_spawn_x;             /* DGROUP 0x5df6 */
 extern u8       g_units_dirty;         /* DGROUP 0x648e */
 extern u8       g_cur_season;          /* DGROUP 0x693a */
-extern u16      g_state_6a86;          /* DGROUP 0x6a86 */
-extern u16      g_state_6a88;          /* DGROUP 0x6a88 */
+extern u16      g_enemies_defeated;          /* DGROUP 0x6a86 */
+extern u16      g_victory_recorded;          /* DGROUP 0x6a88 */
 extern u8       g_suppress_msgs;       /* DGROUP 0x7144 */
 extern u8       g_last_build_reg;      /* DGROUP 0x74ac */
 extern u8       g_cursor_drawn;        /* DGROUP 0x78e0 */
@@ -164,14 +164,14 @@ extern u32      g_last_anim_tick;      /* DGROUP 0x8986 */
 extern u32      g_msg_start_tick;      /* DGROUP 0x898a */
 extern i16      g_sub_err;             /* DGROUP 0x898e */
 extern u8       g_hud_dirty;           /* DGROUP 0x8990 */
-extern i32      g_state_8991;          /* DGROUP 0x8991..0x8994 (common fund) */
+extern i32      g_common_fund;          /* DGROUP 0x8991..0x8994 (common fund) */
 extern TileDef *g_tile_defs;           /* DGROUP 0x8995 */
 extern u16      g_tile_def_count;      /* DGROUP 0x8999 */
 extern i16      g_map_seed_x;          /* DGROUP 0x899d */
 extern i16      g_map_seed_y;          /* DGROUP 0x899f */
 extern u8       g_pal_hdr[8];          /* DGROUP 0x89a1 */
 extern DatEntry *g_res_hud_buttons[9];        /* DGROUP 0x89a9 */
-extern u8       g_party_flag_9b;       /* DGROUP 0x899b */
+extern u8       g_view_2d_pref;       /* DGROUP 0x899b */
 extern u8       g_map_overlay_mode;    /* DGROUP 0x899c */
 extern void    *g_backdrop_sprite;     /* DGROUP 0x89cd */
 extern void    *g_portrait_sprites[8]; /* DGROUP 0x89d1 */
@@ -255,11 +255,11 @@ extern void    *g_res_sun_anim_frames[6];  /* DGROUP 0x901b */
 extern void    *g_res_hourglass_frames[12]; /* DGROUP 0x9033 */
 extern u16      g_path_fail_cnt;       /* DGROUP 0x9063 */
 extern u16      g_path_req_cnt;        /* DGROUP 0x9065 */
-extern u16      g_world_state_9067;    /* DGROUP 0x9067 */
-extern u32      g_world_state_9069;    /* DGROUP 0x9069..0x906c */
-extern u8       g_world_state_906d;    /* DGROUP 0x906d */
-extern u8       g_world_state_906e;    /* DGROUP 0x906e */
-extern u8       g_world_state_906f;    /* DGROUP 0x906f */
+extern u16      g_game_day;    /* DGROUP 0x9067 */
+extern u32      g_sim_tick_count;    /* DGROUP 0x9069..0x906c */
+extern u8       g_econ_tick_timer;    /* DGROUP 0x906d */
+extern u8       g_season_tick_timer;    /* DGROUP 0x906e */
+extern u8       g_ai_tick_timer;    /* DGROUP 0x906f */
 extern u32      g_sim_last_tick;       /* DGROUP 0x9070 */
 extern TileOrderRec g_cur_stance;      /* DGROUP 0x9074..0x9086 (19-byte tile order block) */
 #define g_cur_stance_x   (g_cur_stance.x)
@@ -271,9 +271,9 @@ extern u16       g_anim_table_count;   /* DGROUP 0x9088 */
 extern AnimTable *g_anim_tables;       /* DGROUP 0x908a */
 extern Unit     *g_units;              /* DGROUP 0x908e */
 extern AnimTable *g_fx_anim_table;     /* DGROUP 0x9092 */
-extern u8        g_world_flag_9096;    /* DGROUP 0x9096 */
+extern u8        g_view_ents_synced;    /* DGROUP 0x9096 */
 extern u16       g_unit_count;         /* DGROUP 0x9097 */
-extern u8        g_world_flag_909b;    /* DGROUP 0x909b */
+extern u8        g_game_unsaved;    /* DGROUP 0x909b */
 extern u8        g_input_cancelled;    /* DGROUP 0x909c */
 extern u8        g_difficulty;         /* DGROUP 0x909d */
 extern u8        g_world_id;           /* DGROUP 0x909e */
@@ -294,10 +294,10 @@ extern DatEntry *g_pal_entry;          /* DGROUP 0x90d0 */
 extern i16       g_saved_map_x;        /* DGROUP 0x90d8 */
 extern i16       g_saved_map_y;        /* DGROUP 0x90da */
 extern i8        g_party_exists[5];    /* DGROUP 0x90de */
-extern u8        g_world_flag_90e3;    /* DGROUP 0x90e3 */
-extern u8        g_world_flag_90e4;    /* DGROUP 0x90e4 */
-extern u8        g_world_flag_90e5;    /* DGROUP 0x90e5 */
-extern u8        g_temp_alloc_count;   /* DGROUP 0x90e6 */
+extern u8        g_max_party_members;    /* DGROUP 0x90e3 */
+extern u8        g_pending_place_reg;    /* DGROUP 0x90e4 */
+extern u8        g_player_party_count;    /* DGROUP 0x90e5 */
+extern u8        g_region_count;   /* DGROUP 0x90e6 */
 extern u8        g_has_xp_bldg;        /* DGROUP 0x90e8 */
 extern u8        g_view_build_cont[4]; /* DGROUP 0x90ea */
 extern DatEntry *g_res_worker_dig[5];   /* DGROUP 0x90ee */
@@ -308,14 +308,14 @@ extern DatEntry *g_res_worker_hammer[17];  /* DGROUP 0x915a */
 extern DatEntry *g_res_worker_walk[14];  /* DGROUP 0x919e */
 extern u8        g_scaffold_anim_active;   /* DGROUP 0x91d6 */
 extern i16       g_view_build_slots[4];/* DGROUP 0x91d7 */
-extern u16       g_world_flag_91df;    /* DGROUP 0x91df */
-extern u16       g_world_state_91e2;   /* DGROUP 0x91e2 */
-extern u16       g_world_state_91e4;   /* DGROUP 0x91e4 */
-extern u16       g_world_state_91e6;   /* DGROUP 0x91e6 */
+extern u16       g_build_queue_count;    /* DGROUP 0x91df */
+extern u16       g_events_dirty;   /* DGROUP 0x91e2 */
+extern u16       g_game_year;   /* DGROUP 0x91e4 */
+extern u16       g_monster_threat;   /* DGROUP 0x91e6 */
 extern void     *g_map_extra;          /* DGROUP 0x91e8 */
 extern DatEntry *g_res_spell_bolts[4];   /* DGROUP 0x91ec */
 extern u8        g_dialog_cancelled;   /* DGROUP 0x91fc */
-extern u8        g_world_flag_9210;    /* DGROUP 0x9210 */
+extern u8        g_enemy_wave;    /* DGROUP 0x9210 */
 extern char      g_orig_cwd[80];       /* DGROUP 0x9212 */
 extern u8        g_slot_frame[4];      /* DGROUP 0x91fe..0x9201 */
 extern u8        g_anim_dirty;         /* DGROUP 0x9202 */
@@ -323,12 +323,12 @@ extern void    **g_anim_ptrs[3];       /* DGROUP 0x9203 */
 extern void     *g_glyph_7f_sprite;    /* DGROUP 0x9268 */
 extern DatEntry *g_res_dialog_btns[7];        /* DGROUP 0x926c */
 extern DatEntry *g_res_talkwin_parts[3];        /* DGROUP 0x929c */
-extern u16       g_world_arr_92bc[5];  /* DGROUP 0x92bc */
-extern u16       g_world_state_92c6;   /* DGROUP 0x92c6 */
-extern u16       g_world_state_92c8;   /* DGROUP 0x92c8 */
-extern u16       g_world_state_92ca;   /* DGROUP 0x92ca */
-extern u8        g_world_state_92cc;   /* DGROUP 0x92cc */
-extern u8        g_world_arr_92cd[2];  /* DGROUP 0x92cd */
+extern u16       g_outpost_objs[5];  /* DGROUP 0x92bc */
+extern u16       g_outpost_count;   /* DGROUP 0x92c6 */
+extern u16       g_season_day;   /* DGROUP 0x92c8 */
+extern u16       g_player_bldg_count;   /* DGROUP 0x92ca */
+extern u8        g_growth_promotions;   /* DGROUP 0x92cc */
+extern u8        g_enemy_tier_defeated[2];  /* DGROUP 0x92cd */
 extern DatEntry *g_scene_sprites[31];  /* DGROUP 0x92d0 */
 extern DatEntry *g_res_title_screens[5];        /* DGROUP 0x9358 */
 extern DatEntry *g_res_ssi_logo;           /* DGROUP 0x9374 */
@@ -352,7 +352,7 @@ extern void           *g_snd_entries[138];            /* seg[9] */
 extern DisplayEntity   g_entities[24];                /* seg[10] */
 extern u8              g_ent_grid_air[10][105];       /* seg[10] */
 extern u8              g_ent_grid_gnd[10][105];       /* seg[10] */
-extern TileOrderRec    g_seg11_items[300];            /* seg[11] */
+extern TileOrderRec    g_tile_orders[300];            /* seg[11] */
 extern AnimSpec        g_fx_anims[9];                 /* seg[12] */
 extern BldgDef         g_bldg_defs[248];              /* seg[12] */
 extern UnitDef         g_unit_defs[42];               /* seg[12] */
@@ -366,7 +366,7 @@ extern u32             g_file_sizes[544];             /* seg[13] */
 extern u32             g_file_pos[544];               /* seg[13] */
 extern u32             g_file_aux[544];               /* seg[13] */
 extern int             g_file_handles[544];           /* seg[13] */
-extern Region         *g_temp_allocs[80];             /* seg[14] */
+extern Region         *g_regions[80];             /* seg[14] */
 extern i16             g_snd_file_ids[138];           /* seg[15] */
 extern i16             g_snd_is_voc[138];             /* seg[15] */
 extern u32             g_xp_tables[7][37];            /* seg[16] */

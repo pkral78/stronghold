@@ -27,7 +27,7 @@ void ovr28_step_time(i16 steps)
 void ovr28_clear_menu_bar(void)
 {
     if (!g_card_mode) {
-        ovr18_draw_msg_frame();
+        stronghold_draw_msg_frame();
         sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present();
     }
@@ -37,7 +37,7 @@ void ovr28_clear_menu_bar(void)
 void ovr28_update_pause_btn(void)
 {
     g_vga_fb = g_screen_fb;
-    if (!g_paused || (ovr15_battle_active() && !g_map_overlay_mode)) {
+    if (!g_paused || (unit_battle_active() && !g_map_overlay_mode)) {
         sprite_blit(g_res_dialog_btns[0], 0xEB, 0x74, &g_screen_rect, 16, 0);
         g_text_x = 0xF0;
         g_text_y = 0x76;
@@ -81,7 +81,7 @@ void ovr28_redraw_world(void)
     char fit_buf[128];
     char line_buf[128];
 
-    ovr18_draw_msg_frame();
+    stronghold_draw_msg_frame();
     sprite_blit_clipped(g_backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
     if (!g_suppress_msgs) {
         sprite_blit_rle(g_res_panel_bgs[0], 0x8FA4U, g_screen_fb);
@@ -91,7 +91,7 @@ void ovr28_redraw_world(void)
             if (g_party_exists[i] != -1) {
                 g_text_x = 0xEA;
                 g_text_y = (u16)(i * 13 + 0x87);
-                cls = (u8)g_temp_allocs[(u8)g_party_exists[i]]->char_class;
+                cls = (u8)g_regions[(u8)g_party_exists[i]]->char_class;
                 if (cls == 0xFFU) {
                     cls_ch = 'F';
                 } else {
@@ -103,7 +103,7 @@ void ovr28_redraw_world(void)
                         "%s-%c",
                         ovr45_fit_text(
                             fit_buf,
-                            g_temp_allocs[(u8)g_party_exists[i]]->name,
+                            g_regions[(u8)g_party_exists[i]]->name,
                             g_font,
                             0x2A,
                             3
@@ -126,7 +126,7 @@ void ovr28_redraw_world(void)
 /* Toggles game pause state (disallowed during active 3D battle). */
 void ovr28_toggle_pause(void)
 {
-    if (!ovr15_battle_active() || g_map_overlay_mode) {
+    if (!unit_battle_active() || g_map_overlay_mode) {
         g_paused = (u8)(!g_paused);
         if (g_paused) {
             msg_show(
@@ -210,7 +210,7 @@ void ovr28_draw_gold_box(u8 reg_idx)
     g_text_y = 0x9C;
     font_draw_line("Gold", g_font, 0x13F, 0xED);
 
-    gold = (u32)g_temp_allocs[reg_idx]->gold;
+    gold = (u32)g_regions[reg_idx]->gold;
     ovr21_fmt_commas(buf, gold);
     g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)g_font) >> 1));
     g_text_y = 0xA7;

@@ -65,7 +65,7 @@ void manifest_init_dat(char pack_mode)
     i16 k;
 
     sprite_anim_init();
-    ovr15_alloc_anim_tables();
+    unit_alloc_anim_tables();
     res_reset_file_sizes();
 
     memset(g_bldg_sprites_a, 0, sizeof(g_bldg_sprites_a));

@@ -163,7 +163,7 @@ u8 ovr16_hit_test_dialog(char **items, i16 count, i16 offset)
 /* Restores the message frame and clears the dialog viewport. */
 void ovr16_clear_dialog(void)
 {
-    ovr18_draw_msg_frame();
+    stronghold_draw_msg_frame();
     sprite_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
     plat_video_present();
 }
@@ -684,7 +684,7 @@ void ovr16_run_menu_dialog(void)
         case 1: /* New Game */
             ovr16_clear_dialog();
             confirmed = 0;
-            if (g_game_in_progress && g_world_flag_909b) {
+            if (g_game_in_progress && g_game_unsaved) {
                 if (ovr16_run_dialog_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                     confirmed = 1;
                 }
@@ -693,7 +693,7 @@ void ovr16_run_menu_dialog(void)
             }
             ovr16_clear_dialog();
             if (confirmed) {
-                ovr09_check_manual();
+                app_check_manual();
                 ovr16_new_world_dialog();
             }
             break;
@@ -741,7 +741,7 @@ void ovr16_run_menu_dialog(void)
 
                 if (save_list[slot - 1] != NULL) {
                     if (save_write_slot(slot)) {
-                        g_world_flag_909b = 0;
+                        g_game_unsaved = 0;
                     } else {
                         save_list[slot - 1] = NULL;
                     }
@@ -768,7 +768,7 @@ void ovr16_run_menu_dialog(void)
             ovr16_clear_msg_bar();
             if (slot != 0) {
                 confirmed = 0;
-                if (g_game_in_progress && g_world_flag_909b) {
+                if (g_game_in_progress && g_game_unsaved) {
                     ovr16_clear_dialog();
                     if (ovr16_run_dialog_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                         confirmed = 1;
@@ -779,7 +779,7 @@ void ovr16_run_menu_dialog(void)
                 ovr16_clear_dialog();
                 if (confirmed) {
                     save_load_slot(slot);
-                    g_world_flag_909b = 0;
+                    g_game_unsaved = 0;
                 }
             }
             ovr16_clear_dialog();
@@ -927,7 +927,7 @@ void ovr16_new_world_dialog(void)
     g_difficulty = choice;
     g_world_id = world_idx;
     msg_show_vga("Resetting game...");
-    ovr09_new_game_world();
+    world_new_game();
     msg_show_vga("New world complete.");
 }
 

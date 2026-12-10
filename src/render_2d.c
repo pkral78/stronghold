@@ -30,7 +30,7 @@ void render2d_tick_fx(void)
     u8 pal_eb[2][3] = { { 0x3F, 0x28, 0x00 }, { 0x3F, 0x30, 0x00 } };
     RectBuf sun_rect = { 0x00D3, 0x00AF, 0x00DF, 0x00B2, g_screen_fb };
 
-    if (ovr14_elapsed_ticks(g_pal_cycle_tick) >= 9UL) {
+    if (sim_elapsed_ticks(g_pal_cycle_tick) >= 9UL) {
         g_pal_cycle_tick = plat_ticks();
         g_pal_cycle_toggle = (u8)(!g_pal_cycle_toggle);
         gfx_set_palette_range(pal_ef[g_pal_cycle_toggle], 0xEF, 1);
@@ -39,7 +39,7 @@ void render2d_tick_fx(void)
     }
 
     if (g_sun_anim_suppress == 0 && g_paused == 0 && g_bottom_bar_mode == 1 &&
-        ovr14_elapsed_ticks(g_sun_anim_tick) >= 4UL) {
+        sim_elapsed_ticks(g_sun_anim_tick) >= 4UL) {
         cursor_hide(&sun_rect);
         render2d_step_sun_anim();
         cursor_show(&sun_rect);
@@ -173,8 +173,8 @@ void minimap_draw_castles(void)
     Region *reg;
 
     player_reg = ovr21_find_player_region();
-    for (i = 0; i < g_temp_alloc_count; i++) {
-        reg = g_temp_allocs[i];
+    for (i = 0; i < g_region_count; i++) {
+        reg = g_regions[i];
         if (reg->is_active != 0) {
             cx = reg->castle_x;
             cy = reg->castle_y;
@@ -451,8 +451,8 @@ void render2d_draw_overview_castles(void)
     }
 
     player_reg = ovr21_find_player_region();
-    for (i = 0; i < g_temp_alloc_count; i++) {
-        reg = g_temp_allocs[i];
+    for (i = 0; i < g_region_count; i++) {
+        reg = g_regions[i];
         if (reg->is_active != 0) {
             cx = reg->castle_x;
             cy = reg->castle_y;
@@ -566,7 +566,7 @@ void render2d_draw_overview_map(void)
     if (g_suppress_msgs == 0) {
         font_draw_line(
             res_sprintf(coord_buf, "(%d, %d)",
-                               (int)ovr24_tile_to_map_x(g_map_seed_y),
+                               (int)offscreen_tile_to_map_x(g_map_seed_y),
                                (int)g_map_seed_x),
             g_font_2, 0x13F, 0xE0);
     }
@@ -594,11 +594,11 @@ void render2d_click_overview(i16 x, i16 y, i16 btn)
     if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
         sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
-        ovr14_main_menu();
-        g_world_flag_9096 = 0;
+        orders_flush_cur_tile();
+        g_view_ents_synced = 0;
         g_map_seed_x = ny;
         g_map_seed_y = nx;
-        ovr41_draw_sky(1);
+        view_rebuild_screen(1);
     }
 }
 
@@ -623,11 +623,11 @@ void minimap_click(i16 x, i16 y, i16 btn)
     if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
         sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
-        ovr14_main_menu();
-        g_world_flag_9096 = 0;
+        orders_flush_cur_tile();
+        g_view_ents_synced = 0;
         g_map_seed_x = ny;
         g_map_seed_y = nx;
-        ovr41_draw_sky(1);
+        view_rebuild_screen(1);
     }
 }
 
@@ -667,7 +667,7 @@ void render2d_draw_overview_bldgs(void)
         td = &g_tile_defs[i];
         reg_idx = td->region_idx;
         if (reg_idx != 0xFF &&
-            g_temp_allocs[reg_idx]->side == 0 &&
+            g_regions[reg_idx]->side == 0 &&
             ((i8)reg_idx == g_bldg_filter_reg || g_bldg_filter_reg == -1)) {
             bx = td->x;
             by = td->y;

@@ -7,7 +7,7 @@
 #include "globals.h"
 
 /* Computes units per wave-2 lair (1..10) from difficulty table. */
-u16 ovr30_wave2_unit_count(void)
+u16 enemy_wave2_unit_count(void)
 {
     u16 cnt;
     u8 div_val;
@@ -27,41 +27,41 @@ u16 ovr30_wave2_unit_count(void)
 }
 
 /* Spawns enemy wave 1 (3 tiers) or wave 2 (+ boss on difficulty > 1). */
-void ovr30_spawn_enemy_wave(u8 flags)
+void enemy_spawn_wave(u8 flags)
 {
     char msg[121];
     u8 n;
 
-    if (g_world_flag_9210 >= 2) {
+    if (g_enemy_wave >= 2) {
         return;
     }
-    g_world_flag_9210++;
+    g_enemy_wave++;
 
-    if (g_world_flag_9210 == 1) {
+    if (g_enemy_wave == 1) {
         n = (u8)(g_anim_counts[3 + g_difficulty] +
                  (u8)res_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
         while (n--) {
-            ovr30_create_lord(ovr30_pick_monster_type(0), 1, 1, 25);
+            enemy_create_lord(enemy_pick_monster_type(0), 1, 1, 25);
         }
 
         n = (u8)(g_anim_counts[11 + g_difficulty] +
                  (u8)res_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
         while (n--) {
-            ovr30_create_lord(ovr30_pick_monster_type(1), 1, 1, 25);
+            enemy_create_lord(enemy_pick_monster_type(1), 1, 1, 25);
         }
 
         n = (u8)(g_anim_counts[19 + g_difficulty] +
                  (u8)res_rand_range((i16)(g_anim_counts[23 + g_difficulty] + 1)));
         while (n--) {
-            ovr30_create_lord(ovr30_pick_monster_type(2), 1, 1, 0);
+            enemy_create_lord(enemy_pick_monster_type(2), 1, 1, 0);
         }
     } else {
         n = g_anim_counts[27 + g_difficulty];
         while (n--) {
-            ovr30_create_lord(ovr30_pick_monster_type(3), 1, 1, 0);
+            enemy_create_lord(enemy_pick_monster_type(3), 1, 1, 0);
         }
         if (g_difficulty > 1) {
-            ovr30_create_lord(ovr30_pick_monster_type(4), 1, 1, 0);
+            enemy_create_lord(enemy_pick_monster_type(4), 1, 1, 0);
         }
         if (flags & 1U) {
             msg_show_modal("All enemies destroyed.", g_screen_fb);
@@ -80,7 +80,7 @@ void ovr30_spawn_enemy_wave(u8 flags)
 }
 
 /* Selects a random enemy unit ID within HD tier `tier` (4 = boss). */
-u8 ovr30_pick_monster_type(u8 tier)
+u8 enemy_pick_monster_type(u8 tier)
 {
     u8 min_hd[4];
     u8 max_hd[4];
@@ -113,7 +113,7 @@ u8 ovr30_pick_monster_type(u8 tier)
 }
 
 /* Maps monster HD/level to difficulty slot 0 (<5), 1 (5..8), 2 (9+). */
-u8 ovr30_get_enemy_slot(u8 hd)
+u8 enemy_get_tier_slot(u8 hd)
 {
     if (hd < 5) {
         return 0;
@@ -125,29 +125,29 @@ u8 ovr30_get_enemy_slot(u8 hd)
 }
 
 /* Allocates and initializes an enemy lord region struct at `(x, y)`. */
-u8 ovr30_init_enemy_region(u8 monster_id, i16 x, i16 y)
+u8 enemy_init_region(u8 monster_id, i16 x, i16 y)
 {
     Region *reg;
     u16 slot;
 
     slot = 0;
-    while (slot < (u16)g_temp_alloc_count &&
-           g_temp_allocs[slot]->sheet_flags != 0) {
+    while (slot < (u16)g_region_count &&
+           g_regions[slot]->sheet_flags != 0) {
         slot++;
     }
 
-    if (slot < (u16)g_temp_alloc_count) {
-        reg = g_temp_allocs[slot];
+    if (slot < (u16)g_region_count) {
+        reg = g_regions[slot];
     } else {
-        if (g_temp_alloc_count >= 80) {
+        if (g_region_count >= 80) {
             fatal_error(0x21);
         }
         if (!g_suppress_msgs) {
             audio_purge(1);
         }
         reg = (Region *)res_alloc((u32)sizeof(Region));
-        slot = g_temp_alloc_count;
-        g_temp_allocs[g_temp_alloc_count++] = reg;
+        slot = g_region_count;
+        g_regions[g_region_count++] = reg;
     }
 
     memset(reg, 0, sizeof(Region));
@@ -176,13 +176,13 @@ u8 ovr30_init_enemy_region(u8 monster_id, i16 x, i16 y)
     reg->gold = 100L;
     reg->party_idx = 0xFF;
 
-    ovr22_init_region_ai((u8)slot);
+    region_init_ai((u8)slot);
     return (u8)slot;
 }
 
 /* Places `count` enemy strongholds of `unit_id`, spawning initial
  * garrison units, lair building, and optional corrupted terrain. */
-u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
+u8 enemy_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
 {
     i16 tries;
     i16 min_dist;
@@ -200,7 +200,7 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
 
     tries = 1;
     reg_idx = 0xFF;
-    min_dist = (i16)(ovr25_monster_power(unit_id) * 3 + 15);
+    min_dist = (i16)(ai_monster_power(unit_id) * 3 + 15);
     if (min_dist > 49) {
         min_dist = 50;
     }
@@ -228,8 +228,8 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
                 overlap = 0;
                 x = (i16)(((i16)res_rand_range(0x8C) + 4) & ~3);
                 y = (i16)res_rand_range(0x3A);
-                for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-                    reg = g_temp_allocs[i];
+                for (i = 0; i < (i16)g_region_count; i++) {
+                    reg = g_regions[i];
                     if (reg->is_active != 0 && reg->side != 0 &&
                         abs((int)reg->castle_x - (int)x) / 2 +
                         abs((int)reg->castle_y - (int)y) < 10) {
@@ -250,37 +250,37 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
 
         if (render3d_tile_flat((i16)(x - 1), y) &&
             render3d_tile_flat(x, y) &&
-            !ovr18_tile_occupied(x, y)) {
-            reg_idx = ovr30_init_enemy_region(unit_id, x, y);
-            reg = g_temp_allocs[reg_idx];
-            if (g_world_flag_9210 > 1) {
+            !place_tile_occupied(x, y)) {
+            reg_idx = enemy_init_region(unit_id, x, y);
+            reg = g_regions[reg_idx];
+            if (g_enemy_wave > 1) {
                 reg->flags |= 0x10U;
             }
 
             if ((g_unit_defs[unit_id].flags3 & 0x0800U) == 0) {
-                if (g_world_flag_9210 < 2) {
-                    ovr15_spawn_unit(x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
+                if (g_enemy_wave < 2) {
+                    unit_spawn(x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
                 } else {
-                    for (k = 0; k < (i16)ovr30_wave2_unit_count(); k++) {
-                        ovr15_spawn_unit(x, y, x, y, unit_id, 10, reg_idx);
+                    for (k = 0; k < (i16)enemy_wave2_unit_count(); k++) {
+                        unit_spawn(x, y, x, y, unit_id, 10, reg_idx);
                     }
                 }
             } else {
-                ovr15_spawn_unit(x, y, x, y, unit_id, 1, reg_idx);
-                for (k = 0; k < (i16)ovr30_wave2_unit_count() * 2; k++) {
-                    ovr18_spawn_wave_unit(reg_idx, x, y, 2);
+                unit_spawn(x, y, x, y, unit_id, 1, reg_idx);
+                for (k = 0; k < (i16)enemy_wave2_unit_count() * 2; k++) {
+                    stronghold_spawn_wave_unit(reg_idx, x, y, 2);
                 }
             }
 
             if ((g_unit_defs[unit_id].flags3 & 0x1000U) != 0) {
-                ovr30_debug_spawn(x, y);
+                enemy_debug_spawn(x, y);
             }
 
             reg->place_mode = 0;
             bldg_id = g_unit_defs[unit_id].stronghold_bldg_id;
             g_map_objs[(i32)(x - 1) * 60 + y] = bldg_id;
-            ovr23_finish_build((i16)(x - 1), y, bldg_id, reg_idx);
-            ovr23_finish_build(x, y, 0, reg_idx);
+            build_finish((i16)(x - 1), y, bldg_id, reg_idx);
+            build_finish(x, y, 0, reg_idx);
             g_map_objs[(i32)x * 60 + y] = 0;
 
             count--;
@@ -301,7 +301,7 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
 
 /* Corrupts clear land tiles in a 25x17 box around `(x, y)` to
  * blighted/dark terrain tiles (0xEF..0xF7). */
-void ovr30_debug_spawn(i16 x, i16 y)
+void enemy_debug_spawn(i16 x, i16 y)
 {
     i16 dx;
     i16 dy;

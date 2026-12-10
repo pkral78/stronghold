@@ -50,7 +50,7 @@ void audio_poll(void)
         } else if (snd_id == 0x83) {
             snd_id = (u8)(0x83 + res_rand_range(3));
         } else if (snd_id == 0x76) {
-            if (ovr14_elapsed_ticks(g_ambient_tick) < (u32)g_ambient_delay) {
+            if (sim_elapsed_ticks(g_ambient_tick) < (u32)g_ambient_delay) {
                 return;
             }
             snd_id = (u8)(0x76 + res_rand_range(4));

@@ -8,7 +8,7 @@
 
 /* Runs a breadth-first wave expansion of radius 80 centered on
  * `(start_x, start_y)` into `g_map_extra` (161 x 161 = 0x6541 bytes). */
-void ovr26_flood_fill(i16 start_x, i16 start_y, u8 flags)
+void path_flood_fill(i16 start_x, i16 start_y, u8 flags)
 {
     i16 qx0[300];
     i16 qy0[300];
@@ -55,28 +55,28 @@ void ovr26_flood_fill(i16 start_x, i16 start_y, u8 flags)
             cell = (i32)(cx + off_x) * 161 + (cy + off_y);
 
             if (grid[cell - 161] == 0 &&
-                !ovr14_tile_blocked(cx, cy, 3, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(cx, cy, 3, flags) && nxt_cnt < 300) {
                 grid[cell - 161] = step;
                 nxt_x[nxt_cnt] = (i16)(cx - 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell + 161] == 0 &&
-                !ovr14_tile_blocked(cx, cy, 1, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(cx, cy, 1, flags) && nxt_cnt < 300) {
                 grid[cell + 161] = step;
                 nxt_x[nxt_cnt] = (i16)(cx + 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell - 1] == 0 &&
-                !ovr14_tile_blocked(cx, cy, 0, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(cx, cy, 0, flags) && nxt_cnt < 300) {
                 grid[cell - 1] = step;
                 nxt_x[nxt_cnt] = cx;
                 nxt_y[nxt_cnt] = (i16)(cy - 1);
                 nxt_cnt++;
             }
             if (grid[cell + 1] == 0 &&
-                !ovr14_tile_blocked(cx, cy, 2, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(cx, cy, 2, flags) && nxt_cnt < 300) {
                 grid[cell + 1] = step;
                 nxt_x[nxt_cnt] = cx;
                 nxt_y[nxt_cnt] = (i16)(cy + 1);
@@ -96,7 +96,7 @@ void ovr26_flood_fill(i16 start_x, i16 start_y, u8 flags)
 
 /* Computes a packed 2-bit direction path (up to 80 steps) for unit
  * `unit_idx` toward its destination `(unit->tx, unit->ty)`. */
-u8 ovr26_find_path(i16 unit_idx)
+u8 path_find(i16 unit_idx)
 {
     u8 steps[80];
     Unit *u;
@@ -120,12 +120,12 @@ u8 ovr26_find_path(i16 unit_idx)
 
     u = &g_units[(u16)unit_idx];
     unit_type = u->unit_type;
-    if ((u16)(g_world_state_9067 - u->path_fail_day) < 25U) {
+    if ((u16)(g_game_day - u->path_fail_day) < 25U) {
         return 0;
     }
 
     g_path_req_cnt++;
-    ovr26_flood_fill(u->x, u->y, g_unit_defs[unit_type].side);
+    path_flood_fill(u->x, u->y, g_unit_defs[unit_type].side);
 
     gx = (i16)(u->dest_x - (u->x - 0x50));
     if (gx < 0) gx = 0;
@@ -157,7 +157,7 @@ u8 ovr26_find_path(i16 unit_idx)
         if (best_dist == 0xFFFFU) {
             u->path_idx = 0;
             u->path_len = 0;
-            u->path_fail_day = g_world_state_9067;
+            u->path_fail_day = g_game_day;
             return 0;
         }
         gx = best_x;
@@ -167,7 +167,7 @@ u8 ovr26_find_path(i16 unit_idx)
     if (gx == 0x50 && gy == 0x50) {
         u->path_idx = 0;
         u->path_len = 0;
-        u->path_fail_day = g_world_state_9067;
+        u->path_fail_day = g_game_day;
         return 0;
     }
 
@@ -194,7 +194,7 @@ u8 ovr26_find_path(i16 unit_idx)
     if (nsteps == 0) {
         u->path_idx = 0;
         u->path_len = 0;
-        u->path_fail_day = g_world_state_9067;
+        u->path_fail_day = g_game_day;
         return 0;
     }
 
@@ -210,7 +210,7 @@ u8 ovr26_find_path(i16 unit_idx)
 }
 
 /* Attempts to place a bridge across water toward a blocked target. */
-u8 ovr26_try_breach_wall(i16 unit_idx, void *a, void *b)
+u8 path_try_breach_wall(i16 unit_idx, void *a, void *b)
 {
     Unit *u;
     i16 ux;
@@ -264,18 +264,18 @@ u8 ovr26_try_breach_wall(i16 unit_idx, void *a, void *b)
     cur_bldg = ovr45_get_tile_bldg((i16)(ux + dx), (i16)(uy + dy));
     ok = 0;
     if ((g_bldg_defs[cur_bldg].wall_flags & 0x0CU) == 0) {
-        ovr23_queue_build(bldg_id, (i16)(ux + dx), (i16)(uy + dy), a, u->region_idx);
+        build_queue(bldg_id, (i16)(ux + dx), (i16)(uy + dy), a, u->region_idx);
         ok = 1;
     }
     if (!ok) {
         return 0;
     }
 
-    ovr14_update_unit_order(unit_idx, (i16)(ux + dx), (i16)(uy + dy), b);
+    sim_update_unit_order(unit_idx, (i16)(ux + dx), (i16)(uy + dy), b);
     u->home_x = (i16)(ux + dx);
     u->home_y = (i16)(uy + dy);
     u->order_flags |= 2U;
     u->order_flags &= 0xFAU;
-    ovr25_add_waypoint(u->region_idx, 1, tx, ty);
+    ai_add_waypoint(u->region_idx, 1, tx, ty);
     return 1;
 }

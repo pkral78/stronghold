@@ -69,19 +69,19 @@ void save_post_load_fixup(void)
         if ((g_bldg_defs[td->bldg_id].wall_flags & 3) != 0) {
             tx = td->x;
             ty = td->y;
-            ovr23_update_wall_tile(tx, ty);
-            ovr23_update_wall_tile((i16)(tx - 1), ty);
-            ovr23_update_wall_tile(tx, (i16)(ty + 1));
+            build_update_wall_tile(tx, ty);
+            build_update_wall_tile((i16)(tx - 1), ty);
+            build_update_wall_tile(tx, (i16)(ty + 1));
         }
     }
 
-    ovr14_recount_units();
-    ovr37_count_player_buildings();
+    sim_recount_units();
+    victory_count_player_buildings();
     pal_res = res_load(g_pal_entry);
-    ovr37_unpack_palette(pal_res, pal);
+    season_unpack_palette(pal_res, pal);
     plat_video_set_palette(pal);
     ovr21_reset_kingdom_ui();
-    g_world_state_91e2 = 0;
+    g_events_dirty = 0;
 }
 
 /* Deserializes complete game state from an open file descriptor. */
@@ -96,8 +96,8 @@ u8 save_load_from_fd(int fd)
 
     if (fd >= 0) {
         g_game_in_progress = 0;
-        g_world_flag_9096 = 0;
-        ovr09_reset_session();
+        g_view_ents_synced = 0;
+        world_reset_session();
 
         if (save_read_exact(fd, magic_buf, 0x28) &&
             memcmp(magic_buf, s_save_magic, 0x28) == 0 &&
@@ -108,63 +108,63 @@ u8 save_load_from_fd(int fd)
             save_read_exact(fd, &g_map_seed_x, 2) &&
             save_read_exact(fd, &g_unit_count, 2) &&
             save_read_exact(fd, g_units, (u16)(g_unit_count * sizeof(Unit))) &&
-            save_read_exact(fd, &g_seg11_count, 2) &&
-            save_read_exact(fd, g_seg11_items, (u16)(g_seg11_count * sizeof(TileOrderRec))) &&
+            save_read_exact(fd, &g_tile_order_count, 2) &&
+            save_read_exact(fd, g_tile_orders, (u16)(g_tile_order_count * sizeof(TileOrderRec))) &&
             save_read_exact(fd, &temp_alloc_count, 1) &&
-            temp_alloc_count <= (u8)(sizeof(g_temp_allocs) / sizeof(g_temp_allocs[0]))) {
+            temp_alloc_count <= (u8)(sizeof(g_regions) / sizeof(g_regions[0]))) {
 
             for (i = 0; i < (i16)temp_alloc_count; i++) {
-                g_temp_allocs[i] = (Region *)res_alloc((u32)sizeof(Region));
-                g_temp_alloc_count = (u8)(i + 1);
-                if (!save_read_exact(fd, g_temp_allocs[i], (u16)sizeof(Region))) {
+                g_regions[i] = (Region *)res_alloc((u32)sizeof(Region));
+                g_region_count = (u8)(i + 1);
+                if (!save_read_exact(fd, g_regions[i], (u16)sizeof(Region))) {
                     goto load_fail;
                 }
             }
 
-            if (save_read_exact(fd, &g_state_4a12, 4) &&
-                save_read_exact(fd, &g_world_flag_90e5, 1) &&
-                save_read_exact(fd, &g_world_flag_90e4, 1) &&
-                save_read_exact(fd, &g_world_flag_91df, 2) &&
-                save_read_exact(fd, g_build_queue, (u16)(g_world_flag_91df * sizeof(BuildQueueEntry))) &&
+            if (save_read_exact(fd, &g_lord_roll_seed, 4) &&
+                save_read_exact(fd, &g_player_party_count, 1) &&
+                save_read_exact(fd, &g_pending_place_reg, 1) &&
+                save_read_exact(fd, &g_build_queue_count, 2) &&
+                save_read_exact(fd, g_build_queue, (u16)(g_build_queue_count * sizeof(BuildQueueEntry))) &&
                 save_read_exact(fd, &g_tile_def_count, 2) &&
                 save_read_exact(fd, g_tile_defs, (u16)(g_tile_def_count * sizeof(TileDef))) &&
                 save_read_exact(fd, &g_msg_delay, 1) &&
                 save_read_exact(fd, &g_world_id, 1) &&
-                save_read_exact(fd, &g_world_state_906f, 1) &&
-                save_read_exact(fd, &g_world_state_906e, 1) &&
-                save_read_exact(fd, &g_world_state_9069, 4) &&
-                save_read_exact(fd, &g_world_flag_9210, 1) &&
-                save_read_exact(fd, &g_world_flag_90e3, 1) &&
-                save_read_exact(fd, &g_world_state_906d, 1) &&
+                save_read_exact(fd, &g_ai_tick_timer, 1) &&
+                save_read_exact(fd, &g_season_tick_timer, 1) &&
+                save_read_exact(fd, &g_sim_tick_count, 4) &&
+                save_read_exact(fd, &g_enemy_wave, 1) &&
+                save_read_exact(fd, &g_max_party_members, 1) &&
+                save_read_exact(fd, &g_econ_tick_timer, 1) &&
                 save_read_exact(fd, &g_victory_msg_delay, 1) &&
-                save_read_exact(fd, &g_world_state_9067, 2) &&
+                save_read_exact(fd, &g_game_day, 2) &&
                 save_read_exact(fd, &g_difficulty, 1) &&
                 save_read_exact(fd, &g_anim_counts[7], 1) &&
                 save_read_exact(fd, &g_anim_counts[15], 1) &&
                 save_read_exact(fd, &g_anim_counts[23], 1) &&
                 save_read_exact(fd, &g_anim_counts[31], 1) &&
-                save_read_exact(fd, g_world_arr_92cd, 2) &&
-                save_read_exact(fd, &g_world_state_92cc, 1) &&
-                save_read_exact(fd, &g_state_6a86, 2) &&
-                read_u8_to_u16(fd, &g_state_6a88) &&
+                save_read_exact(fd, g_enemy_tier_defeated, 2) &&
+                save_read_exact(fd, &g_growth_promotions, 1) &&
+                save_read_exact(fd, &g_enemies_defeated, 2) &&
+                read_u8_to_u16(fd, &g_victory_recorded) &&
                 save_read_exact(fd, &g_paused, 1) &&
-                save_read_exact(fd, &g_state_8991, 4) &&
+                save_read_exact(fd, &g_common_fund, 4) &&
                 save_read_exact(fd, &g_hud_dirty, 1) &&
                 save_read_exact(fd, &g_cur_season, 1) &&
-                save_read_exact(fd, &g_world_state_92c8, 2) &&
+                save_read_exact(fd, &g_season_day, 2) &&
                 save_read_exact(fd, &g_season_idx, 1) &&
-                save_read_exact(fd, &g_world_flag_909b, 1) &&
-                read_u8_to_u16(fd, &g_world_state_91e6) &&
-                save_read_exact(fd, &g_world_state_91e4, 2) &&
+                save_read_exact(fd, &g_game_unsaved, 1) &&
+                read_u8_to_u16(fd, &g_monster_threat) &&
+                save_read_exact(fd, &g_game_year, 2) &&
                 save_read_exact(fd, &g_world_seed, 4) &&
-                read_u8_to_u16(fd, &g_world_state_92c6) &&
-                save_read_exact(fd, g_world_arr_92bc, 10) &&
+                read_u8_to_u16(fd, &g_outpost_count) &&
+                save_read_exact(fd, g_outpost_objs, 10) &&
                 save_read_exact(fd, magic_buf, 0x28) &&
                 memcmp(magic_buf, s_save_magic, 0x28) == 0) {
 
                 msg_show("Load complete.", g_screen_fb);
                 g_game_in_progress = 1;
-                ovr24_reset_world_sim();
+                offscreen_reset_world_sim();
                 save_post_load_fixup();
                 return 1;
             }
@@ -242,54 +242,54 @@ u8 save_write_slot(u8 slot)
             save_write_exact(fd, &g_map_seed_x, 2) &&
             save_write_exact(fd, &g_unit_count, 2) &&
             save_write_exact(fd, g_units, (u16)(g_unit_count * sizeof(Unit))) &&
-            save_write_exact(fd, &g_seg11_count, 2) &&
-            save_write_exact(fd, g_seg11_items, (u16)(g_seg11_count * sizeof(TileOrderRec))) &&
-            save_write_exact(fd, &g_temp_alloc_count, 1)) {
+            save_write_exact(fd, &g_tile_order_count, 2) &&
+            save_write_exact(fd, g_tile_orders, (u16)(g_tile_order_count * sizeof(TileOrderRec))) &&
+            save_write_exact(fd, &g_region_count, 1)) {
 
-            for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-                if (!save_write_exact(fd, g_temp_allocs[i], (u16)sizeof(Region))) {
+            for (i = 0; i < (i16)g_region_count; i++) {
+                if (!save_write_exact(fd, g_regions[i], (u16)sizeof(Region))) {
                     goto save_fail;
                 }
             }
 
-            if (save_write_exact(fd, &g_state_4a12, 4) &&
-                save_write_exact(fd, &g_world_flag_90e5, 1) &&
-                save_write_exact(fd, &g_world_flag_90e4, 1) &&
-                save_write_exact(fd, &g_world_flag_91df, 2) &&
-                save_write_exact(fd, g_build_queue, (u16)(g_world_flag_91df * sizeof(BuildQueueEntry))) &&
+            if (save_write_exact(fd, &g_lord_roll_seed, 4) &&
+                save_write_exact(fd, &g_player_party_count, 1) &&
+                save_write_exact(fd, &g_pending_place_reg, 1) &&
+                save_write_exact(fd, &g_build_queue_count, 2) &&
+                save_write_exact(fd, g_build_queue, (u16)(g_build_queue_count * sizeof(BuildQueueEntry))) &&
                 save_write_exact(fd, &g_tile_def_count, 2) &&
                 save_write_exact(fd, g_tile_defs, (u16)(g_tile_def_count * sizeof(TileDef))) &&
                 save_write_exact(fd, &g_msg_delay, 1) &&
                 save_write_exact(fd, &g_world_id, 1) &&
-                save_write_exact(fd, &g_world_state_906f, 1) &&
-                save_write_exact(fd, &g_world_state_906e, 1) &&
-                save_write_exact(fd, &g_world_state_9069, 4) &&
-                save_write_exact(fd, &g_world_flag_9210, 1) &&
-                save_write_exact(fd, &g_world_flag_90e3, 1) &&
-                save_write_exact(fd, &g_world_state_906d, 1) &&
+                save_write_exact(fd, &g_ai_tick_timer, 1) &&
+                save_write_exact(fd, &g_season_tick_timer, 1) &&
+                save_write_exact(fd, &g_sim_tick_count, 4) &&
+                save_write_exact(fd, &g_enemy_wave, 1) &&
+                save_write_exact(fd, &g_max_party_members, 1) &&
+                save_write_exact(fd, &g_econ_tick_timer, 1) &&
                 save_write_exact(fd, &g_victory_msg_delay, 1) &&
-                save_write_exact(fd, &g_world_state_9067, 2) &&
+                save_write_exact(fd, &g_game_day, 2) &&
                 save_write_exact(fd, &g_difficulty, 1) &&
                 save_write_exact(fd, &g_anim_counts[7], 1) &&
                 save_write_exact(fd, &g_anim_counts[15], 1) &&
                 save_write_exact(fd, &g_anim_counts[23], 1) &&
                 save_write_exact(fd, &g_anim_counts[31], 1) &&
-                save_write_exact(fd, g_world_arr_92cd, 2) &&
-                save_write_exact(fd, &g_world_state_92cc, 1) &&
-                save_write_exact(fd, &g_state_6a86, 2) &&
-                write_u16_as_u8(fd, g_state_6a88) &&
+                save_write_exact(fd, g_enemy_tier_defeated, 2) &&
+                save_write_exact(fd, &g_growth_promotions, 1) &&
+                save_write_exact(fd, &g_enemies_defeated, 2) &&
+                write_u16_as_u8(fd, g_victory_recorded) &&
                 save_write_exact(fd, &g_paused, 1) &&
-                save_write_exact(fd, &g_state_8991, 4) &&
+                save_write_exact(fd, &g_common_fund, 4) &&
                 save_write_exact(fd, &g_hud_dirty, 1) &&
                 save_write_exact(fd, &g_cur_season, 1) &&
-                save_write_exact(fd, &g_world_state_92c8, 2) &&
+                save_write_exact(fd, &g_season_day, 2) &&
                 save_write_exact(fd, &g_season_idx, 1) &&
-                save_write_exact(fd, &g_world_flag_909b, 1) &&
-                write_u16_as_u8(fd, g_world_state_91e6) &&
-                save_write_exact(fd, &g_world_state_91e4, 2) &&
+                save_write_exact(fd, &g_game_unsaved, 1) &&
+                write_u16_as_u8(fd, g_monster_threat) &&
+                save_write_exact(fd, &g_game_year, 2) &&
                 save_write_exact(fd, &g_world_seed, 4) &&
-                write_u16_as_u8(fd, g_world_state_92c6) &&
-                save_write_exact(fd, g_world_arr_92bc, 10) &&
+                write_u16_as_u8(fd, g_outpost_count) &&
+                save_write_exact(fd, g_outpost_objs, 10) &&
                 save_write_exact(fd, s_save_magic, 0x28)) {
 
                 plat_fs_close(fd);

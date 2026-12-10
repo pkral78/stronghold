@@ -104,7 +104,7 @@ void fade_game_palette(i16 dir)
     void *raw_pal;
 
     raw_pal = res_load(g_pal_entry);
-    ovr37_unpack_palette(raw_pal, pal);
+    season_unpack_palette(raw_pal, pal);
     if ((char)dir == 0) {
         fade_out_palette(pal);
     } else {
@@ -226,10 +226,10 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
         cutscene_draw_banner_line(lines[7], lines[7], 1, 0xF2);
         cutscene_draw_banner_line(lines[8], lines[8], 2, 0xF2);
     } else if (mode == 4U || mode == 6U) {
-        ovr15_format_lord_name(buf2, lord_name);
+        unit_format_lord_name(buf2, lord_name);
         cutscene_draw_banner_line(res_sprintf(buf1, lines[12], buf2), NULL, 1, 0xF2);
     } else if (mode == 5U) {
-        ovr15_format_lord_name(buf2, lord_name);
+        unit_format_lord_name(buf2, lord_name);
         cutscene_draw_banner_line(res_sprintf(buf1, lines[12], buf2), NULL, 0, 0xF2);
         cutscene_draw_banner_line(lines[13], NULL, 1, 0xF2);
     } else {
@@ -336,12 +336,12 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
     fade_out_palette(pal);
     audio_stop_all();
     g_midi_loop_track = -1;
-    ovr09_draw_backdrop();
+    app_draw_backdrop();
     if (!g_suppress_msgs) {
         fade_game_palette(1);
     }
     ovr28_redraw_world();
-    ovr41_redraw_all();
+    view_redraw_all();
     cursor_show(&g_screen_rect);
     return aborted;
 }

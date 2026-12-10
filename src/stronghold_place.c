@@ -8,14 +8,14 @@
 #include "globals.h"
 
 /* Draws the action bullet at bottom-left and unlocks overview click. */
-void ovr18_draw_action_btn(void)
+void stronghold_draw_action_btn(void)
 {
     sprite_blit_rle(g_res_hud_buttons[7], 0xC306U, g_screen_fb);
     g_overview_unlocked = 1;
 }
 
 /* Draws the empty/inactive bottom-left message frame icon. */
-void ovr18_draw_msg_frame(void)
+void stronghold_draw_msg_frame(void)
 {
     if (!g_suppress_msgs) {
         sprite_blit_rle(g_res_msg_frame_icon, 0xC306U, g_screen_fb);
@@ -24,7 +24,7 @@ void ovr18_draw_msg_frame(void)
 
 /* Updates the bottom message/action prompt based on cursor position
  * (View lord, Place pending lord, or Create baron/party member). */
-void ovr18_update_nav_nodes(void)
+void stronghold_update_nav_nodes(void)
 {
     char counts[2];
     char *name;
@@ -34,8 +34,8 @@ void ovr18_update_nav_nodes(void)
     g_overview_unlocked = 0;
     if (!g_suppress_nav_msg && !g_suppress_msgs) {
         memset(counts, 0, sizeof(counts));
-        for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-            reg = g_temp_allocs[i];
+        for (i = 0; i < (i16)g_region_count; i++) {
+            reg = g_regions[i];
             if (reg->is_active != 0) {
                 counts[reg->side]++;
                 if (reg->castle_x == g_map_seed_y &&
@@ -47,51 +47,51 @@ void ovr18_update_nav_nodes(void)
                     if (!g_suppress_msgs) {
                         msg_show_vga(res_fmt_temp("View %s.", name));
                     }
-                    ovr18_draw_action_btn();
+                    stronghold_draw_action_btn();
                     return;
                 }
             }
         }
 
-        if (g_world_flag_90e4 != 0) {
-            name = g_temp_allocs[g_world_flag_90e4 - 1]->name;
-            if (ovr18_can_place_stronghold()) {
+        if (g_pending_place_reg != 0) {
+            name = g_regions[g_pending_place_reg - 1]->name;
+            if (stronghold_can_place()) {
                 msg_show_vga(res_fmt_temp("Place %s.", name));
             } else {
                 msg_show_vga(res_fmt_temp("View %s. (Cannot place)", name));
             }
             g_overview_unlocked = 1;
-            ovr18_draw_action_btn();
+            stronghold_draw_action_btn();
             return;
         }
 
-        if (g_world_flag_90e5 < g_world_flag_90e3) {
+        if (g_player_party_count < g_max_party_members) {
             if (!g_suppress_msgs) {
-                if (g_world_flag_90e5 == 0) {
+                if (g_player_party_count == 0) {
                     msg_show_vga("Create baron or baroness.");
                 } else {
                     msg_show_vga("Create party member.");
                 }
             }
             g_overview_unlocked = 1;
-            ovr18_draw_action_btn();
+            stronghold_draw_action_btn();
             return;
         }
     } else {
         g_suppress_nav_msg = 0;
     }
 
-    ovr18_draw_msg_frame();
+    stronghold_draw_msg_frame();
 }
 
 /* Spawns undead/minion reinforcements for summoner or boss lords. */
-void ovr18_spawn_undead_minion(
+void stronghold_spawn_undead_minion(
     i16 sx, i16 sy, i16 tx, i16 ty, u8 level, u8 reg_idx, u8 mode)
 {
     u8 lord_type;
     u8 unit_type = 0x1A;
 
-    lord_type = g_temp_allocs[reg_idx]->unit_type;
+    lord_type = g_regions[reg_idx]->unit_type;
     if ((g_unit_defs[lord_type].flags3 & 0x0800U) != 0) {
         switch (res_rand_range(5)) {
         case 0: unit_type = 0x13; break;
@@ -102,11 +102,11 @@ void ovr18_spawn_undead_minion(
         default: break;
         }
         if (mode == 2) {
-            ovr15_spawn_unit(sx, sy, tx, ty, unit_type, 10, reg_idx);
+            unit_spawn(sx, sy, tx, ty, unit_type, 10, reg_idx);
         } else {
-            ovr15_spawn_unit(
+            unit_spawn(
                 sx, sy, tx, ty, unit_type,
-                g_temp_allocs[reg_idx]->unit_size_cap,
+                g_regions[reg_idx]->unit_size_cap,
                 reg_idx
             );
         }
@@ -118,78 +118,78 @@ void ovr18_spawn_undead_minion(
         } else {
             unit_type = 0x13;
         }
-        ovr15_spawn_unit(
+        unit_spawn(
             sx, sy, tx, ty, unit_type,
-            g_temp_allocs[reg_idx]->unit_size_cap,
+            g_regions[reg_idx]->unit_size_cap,
             reg_idx
         );
     }
 }
 
 /* Spawns an initial or garrison unit for `reg_idx` by lord class. */
-void ovr18_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
+void stronghold_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
 {
     Region *reg;
     i16 sx;
     i16 sy;
     u8 lord_type;
 
-    reg = g_temp_allocs[reg_idx];
+    reg = g_regions[reg_idx];
     sx = reg->castle_x;
     sy = reg->castle_y;
 
     switch ((u8)reg->char_class) {
     case 0: /* Fighter */
         if (res_rand_range(2) == 0) {
-            ovr15_spawn_unit(sx, sy, tx, ty, 0, 1, reg_idx);
+            unit_spawn(sx, sy, tx, ty, 0, 1, reg_idx);
             if (res_rand_range(2) == 0) {
-                ovr15_spawn_unit(sx, sy, tx, ty, 5, 1, reg_idx);
+                unit_spawn(sx, sy, tx, ty, 5, 1, reg_idx);
             }
         } else {
-            ovr15_spawn_unit(sx, sy, tx, ty, 5, 1, reg_idx);
+            unit_spawn(sx, sy, tx, ty, 5, 1, reg_idx);
             if (res_rand_range(2) == 0) {
-                ovr15_spawn_unit(sx, sy, tx, ty, 0, 1, reg_idx);
+                unit_spawn(sx, sy, tx, ty, 0, 1, reg_idx);
             }
         }
         break;
     case 1: /* Mage */
-        ovr15_spawn_unit(sx, sy, tx, ty, 1, 1, reg_idx);
+        unit_spawn(sx, sy, tx, ty, 1, 1, reg_idx);
         break;
     case 2: /* Cleric */
-        ovr15_spawn_unit(sx, sy, tx, ty, 2, 1, reg_idx);
+        unit_spawn(sx, sy, tx, ty, 2, 1, reg_idx);
         break;
     case 3: /* Thief */
-        ovr15_spawn_unit(sx, sy, tx, ty, 3, 1, reg_idx);
+        unit_spawn(sx, sy, tx, ty, 3, 1, reg_idx);
         break;
     case 4: /* Dwarf */
-        ovr15_spawn_unit(sx, sy, tx, ty, 10, 1, reg_idx);
+        unit_spawn(sx, sy, tx, ty, 10, 1, reg_idx);
         break;
     case 5: /* Elf */
-        ovr15_spawn_unit(sx, sy, tx, ty, 8, 1, reg_idx);
+        unit_spawn(sx, sy, tx, ty, 8, 1, reg_idx);
         break;
     case 6: /* Halfling */
-        ovr15_spawn_unit(sx, sy, tx, ty, 11, 1, reg_idx);
+        unit_spawn(sx, sy, tx, ty, 11, 1, reg_idx);
         break;
     case 0xFF: /* Monster lord */
         lord_type = reg->unit_type;
         if ((g_unit_defs[lord_type].flags3 & 0x0800U) == 0) {
             if ((u8)mode != 0) {
-                ovr15_spawn_unit(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
+                unit_spawn(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
             } else {
-                ovr15_spawn_unit(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
+                unit_spawn(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
             }
         }
         break;
     }
 
     if ((g_unit_defs[reg->unit_type].flags2 & 0x8000U) != 0) {
-        ovr18_spawn_undead_minion(sx, sy, tx, ty, 1, reg_idx, (u8)mode);
+        stronghold_spawn_undead_minion(sx, sy, tx, ty, 1, reg_idx, (u8)mode);
     }
 }
 
 /* Validates terrain/enemies/distance and places the pending lord's
  * stronghold (`mode == 2` for main castle, else outpost). */
-void ovr18_place_stronghold(char mode)
+void place_stronghold(char mode)
 {
     static const char *const reasons[3] = {
         "Strongholds cannot be placed on rivers.",
@@ -208,7 +208,7 @@ void ovr18_place_stronghold(char mode)
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         if (g_unit_defs[u->unit_type].side != 0 &&
-            ovr24_tile_to_map_x(u->x) == ovr24_tile_to_map_x(g_map_seed_y) &&
+            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(g_map_seed_y) &&
             u->y == g_map_seed_x) {
             ovr33_close_card();
             msg_show_vga("A fortress cannot be placed among enemy units.");
@@ -217,8 +217,8 @@ void ovr18_place_stronghold(char mode)
         }
     }
 
-    for (r = 0; r < (i16)g_temp_alloc_count; r++) {
-        reg = g_temp_allocs[r];
+    for (r = 0; r < (i16)g_region_count; r++) {
+        reg = g_regions[r];
         if (reg->is_active != 0 &&
             reg->castle_x == g_map_seed_y &&
             reg->castle_y == g_map_seed_x) {
@@ -266,10 +266,10 @@ void ovr18_place_stronghold(char mode)
         return;
     }
 
-    if (g_world_flag_90e5 > 1) {
+    if (g_player_party_count > 1) {
         min_dist = 0xFFFFU;
-        for (r = 0; r < (i16)g_temp_alloc_count; r++) {
-            reg = g_temp_allocs[r];
+        for (r = 0; r < (i16)g_region_count; r++) {
+            reg = g_regions[r];
             if (reg->is_active != 0 && reg->side == 0) {
                 dist = (u16)(abs((int)reg->castle_x - (int)g_map_seed_y) +
                              abs((int)reg->castle_y - (int)g_map_seed_x));
@@ -286,46 +286,46 @@ void ovr18_place_stronghold(char mode)
         }
     }
 
-    reg_idx = (u8)(g_world_flag_90e4 - 1);
-    reg = g_temp_allocs[reg_idx];
+    reg_idx = (u8)(g_pending_place_reg - 1);
+    reg = g_regions[reg_idx];
     reg->castle_x = g_map_seed_y;
     reg->castle_y = g_map_seed_x;
     reg->is_active = 1;
-    reg->party_idx = (u8)(g_world_flag_90e5 - 1);
+    reg->party_idx = (u8)(g_player_party_count - 1);
 
     if (mode == 2) {
         reg->place_mode = 1;
-        ovr23_queue_build(0x89, (i16)(g_map_seed_y - 2), g_map_seed_x, &flag, reg_idx);
-        ovr18_spawn_wave_unit(reg_idx, g_map_seed_y, g_map_seed_x, 0);
-        ovr22_expand_border(reg_idx, &flag);
+        build_queue(0x89, (i16)(g_map_seed_y - 2), g_map_seed_x, &flag, reg_idx);
+        stronghold_spawn_wave_unit(reg_idx, g_map_seed_y, g_map_seed_x, 0);
+        region_expand_border(reg_idx, &flag);
     } else {
         reg->place_mode = (u8)mode;
-        ovr23_queue_build(
+        build_queue(
             g_unit_defs[reg->unit_type].stronghold_bldg_id,
             (i16)(g_map_seed_y - 1),
             g_map_seed_x,
             &flag,
             reg_idx
         );
-        ovr18_spawn_wave_unit(reg_idx, g_map_seed_y, g_map_seed_x, 0);
+        stronghold_spawn_wave_unit(reg_idx, g_map_seed_y, g_map_seed_x, 0);
     }
 
     if (g_difficulty > 2) {
-        ovr22_expand_border(reg_idx, &flag);
+        region_expand_border(reg_idx, &flag);
     }
-    ovr22_init_region_ai(reg_idx);
-    g_world_flag_90e4 = 0;
+    region_init_ai(reg_idx);
+    g_pending_place_reg = 0;
     ovr21_reset_kingdom_ui();
     ovr33_close_card();
-    ovr34_clear_command_mode();
+    cmd_clear_mode();
     msg_show_vga("");
-    if (g_world_flag_9210 == 0) {
-        ovr30_spawn_enemy_wave(2);
+    if (g_enemy_wave == 0) {
+        enemy_spawn_wave(2);
     }
 }
 
 /* Places or clears a building instance in `g_tile_defs` & map grids. */
-u16 ovr18_place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
+u16 place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
 {
     u16 slot = 0;
     u16 start;
@@ -414,16 +414,16 @@ u16 ovr18_place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
 }
 
 /* Returns 1 if any unit stands on wrapped tile `(x, y)`. */
-u8 ovr18_tile_occupied(i16 x, i16 y)
+u8 place_tile_occupied(i16 x, i16 y)
 {
     i16 mx;
     u16 i;
     Unit *u;
 
-    mx = ovr24_tile_to_map_x(x);
+    mx = offscreen_tile_to_map_x(x);
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if (ovr24_tile_to_map_x(u->x) == mx && u->y == y) {
+        if (offscreen_tile_to_map_x(u->x) == mx && u->y == y) {
             return 1;
         }
     }
@@ -431,7 +431,7 @@ u8 ovr18_tile_occupied(i16 x, i16 y)
 }
 
 /* Silently tests whether the current cursor tile can host a fortress. */
-u8 ovr18_can_place_stronghold(void)
+u8 stronghold_can_place(void)
 {
     u16 i;
     i16 r;
@@ -447,14 +447,14 @@ u8 ovr18_can_place_stronghold(void)
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         if (g_unit_defs[u->unit_type].side != 0 &&
-            ovr24_tile_to_map_x(u->x) == ovr24_tile_to_map_x(g_map_seed_y) &&
+            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(g_map_seed_y) &&
             u->y == g_map_seed_x) {
             return 0;
         }
     }
 
-    for (r = 0; r < (i16)g_temp_alloc_count; r++) {
-        reg = g_temp_allocs[r];
+    for (r = 0; r < (i16)g_region_count; r++) {
+        reg = g_regions[r];
         if (reg->is_active != 0 &&
             reg->castle_x == g_map_seed_y &&
             reg->castle_y == g_map_seed_x) {
@@ -467,16 +467,16 @@ u8 ovr18_can_place_stronghold(void)
         return 0;
     }
 
-    if (g_world_flag_90e5 == 1 &&
+    if (g_player_party_count == 1 &&
         (!render3d_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
          !render3d_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x))) {
         return 0;
     }
 
-    if (g_world_flag_90e5 > 1) {
+    if (g_player_party_count > 1) {
         min_dist = 0xFFFFU;
-        for (r = 0; r < (i16)g_temp_alloc_count; r++) {
-            reg = g_temp_allocs[r];
+        for (r = 0; r < (i16)g_region_count; r++) {
+            reg = g_regions[r];
             if (reg->is_active != 0 && reg->side == 0) {
                 dist = (u16)(abs((int)reg->castle_x - (int)g_map_seed_y) +
                              abs((int)reg->castle_y - (int)g_map_seed_x));

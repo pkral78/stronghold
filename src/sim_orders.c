@@ -17,15 +17,15 @@ static bool unit_can_fly(u8 uid)
     return (g_unit_defs[uid].flags2 & 0x4000U) != 0;
 }
 
-static u8 ovr14_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty);
-static u8 ovr14_find_furthest_assigned(u16 *out_idx, char reg_idx, i16 tx, i16 ty);
-static u8 ovr14_check_exit_dir(i16 *px, i16 y, u8 dir, u8 is_enemy);
-static void ovr14_sum_view_power(u32 *friendly_out, u32 *enemy_out);
-static void ovr14_sum_ent_hp(u32 *friendly_out, u32 *enemy_out);
-static void ovr14_draw_sun_dial(void);
+static u8 sim_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty);
+static u8 sim_find_furthest_assigned(u16 *out_idx, char reg_idx, i16 tx, i16 ty);
+static u8 sim_check_exit_dir(i16 *px, i16 y, u8 dir, u8 is_enemy);
+static void sim_sum_view_power(u32 *friendly_out, u32 *enemy_out);
+static void sim_sum_ent_hp(u32 *friendly_out, u32 *enemy_out);
+static void sim_draw_sun_dial(void);
 
 /* Returns 1 if tile (x, y) and (x, y+1) are in bounds and both dry (water bits == 0). */
-u8 ovr14_tile_has_water(i16 x, i16 y)
+u8 sim_tile_has_water(i16 x, i16 y)
 {
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
         return 0;
@@ -40,7 +40,7 @@ u8 ovr14_tile_has_water(i16 x, i16 y)
 }
 
 /* Returns 1 if (x, y) is in bounds and (x, y+1) has water bits == 0. */
-u8 ovr14_tile_dry_south(i16 x, i16 y)
+u8 sim_tile_dry_south(i16 x, i16 y)
 {
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
         return 0;
@@ -52,7 +52,7 @@ u8 ovr14_tile_dry_south(i16 x, i16 y)
 }
 
 /* Returns 1 if the 4 corner elevations of tile (x, y) differ by < 60. */
-u8 ovr14_tile_slope_ok(i16 x, i16 y)
+u8 sim_tile_slope_ok(i16 x, i16 y)
 {
     i16 elev[4];
     i16 mn, mx, i;
@@ -80,14 +80,14 @@ u8 ovr14_tile_slope_ok(i16 x, i16 y)
     return 0;
 }
 
-u8 ovr14_tile_passable(i16 x, i16 y)
+u8 sim_tile_passable(i16 x, i16 y)
 {
     u8 bldg_id;
 
-    if (!ovr14_tile_dry_south(x, y)) {
+    if (!sim_tile_dry_south(x, y)) {
         return 0;
     }
-    if (!ovr14_tile_slope_ok(x, y)) {
+    if (!sim_tile_slope_ok(x, y)) {
         return 0;
     }
     bldg_id = g_tile_defs[MAP_OBJ_AT(x, y)].bldg_id;
@@ -97,7 +97,7 @@ u8 ovr14_tile_passable(i16 x, i16 y)
     return 1;
 }
 
-u8 ovr14_tile_blocked(i16 x, i16 y, u8 dir, u8 is_enemy)
+u8 sim_tile_blocked(i16 x, i16 y, u8 dir, u8 is_enemy)
 {
     u8 wall;
 
@@ -112,7 +112,7 @@ u8 ovr14_tile_blocked(i16 x, i16 y, u8 dir, u8 is_enemy)
     return (u8)(((MAP_FLAGS_AT(x, y) >> (dir + 8)) & 1U) ^ 1U);
 }
 
-u8 ovr14_tile_blocked_fly(i16 x, i16 y, u8 dir, u8 is_enemy, u8 can_fly)
+u8 sim_tile_blocked_fly(i16 x, i16 y, u8 dir, u8 is_enemy, u8 can_fly)
 {
     u8 wall;
 
@@ -130,7 +130,7 @@ u8 ovr14_tile_blocked_fly(i16 x, i16 y, u8 dir, u8 is_enemy, u8 can_fly)
     return (u8)(((MAP_FLAGS_AT(x, y) >> (dir + 8)) & 1U) ^ 1U);
 }
 
-u16 ovr14_get_max_priority(u8 party)
+u16 orders_get_max_priority(u8 party)
 {
     u16 i;
     i16 count = 0;
@@ -155,61 +155,61 @@ u16 ovr14_get_max_priority(u8 party)
     return (u16)count;
 }
 
-i16 ovr14_px_to_priority(i16 px, u8 party)
+i16 orders_px_to_priority(i16 px, u8 party)
 {
     i16 res;
 
-    g_focus_max_prio = ovr14_get_max_priority(party);
+    g_focus_max_prio = orders_get_max_priority(party);
     res = (i16)(((i32)px * (i32)(g_focus_max_prio + 1U)) / 81L);
     return res;
 }
 
-void ovr14_init_regions(void)
+void orders_clear_all(void)
 {
-    g_seg11_count = 0;
+    g_tile_order_count = 0;
 }
 
-TileOrderRec *ovr14_find_tile_orders(i16 x, i16 y)
+TileOrderRec *orders_find_for_tile(i16 x, i16 y)
 {
     u16 i;
 
-    for (i = 0; i < g_seg11_count; i++) {
-        if (g_seg11_items[i].x == x &&
-            g_seg11_items[i].y == y) {
-            return &g_seg11_items[i];
+    for (i = 0; i < g_tile_order_count; i++) {
+        if (g_tile_orders[i].x == x &&
+            g_tile_orders[i].y == y) {
+            return &g_tile_orders[i];
         }
     }
     return &g_default_stance;
 }
 
 /* Loads the current sector's tile-order record into g_cur_stance. */
-void ovr14_draw_party_names(void)
+void orders_load_cur_tile(void)
 {
     u16 i;
 
-    for (i = 0; i < g_seg11_count; i++) {
-        if (g_seg11_items[i].x == g_map_seed_y &&
-            g_seg11_items[i].y == g_map_seed_x) {
-            g_cur_stance = g_seg11_items[i];
-            g_seg11_cur_idx = i;
+    for (i = 0; i < g_tile_order_count; i++) {
+        if (g_tile_orders[i].x == g_map_seed_y &&
+            g_tile_orders[i].y == g_map_seed_x) {
+            g_cur_stance = g_tile_orders[i];
+            g_tile_order_cur_idx = i;
             return;
         }
     }
     g_default_stance.x = g_map_seed_y;
     g_default_stance.y = g_map_seed_x;
     g_cur_stance = g_default_stance;
-    g_seg11_cur_idx = g_seg11_count;
+    g_tile_order_cur_idx = g_tile_order_count;
 }
 
 /* Flushes display-entity HP to units, saves current tile orders, and dispatches units. */
-void ovr14_main_menu(void)
+void orders_flush_cur_tile(void)
 {
     i16 i;
     DisplayEntity *ent;
     Unit *u;
 
-    if (g_world_flag_9096 != 0) {
-        if (!ovr15_battle_active()) {
+    if (g_view_ents_synced != 0) {
+        if (!unit_battle_active()) {
             for (i = 0; i < (i16)g_entity_count; i++) {
                 ent = &g_entities[i];
                 u = ent->unit;
@@ -224,34 +224,34 @@ void ovr14_main_menu(void)
         }
     }
 
-    if (g_seg11_cur_idx < g_seg11_count) {
-        if (g_seg11_cur_idx + 1U < g_seg11_count) {
-            memmove(&g_seg11_items[g_seg11_cur_idx],
-                    &g_seg11_items[g_seg11_cur_idx + 1U],
-                    (size_t)(g_seg11_count - g_seg11_cur_idx - 1U) * sizeof(TileOrderRec));
+    if (g_tile_order_cur_idx < g_tile_order_count) {
+        if (g_tile_order_cur_idx + 1U < g_tile_order_count) {
+            memmove(&g_tile_orders[g_tile_order_cur_idx],
+                    &g_tile_orders[g_tile_order_cur_idx + 1U],
+                    (size_t)(g_tile_order_count - g_tile_order_cur_idx - 1U) * sizeof(TileOrderRec));
         }
-        g_seg11_count--;
+        g_tile_order_count--;
         if (memcmp(&g_default_stance, &g_cur_stance, sizeof(TileOrderRec)) == 0) {
-            ovr14_apply_tile_orders(&g_cur_stance);
+            orders_apply_to_tile(&g_cur_stance);
             return;
         }
     } else {
         if (memcmp(&g_default_stance, &g_cur_stance, sizeof(TileOrderRec)) == 0) {
-            ovr14_apply_tile_orders(&g_cur_stance);
+            orders_apply_to_tile(&g_cur_stance);
             return;
         }
-        if (g_seg11_count >= 300U) {
-            memmove(&g_seg11_items[0], &g_seg11_items[1], 299U * sizeof(TileOrderRec));
-            g_seg11_count = 299U;
+        if (g_tile_order_count >= 300U) {
+            memmove(&g_tile_orders[0], &g_tile_orders[1], 299U * sizeof(TileOrderRec));
+            g_tile_order_count = 299U;
         }
     }
 
-    g_seg11_items[g_seg11_count] = g_cur_stance;
-    g_seg11_count++;
-    ovr14_apply_tile_orders(&g_seg11_items[g_seg11_count - 1U]);
+    g_tile_orders[g_tile_order_count] = g_cur_stance;
+    g_tile_order_count++;
+    orders_apply_to_tile(&g_tile_orders[g_tile_order_count - 1U]);
 }
 
-u32 ovr14_elapsed_ticks(u32 start_tick)
+u32 sim_elapsed_ticks(u32 start_tick)
 {
     u32 now = plat_ticks();
 
@@ -261,14 +261,14 @@ u32 ovr14_elapsed_ticks(u32 start_tick)
     return now - start_tick;
 }
 
-void ovr14_dec_byte(u8 *p)
+void sim_dec_byte(u8 *p)
 {
     if (*p != 0) {
         (*p)--;
     }
 }
 
-i16 ovr14_missing_view_ents(i16 unit_idx)
+i16 sim_missing_view_ents(i16 unit_idx)
 {
     u8 i;
     u8 active = 0;
@@ -292,7 +292,7 @@ i16 ovr14_missing_view_ents(i16 unit_idx)
     return (i16)(needed - (u16)active);
 }
 
-void ovr14_update_region_unit(i16 x, i16 y, u8 reg_idx, u8 *dirty_arr)
+void sim_update_region_unit(i16 x, i16 y, u8 reg_idx, u8 *dirty_arr)
 {
     i16 sector_x;
     u8 party;
@@ -302,33 +302,33 @@ void ovr14_update_region_unit(i16 x, i16 y, u8 reg_idx, u8 *dirty_arr)
     if ((i8)reg_idx == -1) {
         return;
     }
-    sector_x = ovr24_tile_to_map_x(x);
+    sector_x = offscreen_tile_to_map_x(x);
     for (party = 0; party < 5; party++) {
         if (g_party_exists[party] == (i8)reg_idx) {
-            for (i = 0; i < g_seg11_count; i++) {
-                if (ovr24_tile_to_map_x(g_seg11_items[i].x) == sector_x &&
-                    g_seg11_items[i].y == y) {
+            for (i = 0; i < g_tile_order_count; i++) {
+                if (offscreen_tile_to_map_x(g_tile_orders[i].x) == sector_x &&
+                    g_tile_orders[i].y == y) {
                     break;
                 }
             }
-            if (i >= g_seg11_count) {
+            if (i >= g_tile_order_count) {
                 return;
             }
             cnt = 0;
             for (j = 0; j < g_unit_count; j++) {
                 u = &g_units[j];
-                if (ovr24_tile_to_map_x(u->dest_x) == sector_x &&
+                if (offscreen_tile_to_map_x(u->dest_x) == sector_x &&
                     u->dest_y == y &&
                     u->region_idx == reg_idx) {
                     cnt++;
                 }
             }
-            if (g_seg11_items[i].priority[party] != (u8)cnt) {
-                g_seg11_items[i].priority[party] = (u8)cnt;
-                if (ovr24_tile_to_map_x(g_map_seed_y) == sector_x &&
+            if (g_tile_orders[i].priority[party] != (u8)cnt) {
+                g_tile_orders[i].priority[party] = (u8)cnt;
+                if (offscreen_tile_to_map_x(g_map_seed_y) == sector_x &&
                     g_map_seed_x == y) {
                     if (dirty_arr == NULL) {
-                        ovr41_redraw_party_slider(party);
+                        view_redraw_party_slider(party);
                     } else {
                         dirty_arr[party] = 1;
                     }
@@ -338,7 +338,7 @@ void ovr14_update_region_unit(i16 x, i16 y, u8 reg_idx, u8 *dirty_arr)
     }
 }
 
-void ovr14_update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_arr)
+void sim_update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_arr)
 {
     Unit *u = &g_units[(u16)unit_idx];
     i16 old_x, old_y;
@@ -354,14 +354,14 @@ void ovr14_update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_arr)
     u->dest_x = tx;
     u->dest_y = ty;
     if (old_x != 0 || old_y != 0) {
-        ovr14_update_region_unit(old_x, old_y, u->region_idx, (u8 *)dirty_arr);
+        sim_update_region_unit(old_x, old_y, u->region_idx, (u8 *)dirty_arr);
     }
     if (tx != 0 || ty != 0) {
-        ovr14_update_region_unit(tx, ty, u->region_idx, (u8 *)dirty_arr);
+        sim_update_region_unit(tx, ty, u->region_idx, (u8 *)dirty_arr);
     }
 }
 
-void ovr14_recount_units(void)
+void sim_recount_units(void)
 {
     u16 i;
     i16 sx, sy, k;
@@ -380,14 +380,14 @@ void ovr14_recount_units(void)
 
     friendly_new = 0;
     enemy_new = 0;
-    in_battle = ovr15_battle_active();
+    in_battle = unit_battle_active();
 
     for (i = 0; i < g_unit_count; i++) {
         i16 ux, uy;
         u = &g_units[i];
         ux = u->x;
         uy = u->y;
-        sx = ovr24_tile_to_map_x(ux);
+        sx = offscreen_tile_to_map_x(ux);
         sy = uy;
         mask = 0;
         for (k = 0; k < 4; k++) {
@@ -400,12 +400,12 @@ void ovr14_recount_units(void)
                         res_sprintf(msg,
                             "Intelligence reports %s unit engaged in combat. (%d, %d)",
                             g_unit_defs[u->unit_type].name,
-                            (int)ovr24_tile_to_map_x(ux),
+                            (int)offscreen_tile_to_map_x(ux),
                             (int)uy),
                         g_screen_fb);
                 }
                 u->in_combat = 1;
-                if (ovr23_tile_in_view(ux, uy)) {
+                if (build_tile_in_view(ux, uy)) {
                     if (g_unit_defs[u->unit_type].side == 0) {
                         friendly_new = 1;
                     } else {
@@ -415,7 +415,7 @@ void ovr14_recount_units(void)
             }
         } else {
             if (u->in_combat != 0) {
-                if (ovr23_tile_in_view(ux, uy)) {
+                if (build_tile_in_view(ux, uy)) {
                     if (g_unit_defs[u->unit_type].side == 0) {
                         audio_play_music(0x26, 0);
                     } else {
@@ -444,10 +444,10 @@ void ovr14_recount_units(void)
     if (g_debug_flag != 0) {
         printf("%d \r", (int)g_sub_err);
     }
-    ovr23_update_build_state();
+    build_update_state();
 }
 
-void ovr14_tick_units(void)
+void sim_tick_units(void)
 {
     u8 dirty_parties[5];
     u8 moved = 0;
@@ -457,7 +457,7 @@ void ovr14_tick_units(void)
     u8 now_in_view, was_in_view;
     Unit *u;
 
-    ovr14_main_menu();
+    orders_flush_cur_tile();
     memset(dirty_parties, 0, 5);
     g_sub_err = 0x3F;
     if (g_debug_flag != 0) {
@@ -474,8 +474,8 @@ void ovr14_tick_units(void)
         tx = u->dest_x;
         ty = u->dest_y;
 
-        if (ovr24_tile_to_map_x(tx) == ovr24_tile_to_map_x(ux) && ty == uy) {
-            ovr14_update_unit_order((i16)i, tx, ty, dirty_parties);
+        if (offscreen_tile_to_map_x(tx) == offscreen_tile_to_map_x(ux) && ty == uy) {
+            sim_update_unit_order((i16)i, tx, ty, dirty_parties);
             tx = u->dest_x;
             ty = u->dest_y;
         }
@@ -494,7 +494,7 @@ void ovr14_tick_units(void)
         if (u->path_idx < u->path_len) {
             step_idx = u->path_idx;
             u->move_dir = (u8)((u->path_steps[step_idx >> 2] >> ((step_idx & 3) << 1)) & 3U);
-            if (!ovr14_tile_blocked(ux, uy, u->move_dir, is_enemy)) {
+            if (!sim_tile_blocked(ux, uy, u->move_dir, is_enemy)) {
                 ux = (i16)(ux + (i16)g_dir_dx[u->move_dir]);
                 uy = (i16)(uy + (i16)g_dir_dy[u->move_dir]);
                 u->x = ux;
@@ -508,33 +508,33 @@ void ovr14_tick_units(void)
             sx = geom_sign_i16((i16)(tx - ux));
             sy = geom_sign_i16((i16)(ty - uy));
             if (sx != 0 && res_rand_range(2) != 0 &&
-                !ovr14_tile_blocked_fly(ox, oy, (u8)(2 - sx), is_enemy, can_fly)) {
+                !sim_tile_blocked_fly(ox, oy, (u8)(2 - sx), is_enemy, can_fly)) {
                 ux = (i16)(ux + sx);
                 u->x = ux;
                 u->move_dir = (u8)(2 - sx);
             } else if (sy != 0 &&
-                       !ovr14_tile_blocked_fly(ox, oy, (u8)(sy + 1), is_enemy, can_fly)) {
+                       !sim_tile_blocked_fly(ox, oy, (u8)(sy + 1), is_enemy, can_fly)) {
                 uy = (i16)(uy + sy);
                 u->y = uy;
                 u->move_dir = (u8)(sy + 1);
             } else if (sx != 0 &&
-                       !ovr14_tile_blocked_fly(ox, oy, (u8)(2 - sx), is_enemy, can_fly)) {
+                       !sim_tile_blocked_fly(ox, oy, (u8)(2 - sx), is_enemy, can_fly)) {
                 ux = (i16)(ux + sx);
                 u->x = ux;
                 u->move_dir = (u8)(2 - sx);
-            } else if (ovr26_find_path((i16)i)) {
+            } else if (path_find((i16)i)) {
                 step_idx = u->path_idx;
                 u->move_dir = (u8)((u->path_steps[step_idx >> 2] >> ((step_idx & 3) << 1)) & 3U);
-                if (!ovr14_tile_blocked(ox, oy, u->move_dir, is_enemy)) {
+                if (!sim_tile_blocked(ox, oy, u->move_dir, is_enemy)) {
                     ux = (i16)(ux + (i16)g_dir_dx[u->move_dir]);
                     uy = (i16)(uy + (i16)g_dir_dy[u->move_dir]);
                     u->x = ux;
                     u->y = uy;
                     u->path_idx++;
                 }
-            } else if (!ovr26_try_breach_wall((i16)i, &moved, dirty_parties)) {
+            } else if (!path_try_breach_wall((i16)i, &moved, dirty_parties)) {
                 if (g_unit_defs[u->unit_type].side == 0) {
-                    ovr14_update_unit_order((i16)i, u->home_x, u->home_y, dirty_parties);
+                    sim_update_unit_order((i16)i, u->home_x, u->home_y, dirty_parties);
                 }
             }
         }
@@ -545,23 +545,23 @@ void ovr14_tick_units(void)
         ty = u->dest_y;
 
         moved = 1;
-        if (ovr24_tile_to_map_x(tx) == ovr24_tile_to_map_x(ux) && ty == uy) {
+        if (offscreen_tile_to_map_x(tx) == offscreen_tile_to_map_x(ux) && ty == uy) {
             u->dest_x = 0;
             u->dest_y = 0;
             if ((i8)u->region_idx == -1) {
                 party = 0xFF;
             } else {
-                party = g_temp_allocs[u->region_idx]->party_idx;
+                party = g_regions[u->region_idx]->party_idx;
             }
             if ((i8)party != -1) {
-                for (j = 0; j < g_seg11_count; j++) {
-                    if (ovr24_tile_to_map_x(g_seg11_items[j].x) ==
-                        ovr24_tile_to_map_x(ux) &&
-                        g_seg11_items[j].y == uy) {
-                        ovr14_dec_byte(&g_seg11_items[j].priority[party]);
-                        if (g_seg11_items[j].y == g_map_seed_x &&
-                            ovr24_tile_to_map_x(g_seg11_items[j].x) ==
-                            ovr24_tile_to_map_x(g_map_seed_y)) {
+                for (j = 0; j < g_tile_order_count; j++) {
+                    if (offscreen_tile_to_map_x(g_tile_orders[j].x) ==
+                        offscreen_tile_to_map_x(ux) &&
+                        g_tile_orders[j].y == uy) {
+                        sim_dec_byte(&g_tile_orders[j].priority[party]);
+                        if (g_tile_orders[j].y == g_map_seed_x &&
+                            offscreen_tile_to_map_x(g_tile_orders[j].x) ==
+                            offscreen_tile_to_map_x(g_map_seed_y)) {
                             dirty_parties[party] = 1;
                         }
                         break;
@@ -570,7 +570,7 @@ void ovr14_tick_units(void)
             }
         }
 
-        if (g_world_flag_9096 != 0) {
+        if (g_view_ents_synced != 0) {
             now_in_view = ((u16)ux >= (u16)(g_map_seed_y - 2) &&
                            (u16)ux <= (u16)(g_map_seed_y + 1) &&
                            uy == g_map_seed_x) ? 1 : 0;
@@ -579,22 +579,22 @@ void ovr14_tick_units(void)
                            oy == g_map_seed_x) ? 1 : 0;
             if (was_in_view || now_in_view) {
                 if (!was_in_view) {
-                    ovr15_unmark_entities();
+                    unit_unmark_entities();
                     cnt = (u8)(((u16)u->count + 15U) / 16U);
                     side = ((u->move_dir & 1U) != 0) ? (i16)((i16)u->move_dir - 2) : 0;
                     while (cnt-- != 0) {
-                        ovr15_add_display_entity((i16)i, side, 0);
+                        unit_add_display_entity((i16)i, side, 0);
                     }
                 } else if (!now_in_view) {
                     cnt = (u8)(((u16)u->count + 15U) / 16U);
                     while (cnt-- != 0) {
-                        ovr12_notify_unit_moved(u);
+                        ent_notify_unit_moved(u);
                     }
                 } else {
-                    cnt = (u8)ovr14_missing_view_ents((i16)i);
+                    cnt = (u8)sim_missing_view_ents((i16)i);
                     while (cnt != 0) {
                         side = ((u->move_dir & 1U) != 0) ? (i16)((i16)u->move_dir - 2) : 0;
-                        if (!ovr15_add_display_entity((i16)i, side, 0)) {
+                        if (!unit_add_display_entity((i16)i, side, 0)) {
                             break;
                         }
                         cnt--;
@@ -608,39 +608,39 @@ void ovr14_tick_units(void)
     if (g_debug_flag != 0) {
         printf("%d %u %u  \r", (int)g_sub_err, (unsigned)g_path_fail_cnt, (unsigned)g_path_req_cnt);
     }
-    ovr14_recount_units();
+    sim_recount_units();
     g_sub_err = 0x3D;
     if (g_debug_flag != 0) {
         printf("%d %u %u  \r", (int)g_sub_err, (unsigned)g_path_fail_cnt, (unsigned)g_path_req_cnt);
     }
-    ovr23_update_build_state();
+    build_update_state();
     g_sub_err = 0x0C;
     if (g_debug_flag != 0) {
         printf("%d %u %u  \r", (int)g_sub_err, (unsigned)g_path_fail_cnt, (unsigned)g_path_req_cnt);
     }
-    ovr24_tick_battles(&moved);
+    battle_offscreen_tick(&moved);
     g_sub_err = 0x1F;
     if (moved != 0) {
         render3d_refresh_2d_views();
         g_sub_err = 0x13;
     }
-    ovr14_draw_party_names();
+    orders_load_cur_tile();
     g_sub_err = 0x1D;
     for (j = 0; j < 5; j++) {
         if (dirty_parties[j] != 0) {
-            ovr41_redraw_party_slider((i16)j);
+            view_redraw_party_slider((i16)j);
         }
     }
     g_sub_err = 0x0D;
     if (g_debug_flag != 0) {
         printf("%d %u %u  \r", (int)g_sub_err, (unsigned)g_path_fail_cnt, (unsigned)g_path_req_cnt);
     }
-    ovr24_tick_events();
+    battle_offscreen_tick_events();
     g_sub_err = 0x0E;
     g_units_dirty = 1;
 }
 
-void ovr14_focus_party(u8 party, i16 force)
+void orders_focus_party(u8 party, i16 force)
 {
     u16 val;
     i8 reg_idx;
@@ -660,47 +660,47 @@ void ovr14_focus_party(u8 party, i16 force)
     if (reg_idx == -1) {
         return;
     }
-    if (ovr23_tile_region_owner(g_map_seed_y, g_map_seed_x) < 0) {
+    if (build_tile_region_owner(g_map_seed_y, g_map_seed_x) < 0) {
         msg_show("You cannot attract units to this location.", g_screen_fb);
         g_party_priority[party] = 0;
         return;
     }
-    g_focus_max_prio = ovr14_get_max_priority(party);
+    g_focus_max_prio = orders_get_max_priority(party);
     if (val > g_focus_max_prio) {
         val = g_focus_max_prio;
         g_party_priority[party] = (u8)val;
     }
-    cls = g_temp_allocs[(u8)reg_idx]->char_class;
+    cls = g_regions[(u8)reg_idx]->char_class;
     if (cls != -1) {
         msg_show(
             res_sprintf(buf,
                 "Attracting %u of a possible %u %s%s to this location.",
                 (unsigned)val, (unsigned)g_focus_max_prio,
                 g_class_unit_names[(u8)cls],
-                ovr41_plural_s((i16)val)),
+                combat_plural_s((i16)val)),
             g_screen_fb);
     }
 }
 
-static u8 ovr14_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty)
+static u8 sim_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty)
 {
     u16 best_dist = 0xFFFFU;
     i16 t_sx, u_sx, dx, dy;
     u16 dist, i;
     Unit *u;
 
-    t_sx = ovr24_tile_to_map_x(tx);
+    t_sx = offscreen_tile_to_map_x(tx);
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         if ((char)u->region_idx == reg_idx) {
-            u_sx = ovr24_tile_to_map_x(u->x);
+            u_sx = offscreen_tile_to_map_x(u->x);
             dx = (i16)(u_sx - t_sx);
             if (dx < 0) dx = (i16)(-dx);
             dy = (i16)(u->y - ty);
             if (dy < 0) dy = (i16)(-dy);
             dist = (u16)(dx + dy * 2);
             if (dist != 0 && dist < best_dist) {
-                if ((ovr24_tile_to_map_x(u->dest_x) != t_sx ||
+                if ((offscreen_tile_to_map_x(u->dest_x) != t_sx ||
                      u->dest_y != ty) &&
                     ((mode == 0 && (u->order_flags & 2U) == 0) ||
                      (mode == 1 && u->dest_x == 0 &&
@@ -716,25 +716,25 @@ static u8 ovr14_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, 
     return (best_dist == 0xFFFFU) ? 0 : 1;
 }
 
-static u8 ovr14_find_furthest_assigned(u16 *out_idx, char reg_idx, i16 tx, i16 ty)
+static u8 sim_find_furthest_assigned(u16 *out_idx, char reg_idx, i16 tx, i16 ty)
 {
     u16 best_dist = 0;
     i16 t_sx, u_sx, dx, dy;
     u16 dist, i;
     Unit *u;
 
-    t_sx = ovr24_tile_to_map_x(tx);
+    t_sx = offscreen_tile_to_map_x(tx);
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         if ((char)u->region_idx == reg_idx) {
-            u_sx = ovr24_tile_to_map_x(u->x);
+            u_sx = offscreen_tile_to_map_x(u->x);
             dx = (i16)(u_sx - t_sx);
             if (dx < 0) dx = (i16)(-dx);
             dy = (i16)(u->y - ty);
             if (dy < 0) dy = (i16)(-dy);
             dist = (u16)(dx + dy * 2);
             if (dist > best_dist &&
-                ovr24_tile_to_map_x(u->dest_x) == t_sx &&
+                offscreen_tile_to_map_x(u->dest_x) == t_sx &&
                 u->dest_y == ty) {
                 *out_idx = i;
                 best_dist = dist;
@@ -744,7 +744,7 @@ static u8 ovr14_find_furthest_assigned(u16 *out_idx, char reg_idx, i16 tx, i16 t
     return (best_dist == 0) ? 0 : 1;
 }
 
-void ovr14_apply_tile_orders(TileOrderRec *order_rec)
+void orders_apply_to_tile(TileOrderRec *order_rec)
 {
     i16 sector_x, dst_x, dst_y, k;
     i16 party;
@@ -756,10 +756,10 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
     rec_x = order_rec->x;
     dst_x = rec_x;
     dst_y = order_rec->y;
-    sector_x = ovr24_tile_to_map_x(dst_x);
-    if (!ovr14_tile_dry_south(dst_x, dst_y)) {
+    sector_x = offscreen_tile_to_map_x(dst_x);
+    if (!sim_tile_dry_south(dst_x, dst_y)) {
         for (k = -2; k < 2; k++) {
-            if (ovr14_tile_dry_south((i16)(dst_x + k), dst_y)) {
+            if (sim_tile_dry_south((i16)(dst_x + k), dst_y)) {
                 break;
             }
         }
@@ -774,8 +774,8 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
             u = &g_units[i];
             reg_idx = u->region_idx;
             if (reg_idx != 0xFF &&
-                (i16)g_temp_allocs[reg_idx]->party_idx == party &&
-                ovr24_tile_to_map_x(u->dest_x) == sector_x &&
+                (i16)g_regions[reg_idx]->party_idx == party &&
+                offscreen_tile_to_map_x(u->dest_x) == sector_x &&
                 u->dest_y == dst_y) {
                 cnt++;
             }
@@ -783,7 +783,7 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
         reg_idx = (u8)g_party_exists[party];
         if (order_rec->priority[party] != (u8)cnt) {
             while ((i16)cnt < (i16)order_rec->priority[party] &&
-                   ovr14_find_nearest_unit(&uidx, 3, (char)reg_idx, rec_x, dst_y)) {
+                   sim_find_nearest_unit(&uidx, 3, (char)reg_idx, rec_x, dst_y)) {
                 u = &g_units[uidx];
                 u->path_len = 0;
                 u->dest_x = dst_x;
@@ -792,7 +792,7 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
                 cnt++;
             }
             while ((i16)cnt < (i16)order_rec->priority[party] &&
-                   ovr14_find_nearest_unit(&uidx, 2, (char)reg_idx, rec_x, dst_y)) {
+                   sim_find_nearest_unit(&uidx, 2, (char)reg_idx, rec_x, dst_y)) {
                 u = &g_units[uidx];
                 u->path_len = 0;
                 u->dest_x = dst_x;
@@ -800,7 +800,7 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
                 cnt++;
             }
             while ((i16)cnt < (i16)order_rec->priority[party] &&
-                   ovr14_find_nearest_unit(&uidx, 1, (char)reg_idx, rec_x, dst_y)) {
+                   sim_find_nearest_unit(&uidx, 1, (char)reg_idx, rec_x, dst_y)) {
                 u = &g_units[uidx];
                 u->path_len = 0;
                 u->dest_x = dst_x;
@@ -808,7 +808,7 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
                 cnt++;
             }
             while ((i16)cnt < (i16)order_rec->priority[party] &&
-                   ovr14_find_nearest_unit(&uidx, 0, (char)reg_idx, rec_x, dst_y)) {
+                   sim_find_nearest_unit(&uidx, 0, (char)reg_idx, rec_x, dst_y)) {
                 u = &g_units[uidx];
                 u->path_len = 0;
                 u->dest_x = dst_x;
@@ -816,7 +816,7 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
                 cnt++;
             }
             while ((i16)cnt > (i16)order_rec->priority[party] &&
-                   ovr14_find_furthest_assigned(&uidx, (char)reg_idx, rec_x, dst_y)) {
+                   sim_find_furthest_assigned(&uidx, (char)reg_idx, rec_x, dst_y)) {
                 u = &g_units[uidx];
                 u->path_len = 0;
                 u->dest_x = u->home_x;
@@ -827,11 +827,11 @@ void ovr14_apply_tile_orders(TileOrderRec *order_rec)
     }
 }
 
-u8 ovr14_get_priority_px(u8 party)
+u8 orders_get_priority_px(u8 party)
 {
     u16 px;
 
-    g_focus_max_prio = ovr14_get_max_priority(party);
+    g_focus_max_prio = orders_get_max_priority(party);
     if (g_focus_max_prio == 0) {
         px = 0;
     } else {
@@ -843,7 +843,7 @@ u8 ovr14_get_priority_px(u8 party)
     return (u8)px;
 }
 
-void ovr14_get_stance_pcts(u8 party, u8 *build, u8 *train, u8 *recruit)
+void orders_get_stance_pcts(u8 party, u8 *build, u8 *train, u8 *recruit)
 {
     i16 span;
 
@@ -859,7 +859,7 @@ void ovr14_get_stance_pcts(u8 party, u8 *build, u8 *train, u8 *recruit)
     }
 }
 
-void ovr14_calc_stance_pcts(TileOrderRec *order_rec, u8 party,
+void orders_calc_stance_pcts(TileOrderRec *order_rec, u8 party,
                             u8 *build, u8 *train, u8 *recruit)
 {
     i16 span;
@@ -877,25 +877,25 @@ void ovr14_calc_stance_pcts(TileOrderRec *order_rec, u8 party,
     }
 }
 
-static u8 ovr14_check_exit_dir(i16 *px, i16 y, u8 dir, u8 is_enemy)
+static u8 sim_check_exit_dir(i16 *px, i16 y, u8 dir, u8 is_enemy)
 {
     i16 x;
 
     if ((dir & 1U) == 0) {
-        return ovr14_tile_blocked(*px, y, dir, is_enemy);
+        return sim_tile_blocked(*px, y, dir, is_enemy);
     }
     x = *px;
     do {
-        if (ovr14_tile_blocked(*px, y, dir, is_enemy)) {
+        if (sim_tile_blocked(*px, y, dir, is_enemy)) {
             return 1;
         }
         x = (i16)(x + (i16)g_dir_dx[dir]);
-    } while (ovr24_tile_to_map_x(*px) == ovr24_tile_to_map_x(x));
+    } while (offscreen_tile_to_map_x(*px) == offscreen_tile_to_map_x(x));
     *px = x;
     return 0;
 }
 
-void ovr14_on_unit_exit_view(void *unit, u8 dir)
+void sim_on_unit_exit_view(void *unit, u8 dir)
 {
     Unit *u = (Unit *)unit;
     u8 is_enemy = g_unit_defs[u->unit_type].side;
@@ -907,7 +907,7 @@ void ovr14_on_unit_exit_view(void *unit, u8 dir)
         start_dir = dir;
         do {
             tx = u->x;
-            if (!ovr14_check_exit_dir(&tx, u->y, dir, is_enemy)) {
+            if (!sim_check_exit_dir(&tx, u->y, dir, is_enemy)) {
                 goto do_move;
             }
             dir = (u8)((dir + 1U) & 3U);
@@ -921,65 +921,65 @@ void ovr14_on_unit_exit_view(void *unit, u8 dir)
 do_move:
     ty = (i16)(u->y + (i16)g_dir_dy[dir]);
     u->y = ty;
-    u->x = ovr23_wrap_map_x((i16)(tx + (i16)g_dir_dx[dir]), ty);
-    ovr14_recount_units();
+    u->x = build_wrap_map_x((i16)(tx + (i16)g_dir_dx[dir]), ty);
+    sim_recount_units();
     g_ent_map_dirty = 1;
 }
 
-void ovr14_sim_tick(void)
+void sim_tick(void)
 {
-    g_world_flag_909b = 1;
-    g_world_state_9067++;
+    g_game_unsaved = 1;
+    g_game_day++;
     g_sub_err = 3;
     if (g_debug_flag != 0) {
         printf("%d \r", (int)g_sub_err);
     }
     g_pass_time_flag = 0;
-    ovr14_tick_units();
+    sim_tick_units();
     if (g_hud_dirty == 0) {
-        g_world_state_906f++;
-        if (g_world_state_906f > 9) {
-            g_world_state_906f = 0;
+        g_ai_tick_timer++;
+        if (g_ai_tick_timer > 9) {
+            g_ai_tick_timer = 0;
             g_sub_err = 7;
             if (g_debug_flag != 0) {
                 printf("%d \r", (int)g_sub_err);
             }
-            ovr25_ai_strategic_tick();
+            ai_strategic_tick();
         }
-        g_world_state_906e++;
-        if (g_world_state_906e > 14) {
-            g_world_state_906e = 0;
+        g_season_tick_timer++;
+        if (g_season_tick_timer > 14) {
+            g_season_tick_timer = 0;
             g_sub_err = 5;
             if (g_debug_flag != 0) {
                 printf("%d \r", (int)g_sub_err);
             }
-            ovr22_season_tick();
-            ovr37_check_castle_growth();
-            ovr34_clear_command_mode();
-            ovr37_advance_season();
+            econ_season_tick();
+            victory_check_castle_growth();
+            cmd_clear_mode();
+            season_advance();
         }
         if (g_force_season_flag != 0) {
-            ovr37_advance_season();
+            season_advance();
         }
-        g_world_state_906d++;
-        if (g_world_state_906d > 4) {
-            g_world_state_906d = 0;
+        g_econ_tick_timer++;
+        if (g_econ_tick_timer > 4) {
+            g_econ_tick_timer = 0;
             g_sub_err = 0x20;
             if (g_debug_flag != 0) {
                 printf("%d \r", (int)g_sub_err);
             }
-            ovr22_economy_tick();
+            econ_tick();
             g_sub_err = 0x3C;
             if (g_debug_flag != 0) {
                 printf("%d \r", (int)g_sub_err);
             }
         }
-        g_world_state_9069++;
+        g_sim_tick_count++;
         g_sim_last_tick = plat_ticks();
     }
 }
 
-void ovr14_on_entity_stoned(void)
+void sim_on_entity_stoned(void)
 {
     u16 i;
     i16 missing;
@@ -988,14 +988,14 @@ void ovr14_on_entity_stoned(void)
 
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if (ovr23_tile_in_view(u->x, u->y)) {
-            for (missing = ovr14_missing_view_ents((i16)i); missing != 0; missing--) {
+        if (build_tile_in_view(u->x, u->y)) {
+            for (missing = sim_missing_view_ents((i16)i); missing != 0; missing--) {
                 if ((u->move_dir & 1U) == 0) {
                     side = 0;
                 } else {
                     side = (i8)((i16)u->move_dir - 2);
                 }
-                if (!ovr15_add_display_entity((i16)i, side, 0)) {
+                if (!unit_add_display_entity((i16)i, side, 0)) {
                     break;
                 }
             }
@@ -1003,7 +1003,7 @@ void ovr14_on_entity_stoned(void)
     }
 }
 
-static void ovr14_sum_view_power(u32 *friendly_out, u32 *enemy_out)
+static void sim_sum_view_power(u32 *friendly_out, u32 *enemy_out)
 {
     u16 i;
     Unit *u;
@@ -1013,7 +1013,7 @@ static void ovr14_sum_view_power(u32 *friendly_out, u32 *enemy_out)
     *friendly_out = 0;
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if (ovr23_tile_in_view(u->x, u->y)) {
+        if (build_tile_in_view(u->x, u->y)) {
             power = (i16)((u16)u->count * (u16)u->level * (u16)u->level);
             if (g_unit_defs[u->unit_type].side == 0) {
                 *friendly_out += (u32)(i32)power;
@@ -1024,7 +1024,7 @@ static void ovr14_sum_view_power(u32 *friendly_out, u32 *enemy_out)
     }
 }
 
-static void ovr14_sum_ent_hp(u32 *friendly_out, u32 *enemy_out)
+static void sim_sum_ent_hp(u32 *friendly_out, u32 *enemy_out)
 {
     i16 i;
     DisplayEntity *ent;
@@ -1043,15 +1043,15 @@ static void ovr14_sum_ent_hp(u32 *friendly_out, u32 *enemy_out)
     }
 }
 
-static void ovr14_draw_sun_dial(void)
+static void sim_draw_sun_dial(void)
 {
     u16 idx;
 
     g_bottom_bar_mode = 1;
-    if (g_world_state_92c8 < 15U) {
-        idx = g_world_state_92c8;
+    if (g_season_day < 15U) {
+        idx = g_season_day;
     } else {
-        idx = (u16)(g_world_state_92c8 - 15U);
+        idx = (u16)(g_season_day - 15U);
     }
     if (idx > 14U) {
         idx = 14U;
@@ -1060,7 +1060,7 @@ static void ovr14_draw_sun_dial(void)
     render2d_step_sun_anim();
 }
 
-void ovr14_refresh_bottom_bar(void)
+void sim_refresh_bottom_bar(void)
 {
     RectBuf bar_rect  = { 0x00DF, 0x009F, 0x00E2, 0x00C4, g_screen_fb };
     RectBuf full_rect = { 0x00D0, 0x009D, 0x00E2, 0x00C4, g_screen_fb };
@@ -1075,15 +1075,15 @@ void ovr14_refresh_bottom_bar(void)
 
     if (!ovr01_can_toggle_view()) {
         if (hide_cur) cursor_hide(&full_rect);
-        ovr14_draw_sun_dial();
+        sim_draw_sun_dial();
         if (hide_cur) cursor_show(&full_rect);
         return;
     }
 
-    ovr14_sum_view_power(&friendly, &enemy);
+    sim_sum_view_power(&friendly, &enemy);
     if (friendly == 0 || enemy == 0) {
         if (hide_cur) cursor_hide(&full_rect);
-        ovr14_draw_sun_dial();
+        sim_draw_sun_dial();
         if (hide_cur) cursor_show(&full_rect);
         return;
     }
@@ -1106,8 +1106,8 @@ void ovr14_refresh_bottom_bar(void)
         h1 = (u16)((friendly * 36UL) / (friendly + enemy) + 1UL);
     }
 
-    if (g_world_flag_9096 != 0) {
-        ovr14_sum_ent_hp(&friendly, &enemy);
+    if (g_view_ents_synced != 0) {
+        sim_sum_ent_hp(&friendly, &enemy);
         if (friendly != 0 || enemy != 0) {
             if (friendly == 0 && enemy != 0) {
                 h2 = 0;

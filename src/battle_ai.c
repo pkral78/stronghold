@@ -7,12 +7,12 @@
 #include "globals.h"
 #include "endian.h"
 
-static u8   ovr49_find_spell_target(void *ent, u8 *out_id);
-static u8   ovr49_find_melee_target(void *ent, u8 *out_id);
-static void ovr49_think_entity(void *ent, u8 ent_idx);
-static u8   ovr49_is_fleeing(void *ent);
+static u8   battle_find_spell_target(void *ent, u8 *out_id);
+static u8   battle_find_melee_target(void *ent, u8 *out_id);
+static void battle_think_entity(void *ent, u8 ent_idx);
+static u8   battle_is_fleeing(void *ent);
 
-static u8 ovr49_find_spell_target(void *ent_p, u8 *out_id)
+static u8 battle_find_spell_target(void *ent_p, u8 *out_id)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     UnitDef *def = e->unit_def;
@@ -58,7 +58,7 @@ static u8 ovr49_find_spell_target(void *ent_p, u8 *out_id)
                         g_entities[tid - 1].side != side &&
                         g_entities[tid - 1].state == 0) {
                         *out_id = tid;
-                        if (ovr12_target_nonzero(out_id)) {
+                        if (ent_target_nonzero(out_id)) {
                             return *out_id;
                         }
                     }
@@ -78,7 +78,7 @@ static u8 ovr49_find_spell_target(void *ent_p, u8 *out_id)
     return 0;
 }
 
-static u8 ovr49_find_melee_target(void *ent_p, u8 *out_id)
+static u8 battle_find_melee_target(void *ent_p, u8 *out_id)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     UnitDef *def = e->unit_def;
@@ -124,7 +124,7 @@ static u8 ovr49_find_melee_target(void *ent_p, u8 *out_id)
                         g_entities[tid - 1].side != side &&
                         g_entities[tid - 1].state == 0) {
                         *out_id = tid;
-                        if (ovr12_target_nonzero(out_id)) {
+                        if (ent_target_nonzero(out_id)) {
                             return *out_id;
                         }
                     }
@@ -144,7 +144,7 @@ static u8 ovr49_find_melee_target(void *ent_p, u8 *out_id)
     return 0;
 }
 
-u8 ovr49_ent_collides(void *ent_p)
+u8 battle_ent_collides(void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
@@ -183,7 +183,7 @@ u8 ovr49_ent_collides(void *ent_p)
     return 0;
 }
 
-u8 ovr49_col_blocked(i16 col)
+u8 battle_col_blocked(i16 col)
 {
     if (col < 0 || col > 0xD2) {
         return 0;
@@ -191,7 +191,7 @@ u8 ovr49_col_blocked(i16 col)
     return (g_terrain_land[col] == 0) ? 1 : 0;
 }
 
-static void ovr49_think_entity(void *ent_p, u8 ent_idx)
+static void battle_think_entity(void *ent_p, u8 ent_idx)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     UnitDef *def = e->unit_def;
@@ -210,10 +210,10 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
         e->status_flags &= 0xFDFFU;
         msg_show_modal(
             res_sprintf(msg, "%s is no longer paralyzed.",
-                ovr15_capitalize_temp(ovr12_format_unit_title(e, title))),
+                unit_capitalize_temp(ent_format_unit_title(e, title))),
             g_combat_msg_fb);
-        ovr41_inc_unit_count(e);
-        ovr14_refresh_bottom_bar();
+        combat_inc_unit_count(e);
+        sim_refresh_bottom_bar();
     }
 
     /* Web recovery */
@@ -223,11 +223,11 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
         e->status_flags &= 0xFEFFU;
         msg_show_modal(
             res_sprintf(msg, "%s breaks free of the web.",
-                ovr15_capitalize_temp(ovr12_format_unit_title(e, title))),
+                unit_capitalize_temp(ent_format_unit_title(e, title))),
             g_combat_msg_fb);
         e->fx_id = 0;
-        ovr12_refresh_ent_fx(e);
-        ovr14_refresh_bottom_bar();
+        ent_refresh_fx(e);
+        sim_refresh_bottom_bar();
     }
 
     if ((e->status_flags & 0x0BC0U) != 0) {
@@ -237,7 +237,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
         return;
     }
 
-    if (e->dy >= 0 && e->y >= 0x15 && !ovr49_is_fleeing(e)) {
+    if (e->dy >= 0 && e->y >= 0x15 && !battle_is_fleeing(e)) {
         e->dy = -1;
         if (e->dx == 0) {
             e->dx = (i8)((i16)res_rand_range(3) - 1);
@@ -245,7 +245,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
         return;
     }
 
-    if (ovr49_is_fleeing(e)) {
+    if (battle_is_fleeing(e)) {
         if (e->flee_state != 2 &&
             ((e->dy == 0 && e->dx == 0 && res_rand_range(4) == 0) ||
              (e->dy < 0 || e->flee_state != 1 || res_rand_range(8) == 0))) {
@@ -264,32 +264,32 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
     }
 
     /* Flying entity AI */
-    if (e->is_flying != 0 && ovr12_ent_can_act(e)) {
+    if (e->is_flying != 0 && ent_can_act(e)) {
         if ((def->flags1 & 0x0400U) != 0 && e->y <= 0x14 &&
-            ovr49_find_spell_target(e, &tid) &&
+            battle_find_spell_target(e, &tid) &&
             g_entities[tid - 1].y <= 0x14 &&
-            ovr27_should_cast_spell(e, (i16)(tid - 1))) {
+            spell_should_cast(e, (i16)(tid - 1))) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 1;
         } else if (e->y <= 0x14 &&
-                   ovr27_roll_cast_stat(e, 3) &&
-                   ovr49_find_melee_target(e, &tid) &&
+                   spell_roll_cast_stat(e, 3) &&
+                   battle_find_melee_target(e, &tid) &&
                    g_entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 0;
         } else if ((def->flags2 & 0x0200U) != 0 && e->y <= 0x14 &&
-                   ovr12_find_attack_target(e, &tid) &&
+                   ent_find_attack_target(e, &tid) &&
                    g_entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 4;
         } else if ((def->flags3 & 1U) != 0 && e->y <= 0x14 &&
-                   ovr12_find_attack_target(e, &tid) &&
+                   ent_find_attack_target(e, &tid) &&
                    g_entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
             e->frame_num = 0;
@@ -298,7 +298,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
         } else if (((e->dx > 0 && e->x > 0xAA) ||
                     (e->dx < 0 && e->x < 0x34)) &&
                    res_rand_range(8) == 0) {
-            if (!ovr12_find_nearest_enemy(e, &dx_s, &dy_s, &dist)) {
+            if (!ent_find_nearest_enemy(e, &dx_s, &dy_s, &dist)) {
                 e->dy = 0;
             } else {
                 e->dy = (i8)dy_s;
@@ -311,47 +311,47 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
     }
 
     /* Ground entity AI */
-    if (e->is_flying == 0 && ovr12_ent_can_act(e) && e->flee_state == 0 && (i8)e->proj_frame == -1) {
-        if ((def->flags1 & 1U) != 0 && ovr27_roll_cast_stat(e, 2) &&
-            ovr12_find_turn_target(e, &tid)) {
+    if (e->is_flying == 0 && ent_can_act(e) && e->flee_state == 0 && (i8)e->proj_frame == -1) {
+        if ((def->flags1 & 1U) != 0 && spell_roll_cast_stat(e, 2) &&
+            ent_find_turn_target(e, &tid)) {
             e->action_state = 3;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 6;
         } else if ((def->flags1 & 1U) != 0 && e->unit->level >= 2 &&
-                   ovr27_roll_cast_stat(e, 2) &&
-                   ovr12_find_heal_target(e, &tid, (char)ent_idx)) {
+                   spell_roll_cast_stat(e, 2) &&
+                   ent_find_heal_target(e, &tid, (char)ent_idx)) {
             e->action_state = 3;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->status_flags |= 0x0018U;
             e->atk_mode = 0;
         } else if ((def->flags1 & 0x0400U) != 0 && e->y <= 0x14 &&
-                   ovr49_find_spell_target(e, &tid) &&
+                   battle_find_spell_target(e, &tid) &&
                    g_entities[tid - 1].y <= 0x14 &&
-                   ovr27_should_cast_spell(e, (i16)(tid - 1))) {
+                   spell_should_cast(e, (i16)(tid - 1))) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 1;
-        } else if (e->y <= 0x14 && ovr27_roll_cast_stat(e, 3)) {
-            if (ovr49_find_melee_target(e, &tid) &&
+        } else if (e->y <= 0x14 && spell_roll_cast_stat(e, 3)) {
+            if (battle_find_melee_target(e, &tid) &&
                 g_entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 0;
             } else if ((def->flags2 & 1U) != 0 &&
-                       ovr12_find_attack_target(e, &tid) &&
+                       ent_find_attack_target(e, &tid) &&
                        g_entities[tid - 1].y <= 0x14 &&
                        ((def->flags3 & 0x0400U) == 0 || res_rand_range(0x14) == 0) &&
-                       ovr12_weapon_hits_target(e, &g_entities[tid - 1])) {
+                       ent_weapon_hits_target(e, &g_entities[tid - 1])) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 2;
             } else if ((def->flags2 & 0x0200U) != 0 &&
-                       ovr12_find_attack_target(e, &tid) &&
+                       ent_find_attack_target(e, &tid) &&
                        ((def->flags3 & 0x0400U) == 0 || res_rand_range(0x14) == 0) &&
                        g_entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
@@ -359,7 +359,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 4;
             } else if ((def->flags3 & 1U) != 0 &&
-                       ovr12_find_attack_target(e, &tid) &&
+                       ent_find_attack_target(e, &tid) &&
                        g_entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
                 e->frame_num = 0;
@@ -374,7 +374,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
             audio_play_sfx_pan(0x32, 0, (u16)audio_screen_x_to_pan(&e->x));
         } else if (e->y <= 0x14 && res_rand_range(8) == 0 &&
                    (def->flags2 & 0x0040U) != 0 && e->action_state != 5 &&
-                   ovr49_find_spell_target(e, &tid) &&
+                   battle_find_spell_target(e, &tid) &&
                    (g_entities[tid - 1].unit_def->flags2 & 0x0080U) != 0) {
             audio_play_sfx_pan(0x1E, 0, (u16)audio_screen_x_to_pan(&g_entities[ent_idx].x));
             e->target_idx = (u8)(tid - 1U);
@@ -382,8 +382,8 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
             e->frame_num = 0;
         } else if (e->y <= 0x14 && (def->flags2 & 0x0100U) != 0 &&
                    e->action_state != 6 &&
-                   ovr49_find_spell_target(e, &tid) &&
-                   ovr12_ent_facing_other(e, &g_entities[tid - 1]) &&
+                   battle_find_spell_target(e, &tid) &&
+                   ent_facing_other(e, &g_entities[tid - 1]) &&
                    (g_entities[tid - 1].status_flags & 0x0800U) == 0 &&
                    (g_entities[tid - 1].unit_def->flags1 & 4U) != 0) {
             audio_play_sfx_pan(0x1F, 0, (u16)audio_screen_x_to_pan(&g_entities[ent_idx].x));
@@ -399,7 +399,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
             msg_show_modal(
                 res_sprintf(msg,
                     "%s regenerates 3 hitpoints to a total of %d hitpoints.",
-                    ovr15_capitalize_temp(ovr12_format_unit_title(e, title)),
+                    unit_capitalize_temp(ent_format_unit_title(e, title)),
                     (int)e->cur_hp),
                 g_combat_msg_fb);
         } else if (((e->dx == 0 && e->dy == 0) ||
@@ -414,7 +414,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
                     e->dy = 0;
                 }
             } else {
-                if (!ovr12_find_nearest_enemy(e, &dx_s, &dy_s, &dist)) {
+                if (!ent_find_nearest_enemy(e, &dx_s, &dy_s, &dist)) {
                     if (res_rand_range(8) == 0) {
                         if (e->dx == 0) {
                             e->dx = (i8)((i16)res_rand_range(2) * 2 - 1);
@@ -462,7 +462,7 @@ static void ovr49_think_entity(void *ent_p, u8 ent_idx)
     }
 }
 
-static u8 ovr49_is_fleeing(void *ent_p)
+static u8 battle_is_fleeing(void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
 
@@ -475,7 +475,7 @@ static u8 ovr49_is_fleeing(void *ent_p)
     return 0;
 }
 
-void ovr49_mark_ent_grid(u8 ent_id, void *ent_p)
+void battle_mark_ent_grid(u8 ent_id, void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
@@ -506,7 +506,7 @@ void ovr49_mark_ent_grid(u8 ent_id, void *ent_p)
 }
 
 /* Selects facing & animation slot for entity, and advances/loops frame counter. */
-u8 ovr49_update_ent_screen(void *ent_p)
+u8 battle_update_ent_screen(void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
@@ -515,7 +515,7 @@ u8 ovr49_update_ent_screen(void *ent_p)
     u8 flip = e->facing;
     u8 anim = 0;
 
-    slope = g_terrain_slope[ovr12_clamp_ent_x(e->x)];
+    slope = g_terrain_slope[ent_clamp_x(e->x)];
 
     if (e->state == 1) {
         if ((e->unit_def->flags3 & 2U) != 0) {
@@ -629,7 +629,7 @@ u8 ovr49_update_ent_screen(void *ent_p)
             if ((e->unit_def->flags3 & 4U) != 0) {
                 if ((i8)e->proj_frame == -1) {
                     g_ent_step_flag = 1;
-                    ovr12_end_ent_attack(e);
+                    ent_end_attack(e);
                 } else {
                     e->action_state = 0;
                 }
@@ -647,7 +647,7 @@ u8 ovr49_update_ent_screen(void *ent_p)
     return anim;
 }
 
-void ovr49_render_entities(void)
+void battle_render_entities(void)
 {
     RectBuf clip = { 0x000C, 0x0007, 0x00DE, 0x0096, g_screen_fb };
     i16 sy, sx, i, uidx;
@@ -675,7 +675,7 @@ void ovr49_render_entities(void)
     sprite_blit_rle(g_view_save_bot, 0x618CU, g_combat_msg_fb);
 
     g_sub_err = 0x2C;
-    ovr23_draw_3d_overlays(&clip);
+    build_draw_3d_overlays(&clip);
 
     sides_present[0] = 0;
     sides_present[1] = 0;
@@ -693,12 +693,12 @@ void ovr49_render_entities(void)
     for (i = 0; i < (i16)g_entity_count; i++) {
         e = &g_entities[i];
         tbl = e->anim_tbl;
-        ovr49_mark_ent_grid(0, e);
-        ovr49_think_entity(e, (u8)i);
+        battle_mark_ent_grid(0, e);
+        battle_think_entity(e, (u8)i);
 
         old_x = e->x;
         old_y = e->y;
-        anim_id = ovr49_update_ent_screen(e);
+        anim_id = battle_update_ent_screen(e);
         spec = tbl->specs[anim_id];
         frame = (u8 *)res_get_frame(tbl->frames[anim_id], (u8)e->frame_num);
 
@@ -727,7 +727,7 @@ void ovr49_render_entities(void)
 
         if (e->x < 0 || e->x > 0xD2 ||
             e->y < 0 ||
-            (e->is_flying == 0 && ovr49_col_blocked(e->x))) {
+            (e->is_flying == 0 && battle_col_blocked(e->x))) {
             in_bounds = 0;
         } else {
             in_bounds = 1;
@@ -735,21 +735,21 @@ void ovr49_render_entities(void)
         in_depth = (in_bounds != 0 && e->y <= 0x14) ? 1 : 0;
 
         if (e->is_flying == 0) {
-            sy = (i16)((i16)g_terrain_y[ovr12_clamp_ent_x(e->x)] + e->y + 3);
+            sy = (i16)((i16)g_terrain_y[ent_clamp_x(e->x)] + e->y + 3);
         } else {
-            sy = (i16)((i16)g_terrain_y[ovr12_clamp_ent_x(e->x)] + e->y - 0x16);
+            sy = (i16)((i16)g_terrain_y[ent_clamp_x(e->x)] + e->y - 0x16);
         }
         e->screen_y = sy;
 
         if (e->action_state == 5 && (i8)e->target_idx != -1) {
-            ovr41_position_lunge(i);
+            combat_position_lunge(i);
         }
 
-        if (ovr49_is_fleeing(e) && e->y >= 0 &&
+        if (battle_is_fleeing(e) && e->y >= 0 &&
             (e->x < 0 || e->x >= 0xD3 ||
              (u16)(e->screen_y - rd_i16_le(frame + 9)) >= 0x96U)) {
             e->flee_state = 2;
-        } else if (e->is_flying == 0 && ovr49_col_blocked(e->x)) {
+        } else if (e->is_flying == 0 && battle_col_blocked(e->x)) {
             e->x = old_x;
             e->y = old_y;
             if (e->dx == 0) {
@@ -757,7 +757,7 @@ void ovr49_render_entities(void)
             } else {
                 e->dx = (i8)(-e->dx);
             }
-            if (!ovr49_is_fleeing(e)) {
+            if (!battle_is_fleeing(e)) {
                 e->dy = (i8)((i16)res_rand_range(3) - 1);
             } else {
                 e->dy = (i8)res_rand_range(2);
@@ -771,9 +771,9 @@ void ovr49_render_entities(void)
             }
             moved = 0;
             e->frame_num = 0;
-            ovr49_update_ent_screen(e);
+            battle_update_ent_screen(e);
         } else if (!in_bounds ||
-                   (!in_depth && e->dy >= 0 && !ovr49_is_fleeing(e))) {
+                   (!in_depth && e->dy >= 0 && !battle_is_fleeing(e))) {
             if (e->flee_state != 2) {
                 e->x = old_x;
                 e->y = old_y;
@@ -791,9 +791,9 @@ void ovr49_render_entities(void)
                 }
                 moved = 0;
                 e->frame_num = 0;
-                ovr49_update_ent_screen(e);
+                battle_update_ent_screen(e);
             }
-        } else if (ovr49_ent_collides(e)) {
+        } else if (battle_ent_collides(e)) {
             e->x = old_x;
             e->y = old_y;
             if (e->is_flying != 0 && e->dx == 0) {
@@ -810,11 +810,11 @@ void ovr49_render_entities(void)
                 e->action_state = 1;
             }
             moved = 0;
-            ovr49_update_ent_screen(e);
+            battle_update_ent_screen(e);
         }
 
-        ovr49_mark_ent_grid((u8)(i + 1), e);
-        if (moved != 0 && ovr12_sort_ent_depth(i)) {
+        battle_mark_ent_grid((u8)(i + 1), e);
+        if (moved != 0 && ent_sort_depth(i)) {
             i--;
         }
     }
@@ -845,9 +845,9 @@ void ovr49_render_entities(void)
 
         sx = (i16)(e->x + 0x0C);
         if (e->is_flying == 0) {
-            sy = (i16)((i16)g_terrain_y[ovr12_clamp_ent_x(e->x)] + e->y + 3);
+            sy = (i16)((i16)g_terrain_y[ent_clamp_x(e->x)] + e->y + 3);
         } else {
-            sy = (i16)((i16)g_terrain_y[ovr12_clamp_ent_x(e->x)] + e->y +
+            sy = (i16)((i16)g_terrain_y[ent_clamp_x(e->x)] + e->y +
                        (i16)e->unit_def->fly_y_offset - 0x16);
         }
         e->screen_x = sx;
@@ -887,14 +887,14 @@ void ovr49_render_entities(void)
                 sprite_blit(frame + 6, sx, sy, &clip, 0x10, (char)e->facing);
                 if ((i16)spec->num_frames <= (i16)e->frame_num + 1) {
                     e->flee_state = 2;
-                    ovr41_blast_spore_aoe(i);
+                    combat_blast_spore_aoe(i);
                 }
             } else {
                 sprite_blit_tinted(frame + 6, sx, sy, &clip, 0x10, (char)e->facing,
                                   1, (u8)(e->action_timer * 25U), (u8)res_rand_range(0x100));
                 if (e->action_timer == 0) {
                     e->flee_state = 2;
-                    ovr41_blast_spore_aoe(i);
+                    combat_blast_spore_aoe(i);
                 } else {
                     e->action_timer--;
                 }
@@ -902,35 +902,35 @@ void ovr49_render_entities(void)
         }
 
         if (e->fx_id != 0) {
-            ovr12_draw_ent_fx((u8)i, &clip);
+            ent_draw_fx((u8)i, &clip);
         }
 
         if ((e->status_flags & 8U) != 0 && (u16)spec->hit_frame == e->frame_num) {
-            ovr41_finish_attack(e, (i16)e->target_idx);
+            combat_finish_attack(e, (i16)e->target_idx);
         } else if ((u16)spec->hit_frame == e->frame_num &&
                    e->state == 0 && (i8)e->proj_frame == -1) {
             if (e->atk_mode == 0) {
-                if (!ovr49_find_melee_target(e, &tid)) {
+                if (!battle_find_melee_target(e, &tid)) {
                     if (e->frame_idx == 3 || e->frame_idx == 0x0F) {
                         audio_play_sfx_pan(0x33, 0, (u16)audio_screen_x_to_pan(&e->x));
                     }
                     g_ent_step_flag = 9;
-                    ovr12_end_ent_attack(e);
+                    ent_end_attack(e);
                 } else {
                     e->target_idx = (u8)(tid - 1U);
                 }
             } else if (e->atk_mode == 1) {
-                if (!ovr49_find_spell_target(e, &tid) ||
-                    !ovr27_can_cast_at(e, (i16)(tid - 1))) {
+                if (!battle_find_spell_target(e, &tid) ||
+                    !spell_can_cast_at(e, (i16)(tid - 1))) {
                     g_ent_step_flag = 10;
-                    ovr12_end_ent_attack(e);
+                    ent_end_attack(e);
                 } else {
                     e->target_idx = (u8)(tid - 1U);
                 }
             } else if (e->atk_mode == 2 || e->atk_mode == 4 || e->atk_mode == 5) {
-                if (!ovr12_find_attack_target(e, &tid)) {
+                if (!ent_find_attack_target(e, &tid)) {
                     g_ent_step_flag = 11;
-                    ovr12_end_ent_attack(e);
+                    ent_end_attack(e);
                 } else {
                     e->target_idx = (u8)(tid - 1U);
                 }
@@ -941,11 +941,11 @@ void ovr49_render_entities(void)
                 (e->atk_mode != 6 &&
                  (e->y > 0x14 || g_entities[tid - 1].y > 0x14))) {
                 g_ent_step_flag = 12;
-                ovr12_end_ent_attack(e);
+                ent_end_attack(e);
             } else if (e->atk_mode == 1) {
-                if (!ovr27_begin_spell_cast(i)) {
+                if (!spell_begin_cast(i)) {
                     g_ent_step_flag = 15;
-                    ovr12_end_ent_attack(e);
+                    ent_end_attack(e);
                 }
             } else if ((e->atk_mode == 2 || e->atk_mode == 4) && (i8)e->proj_frame == -1) {
                 audio_play_sfx_pan(spec->sfx_id, 0, (u16)audio_screen_x_to_pan(&e->x));
@@ -960,34 +960,34 @@ void ovr49_render_entities(void)
                 e->proj_facing = e->facing;
             } else if (e->atk_mode == 0 && (e->unit_def->flags1 & 8U) == 0) {
                 audio_play_sfx_pan(spec->sfx_id, 0, (u16)audio_screen_x_to_pan(&e->x));
-                ovr41_finish_attack(e, (i16)e->target_idx);
+                combat_finish_attack(e, (i16)e->target_idx);
             } else if (e->atk_mode == 3) {
                 DisplayEntity *te = &g_entities[tid - 1];
-                if (ovr12_ent_facing_other(e, te) && (te->status_flags & 0x0800U) == 0) {
+                if (ent_facing_other(e, te) && (te->status_flags & 0x0800U) == 0) {
                     if ((te->unit->status_flags & 2U) == 0 ||
                         res_rand_range(2) != 0 ||
                         (e->status_flags & 0x0800U) == 0) {
-                        ovr41_dec_if_active(te);
+                        combat_dec_if_active(te);
                         te->status_flags |= 0x0800U;
                         audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&te->x));
                     } else {
                         audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&e->x));
-                        ovr41_dec_if_active(te);
+                        combat_dec_if_active(te);
                         e->status_flags |= 0x0800U;
                     }
                 }
                 g_ent_step_flag = 13;
-                ovr12_end_ent_attack(e);
+                ent_end_attack(e);
             } else if (e->atk_mode == 5) {
                 audio_play_sfx_pan(spec->sfx_id, 0, (u16)audio_screen_x_to_pan(&e->x));
                 e->proj_frame = 0xF5;
                 e->spell_id = 1;
             } else if (e->atk_mode == 6) {
                 audio_play_sfx_pan(spec->sfx_id, 0, (u16)audio_screen_x_to_pan(&e->x));
-                ovr41_finish_attack(e, (i16)e->target_idx);
+                combat_finish_attack(e, (i16)e->target_idx);
             } else {
                 g_ent_step_flag = 14;
-                ovr12_end_ent_attack(e);
+                ent_end_attack(e);
             }
         }
 
@@ -1000,7 +1000,7 @@ void ovr49_render_entities(void)
 
         if ((i8)e->proj_frame != -1) {
             if ((i8)e->target_idx == -1) {
-                ovr12_reset_ent_anim(e);
+                ent_reset_anim(e);
                 g_ent_step_flag = 7;
             } else if (e->spell_id == 0 || g_spells[e->spell_id - 1].fx_anim != 0) {
                 frame_idx = e->proj_frame;
@@ -1026,19 +1026,19 @@ void ovr49_render_entities(void)
                     }
                     frame_idx++;
                     if ((u16)spec->hit_frame + 1U == frame_idx) {
-                        ovr41_resolve_attack(e, (i16)e->target_idx);
+                        combat_resolve_attack(e, (i16)e->target_idx);
                     }
                     if ((i16)frame_idx < (i16)spec->num_frames) {
                         e->proj_frame = (u8)frame_idx;
                     } else {
                         g_ent_step_flag = 8;
-                        ovr12_reset_ent_anim(e);
+                        ent_reset_anim(e);
                     }
                 } else {
-                    ovr12_step_projectile(e, spec, frame);
+                    ent_step_projectile(e, spec, frame);
                 }
             } else {
-                ovr27_step_spell_beam(i, &clip);
+                spell_step_beam(i, &clip);
             }
         }
     }
@@ -1055,7 +1055,7 @@ void ovr49_render_entities(void)
     }
 
     if (g_combat_dirty != 0) {
-        ovr14_on_entity_stoned();
+        sim_on_entity_stoned();
         g_combat_dirty = 0;
     }
 
@@ -1075,7 +1075,7 @@ void ovr49_render_entities(void)
     for (i = (i16)((i16)g_entity_count - 1); i >= 0; i--) {
         e = &g_entities[i];
         if (e->flee_state == 2) {
-            ovr41_remove_entity(i, 0);
+            combat_remove_entity(i, 0);
             g_combat_dirty = 1;
         } else if (battle_over && (e->status_flags & 0x0AE4U) != 0) {
             any_recovered = 1;
@@ -1085,7 +1085,7 @@ void ovr49_render_entities(void)
                 (e->unit_def->side != 0 || has_f != 0)) {
                 e->status_flags &= 0xF51BU;
                 e->side = e->unit_def->side;
-                ovr41_inc_unit_count(e);
+                combat_inc_unit_count(e);
             } else {
                 e->status_flags &= 0xF51BU;
                 e->cur_hp = 0;
@@ -1098,7 +1098,7 @@ void ovr49_render_entities(void)
     }
 
     if (g_combat_dirty != 0) {
-        ovr14_on_entity_stoned();
+        sim_on_entity_stoned();
         g_combat_dirty = 0;
     }
     if (any_recovered != 0) {
@@ -1108,17 +1108,17 @@ void ovr49_render_entities(void)
     /* Clean up depleted in-view units that have no remaining display entities */
     for (uidx = (i16)((i16)g_unit_count - 1); uidx >= 0; uidx--) {
         Unit *u = &g_units[(u16)uidx];
-        if (u->count == 0 && ovr23_tile_in_view(u->x, u->y)) {
+        if (u->count == 0 && build_tile_in_view(u->x, u->y)) {
             for (i = (i16)((i16)g_entity_count - 1); i >= 0; i--) {
                 if (g_entities[i].unit_idx == uidx) {
                     break;
                 }
             }
             if (i < 0) {
-                ovr15_remove_unit((u16)uidx);
+                unit_remove((u16)uidx);
                 g_ent_map_dirty = 1;
             }
         }
     }
-    ovr41_debug_draw_grids();
+    combat_debug_draw_grids();
 }
