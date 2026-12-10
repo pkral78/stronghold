@@ -22,17 +22,35 @@ static u32 read_u32_le(const u8 *p)
            ((u32)p[3] << 24);
 }
 
-static int ptr_in_dat_image(const void *ptr)
+static u32 range_avail_bytes(const void *ptr, const u8 *buf, u32 buf_size)
 {
     uintptr_t p;
     uintptr_t base;
 
-    if (ptr == NULL || g_dat_image == NULL || g_dat_image_size == 0U) {
-        return 0;
+    if (ptr == NULL || buf == NULL || buf_size == 0U) {
+        return 0U;
     }
     p = (uintptr_t)ptr;
-    base = (uintptr_t)g_dat_image;
-    return (p >= base && p < base + (uintptr_t)g_dat_image_size);
+    base = (uintptr_t)buf;
+    if (p >= base && p < base + (uintptr_t)buf_size) {
+        return buf_size - (u32)(p - base);
+    }
+    return 0U;
+}
+
+static u32 non_heap_avail_bytes(const void *ptr)
+{
+    u32 avail;
+
+    avail = range_avail_bytes(ptr, g_scratch_fb, (u32)sizeof(g_scratch_fb));
+    if (avail != 0U) {
+        return avail;
+    }
+    avail = range_avail_bytes(ptr, g_screen_fb, (u32)sizeof(g_screen_fb));
+    if (avail != 0U) {
+        return avail;
+    }
+    return range_avail_bytes(ptr, g_dat_image, g_dat_image_size);
 }
 
 int ovr17_open_file(i16 file_id)
@@ -292,10 +310,7 @@ u32 ovr17_tell_file(i16 file_id)
 
 void ovr17_free(void *ptr)
 {
-    if (ptr == NULL ||
-        ptr == (void *)g_scratch_fb ||
-        ptr == (void *)g_screen_fb ||
-        ptr_in_dat_image(ptr)) {
+    if (ptr == NULL || non_heap_avail_bytes(ptr) != 0U) {
         return;
     }
     free(ptr);
@@ -321,6 +336,7 @@ void *ovr17_alloc(u32 size)
 
 void *ovr17_realloc(void *ptr, u32 new_size)
 {
+    u32 avail;
     void *p;
 
     if (ptr == NULL) {
@@ -330,11 +346,20 @@ void *ovr17_realloc(void *ptr, u32 new_size)
         fatal_error(0x13);
         return NULL;
     }
-    if (ptr == (void *)g_scratch_fb || ptr == (void *)g_screen_fb || ptr_in_dat_image(ptr)) {
+    if (ptr == (void *)g_scratch_fb && new_size == 0xFA0FUL) {
+        return g_scratch_fb;
+    }
+    avail = non_heap_avail_bytes(ptr);
+    if (avail != 0U) {
+        u32 copy_len = (new_size < avail) ? new_size : avail;
         p = malloc((size_t)new_size);
-        if (p == NULL && g_allow_oom_null == 0U) {
-            fatal_error(0x14);
+        if (p == NULL) {
+            if (g_allow_oom_null == 0U) {
+                fatal_error(0x14);
+            }
+            return NULL;
         }
+        memcpy(p, ptr, (size_t)copy_len);
         return p;
     }
     p = realloc(ptr, (size_t)new_size);

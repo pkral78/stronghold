@@ -110,6 +110,13 @@ static void test_dat_load_and_resources(void)
     ovr17_free((void *)cur0);
     assert(cur0[0] == 1U);
 
+    /* Reallocating an interior g_dat_image pointer must preserve existing bytes and be heap-freeable */
+    copy = (u8 *)ovr17_realloc((void *)cur0, g_dat_entries[0].size + 32U);
+    assert(copy != NULL);
+    assert(copy != cur0);
+    assert(memcmp(copy, cur0, g_dat_entries[0].size) == 0);
+    ovr17_free(copy);
+
     /* Copy loader allocates independent heap block */
     copy = (u8 *)ovr17_load_res_copy(&g_dat_entries[0]);
     assert(copy != NULL);
@@ -170,6 +177,17 @@ static void test_alloc_realloc_free_and_fmt(void)
     /* 0xFA0FUL returns g_scratch_fb and ovr17_free(g_scratch_fb) / NULL are safe no-ops */
     scratch = ovr17_alloc(0xFA0FUL);
     assert(scratch == g_scratch_fb);
+    assert(ovr17_realloc(scratch, 0xFA0FUL) == g_scratch_fb);
+    for (i = 0; i < 64; i++) {
+        g_scratch_fb[i] = (u8)(i ^ 0x5A);
+    }
+    p = (u8 *)ovr17_realloc(scratch, 128U);
+    assert(p != NULL && p != g_scratch_fb);
+    for (i = 0; i < 64; i++) {
+        assert(p[i] == (u8)(i ^ 0x5A));
+    }
+    ovr17_free(p);
+    memset(g_scratch_fb, 0, 64U);
     ovr17_free(scratch);
     ovr17_free(NULL);
 
