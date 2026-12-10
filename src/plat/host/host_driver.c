@@ -7,7 +7,7 @@
  * snapshots for automated E2E and ASan/UBSan testing.
  *
  * CLI:
- *   strong_test [--data-dir <dir>] [--script <file>] [--dump-dir <dir>]
+ *   strong_test --script <file> [--data-dir <dir>] [--dump-dir <dir>]
  *               [--max-ticks <N>] [--arg <str>] [--help]
  *
  * Script syntax (one command per line; '#' comments and blank lines ignored):
@@ -421,6 +421,9 @@ static void host_script_hook(PlatHostEvent evt)
     }
 
     if (evt == PLAT_HOST_EVT_KBHIT || evt == PLAT_HOST_EVT_GETKEY) {
+        if (evt == PLAT_HOST_EVT_GETKEY && !s_has_script) {
+            clean_exit(1);
+        }
         /* On blocking plat_getkey() (e.g. GAME.CFG prompt), skip remaining wait
          * ticks so blocking prompts never stall if a wait preceded them. */
         if (evt == PLAT_HOST_EVT_GETKEY && s_wait_rem > 0U) {
@@ -477,9 +480,9 @@ static void host_script_hook(PlatHostEvent evt)
 static void print_usage(const char *prog)
 {
     printf(
-        "Usage: %s [options]\n"
+        "Usage: %s --script <file> [options]\n"
         "  --data-dir <dir>    Directory containing STRONG.DAT and STRONG.SAV (default: .)\n"
-        "  --script <file>     Script file driving keys, mouse, waits, and dumps\n"
+        "  --script <file>     Script file driving keys, mouse, waits, and dumps (required)\n"
         "  --dump-dir <dir>    Output directory for .vga / .pal dumps (default: .)\n"
         "  --max-ticks <N>     Safety tick limit before exit(2) (default: 100000)\n"
         "  --arg <str>         Optional argument passed to stronghold_main()\n"
@@ -521,17 +524,20 @@ int main(int argc, char **argv)
         }
     }
 
+    if (script_path == NULL) {
+        fprintf(stderr, "host_driver: --script <file> is required\n");
+        print_usage(argv[0]);
+        return 1;
+    }
+    if (!load_script(script_path)) {
+        return 1;
+    }
+
     plat_fs_set_root(data_dir);
 
     /* Start virtual BIOS tick counter well past 0 (like real DOS time-of-day)
      * so ovr02_reset_msg_timer() (g_msg_start_tick = 0) behaves as expired. */
     plat_host_advance_ticks(10000U);
-
-    if (script_path != NULL) {
-        if (!load_script(script_path)) {
-            return 1;
-        }
-    }
 
     plat_host_set_hook(host_script_hook);
 

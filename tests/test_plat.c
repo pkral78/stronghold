@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "types.h"
 #include "plat_video.h"
@@ -70,6 +71,40 @@ static void test_fs_case_and_backslash(void)
     plat_fs_close(fd);
 
     assert(plat_fs_open_read("strong.sav\\does_not_exist.bin") < 0);
+
+    plat_fs_set_root(NULL);
+}
+
+static void test_fs_root_getcwd_and_mkdir(void)
+{
+    char cwd[512];
+    char small[4];
+    int fd;
+
+    plat_fs_set_root(NULL);
+    assert(plat_fs_getcwd(cwd, sizeof(cwd)));
+    assert(cwd[0] == '/');
+
+    plat_fs_set_root("/tmp");
+    assert(plat_fs_getcwd(cwd, sizeof(cwd)));
+    assert(strcmp(cwd, "/tmp") == 0);
+    assert(!plat_fs_getcwd(small, sizeof(small)));
+
+    (void)plat_fs_remove("plat_mkdir_test\\sub.bin");
+    (void)rmdir("/tmp/plat_mkdir_test");
+
+    assert(plat_fs_mkdir("plat_mkdir_test"));
+    assert(plat_fs_mkdir("plat_mkdir_test")); /* EEXIST succeeds */
+
+    fd = plat_fs_open_write("plat_mkdir_test\\sub.bin");
+    assert(fd >= 0);
+    assert(plat_fs_write(fd, "ok", 2) == 2);
+    plat_fs_close(fd);
+
+    assert(plat_fs_remove("plat_mkdir_test\\sub.bin"));
+    assert(rmdir("/tmp/plat_mkdir_test") == 0);
+
+    plat_fs_set_root(NULL);
 }
 
 static void test_fs_write_read_remove(void)
@@ -118,6 +153,7 @@ static void test_fs_write_read_remove(void)
     assert(memcmp(rbuf, wbuf, 4) == 0);
     plat_fs_close(fd);
     assert(plat_fs_remove("PLAT_CASE_TEST.BIN"));
+    plat_fs_set_root(NULL);
 }
 
 static void test_video_and_input_host(void)
@@ -212,6 +248,7 @@ int main(void)
 {
     test_types_sizes();
     test_fs_case_and_backslash();
+    test_fs_root_getcwd_and_mkdir();
     test_fs_write_read_remove();
     test_video_and_input_host();
     test_audio_null();

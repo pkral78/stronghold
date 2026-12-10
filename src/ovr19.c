@@ -98,6 +98,7 @@ void ovr19_post_load_fixup(void)
 u8 ovr19_load_from_fd(int fd)
 {
     char magic_buf[40];
+    u8 temp_alloc_count = 0;
     i16 i;
 
     ovr11_stop_all();
@@ -119,10 +120,12 @@ u8 ovr19_load_from_fd(int fd)
             ovr19_read_exact(fd, g_units, (u16)(g_unit_count * 0x37U)) &&
             ovr19_read_exact(fd, &g_seg11_count, 2) &&
             ovr19_read_exact(fd, g_seg11_items, (u16)(g_seg11_count * 0x13U)) &&
-            ovr19_read_exact(fd, &g_temp_alloc_count, 1)) {
+            ovr19_read_exact(fd, &temp_alloc_count, 1) &&
+            temp_alloc_count <= (u8)(sizeof(g_temp_allocs) / sizeof(g_temp_allocs[0]))) {
 
-            for (i = 0; i < (i16)g_temp_alloc_count; i++) {
+            for (i = 0; i < (i16)temp_alloc_count; i++) {
                 g_temp_allocs[i] = ovr17_alloc(0xAEUL);
+                g_temp_alloc_count = (u8)(i + 1);
                 if (!ovr19_read_exact(fd, g_temp_allocs[i], 0xAE)) {
                     goto load_fail;
                 }

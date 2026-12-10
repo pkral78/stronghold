@@ -34,7 +34,7 @@ DOS32_AUDIO_SRC ?= src/plat/dos/plat_audio_ail32.c
 DOS_AIL32_OBJS  := build/dos32/obj/ail32/ail32.o build/dos32/obj/ail32/dllload.o
 endif
 
-HEADERS := $(wildcard include/*.h src/plat/*.h src/plat/host/*.h)
+HEADERS := $(wildcard include/*.h src/plat/*.h src/plat/host/*.h src/plat/dos/*.h)
 
 COMMON_SRCS := \
 	src/main.c \
@@ -137,7 +137,7 @@ dos32: build/dos32/STRONG.EXE
 
 build/dos32/obj/src/plat/dos/plat_audio_ail32.o: src/plat/dos/plat_audio_ail32.c $(HEADERS) $(AIL32_DIR)/ail32.h $(AIL32_DIR)/dll.h
 	@mkdir -p $(dir $@)
-	$(DOS_CC) $(DOS_CFLAGS) -fpack-struct=2 -DDPMI -I$(AIL32_DIR) -c $< -o $@
+	$(DOS_CC) $(DOS_CFLAGS) -DDPMI -I$(AIL32_DIR) -c $< -o $@
 
 build/dos32/obj/ail32/dllload.o: $(AIL32_DIR)/dllload.c $(AIL32_DIR)/dll.h
 	@mkdir -p $(dir $@)
@@ -151,11 +151,11 @@ build/dos32/obj/%.o: %.c $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(DOS_CC) $(DOS_CFLAGS) -c $< -o $@
 
-build/dos32/STRONG.EXE: $(DOS_OBJS)
+build/dos32/STRONG.EXE: $(DOS_OBJS) $(DOS_STUB)
 	@mkdir -p $(dir $@)
 	$(DOS_CC) $(DOS_CFLAGS) -o build/dos32/strong_raw.exe $(DOS_OBJS) $(DOS_LDFLAGS)
 	$(DOS_EXE2COFF) build/dos32/strong_raw.exe
-	cat $(DOS_STUB) build/dos32/strong_raw > $@
+	cat $(DOS_STUB) build/dos32/strong_raw > $@.tmp && mv -f $@.tmp $@
 	rm -f build/dos32/strong_raw.exe build/dos32/strong_raw
 
 # --- Host C unit tests ---

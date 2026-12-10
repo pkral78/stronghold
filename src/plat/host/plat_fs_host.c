@@ -331,10 +331,28 @@ bool plat_fs_remove(const char *path)
     return unlink(resolved) == 0;
 }
 
+bool plat_fs_mkdir(const char *path)
+{
+    char resolved[PLAT_HOST_PATH_MAX];
+
+    if (!resolve_host_path(path, resolved, sizeof(resolved))) {
+        return false;
+    }
+    return mkdir(resolved, 0777) == 0 || errno == EEXIST;
+}
+
 bool plat_fs_getcwd(char *buf, u32 size)
 {
     if (buf == NULL || size == 0U) {
         return false;
+    }
+    if (s_root[0] != '\0') {
+        size_t len = strlen(s_root);
+        if (len >= (size_t)size) {
+            return false;
+        }
+        memcpy(buf, s_root, len + 1U);
+        return true;
     }
     return getcwd(buf, (size_t)size) != NULL;
 }

@@ -11,6 +11,7 @@ i32  plat_fs_seek(int fd, i32 offset, int whence);
 i32  plat_fs_size(int fd);
 void plat_fs_close(int fd);
 bool plat_fs_remove(const char *path);
+bool plat_fs_mkdir(const char *path);
 bool plat_fs_getcwd(char *buf, u32 size);
 void plat_fs_set_root(const char *dir);
 

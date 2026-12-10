@@ -7,7 +7,8 @@
 #   tools/run_dosbox32.sh [--headless] [--audio] [--reset-save] [--time-limit SEC] [-- <dosbox-x args...>]
 #
 # Environment overrides:
-#   STRONG_RUN32_DIR  Staging directory (default: /tmp/strong_play32)
+#   STRONG_RUN32_DIR  Staging directory (default: /tmp/strong_play32, or
+#                     /tmp/strong_play32_headless when --headless is set)
 #   STRONG_EXE        Path to 32-bit STRONG.EXE (default: build/dos32/STRONG.EXE)
 #   STRONG_AIL32_DIR  Directory containing AIL/32 WR *.DLL and SAMPLE.OPL/AD files
 #                     (default: toolchain/ail32/drivers)
@@ -16,7 +17,6 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-STAGE="${STRONG_RUN32_DIR:-/tmp/strong_play32}"
 EXE_PATH="${STRONG_EXE:-$ROOT/build/dos32/STRONG.EXE}"
 AIL32_DIR="${STRONG_AIL32_DIR:-$ROOT/toolchain/ail32/drivers}"
 CYCLES="${STRONG_CYCLES:-100000}"
@@ -43,6 +43,10 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --time-limit)
+            if [[ $# -lt 2 ]]; then
+                echo "error: --time-limit requires a value" >&2
+                exit 1
+            fi
             TIME_LIMIT="$2"
             shift 2
             ;;
@@ -57,6 +61,14 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ -n "${STRONG_RUN32_DIR:-}" ]]; then
+    STAGE="$STRONG_RUN32_DIR"
+elif [[ "$HEADLESS" -eq 1 ]]; then
+    STAGE="/tmp/strong_play32_headless"
+else
+    STAGE="/tmp/strong_play32"
+fi
 
 if [[ ! -f "$EXE_PATH" ]]; then
     echo "ERROR: $EXE_PATH not found; run 'make dos32' first." >&2
@@ -101,6 +113,10 @@ if [[ -d "$ROOT/original/STRONG.SAV" ]] && [[ ! -f "$STAGE/STRONG.SAV/GAME.CFG" 
     printf '5\r\n5\r\n7\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"
 fi
 
+if [[ "$FORCE_AUDIO" -eq 1 ]]; then
+    printf '5\r\n5\r\n7\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"
+fi
+
 LOG_PATH="$STAGE/dosbox32.log"
 CONF="$STAGE/strong32.conf"
 
@@ -113,7 +129,6 @@ autolock=false"
     RENDER_EXTRA="frameskip=10"
     if [[ "$FORCE_AUDIO" -eq 1 ]]; then
         MIXER_EXTRA="nosound=false"
-        printf '5\r\n5\r\n7\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"
     else
         MIXER_EXTRA="nosound=true"
         printf '3\r\n3\r\n0\r\n1\r\n' > "$STAGE/STRONG.SAV/GAME.CFG"

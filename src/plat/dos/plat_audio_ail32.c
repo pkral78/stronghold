@@ -2,8 +2,10 @@
  * DOS 32-bit (DJGPP + CWSDPMI) audio backend via Miles AIL/32
  * (volkertb/ail32-djgpp + WR-variant driver DLLs).
  *
- * Compiled with -fpack-struct=2 -DDPMI to match Watcom C/386 struct packing
- * expected by pre-compiled AIL/32 WR driver DLLs (sizeof(sound_buff) == 22).
+ * Uses #pragma pack(push, 2) strictly around ail32.h / dll.h to match Watcom
+ * C/386 struct packing expected by pre-compiled AIL/32 WR driver DLLs
+ * (sizeof(sound_buff) == 22) while keeping DJGPP system headers (e.g.
+ * __dpmi_regs) at their native ABI alignment.
  * Uses __dpmi_allocate_dos_memory() + dosmemput() without enabling nearptrs.
  */
 #ifdef __STRICT_ANSI__
@@ -21,10 +23,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#pragma pack(push, 2)
 #include "ail32.h"
 #include "dll.h"
+#pragma pack(pop)
 
 STATIC_ASSERT(sizeof(sound_buff) == 22, "sound_buff must be 22 bytes for AIL/32 WR DLLs");
+STATIC_ASSERT(sizeof(__dpmi_regs) == 52, "__dpmi_regs must retain native DJGPP ABI");
 STATIC_ASSERT(sizeof(PlatAudioConfig) == 2, "PlatAudioConfig ABI must match callers");
 STATIC_ASSERT(offsetof(PlatAudioConfig, enable_midi) == 1, "PlatAudioConfig field layout");
 
@@ -228,11 +233,11 @@ static void *find_gtl_timbre(u8 bank, u8 patch)
                      | ((u32)s_gtl_data[off + 3U] << 8)
                      | ((u32)s_gtl_data[off + 4U] << 16)
                      | ((u32)s_gtl_data[off + 5U] << 24);
-            if (data_off + 2U > s_gtl_len) {
+            if (data_off > s_gtl_len || s_gtl_len - data_off < 2U) {
                 return NULL;
             }
             tlen = (u16)((u16)s_gtl_data[data_off] | ((u16)s_gtl_data[data_off + 1U] << 8));
-            if (tlen < 2U || data_off + (u32)tlen > s_gtl_len) {
+            if (tlen < 2U || (u32)tlen > s_gtl_len - data_off) {
                 return NULL;
             }
             return (void *)(s_gtl_data + data_off);

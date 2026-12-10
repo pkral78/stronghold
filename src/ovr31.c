@@ -43,6 +43,7 @@ u8 ovr31_write_cfg(char dig_ch, char midi_ch, char irq_ch)
     int  fd;
     u32  len;
 
+    (void)plat_fs_mkdir("strong.sav");
     fd = plat_fs_open_write("strong.sav\\game.cfg");
     if (fd < 0) {
         return 0;
@@ -230,6 +231,7 @@ void ovr31_detect_env(void)
     }
 
     if (!ovr31_write_cfg(dig_ch, midi_ch, irq_ch)) {
+        fprintf(stderr, "%s\n", err_msgs[3]);
         exit(0x83);
     }
 }

@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 int plat_fs_open_read(const char *path)
@@ -123,6 +124,14 @@ bool plat_fs_remove(const char *path)
         return false;
     }
     return unlink(path) == 0;
+}
+
+bool plat_fs_mkdir(const char *path)
+{
+    if (path == NULL || path[0] == '\0') {
+        return false;
+    }
+    return mkdir(path, 0777) == 0 || errno == EEXIST;
 }
 
 bool plat_fs_getcwd(char *buf, u32 size)
