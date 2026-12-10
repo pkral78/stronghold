@@ -47,6 +47,8 @@ void plat_video_set_palette(const u8 *rgb768)
 
 void plat_video_wait_vsync(void)
 {
+    while ((inportb(0x3DAU) & 0x08U) != 0U) {
+    }
     while ((inportb(0x3DAU) & 0x08U) == 0U) {
     }
 }
