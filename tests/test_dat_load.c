@@ -112,13 +112,13 @@ static void test_dat_load_and_resources(void)
     u32 shortfall;
 
     plat_fs_set_root("original");
-    ovr17_init_files();
+    res_init_files();
     assert(s_fatal_count == 0);
     assert(g_dat_image != NULL);
     assert(g_dat_image_size == 5259205UL);
     assert(g_file_sizes[0] == g_dat_image_size);
 
-    count = ovr17_load_dat_directory();
+    count = res_load_dat_directory();
     assert(s_fatal_count == 0);
     assert(count == 3451U);
     assert(g_dat_entry_count == 3451U);
@@ -128,7 +128,7 @@ static void test_dat_load_and_resources(void)
     assert(g_dat_count == 0U);
 
     /* Cursor sprite #0 checks: type == 1, w == 11, h == 16 */
-    cur0 = (const u8 *)ovr17_load_res(&g_dat_entries[0]);
+    cur0 = (const u8 *)res_load(&g_dat_entries[0]);
     assert(cur0 != NULL);
     assert(cur0 == g_dat_image + g_dat_entries[0].offset);
     assert(cur0[0] == 1U);
@@ -137,28 +137,28 @@ static void test_dat_load_and_resources(void)
     assert(w == 11);
     assert(h == 16);
 
-    /* Freeing an interior g_dat_image pointer returned by ovr17_load_res must be a safe no-op */
-    ovr17_free((void *)cur0);
+    /* Freeing an interior g_dat_image pointer returned by res_load must be a safe no-op */
+    res_free((void *)cur0);
     assert(cur0[0] == 1U);
 
     /* Reallocating an interior g_dat_image pointer must preserve existing bytes and be heap-freeable */
-    copy = (u8 *)ovr17_realloc((void *)cur0, g_dat_entries[0].size + 32U);
+    copy = (u8 *)res_realloc((void *)cur0, g_dat_entries[0].size + 32U);
     assert(copy != NULL);
     assert(copy != cur0);
     assert(memcmp(copy, cur0, g_dat_entries[0].size) == 0);
-    ovr17_free(copy);
+    res_free(copy);
 
     /* Copy loader allocates independent heap block */
-    copy = (u8 *)ovr17_load_res_copy(&g_dat_entries[0]);
+    copy = (u8 *)res_load_copy(&g_dat_entries[0]);
     assert(copy != NULL);
     assert(copy != cur0);
     assert(memcmp(copy, cur0, g_dat_entries[0].size) == 0);
-    ovr17_free(copy);
+    res_free(copy);
 
     /* Sound entry count check across STRONG.DAT: 95 PCM + 43 XMI = 138 */
     for (i = 0; i < count; i++) {
         if (g_dat_entries[i].size >= (u32)sizeof(SoundHdr)) {
-            const SoundHdr *hdr = (const SoundHdr *)ovr17_load_res(&g_dat_entries[i]);
+            const SoundHdr *hdr = (const SoundHdr *)res_load(&g_dat_entries[i]);
             assert(hdr != NULL);
             if (hdr->type == 3U &&
                 (u32)hdr->sndlen + (u32)sizeof(SoundHdr) == g_dat_entries[i].size) {
@@ -174,25 +174,25 @@ static void test_dat_load_and_resources(void)
     assert(xmi_count == 43U);
 
     /* Sequential DatEntry animation frame lookup */
-    assert(ovr17_get_frame(&g_dat_entries[0], 0U) == (void *)cur0);
-    assert(ovr17_get_frame(&g_dat_entries[971], 1U) == ovr17_load_res(&g_dat_entries[972]));
+    assert(res_get_frame(&g_dat_entries[0], 0U) == (void *)cur0);
+    assert(res_get_frame(&g_dat_entries[971], 1U) == res_load(&g_dat_entries[972]));
 
     /* File table access for file_id 0 backed by g_dat_image */
-    assert(ovr17_get_file_size(0) == g_dat_image_size);
-    fh = ovr17_open_file(0);
+    assert(res_get_file_size(0) == g_dat_image_size);
+    fh = res_open_file(0);
     assert(fh == 0);
-    assert(ovr17_tell_file(fh) == 0U);
-    shortfall = ovr17_read_file(fh, hdr4, 4U);
+    assert(res_tell_file(fh) == 0U);
+    shortfall = res_read_file(fh, hdr4, 4U);
     assert(shortfall == 0U);
     dir_off_read = (u32)hdr4[0] | ((u32)hdr4[1] << 8) |
                    ((u32)hdr4[2] << 16) | ((u32)hdr4[3] << 24);
     assert(dir_off_read == g_dat_write_pos);
-    assert(ovr17_tell_file(fh) == 4U);
-    ovr17_seek_file(fh, g_dat_image_size - 2U);
-    assert(ovr17_tell_file(fh) == g_dat_image_size - 2U);
-    assert(ovr17_read_file(fh, hdr4, 4U) == 2U);
-    assert(ovr17_tell_file(fh) == g_dat_image_size);
-    ovr17_close_file(fh);
+    assert(res_tell_file(fh) == 4U);
+    res_seek_file(fh, g_dat_image_size - 2U);
+    assert(res_tell_file(fh) == g_dat_image_size - 2U);
+    assert(res_read_file(fh, hdr4, 4U) == 2U);
+    assert(res_tell_file(fh) == g_dat_image_size);
+    res_close_file(fh);
 }
 
 static void test_alloc_realloc_free_and_fmt(void)
@@ -205,66 +205,66 @@ static void test_alloc_realloc_free_and_fmt(void)
     char dst[64];
     int i;
 
-    /* 0xFA0FUL returns g_scratch_fb and ovr17_free(g_scratch_fb) / NULL are safe no-ops */
-    scratch = ovr17_alloc(0xFA0FUL);
+    /* 0xFA0FUL returns g_scratch_fb and res_free(g_scratch_fb) / NULL are safe no-ops */
+    scratch = res_alloc(0xFA0FUL);
     assert(scratch == g_scratch_fb);
-    assert(ovr17_realloc(scratch, 0xFA0FUL) == g_scratch_fb);
+    assert(res_realloc(scratch, 0xFA0FUL) == g_scratch_fb);
     for (i = 0; i < 64; i++) {
         g_scratch_fb[i] = (u8)(i ^ 0x5A);
     }
-    p = (u8 *)ovr17_realloc(scratch, 128U);
+    p = (u8 *)res_realloc(scratch, 128U);
     assert(p != NULL && p != g_scratch_fb);
     for (i = 0; i < 64; i++) {
         assert(p[i] == (u8)(i ^ 0x5A));
     }
-    ovr17_free(p);
+    res_free(p);
     memset(g_scratch_fb, 0, 64U);
-    ovr17_free(scratch);
-    ovr17_free(NULL);
+    res_free(scratch);
+    res_free(NULL);
 
     /* Standard alloc / realloc grow / realloc shrink / free under ASan/UBSan */
-    p = (u8 *)ovr17_alloc(64U);
+    p = (u8 *)res_alloc(64U);
     assert(p != NULL);
     memset(p, 0xA5, 64U);
-    p = (u8 *)ovr17_realloc(p, 512U);
+    p = (u8 *)res_realloc(p, 512U);
     assert(p != NULL);
     for (i = 0; i < 64; i++) {
         assert(p[i] == 0xA5);
     }
     p[511] = 0x5A;
-    p = (u8 *)ovr17_realloc(p, 32U);
+    p = (u8 *)res_realloc(p, 32U);
     assert(p != NULL);
     for (i = 0; i < 32; i++) {
         assert(p[i] == 0xA5);
     }
-    ovr17_free(p);
+    res_free(p);
 
-    c = ovr17_realloc(NULL, 48U);
+    c = res_realloc(NULL, 48U);
     assert(c != NULL);
-    ovr17_free(c);
+    res_free(c);
 
-    c = ovr17_alloc_cache(128U);
+    c = res_alloc_cache(128U);
     assert(c != NULL);
     memset(c, 0x77, 128U);
-    ovr17_free(c);
+    res_free(c);
 
     /* Temp string ring formatting and cleanup */
     for (i = 0; i < 10; i++) {
-        s0 = ovr17_fmt_temp("val=%d", i);
+        s0 = res_fmt_temp("val=%d", i);
         assert(s0 != NULL);
     }
     assert(strcmp(s0, "val=9") == 0);
-    s1 = ovr17_vsprintf_ret(dst, "%s:%d", "ok", 42);
+    s1 = res_sprintf(dst, "%s:%d", "ok", 42);
     assert(s1 == dst && strcmp(dst, "ok:42") == 0);
-    ovr17_flush_msg();
+    res_flush_msg();
 
     /* PRNG range */
     rng_seed(0x12345678UL);
     for (i = 0; i < 16; i++) {
-        assert(ovr17_rand_range(100) < 100U);
+        assert(res_rand_range(100) < 100U);
     }
 
-    ovr17_shutdown();
+    res_shutdown();
     assert(g_dat_entries == NULL);
     assert(g_dat_image == NULL);
     assert(g_dat_image_size == 0U);

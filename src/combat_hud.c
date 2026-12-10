@@ -195,8 +195,8 @@ void ovr41_update_party_ui(u8 party)
     }
 
     ovr14_get_stance_pcts(party, &build, &train, &recruit);
-    ovr02_show_msg(
-        ovr17_vsprintf_ret(
+    msg_show(
+        res_sprintf(
             msg,
             "The %d unit%s loyal to %s %s %d%% recruiting, %d%% training, and %d%% building.",
             (int)count,
@@ -284,7 +284,7 @@ void ovr41_debug_win(void)
         if ((e->status_flags & 0x0800U) == 0) {
             ovr41_dec_if_active(e);
             e->status_flags |= 0x0800U;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&e->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&e->x));
             ovr14_on_entity_stoned();
             return;
         }
@@ -407,8 +407,8 @@ u8 ovr41_try_turn_undead(void *ent)
 
     roll = ovr21_roll_dice(2, 6);
     if (roll < ovr41_turn_undead_target(target_hd, e->unit->level)) {
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg_buf, "%s fails to turn.",
+        msg_show_modal(
+            res_sprintf(msg_buf, "%s fails to turn.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf))),
             g_combat_msg_fb);
         ovr12_reset_ent_anim(e);
@@ -454,25 +454,25 @@ u8 ovr41_try_turn_undead(void *ent)
     }
 
     if (turned_cnt == 0) {
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg_buf, "%s cannot turn.",
+        msg_show_modal(
+            res_sprintf(msg_buf, "%s cannot turn.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf))),
             g_combat_msg_fb);
     } else {
         if (destroys) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s destroys %d undead.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s destroys %d undead.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf)),
                                    (int)turned_cnt),
                 g_combat_msg_fb);
         } else {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s turns %d undead.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s turns %d undead.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(e, title_buf)),
                                    (int)turned_cnt),
                 g_combat_msg_fb);
         }
-        ovr11_play_sound_pan(0x3B, 0, (u16)ovr11_screen_x_to_pan(&e->x));
+        audio_play_sfx_pan(0x3B, 0, (u16)audio_screen_x_to_pan(&e->x));
     }
 
     ovr12_reset_ent_anim(e);
@@ -493,9 +493,9 @@ void ovr41_debug_add_gold(i16 step)
             bldg = 0;
         }
         g_tile_defs[tile_idx].bldg_id = bldg;
-        ovr10_redraw_minimap();
-        ovr02_show_msg_vga(
-            ovr17_vsprintf_ret(buf, "Building %d %s.", (int)bldg, g_bldg_defs[bldg].name));
+        render3d_redraw_minimap();
+        msg_show_vga(
+            res_sprintf(buf, "Building %d %s.", (int)bldg, g_bldg_defs[bldg].name));
     }
 }
 
@@ -515,8 +515,8 @@ void ovr41_debug_spawn_all(void)
             if (u->unit_type > 41) {
                 u->unit_type = 0;
             }
-            ovr02_show_msg_vga(
-                ovr17_vsprintf_ret(buf, "Enemy %s.", g_unit_defs[u->unit_type].name));
+            msg_show_vga(
+                res_sprintf(buf, "Enemy %s.", g_unit_defs[u->unit_type].name));
         }
     }
     g_msg_active = 0;
@@ -531,9 +531,9 @@ void ovr41_draw_sky(i16 play_sfx)
     i16 i;
 
     ovr01_clear_card_bg();
-    ovr11_stop_all();
+    audio_stop_all();
     if (play_sfx && g_cfg_dig_char != '1' && g_cfg_dig_char != '4') {
-        ovr11_play_music(6, 0);
+        audio_play_music(6, 0);
     }
 
     ovr34_clear_command_mode();
@@ -543,11 +543,11 @@ void ovr41_draw_sky(i16 play_sfx)
     }
 
     ovr28_draw_view_btn();
-    ovr06_init_noise();
+    sprite_init_noise();
 
     g_sub_err = 9;
     if (g_debug_flag) printf("%d \r", 9);
-    ovr02_reset_msg_timer();
+    msg_reset_timer();
 
     g_sub_err = 10;
     if (g_debug_flag) printf("%d \r", 10);
@@ -555,7 +555,7 @@ void ovr41_draw_sky(i16 play_sfx)
 
     g_sub_err = 11;
     if (g_debug_flag) printf("%d \r", 11);
-    ovr10_redraw_scene_raw();
+    render3d_redraw_scene_raw();
 
     g_sub_err = 12;
     if (g_debug_flag) printf("%d \r", 12);
@@ -607,8 +607,8 @@ void ovr41_refresh_panels(void)
 {
     i16 i;
 
-    ovr06_init_noise();
-    ovr02_reset_msg_timer();
+    sprite_init_noise();
+    msg_reset_timer();
     ovr15_clear_entities();
     ovr14_draw_party_names();
     g_vga_fb = g_screen_fb;
@@ -633,7 +633,7 @@ void ovr41_scroll_map(i16 dir, i16 fast)
 {
     u8 d = (u8)dir;
 
-    ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+    sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
 
     if (fast) {
         switch (d) {
@@ -708,7 +708,7 @@ void ovr41_scroll_map(i16 dir, i16 fast)
     }
 
     if (g_msg_active) {
-        ovr02_show_msg_vga("");
+        msg_show_vga("");
     }
     g_msg_active = 0;
     g_world_flag_9096 = 0;
@@ -730,13 +730,13 @@ void ovr41_toggle_view(void)
 
     if (!ovr01_can_toggle_view()) {
         g_map_overlay_mode = 1;
-        ovr02_show_msg_vga("You cannot see the terrain here.");
-        ovr11_stop_all();
+        msg_show_vga("You cannot see the terrain here.");
+        audio_stop_all();
     } else {
         ovr15_clear_entities();
-        ovr10_redraw_scene_raw();
+        render3d_redraw_scene_raw();
         if (g_map_overlay_mode) {
-            ovr11_stop_all();
+            audio_stop_all();
         }
         ovr28_update_pause_btn();
     }
@@ -773,16 +773,16 @@ void ovr41_redraw_all(void)
 void ovr41_refresh_hud(void)
 {
     ovr01_clear_card_bg();
-    ovr11_stop_all();
+    audio_stop_all();
     g_saved_active_party = g_active_party;
     g_saved_party_mode = g_party_mode;
 
-    ovr06_blit_rle(g_res_89a9[4], 0xE249U, g_screen_fb);
-    ovr06_blit_rle(g_res_89a9[5], 0xE249U, g_screen_fb);
+    sprite_blit_rle(g_res_hud_buttons[4], 0xE249U, g_screen_fb);
+    sprite_blit_rle(g_res_hud_buttons[5], 0xE249U, g_screen_fb);
     plat_video_present();
     ovr16_run_menu_dialog();
-    ovr06_blit_rle(g_res_89a9[4], 0xE249U, g_screen_fb);
-    ovr06_blit_rle(g_res_89a9[6], 0xE249U, g_screen_fb);
+    sprite_blit_rle(g_res_hud_buttons[4], 0xE249U, g_screen_fb);
+    sprite_blit_rle(g_res_hud_buttons[6], 0xE249U, g_screen_fb);
     plat_video_present();
 
     ovr41_redraw_all();
@@ -827,7 +827,7 @@ void ovr41_redraw_party_slider(i16 party)
     u8 need_hide = (u8)(g_cursor_busy == 0);
 
     if (need_hide) {
-        ovr08_hide_cursor(&g_screen_rect);
+        cursor_hide(&g_screen_rect);
     }
     g_vga_fb = g_screen_fb;
     if ((i16)g_active_party == party) {
@@ -835,7 +835,7 @@ void ovr41_redraw_party_slider(i16 party)
     }
     ovr01_draw_party_btn(party, g_screen_fb);
     if (need_hide) {
-        ovr08_show_cursor(&g_screen_rect);
+        cursor_show(&g_screen_rect);
     }
     plat_video_present();
 }
@@ -866,12 +866,12 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
         /* Paralysis touch */
         if (d->is_flying == 0 && (d->status_flags & 0x0200U) == 0 &&
             (ad->flags1 & 0x0040U) != 0) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s is paralyzed by %s.",
+            msg_show_modal(
+                res_sprintf(msg, "%s is paralyzed by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title)),
                                    ovr12_format_unit_title(a, atk_title)),
                 g_combat_msg_fb);
-            ovr11_play_sound_pan(3, 0, (u16)ovr11_screen_x_to_pan(&d->x));
+            audio_play_sfx_pan(3, 0, (u16)audio_screen_x_to_pan(&d->x));
             ovr41_dec_if_active(d);
             d->status_flags |= 0x0200U;
             ovr14_refresh_bottom_bar();
@@ -882,13 +882,13 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
         if (d->is_flying == 0 && (d->status_flags & 0x0800U) == 0 &&
             (ad->flags3 & 0x0100U) != 0 &&
             !ovr27_saving_throw(d, 2)) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s is stoned by %s.",
+            msg_show_modal(
+                res_sprintf(msg, "%s is stoned by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title)),
                                    ovr12_format_unit_title(a, atk_title)),
                 g_combat_msg_fb);
             d->status_flags |= 0x0800U;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&d->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&d->x));
             ovr41_dec_if_active(d);
             ovr14_refresh_bottom_bar();
             return killed;
@@ -899,25 +899,25 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
         /* Hit sound effect */
         if ((ad->flags1 & 0x8000U) != 0 &&
             (dd->flags1 & 0x8000U) != 0) {
-            ovr11_play_sound_pan((u8)(0x14U + ovr17_rand_range(2)), 0,
-                                 (u16)ovr11_screen_x_to_pan(&d->x));
+            audio_play_sfx_pan((u8)(0x14U + res_rand_range(2)), 0,
+                                 (u16)audio_screen_x_to_pan(&d->x));
         } else if (ad->attack_snd == 0) {
-            ovr11_play_sound_pan((u8)(0x3DU + ovr17_rand_range(2)), 0,
-                                 (u16)ovr11_screen_x_to_pan(&d->x));
+            audio_play_sfx_pan((u8)(0x3DU + res_rand_range(2)), 0,
+                                 (u16)audio_screen_x_to_pan(&d->x));
         } else if (ad->attack_snd == 0x15U) {
-            ovr11_play_music(ovr17_rand_range(2) == 0 ? 0x15 : 0x47, 0);
+            audio_play_music(res_rand_range(2) == 0 ? 0x15 : 0x47, 0);
         } else if (ad->attack_snd == 3U) {
-            ovr11_play_sound_pan((u8)(0x14U + ovr17_rand_range(2)), 0,
-                                 (u16)ovr11_screen_x_to_pan(&d->x));
+            audio_play_sfx_pan((u8)(0x14U + res_rand_range(2)), 0,
+                                 (u16)audio_screen_x_to_pan(&d->x));
         } else {
-            ovr11_play_music(ad->attack_snd, 0);
+            audio_play_music(ad->attack_snd, 0);
         }
 
         /* Charmed attacker breaks charm when landing a blow */
         if ((a->status_flags & 0x0020U) != 0) {
             a->status_flags &= (u16)~0x0020U;
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s is no longer charmed.",
+            msg_show_modal(
+                res_sprintf(msg, "%s is no longer charmed.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(d, def_title))),
                 g_combat_msg_fb);
             a->side = ad->side;
@@ -926,9 +926,9 @@ u8 ovr41_apply_damage(void *atk, void *def, i16 dmg)
         }
     } else {
         if (dd->death_snd == -1) {
-            ovr11_play_sound_pan(4, 0, (u16)ovr11_screen_x_to_pan(&d->x));
+            audio_play_sfx_pan(4, 0, (u16)audio_screen_x_to_pan(&d->x));
         } else {
-            ovr11_play_sound_pan((u8)dd->death_snd, 0, (u16)ovr11_screen_x_to_pan(&d->x));
+            audio_play_sfx_pan((u8)dd->death_snd, 0, (u16)audio_screen_x_to_pan(&d->x));
         }
         ovr41_kill_entity(a, d);
         killed = 1;
@@ -994,10 +994,10 @@ void ovr41_cast_cure_spell(void *caster, i16 target_idx)
         return;
     }
 
-    ovr11_play_sound_pan(0x3B, 0, (u16)ovr11_screen_x_to_pan(&c->x));
+    audio_play_sfx_pan(0x3B, 0, (u16)audio_screen_x_to_pan(&c->x));
     healed = (i16)((i16)tgt->cur_hp - (i16)prev_hp);
-    ovr02_show_msg_modal(
-        ovr17_vsprintf_ret(msg,
+    msg_show_modal(
+        res_sprintf(msg,
                            "%s casts %s on %s to heal %d hitpoint%s for a total of %d hitpoint%s.",
                            ovr15_capitalize_temp(ovr12_format_unit_title(c, caster_title)),
                            s_cure_names[tier],
@@ -1066,27 +1066,27 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
 
     /* Immunity checks: non-magical, < +2 magical, missile immunity */
     if ((td->flags2 & 8U) != 0 && ovr12_get_weapon_bonus(a) <= 0) {
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg, "%s takes no damage from non-magical weapons.",
+        msg_show_modal(
+            res_sprintf(msg, "%s takes no damage from non-magical weapons.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
             g_combat_msg_fb);
-        ovr11_play_sound_pan(0x16, 0, (u16)ovr11_screen_x_to_pan(&t->x));
+        audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
     }
     if ((td->flags3 & 0x0040U) != 0 && ovr12_get_weapon_bonus(a) <= 1) {
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg, "%s takes no damage from less than +2 weapons.",
+        msg_show_modal(
+            res_sprintf(msg, "%s takes no damage from less than +2 weapons.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
             g_combat_msg_fb);
-        ovr11_play_sound_pan(0x16, 0, (u16)ovr11_screen_x_to_pan(&t->x));
+        audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
     }
     if ((td->flags2 & 0x0010U) != 0 && a->atk_mode == 2) {
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg, "%s takes no damage from missile attacks.",
+        msg_show_modal(
+            res_sprintf(msg, "%s takes no damage from missile attacks.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(t, atk_title))),
             g_combat_msg_fb);
-        ovr11_play_sound_pan(0x16, 0, (u16)ovr11_screen_x_to_pan(&t->x));
+        audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
     }
 
@@ -1095,12 +1095,12 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     /* Poison */
     if (!killed && a->atk_mode == 0 && (ad->flags2 & 2U) != 0) {
         if (!ovr27_saving_throw(t, 0)) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s poisons %s.",
+            msg_show_modal(
+                res_sprintf(msg, "%s poisons %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
                                    ovr12_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
-            ovr11_play_sound_pan(0x55, 0, (u16)ovr11_screen_x_to_pan(&a->x));
+            audio_play_sfx_pan(0x55, 0, (u16)audio_screen_x_to_pan(&a->x));
             ovr41_kill_entity(a, t);
             killed = 1;
         }
@@ -1109,28 +1109,28 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
     /* Blast spore disease */
     if (!killed && (ad->flags2 & 4U) != 0) {
         if (!ovr27_saving_throw(t, 0) && (t->unit->status_flags & 1U) == 0) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s infects %s with blast spore disease.",
+            msg_show_modal(
+                res_sprintf(msg, "%s infects %s with blast spore disease.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
                                    ovr12_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
-            ovr11_play_sound_pan(5, 0, (u16)ovr11_screen_x_to_pan(&t->x));
+            audio_play_sfx_pan(5, 0, (u16)audio_screen_x_to_pan(&t->x));
             t->unit->status_flags |= 1U;
         }
     }
 
     /* Single energy drain */
     if (!killed && (ad->flags2 & 0x0400U) != 0 &&
-        ovr17_rand_range((i16)a->unit->count) == 0) {
+        res_rand_range((i16)a->unit->count) == 0) {
         if (ovr27_drain_levels(a, t, 1)) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s drains all energy from %s.",
+            msg_show_modal(
+                res_sprintf(msg, "%s drains all energy from %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
                                    ovr12_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
         } else {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s drains a level from %s.",
+            msg_show_modal(
+                res_sprintf(msg, "%s drains a level from %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
                                    ovr12_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
@@ -1139,16 +1139,16 @@ void ovr41_resolve_attack(void *atk, i16 target_idx)
 
     /* Double energy drain */
     if (!killed && (ad->flags2 & 0x0800U) != 0 &&
-        ovr17_rand_range((i16)a->unit->count) == 0) {
+        res_rand_range((i16)a->unit->count) == 0) {
         if (ovr27_drain_levels(a, t, 2)) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s drains all energy from %s.",
+            msg_show_modal(
+                res_sprintf(msg, "%s drains all energy from %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
                                    ovr12_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
         } else {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg, "%s drains two levels from %s.",
+            msg_show_modal(
+                res_sprintf(msg, "%s drains two levels from %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(a, atk_title)),
                                    ovr12_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);

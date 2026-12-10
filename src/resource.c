@@ -46,7 +46,7 @@ static u32 non_heap_avail_bytes(const void *ptr)
     return range_avail_bytes(ptr, g_dat_image, g_dat_image_size);
 }
 
-int ovr17_open_file(i16 file_id)
+int res_open_file(i16 file_id)
 {
     if (file_id < 0 || file_id >= FILE_TABLE_COUNT) {
         return -1;
@@ -71,7 +71,7 @@ int ovr17_open_file(i16 file_id)
     return (int)file_id;
 }
 
-void ovr17_close_file(i16 file_id)
+void res_close_file(i16 file_id)
 {
     if (file_id < 0 || file_id >= FILE_TABLE_COUNT) {
         return;
@@ -86,7 +86,7 @@ void ovr17_close_file(i16 file_id)
     }
 }
 
-u32 ovr17_read_file(i16 file_id, void *buf, u32 count)
+u32 res_read_file(i16 file_id, void *buf, u32 count)
 {
     u32 orig_count = count;
     u32 avail;
@@ -134,7 +134,7 @@ u32 ovr17_read_file(i16 file_id, void *buf, u32 count)
     return orig_count - (to_copy - rem);
 }
 
-void ovr17_init_files(void)
+void res_init_files(void)
 {
     int i;
     int fd;
@@ -196,7 +196,7 @@ void ovr17_init_files(void)
     g_file_pos[0] = 0U;
 }
 
-u32 ovr17_load_dat_directory(void)
+u32 res_load_dat_directory(void)
 {
     u32 dir_off;
     u32 entry_count;
@@ -247,7 +247,7 @@ u32 ovr17_load_dat_directory(void)
     return entry_count;
 }
 
-void ovr17_shutdown(void)
+void res_shutdown(void)
 {
     int i;
 
@@ -258,7 +258,7 @@ void ovr17_shutdown(void)
         }
     }
 
-    ovr17_flush_msg();
+    res_flush_msg();
 
     if (g_dat_entries != NULL) {
         free(g_dat_entries);
@@ -278,7 +278,7 @@ void ovr17_shutdown(void)
     g_dat_out_fd     = -1;
 }
 
-void ovr17_seek_file(i16 file_id, u32 pos)
+void res_seek_file(i16 file_id, u32 pos)
 {
     if (file_id < 0 || file_id >= FILE_TABLE_COUNT) {
         return;
@@ -293,7 +293,7 @@ void ovr17_seek_file(i16 file_id, u32 pos)
     g_file_pos[file_id] = pos;
 }
 
-u32 ovr17_tell_file(i16 file_id)
+u32 res_tell_file(i16 file_id)
 {
     if (file_id < 0 || file_id >= FILE_TABLE_COUNT) {
         return 0U;
@@ -301,7 +301,7 @@ u32 ovr17_tell_file(i16 file_id)
     return g_file_pos[file_id];
 }
 
-void ovr17_free(void *ptr)
+void res_free(void *ptr)
 {
     if (ptr == NULL || non_heap_avail_bytes(ptr) != 0U) {
         return;
@@ -309,7 +309,7 @@ void ovr17_free(void *ptr)
     free(ptr);
 }
 
-void *ovr17_alloc(u32 size)
+void *res_alloc(u32 size)
 {
     void *p;
 
@@ -327,13 +327,13 @@ void *ovr17_alloc(u32 size)
     return p;
 }
 
-void *ovr17_realloc(void *ptr, u32 new_size)
+void *res_realloc(void *ptr, u32 new_size)
 {
     u32 avail;
     void *p;
 
     if (ptr == NULL) {
-        return ovr17_alloc(new_size);
+        return res_alloc(new_size);
     }
     if (new_size == 0U) {
         fatal_error(0x13);
@@ -362,7 +362,7 @@ void *ovr17_realloc(void *ptr, u32 new_size)
     return p;
 }
 
-void *ovr17_alloc_cache(u32 size)
+void *res_alloc_cache(u32 size)
 {
     void *p;
 
@@ -377,7 +377,7 @@ void *ovr17_alloc_cache(u32 size)
     return p;
 }
 
-char *ovr17_fmt_temp(const char *fmt, ...)
+char *res_fmt_temp(const char *fmt, ...)
 {
     char buf[256];
     va_list ap;
@@ -390,7 +390,7 @@ char *ovr17_fmt_temp(const char *fmt, ...)
     va_end(ap);
 
     len = strlen(buf);
-    slot = (char *)ovr17_realloc(g_temp_strs[g_temp_str_idx], (u32)(len + 1U));
+    slot = (char *)res_realloc(g_temp_strs[g_temp_str_idx], (u32)(len + 1U));
     if (slot == NULL) {
         return NULL;
     }
@@ -399,7 +399,7 @@ char *ovr17_fmt_temp(const char *fmt, ...)
     return slot;
 }
 
-char *ovr17_vsprintf_ret(char *dst, const char *fmt, ...)
+char *res_sprintf(char *dst, const char *fmt, ...)
 {
     va_list ap;
 
@@ -409,19 +409,19 @@ char *ovr17_vsprintf_ret(char *dst, const char *fmt, ...)
     return dst;
 }
 
-void ovr17_flush_msg(void)
+void res_flush_msg(void)
 {
     u8 i;
 
     for (i = 0U; i < 8U; i++) {
         if (g_temp_strs[i] != NULL) {
-            ovr17_free(g_temp_strs[i]);
+            res_free(g_temp_strs[i]);
             g_temp_strs[i] = NULL;
         }
     }
 }
 
-void ovr17_reset_file_sizes(void)
+void res_reset_file_sizes(void)
 {
     int i;
 
@@ -434,7 +434,7 @@ void ovr17_reset_file_sizes(void)
     }
 }
 
-u32 ovr17_get_file_size(i16 file_id)
+u32 res_get_file_size(i16 file_id)
 {
     int fd;
     i32 sz;
@@ -459,12 +459,12 @@ u32 ovr17_get_file_size(i16 file_id)
     return g_file_sizes[file_id];
 }
 
-u16 ovr17_rand_range(i16 max_val)
+u16 res_rand_range(i16 max_val)
 {
     return (u16)(((u16)rng_next_byte() * (u16)max_val) >> 8);
 }
 
-void *ovr17_load_res(DatEntry *entry)
+void *res_load(DatEntry *entry)
 {
     if (entry == NULL) {
         fatal_error(0x47);
@@ -485,7 +485,7 @@ void *ovr17_load_res(DatEntry *entry)
     return entry->data;
 }
 
-void *ovr17_load_res_copy(DatEntry *entry)
+void *res_load_copy(DatEntry *entry)
 {
     void *src;
     void *copy;
@@ -497,11 +497,11 @@ void *ovr17_load_res_copy(DatEntry *entry)
     if (entry->flag != 0U) {
         return entry;
     }
-    src = ovr17_load_res(entry);
+    src = res_load(entry);
     if (src == NULL) {
         return NULL;
     }
-    copy = ovr17_alloc_cache(entry->size);
+    copy = res_alloc_cache(entry->size);
     if (copy == NULL) {
         return NULL;
     }
@@ -509,7 +509,7 @@ void *ovr17_load_res_copy(DatEntry *entry)
     return copy;
 }
 
-void *ovr17_get_frame(void *entry_or_list, u8 idx)
+void *res_get_frame(void *entry_or_list, u8 idx)
 {
     u8 *p = (u8 *)entry_or_list;
     u16 i;
@@ -519,7 +519,7 @@ void *ovr17_get_frame(void *entry_or_list, u8 idx)
         return NULL;
     }
     if (p[0] == 0U) {
-        return ovr17_load_res(((DatEntry *)entry_or_list) + idx);
+        return res_load(((DatEntry *)entry_or_list) + idx);
     }
     for (i = 0U; i < (u16)idx; i++) {
         u8 *next = NULL;
@@ -533,7 +533,7 @@ void *ovr17_get_frame(void *entry_or_list, u8 idx)
     return p;
 }
 
-void ovr17_evict_all(void)
+void res_evict_all(void)
 {
     /* No-op: STRONG.DAT stays resident in flat RAM with no LRU eviction. */
 }

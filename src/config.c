@@ -14,17 +14,17 @@
 #include "strong.h"
 #include "globals.h"
 
-int ovr31_dos_creat(char *path)
+int cfg_file_create(char *path)
 {
     return plat_fs_open_write(path);
 }
 
-int ovr31_dos_open(char *path)
+int cfg_file_open(char *path)
 {
     return plat_fs_open_read(path);
 }
 
-u8 ovr31_file_exists(char *path)
+u8 cfg_file_exists(char *path)
 {
     int fd = plat_fs_open_read(path);
 
@@ -36,7 +36,7 @@ u8 ovr31_file_exists(char *path)
 }
 
 /* Write format-compatible strong.sav/game.cfg (4 CRLF-terminated lines) */
-u8 ovr31_write_cfg(char dig_ch, char midi_ch, char irq_ch)
+u8 cfg_write(char dig_ch, char midi_ch, char irq_ch)
 {
     char buf[16];
     int  fd;
@@ -71,7 +71,7 @@ u8 ovr31_write_cfg(char dig_ch, char midi_ch, char irq_ch)
 }
 
 /* Read first char of a config line, then discard through '\n' */
-char ovr31_read_cfg_char(int fd)
+char cfg_read_char(int fd)
 {
     char ch = 0;
     char skip = 0;
@@ -87,7 +87,7 @@ char ovr31_read_cfg_char(int fd)
     return ch;
 }
 
-u8 ovr31_valid_path_char(char *buf, char ch)
+u8 cfg_valid_path_char(char *buf, char ch)
 {
     (void)buf;
     if (isalnum((unsigned char)ch) ||
@@ -101,7 +101,7 @@ u8 ovr31_valid_path_char(char *buf, char ch)
     return 0;
 }
 
-void ovr31_read_path_line(char *buf)
+void cfg_read_path_line(char *buf)
 {
     i16 pos = 0;
     u16 key;
@@ -123,7 +123,7 @@ void ovr31_read_path_line(char *buf)
             continue;
         }
         ch = (char)(key & 0xFFU);
-        if (pos < 65 && ovr31_valid_path_char(buf, ch)) {
+        if (pos < 65 && cfg_valid_path_char(buf, ch)) {
             printf("%c", (int)(u8)ch);
             buf[pos++] = ch;
             buf[pos]   = '\0';
@@ -132,24 +132,24 @@ void ovr31_read_path_line(char *buf)
 }
 
 /* Validate existing strong.sav/game.cfg; return 1 if valid, 0 otherwise */
-u8 ovr31_find_or_prompt_cfg(void)
+u8 cfg_find_or_prompt(void)
 {
     char ch;
     int  fd;
 
     fd = plat_fs_open_read("strong.sav\\game.cfg");
     if (fd >= 0) {
-        ch = ovr31_read_cfg_char(fd);
+        ch = cfg_read_char(fd);
         if (ch == '\0' || ((ch < '1' || ch > '9') && (ch < 'A' || ch > 'B') && (ch < 'a' || ch > 'b'))) {
             plat_fs_close(fd);
             return 0;
         }
-        ch = ovr31_read_cfg_char(fd);
+        ch = cfg_read_char(fd);
         if (ch == '\0' || ((ch < '1' || ch > '9') && (ch < 'A' || ch > 'B') && (ch < 'a' || ch > 'b'))) {
             plat_fs_close(fd);
             return 0;
         }
-        ch = ovr31_read_cfg_char(fd);
+        ch = cfg_read_char(fd);
         if (ch == '\0' || ((ch < '0' || ch > '9') && (ch < 'A' || ch > 'F'))) {
             plat_fs_close(fd);
             return 0;
@@ -161,17 +161,17 @@ u8 ovr31_find_or_prompt_cfg(void)
 }
 
 /* Startup configuration: accept existing GAME.CFG or simple Sound/Music toggle */
-void ovr31_detect_env(void)
+void cfg_detect_env(void)
 {
     u16 key;
     char dig_ch  = '5';
     char midi_ch = '5';
     char irq_ch  = '7';
 
-    ovr31_check_memory();
+    cfg_check_memory();
     (void)plat_fs_getcwd(g_orig_cwd, (u32)sizeof(g_orig_cwd));
 
-    if (ovr31_find_or_prompt_cfg()) {
+    if (cfg_find_or_prompt()) {
         while (plat_kbhit()) {
             (void)plat_getkey();
         }
@@ -229,13 +229,13 @@ void ovr31_detect_env(void)
         }
     }
 
-    if (!ovr31_write_cfg(dig_ch, midi_ch, irq_ch)) {
+    if (!cfg_write(dig_ch, midi_ch, irq_ch)) {
         fprintf(stderr, "%s\n", err_msgs[3]);
         exit(0x83);
     }
 }
 
 /* No-op in flat 32/64-bit mode (16-bit 585 KB conventional RAM check removed) */
-void ovr31_check_memory(void)
+void cfg_check_memory(void)
 {
 }

@@ -10,20 +10,20 @@
 #define MAP_H         60
 
 /* Advances the 6-frame sun/clock animation on the bottom bar. */
-void ovr13_step_sun_anim(void)
+void render2d_step_sun_anim(void)
 {
     if (g_in_menu == 0) {
         g_sun_anim_tick = plat_ticks();
         if (g_sun_anim_frame > 5) {
             g_sun_anim_frame = 0;
         }
-        ovr06_blit_rle(g_ui_sprites_901b[g_sun_anim_frame], 0xDB93U, g_screen_fb);
+        sprite_blit_rle(g_res_sun_anim_frames[g_sun_anim_frame], 0xDB93U, g_screen_fb);
         g_sun_anim_frame++;
     }
 }
 
 /* Cycles alert palette entries (0xEF, 0xEE, 0xEB) and animates the sun icon. */
-void ovr13_tick_fx(void)
+void render2d_tick_fx(void)
 {
     u8 pal_ef[2][3] = { { 0x3F, 0x00, 0x00 }, { 0x3F, 0x3F, 0x3F } };
     u8 pal_ee[2][3] = { { 0x20, 0x20, 0x20 }, { 0x3F, 0x3F, 0x3F } };
@@ -33,25 +33,25 @@ void ovr13_tick_fx(void)
     if (ovr14_elapsed_ticks(g_pal_cycle_tick) >= 9UL) {
         g_pal_cycle_tick = plat_ticks();
         g_pal_cycle_toggle = (u8)(!g_pal_cycle_toggle);
-        ovr00_fn_01bf(pal_ef[g_pal_cycle_toggle], 0xEF, 1);
-        ovr00_fn_01bf(pal_ee[g_pal_cycle_toggle], 0xEE, 1);
-        ovr00_fn_01bf(pal_eb[g_pal_cycle_toggle], 0xEB, 1);
+        gfx_set_palette_range(pal_ef[g_pal_cycle_toggle], 0xEF, 1);
+        gfx_set_palette_range(pal_ee[g_pal_cycle_toggle], 0xEE, 1);
+        gfx_set_palette_range(pal_eb[g_pal_cycle_toggle], 0xEB, 1);
     }
 
-    if (g_fx_suppress_845 == 0 && g_paused == 0 && g_bar_state_9016 == 1 &&
+    if (g_sun_anim_suppress == 0 && g_paused == 0 && g_bottom_bar_mode == 1 &&
         ovr14_elapsed_ticks(g_sun_anim_tick) >= 4UL) {
-        ovr08_hide_cursor(&sun_rect);
-        ovr13_step_sun_anim();
-        ovr08_show_cursor(&sun_rect);
+        cursor_hide(&sun_rect);
+        render2d_step_sun_anim();
+        cursor_show(&sun_rect);
     }
 }
 
-u8 ovr13_get_pixel(i16 x, i16 y, RectBuf *rect)
+u8 render2d_get_pixel(i16 x, i16 y, RectBuf *rect)
 {
     return rect->fb[(i32)y * 320 + (i32)x];
 }
 
-i16 ovr13_get_2d_elev(i16 dx, i16 dy)
+i16 render2d_get_elev(i16 dx, i16 dy)
 {
     i16 mx = (i16)(g_view_2d_x + dx);
     i16 my = (i16)(g_view_2d_y + dy);
@@ -62,7 +62,7 @@ i16 ovr13_get_2d_elev(i16 dx, i16 dy)
     return 0;
 }
 
-u16 ovr13_get_2d_flags(i16 dx, i16 dy)
+u16 render2d_get_flags(i16 dx, i16 dy)
 {
     i16 mx = (i16)(g_view_2d_x + dx);
     i16 my = (i16)(g_view_2d_y + dy);
@@ -73,7 +73,7 @@ u16 ovr13_get_2d_flags(i16 dx, i16 dy)
     return 0;
 }
 
-void ovr13_draw_minimap_units_filt(void)
+void minimap_draw_units_filtered(void)
 {
     u16 i;
     i16 ux, uy;
@@ -91,12 +91,12 @@ void ovr13_draw_minimap_units_filt(void)
         if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
-            ovr13_unit_matches_filter((i16)i) != 0 &&
+            render2d_unit_matches_filter((i16)i) != 0 &&
             ux >= g_mini_2d_x && ux <= g_mini_2d_x + 34 &&
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
             sy = (i16)((uy - g_mini_2d_y) * 3 + 7);
             sx = (i16)((ux - g_mini_2d_x) * 2 + 0xEF);
-            col = ovr13_get_pixel(sx, sy, &g_mini_rect);
+            col = render2d_get_pixel(sx, sy, &g_mini_rect);
 
             if (u->in_combat != 0) {
                 col = 0xEF;
@@ -111,13 +111,13 @@ void ovr13_draw_minimap_units_filt(void)
                     col = 0xFF;
                 }
             }
-            ovr00_hline_clip(sx, sx, sy, col, &g_mini_rect);
-            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_mini_rect);
+            gfx_hline_clip(sx, sx, sy, col, &g_mini_rect);
+            gfx_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_mini_rect);
         }
     }
 }
 
-void ovr13_draw_minimap_units(void)
+void minimap_draw_units(void)
 {
     u16 i;
     i16 ux, uy;
@@ -127,7 +127,7 @@ void ovr13_draw_minimap_units(void)
     Unit *u;
 
     if (g_unit_filter_mode != -1) {
-        ovr13_draw_minimap_units_filt();
+        minimap_draw_units_filtered();
         return;
     }
 
@@ -143,7 +143,7 @@ void ovr13_draw_minimap_units(void)
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
             sy = (i16)((uy - g_mini_2d_y) * 3 + 7);
             sx = (i16)((ux - g_mini_2d_x) * 2 + 0xEF);
-            col = ovr13_get_pixel(sx, sy, &g_mini_rect);
+            col = render2d_get_pixel(sx, sy, &g_mini_rect);
 
             if (u->in_combat != 0) {
                 col = 0xEF;
@@ -158,13 +158,13 @@ void ovr13_draw_minimap_units(void)
                     col = 0xFF;
                 }
             }
-            ovr00_hline_clip(sx, sx, sy, col, &g_mini_rect);
-            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_mini_rect);
+            gfx_hline_clip(sx, sx, sy, col, &g_mini_rect);
+            gfx_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_mini_rect);
         }
     }
 }
 
-void ovr13_draw_minimap_castles(void)
+void minimap_draw_castles(void)
 {
     u8 player_reg;
     u8 i;
@@ -185,20 +185,20 @@ void ovr13_draw_minimap_castles(void)
                 sy = (i16)((cy - g_mini_2d_y) * 3);
                 sx = (i16)((cx - g_mini_2d_x) * 2);
                 if (player_reg == i) {
-                    ovr00_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 9),  0x75, &g_mini_rect);
-                    ovr00_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 10), 0x75, &g_mini_rect);
-                    ovr00_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 11), 0x75, &g_mini_rect);
+                    gfx_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 9),  0x75, &g_mini_rect);
+                    gfx_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 10), 0x75, &g_mini_rect);
+                    gfx_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 11), 0x75, &g_mini_rect);
                 } else {
-                    ovr00_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 9),  0x75, &g_mini_rect);
-                    ovr00_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 10), 0x75, &g_mini_rect);
-                    ovr00_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 11), 0x75, &g_mini_rect);
+                    gfx_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 9),  0x75, &g_mini_rect);
+                    gfx_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 10), 0x75, &g_mini_rect);
+                    gfx_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 11), 0x75, &g_mini_rect);
                 }
             }
         }
     }
 }
 
-void ovr13_draw_2d_wall(i16 x, i16 y, u8 f_above, u8 f_here, u8 *fb)
+void render2d_draw_wall(i16 x, i16 y, u8 f_above, u8 f_here, u8 *fb)
 {
     u8 *p = fb + (i32)y * 320 + (i32)x;
 
@@ -218,7 +218,7 @@ void ovr13_draw_2d_wall(i16 x, i16 y, u8 f_above, u8 f_here, u8 *fb)
     }
 }
 
-void ovr13_draw_minimap_2d(void)
+void minimap_draw_2d(void)
 {
     u8 *dst_fb;
     i16 row, col;
@@ -270,66 +270,66 @@ void ovr13_draw_minimap_2d(void)
             f_above = *fl_above++;
 
             if ((f_cur & 4U) != 0) {
-                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)f_cur, 2);
-                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)f_cur, 1);
-                ovr00_fn_0652(px, (u8)py, c1, c2, dst_fb);
+                c2 = render3d_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)f_cur, 2);
+                c1 = render3d_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)f_cur, 1);
+                gfx_draw_map_slash(px, (u8)py, c1, c2, dst_fb);
             } else {
-                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)f_cur, 1);
-                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)f_cur, 2);
-                ovr00_fn_0687(px, (u8)py, c1, c2, dst_fb);
+                c2 = render3d_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)f_cur, 1);
+                c1 = render3d_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)f_cur, 2);
+                gfx_draw_map_backslash(px, (u8)py, c1, c2, dst_fb);
             }
 
             if (((f_cur | f_above) & 0xC000U) != 0) {
-                ovr13_draw_2d_wall(px, py, (u8)(f_above >> 14), (u8)(f_cur >> 14), dst_fb);
+                render2d_draw_wall(px, py, (u8)(f_above >> 14), (u8)(f_cur >> 14), dst_fb);
             }
             px = (i16)(px + 2);
         }
         py = (i16)(py + 3);
     }
 
-    ovr13_draw_minimap_castles();
+    minimap_draw_castles();
 
     bx = (i16)((g_map_seed_y - g_mini_2d_x) * 2 + 0xEA);
     by = (i16)((g_map_seed_x - g_mini_2d_y) * 3 + 8);
-    ovr00_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_mini_rect);
-    ovr00_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_mini_rect);
-    ovr07_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_mini_rect);
-    ovr07_fill_rect((i16)(bx + 9), by, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_mini_rect);
+    gfx_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_mini_rect);
+    gfx_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_mini_rect);
+    geom_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_mini_rect);
+    geom_fill_rect((i16)(bx + 9), by, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_mini_rect);
 
-    ovr13_draw_minimap_units();
+    minimap_draw_units();
 }
 
-void ovr13_draw_overview_tile(i16 dx, i16 dy)
+void render2d_draw_overview_tile(i16 dx, i16 dy)
 {
     i16 px = (i16)(dx * 2 + 12);
     i16 py = (i16)(dy * 3 + 7);
-    i16 e_bl = ovr13_get_2d_elev(dx, (i16)(dy + 1));
-    i16 e_tl = ovr13_get_2d_elev(dx, dy);
-    i16 e_br = ovr13_get_2d_elev((i16)(dx + 1), (i16)(dy + 1));
-    i16 e_tr = ovr13_get_2d_elev((i16)(dx + 1), dy);
-    u16 fl   = ovr13_get_2d_flags(dx, dy);
+    i16 e_bl = render2d_get_elev(dx, (i16)(dy + 1));
+    i16 e_tl = render2d_get_elev(dx, dy);
+    i16 e_br = render2d_get_elev((i16)(dx + 1), (i16)(dy + 1));
+    i16 e_tr = render2d_get_elev((i16)(dx + 1), dy);
+    u16 fl   = render2d_get_flags(dx, dy);
     u8 c;
 
     if ((fl & 4U) != 0) {
-        c = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)fl, 1);
-        ovr00_hline_clip(px, (i16)(px + 1), py,     c, &g_view_rect);
-        ovr00_hline_clip(px, px,            (i16)(py + 1), c, &g_view_rect);
+        c = render3d_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)fl, 1);
+        gfx_hline_clip(px, (i16)(px + 1), py,     c, &g_view_rect);
+        gfx_hline_clip(px, px,            (i16)(py + 1), c, &g_view_rect);
 
-        c = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)fl, 2);
-        ovr00_hline_clip((i16)(px + 1), (i16)(px + 1), (i16)(py + 1), c, &g_view_rect);
-        ovr00_hline_clip(px,            (i16)(px + 1), (i16)(py + 2), c, &g_view_rect);
+        c = render3d_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)fl, 2);
+        gfx_hline_clip((i16)(px + 1), (i16)(px + 1), (i16)(py + 1), c, &g_view_rect);
+        gfx_hline_clip(px,            (i16)(px + 1), (i16)(py + 2), c, &g_view_rect);
     } else {
-        c = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)fl, 2);
-        ovr00_hline_clip(px,            (i16)(px + 1), py,     c, &g_view_rect);
-        ovr00_hline_clip((i16)(px + 1), (i16)(px + 1), (i16)(py + 1), c, &g_view_rect);
+        c = render3d_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)fl, 2);
+        gfx_hline_clip(px,            (i16)(px + 1), py,     c, &g_view_rect);
+        gfx_hline_clip((i16)(px + 1), (i16)(px + 1), (i16)(py + 1), c, &g_view_rect);
 
-        c = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)fl, 1);
-        ovr00_hline_clip(px, px,            (i16)(py + 1), c, &g_view_rect);
-        ovr00_hline_clip(px, (i16)(px + 1), (i16)(py + 2), c, &g_view_rect);
+        c = render3d_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)fl, 1);
+        gfx_hline_clip(px, px,            (i16)(py + 1), c, &g_view_rect);
+        gfx_hline_clip(px, (i16)(px + 1), (i16)(py + 2), c, &g_view_rect);
     }
 }
 
-void ovr13_draw_overview_units(void)
+void render2d_draw_overview_units(void)
 {
     u16 i;
     i16 ux, uy;
@@ -339,7 +339,7 @@ void ovr13_draw_overview_units(void)
     Unit *u;
 
     if (g_unit_filter_mode != -1) {
-        ovr13_draw_overview_units_filt();
+        render2d_draw_overview_units_filtered();
         return;
     }
 
@@ -356,7 +356,7 @@ void ovr13_draw_overview_units(void)
             uy >= g_view_2d_y && uy <= g_view_2d_y + 47) {
             sy = (i16)((uy - g_view_2d_y) * 3 + 7);
             sx = (i16)((ux - g_view_2d_x) * 2 + 12);
-            col = ovr13_get_pixel(sx, sy, &g_view_rect);
+            col = render2d_get_pixel(sx, sy, &g_view_rect);
 
             if (u->in_combat != 0) {
                 col = 0xEF;
@@ -371,13 +371,13 @@ void ovr13_draw_overview_units(void)
                     col = 0xFF;
                 }
             }
-            ovr00_hline_clip(sx, sx, sy, col, &g_view_rect);
-            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_view_rect);
+            gfx_hline_clip(sx, sx, sy, col, &g_view_rect);
+            gfx_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_view_rect);
         }
     }
 }
 
-u8 ovr13_unit_matches_filter(i16 unit_idx)
+u8 render2d_unit_matches_filter(i16 unit_idx)
 {
     Unit *u = &g_units[unit_idx];
 
@@ -394,7 +394,7 @@ u8 ovr13_unit_matches_filter(i16 unit_idx)
     return (u8)((i8)u->region_idx == g_unit_filter_reg);
 }
 
-void ovr13_draw_overview_units_filt(void)
+void render2d_draw_overview_units_filtered(void)
 {
     u16 i;
     i16 ux, uy;
@@ -412,12 +412,12 @@ void ovr13_draw_overview_units_filt(void)
         if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
              (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
-            ovr13_unit_matches_filter((i16)i) != 0 &&
+            render2d_unit_matches_filter((i16)i) != 0 &&
             ux >= g_view_2d_x && ux <= g_view_2d_x + 105 &&
             uy >= g_view_2d_y && uy <= g_view_2d_y + 47) {
             sy = (i16)((uy - g_view_2d_y) * 3 + 7);
             sx = (i16)((ux - g_view_2d_x) * 2 + 12);
-            col = ovr13_get_pixel(sx, sy, &g_view_rect);
+            col = render2d_get_pixel(sx, sy, &g_view_rect);
 
             if (u->in_combat != 0) {
                 col = 0xEF;
@@ -432,13 +432,13 @@ void ovr13_draw_overview_units_filt(void)
                     col = 0xFF;
                 }
             }
-            ovr00_hline_clip(sx, sx, sy, col, &g_view_rect);
-            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_view_rect);
+            gfx_hline_clip(sx, sx, sy, col, &g_view_rect);
+            gfx_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_view_rect);
         }
     }
 }
 
-void ovr13_draw_overview_castles(void)
+void render2d_draw_overview_castles(void)
 {
     u8 player_reg;
     u8 i;
@@ -463,20 +463,20 @@ void ovr13_draw_overview_castles(void)
                 sy = (i16)((cy - g_view_2d_y) * 3);
                 sx = (i16)((cx - g_view_2d_x) * 2);
                 if (player_reg == i) {
-                    ovr00_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 9),  0x75, &g_view_rect);
-                    ovr00_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 10), 0x75, &g_view_rect);
-                    ovr00_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 11), 0x75, &g_view_rect);
+                    gfx_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 9),  0x75, &g_view_rect);
+                    gfx_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 10), 0x75, &g_view_rect);
+                    gfx_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 11), 0x75, &g_view_rect);
                 } else {
-                    ovr00_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 9),  0x75, &g_view_rect);
-                    ovr00_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 10), 0x75, &g_view_rect);
-                    ovr00_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 11), 0x75, &g_view_rect);
+                    gfx_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 9),  0x75, &g_view_rect);
+                    gfx_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 10), 0x75, &g_view_rect);
+                    gfx_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 11), 0x75, &g_view_rect);
                 }
             }
         }
     }
 }
 
-void ovr13_draw_overview_map(void)
+void render2d_draw_overview_map(void)
 {
     u8 *dst_fb;
     u8 *saved_fb;
@@ -529,43 +529,43 @@ void ovr13_draw_overview_map(void)
             f_above = *fl_above++;
 
             if ((f_cur & 4U) != 0) {
-                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)f_cur, 2);
-                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)f_cur, 1);
-                ovr00_fn_0652(px, (u8)py, c1, c2, dst_fb);
+                c2 = render3d_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)f_cur, 2);
+                c1 = render3d_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)f_cur, 1);
+                gfx_draw_map_slash(px, (u8)py, c1, c2, dst_fb);
             } else {
-                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)f_cur, 1);
-                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)f_cur, 2);
-                ovr00_fn_0687(px, (u8)py, c1, c2, dst_fb);
+                c2 = render3d_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)f_cur, 1);
+                c1 = render3d_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)f_cur, 2);
+                gfx_draw_map_backslash(px, (u8)py, c1, c2, dst_fb);
             }
 
             if (((f_cur | f_above) & 0xC000U) != 0) {
-                ovr13_draw_2d_wall(px, py, (u8)(f_above >> 14), (u8)(f_cur >> 14), dst_fb);
+                render2d_draw_wall(px, py, (u8)(f_above >> 14), (u8)(f_cur >> 14), dst_fb);
             }
             px = (i16)(px + 2);
         }
-        ovr13_draw_overview_tile(105, row);
+        render2d_draw_overview_tile(105, row);
         py = (i16)(py + 3);
     }
 
-    ovr13_draw_overview_castles();
-    ovr13_draw_overview_bldgs();
+    render2d_draw_overview_castles();
+    render2d_draw_overview_bldgs();
 
     bx = (i16)((g_map_seed_y - g_view_2d_x) * 2 + 7);
     by = (i16)((g_map_seed_x - g_view_2d_y) * 3 + 8);
-    ovr00_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_view_rect);
-    ovr00_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_view_rect);
-    ovr07_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_view_rect);
-    ovr07_fill_rect((i16)(bx + 9), by, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_view_rect);
+    gfx_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_view_rect);
+    gfx_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_view_rect);
+    geom_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_view_rect);
+    geom_fill_rect((i16)(bx + 9), by, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_view_rect);
 
-    ovr13_draw_overview_units();
+    render2d_draw_overview_units();
 
     saved_fb = g_vga_fb;
     g_vga_fb = g_view_rect.fb;
     g_text_x = 0x00B6;
     g_text_y = 10;
     if (g_suppress_msgs == 0) {
-        ovr02_draw_line(
-            ovr17_vsprintf_ret(coord_buf, "(%d, %d)",
+        font_draw_line(
+            res_sprintf(coord_buf, "(%d, %d)",
                                (int)ovr24_tile_to_map_x(g_map_seed_y),
                                (int)g_map_seed_x),
             g_font_2, 0x13F, 0xE0);
@@ -573,7 +573,7 @@ void ovr13_draw_overview_map(void)
     g_vga_fb = saved_fb;
 }
 
-void ovr13_click_overview(i16 x, i16 y, i16 btn)
+void render2d_click_overview(i16 x, i16 y, i16 btn)
 {
     i16 nx = (i16)((g_view_2d_x + x + 2) & ~3);
     i16 ny = (i16)((y - 2) / 3 + g_view_2d_y);
@@ -592,7 +592,7 @@ void ovr13_click_overview(i16 x, i16 y, i16 btn)
     }
 
     if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
-        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+        sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
         ovr14_main_menu();
         g_world_flag_9096 = 0;
@@ -602,7 +602,7 @@ void ovr13_click_overview(i16 x, i16 y, i16 btn)
     }
 }
 
-void ovr13_click_minimap(i16 x, i16 y, i16 btn)
+void minimap_click(i16 x, i16 y, i16 btn)
 {
     i16 nx = (i16)((g_mini_2d_x + x + 2) & ~3);
     i16 ny = (i16)((y - 2) / 3 + g_mini_2d_y);
@@ -621,7 +621,7 @@ void ovr13_click_minimap(i16 x, i16 y, i16 btn)
     }
 
     if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
-        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+        sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
         ovr14_main_menu();
         g_world_flag_9096 = 0;
@@ -631,26 +631,26 @@ void ovr13_click_minimap(i16 x, i16 y, i16 btn)
     }
 }
 
-void ovr13_refresh_minimap_2d(void)
+void minimap_refresh_2d(void)
 {
     u8 cursor_free = (u8)(g_cursor_busy == 0);
 
     g_mini_rect.fb = g_combat_msg_fb;
     if (cursor_free) {
-        ovr08_hide_cursor(&g_mini_rect);
+        cursor_hide(&g_mini_rect);
     }
-    ovr13_draw_minimap_2d();
+    minimap_draw_2d();
     if (cursor_free) {
-        ovr08_show_cursor(&g_mini_rect);
+        cursor_show(&g_mini_rect);
     }
-    ovr10_copy_rect(&g_mini_rect);
+    render3d_copy_rect(&g_mini_rect);
     if (cursor_free) {
-        ovr08_flush_cursor();
+        cursor_flush();
     }
     g_mini_rect.fb = g_screen_fb;
 }
 
-void ovr13_draw_overview_bldgs(void)
+void render2d_draw_overview_bldgs(void)
 {
     u16 i;
     u8 reg_idx;
@@ -679,9 +679,9 @@ void ovr13_draw_overview_bldgs(void)
                 sy = (i16)((by - g_view_2d_y) * 3);
                 sx = (i16)((bx - g_view_2d_x) * 2 + 12);
                 w  = (i16)((i16)g_bldg_defs[bldg_id].width_tiles * 2 - 1);
-                ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 9),  0x75, &g_view_rect);
-                ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 10), 0x75, &g_view_rect);
-                ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 11), 0x75, &g_view_rect);
+                gfx_hline_clip(sx, (i16)(sx + w), (i16)(sy + 9),  0x75, &g_view_rect);
+                gfx_hline_clip(sx, (i16)(sx + w), (i16)(sy + 10), 0x75, &g_view_rect);
+                gfx_hline_clip(sx, (i16)(sx + w), (i16)(sy + 11), 0x75, &g_view_rect);
             }
         }
     }

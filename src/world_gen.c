@@ -32,12 +32,12 @@ static int ascii_stricmp(const char *a, const char *b)
 /* Draw main screen backdrop, HUD frame, overlay and bottom bar */
 void ovr09_draw_backdrop(void)
 {
-    ovr06_blit_rle(g_backdrop_sprite, 0, g_screen_fb);
-    ovr06_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
-    ovr06_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit_rle(g_backdrop_sprite, 0, g_screen_fb);
+    sprite_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
+    sprite_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
     if (g_suppress_msgs == 0) {
-        ovr06_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
-        g_bar_state_9016 = 0;
+        sprite_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
+        g_bottom_bar_mode = 0;
     }
     plat_video_present();
 }
@@ -116,17 +116,17 @@ void ovr09_load_config(void)
     u8 err;
     int fd;
 
-    fd = plat_fs_open_read(ovr17_vsprintf_ret(path, "%sgame.cfg", g_sav_dir));
+    fd = plat_fs_open_read(res_sprintf(path, "%sgame.cfg", g_sav_dir));
     if (fd < 0) {
         strcpy(g_sav_dir, "strong.sav\\");
-        fd = plat_fs_open_read(ovr17_vsprintf_ret(path, "%sgame.cfg", g_sav_dir));
+        fd = plat_fs_open_read(res_sprintf(path, "%sgame.cfg", g_sav_dir));
     }
     if (fd < 0) {
         fatal_error(0x80);
     }
 
     /* Line 1: DIGPAK sound card ('1'..'9', 'A'..'B') */
-    ch = ovr31_read_cfg_char(fd);
+    ch = cfg_read_char(fd);
     if (ch == '\0') fatal_error(0x80);
     if ((ch >= '1' && ch <= '9') || (ch >= 'A' && ch <= 'B')) {
         g_cfg_dig_char = ch;
@@ -137,7 +137,7 @@ void ovr09_load_config(void)
     }
 
     /* Line 2: MIDPAK music card ('1'..'9', 'A'..'B') */
-    ch = ovr31_read_cfg_char(fd);
+    ch = cfg_read_char(fd);
     if (ch == '\0') fatal_error(0x80);
     if ((ch >= '1' && ch <= '9') || (ch >= 'A' && ch <= 'B')) {
         g_cfg_midi_char = ch;
@@ -148,7 +148,7 @@ void ovr09_load_config(void)
     }
 
     /* Line 3: IRQ hex digit ('0'..'9', 'A'..'F') */
-    ch = ovr31_read_cfg_char(fd);
+    ch = cfg_read_char(fd);
     if (ch == '\0') fatal_error(0x80);
     if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F')) {
         g_cfg_irq_char = ch;
@@ -157,7 +157,7 @@ void ovr09_load_config(void)
     }
 
     /* Line 4: Mouse ('1' = enabled, '2' = disabled) */
-    mouse_ch = ovr31_read_cfg_char(fd);
+    mouse_ch = cfg_read_char(fd);
     if (mouse_ch < '1' || mouse_ch > '2') {
         ovr09_enable_mouse();
         rewrite = 1;
@@ -170,7 +170,7 @@ void ovr09_load_config(void)
     plat_fs_close(fd);
 
     if (rewrite != 0) {
-        fd = plat_fs_open_write(ovr17_vsprintf_ret(path, "%sgame.cfg", g_sav_dir));
+        fd = plat_fs_open_write(res_sprintf(path, "%sgame.cfg", g_sav_dir));
         if (fd < 0) {
             fatal_error(0x83);
         }
@@ -192,35 +192,35 @@ void ovr09_load_config(void)
 /* Full system initialization called from main() */
 void ovr09_init(void)
 {
-    ovr31_detect_env();
+    cfg_detect_env();
     ovr09_setup_dirs();
     ovr09_load_config();
     rng_seed(plat_ticks());
-    (void)ovr17_alloc(0xFA0FUL);
+    (void)res_alloc(0xFA0FUL);
 
     if (strcmp(g_argv1, "debug") == 0) {
         g_anim_enabled = 1;
     }
     if (strcmp(g_argv1, "grab") == 0) {
         g_anim_enabled = 1;
-        ovr44_init_dat(1);
-        ovr17_init_files();
+        manifest_init_dat(1);
+        res_init_files();
     } else {
-        ovr17_init_files();
-        ovr44_init_dat(0);
+        res_init_files();
+        manifest_init_dat(0);
     }
 
-    g_dat_fd = ovr17_open_file(0);
-    ovr11_init_digpak();
-    ovr11_init_midpak();
-    ovr06_init_noise();
-    ovr08_init_mouse();
+    g_dat_fd = res_open_file(0);
+    audio_init_dig();
+    audio_init_midi();
+    sprite_init_noise();
+    cursor_init();
     plat_video_set_mode(0x13);
     ovr09_build_remap_lut();
-    ovr20_init_gfx_assets();
+    assets_init_gfx();
     ovr09_alloc_world();
-    ovr17_flush_msg();
-    ovr11_play_music(0x53, 0);
+    res_flush_msg();
+    audio_play_music(0x53, 0);
 }
 
 /* Mark water triangle bits (1 and 2) in g_map_flags across full map */
@@ -263,8 +263,8 @@ void ovr09_gen_map(void)
     u8 tile_type;
 
     for (x = 0; x < MAP_W; x++) {
-        if (ovr17_rand_range(10) == 0) {
-            cur_drift = (i8)(cur_drift + (i16)ovr17_rand_range(2) * 2 - 1);
+        if (res_rand_range(10) == 0) {
+            cur_drift = (i8)(cur_drift + (i16)res_rand_range(2) * 2 - 1);
             if (cur_drift < -1) cur_drift = -1;
             if (cur_drift >  1) cur_drift =  1;
         }
@@ -292,24 +292,24 @@ void ovr09_gen_map(void)
                 elev >>= 1;
 
                 if (x != 0 && drift[x - 1] != drift[x]) {
-                    r = (i16)ovr17_rand_range(8);
+                    r = (i16)res_rand_range(8);
                     if (r == 1) drift[x] = drift[x - 1];
                     else if (r == 2) drift[x - 1] = drift[x];
                 }
 
-                if (ovr17_rand_range(16) == 0) {
+                if (res_rand_range(16) == 0) {
                     if (x != 0) {
-                        cur_drift = (i8)(drift[x - 1] + (i16)ovr17_rand_range(2) * 2 - 1);
+                        cur_drift = (i8)(drift[x - 1] + (i16)res_rand_range(2) * 2 - 1);
                         if (cur_drift < -1) cur_drift = -1;
                         if (cur_drift >  1) cur_drift =  1;
                         drift[x] = cur_drift;
                     }
-                    if      (elev <  1) slope = (i16)((i16)ovr17_rand_range(9)  - 2);
-                    else if (elev < 22) slope = (i16)((i16)ovr17_rand_range(8)  - 5);
-                    else if (elev < 43) slope = (i16)((i16)ovr17_rand_range(16) - 8);
-                    else if (elev < 65) slope = (i16)((i16)ovr17_rand_range(11) - 5);
-                    else if (elev < 86) slope = (i16)((i16)ovr17_rand_range(8)  - 4);
-                    else                slope = (i16)((i16)ovr17_rand_range(17) - 8);
+                    if      (elev <  1) slope = (i16)((i16)res_rand_range(9)  - 2);
+                    else if (elev < 22) slope = (i16)((i16)res_rand_range(8)  - 5);
+                    else if (elev < 43) slope = (i16)((i16)res_rand_range(16) - 8);
+                    else if (elev < 65) slope = (i16)((i16)res_rand_range(11) - 5);
+                    else if (elev < 86) slope = (i16)((i16)res_rand_range(8)  - 4);
+                    else                slope = (i16)((i16)res_rand_range(17) - 8);
                 }
 
                 if      (elev <  1) jitter = 11;
@@ -319,7 +319,7 @@ void ovr09_gen_map(void)
                 else if (elev < 86) jitter = 19;
                 else                jitter = 9;
 
-                elev = (i16)(slope + elev + ((i16)ovr17_rand_range(jitter) - (jitter >> 1)) + 1);
+                elev = (i16)(slope + elev + ((i16)res_rand_range(jitter) - (jitter >> 1)) + 1);
                 if (elev < -35) {
                     elev  = -35;
                     slope = (i16)abs(slope);
@@ -342,24 +342,24 @@ void ovr09_gen_map(void)
                 elev >>= 1;
 
                 if (x != MAP_W - 1 && drift[x + 1] != drift[x]) {
-                    r = (i16)ovr17_rand_range(16);
+                    r = (i16)res_rand_range(16);
                     if (r == 1) drift[x] = drift[x + 1];
                     else if (r == 2) drift[x + 1] = drift[x];
                 }
 
-                if (ovr17_rand_range(16) == 0) {
+                if (res_rand_range(16) == 0) {
                     if (x != MAP_W - 1) {
-                        cur_drift = (i8)(drift[x + 1] + (i16)ovr17_rand_range(2) * 2 - 1);
+                        cur_drift = (i8)(drift[x + 1] + (i16)res_rand_range(2) * 2 - 1);
                         if (cur_drift < -1) cur_drift = -1;
                         if (cur_drift >  1) cur_drift =  1;
                         drift[x] = cur_drift;
                     }
-                    if      (elev <  1) slope = (i16)((i16)ovr17_rand_range(9)  - 2);
-                    else if (elev < 22) slope = (i16)((i16)ovr17_rand_range(8)  - 5);
-                    else if (elev < 43) slope = (i16)((i16)ovr17_rand_range(16) - 8);
-                    else if (elev < 65) slope = (i16)((i16)ovr17_rand_range(11) - 5);
-                    else if (elev < 86) slope = (i16)((i16)ovr17_rand_range(8)  - 4);
-                    else                slope = (i16)((i16)ovr17_rand_range(17) - 8);
+                    if      (elev <  1) slope = (i16)((i16)res_rand_range(9)  - 2);
+                    else if (elev < 22) slope = (i16)((i16)res_rand_range(8)  - 5);
+                    else if (elev < 43) slope = (i16)((i16)res_rand_range(16) - 8);
+                    else if (elev < 65) slope = (i16)((i16)res_rand_range(11) - 5);
+                    else if (elev < 86) slope = (i16)((i16)res_rand_range(8)  - 4);
+                    else                slope = (i16)((i16)res_rand_range(17) - 8);
                 }
 
                 if      (elev <  1) jitter = 11;
@@ -369,7 +369,7 @@ void ovr09_gen_map(void)
                 else if (elev < 86) jitter = 19;
                 else                jitter = 9;
 
-                elev = (i16)(slope + elev + ((i16)ovr17_rand_range(jitter) - (jitter >> 1)) + 1);
+                elev = (i16)(slope + elev + ((i16)res_rand_range(jitter) - (jitter >> 1)) + 1);
                 if (elev < -127) {
                     elev  = -127;
                     slope = (i16)abs(slope);
@@ -412,48 +412,48 @@ void ovr09_gen_map(void)
                 ovr09_get_water_mask(x, y) == 0) {
                 elev = g_map_elev[(i32)y * MAP_W + x];
                 if (elev > 0x6A) {
-                    r = (i16)ovr17_rand_range(4);
-                    if ((r == 2 || r == 3) && ovr10_tile_flat(x, y)) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(9) + 0x67);
+                    r = (i16)res_rand_range(4);
+                    if ((r == 2 || r == 3) && render3d_tile_flat(x, y)) {
+                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x55) {
-                    r = (i16)ovr17_rand_range(4);
-                    if (r == 1 && ovr10_tile_flat(x, y)) {
-                        if (ovr17_rand_range(2) == 0) {
-                            g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(6) + 0x3D);
+                    r = (i16)res_rand_range(4);
+                    if (r == 1 && render3d_tile_flat(x, y)) {
+                        if (res_rand_range(2) == 0) {
+                            g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
                         } else {
-                            g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(9) + 0x67);
+                            g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                         }
-                    } else if (r == 3 && ovr10_tile_flat(x, y)) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(9) + 0x67);
+                    } else if (r == 3 && render3d_tile_flat(x, y)) {
+                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x3F) {
-                    if (ovr17_rand_range(4) == 3 && ovr10_tile_flat(x, y) &&
-                        ovr17_rand_range(2) != 0) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(9) + 0x67);
+                    if (res_rand_range(4) == 3 && render3d_tile_flat(x, y) &&
+                        res_rand_range(2) != 0) {
+                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x2A) {
-                    r = (i16)ovr17_rand_range(4);
+                    r = (i16)res_rand_range(4);
                     if (r == 1) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(6) + 0x3D);
-                    } else if (r == 3 && ovr10_tile_flat(x, y)) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(9) + 0x67);
+                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
+                    } else if (r == 3 && render3d_tile_flat(x, y)) {
+                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x15) {
-                    switch (ovr17_rand_range(4)) {
+                    switch (res_rand_range(4)) {
                         case 0:
                         case 1:
                         case 2:
                         case 3:
-                            g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(6) + 0x3D);
+                            g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
                             break;
                     }
                 } else {
-                    r = (i16)ovr17_rand_range(4);
+                    r = (i16)res_rand_range(4);
                     if (r == 2) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(6) + 0x3D);
-                    } else if (r == 3 && ovr10_tile_flat(x, y) && ovr17_rand_range(2) == 0) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(ovr17_rand_range(9) + 0x67);
+                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
+                    } else if (r == 3 && render3d_tile_flat(x, y) && res_rand_range(2) == 0) {
+                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 }
             }
@@ -463,7 +463,7 @@ void ovr09_gen_map(void)
     /* Place 2-tile ridge/cliff formations (0x92..0x96) */
     for (y = 1; y < MAP_H - 2; y++) {
         for (x = 1; x < MAP_W - 2; x++) {
-            if (ovr17_rand_range(2) == 0 &&
+            if (res_rand_range(2) == 0 &&
                 g_map_elev[(i32)y * MAP_W + x - 1] != 0 &&
                 g_map_elev[(i32)(y + 1) * MAP_W + x - 1] != 0 &&
                 g_map_elev[(i32)y * MAP_W + x] != 0 &&
@@ -478,12 +478,12 @@ void ovr09_gen_map(void)
                 g_map_elev[(i32)y * MAP_W + x + 1] <= g_map_elev[(i32)(y + 1) * MAP_W + x + 1] &&
                 ovr09_get_water_mask(x, y) == 0 &&
                 ovr09_get_water_mask((i16)(x - 1), y) == 0 &&
-                ovr10_tile_slope_class(x, y) == 2) {
+                render3d_tile_slope_class(x, y) == 2) {
                 obj_id = (x >= 2) ? g_map_objs[(i32)(x - 2) * MAP_H + y] : 0;
                 tile_type = g_tile_defs[obj_id].bldg_id;
                 if (g_bldg_defs[tile_type].width_tiles < 2 &&
-                    ovr10_tile_slope_class(x, y) < 3) {
-                    g_map_objs[(i32)(x - 1) * MAP_H + y] = (u16)(ovr17_rand_range(5) + 0x92);
+                    render3d_tile_slope_class(x, y) < 3) {
+                    g_map_objs[(i32)(x - 1) * MAP_H + y] = (u16)(res_rand_range(5) + 0x92);
                     g_map_objs[(i32)x * MAP_H + y]       = 0;
                 }
             }
@@ -508,22 +508,22 @@ void ovr09_init_tile_defs(void)
 /* Allocate core world/map/unit tables and build projection tables */
 void ovr09_alloc_world(void)
 {
-    g_tile_defs = (TileDef *)ovr17_alloc(1200UL * sizeof(TileDef));
+    g_tile_defs = (TileDef *)res_alloc(1200UL * sizeof(TileDef));
     memset(g_tile_defs, 0, 1200U * sizeof(TileDef));
     ovr09_init_tile_defs();
     g_tile_def_count = 0xF8;
 
-    g_map_objs  = (u16 *)ovr17_alloc(0x4560UL);
-    g_map_flags = (u16 *)ovr17_alloc(0x4560UL);
-    g_map_elev  = (i8 *)ovr17_alloc(0x22B0UL);
-    g_units     = (Unit *)ovr17_alloc(600UL * sizeof(Unit));
-    g_map_extra = ovr17_alloc(0x6541UL);
+    g_map_objs  = (u16 *)res_alloc(0x4560UL);
+    g_map_flags = (u16 *)res_alloc(0x4560UL);
+    g_map_elev  = (i8 *)res_alloc(0x22B0UL);
+    g_units     = (Unit *)res_alloc(600UL * sizeof(Unit));
+    g_map_extra = res_alloc(0x6541UL);
 
     ovr09_build_proj_tables();
 
     g_temp_alloc_count = 0;
     g_world_flag_909b  = 0;
-    g_bar_state_9016   = 0xFF;
+    g_bottom_bar_mode   = 0xFF;
 }
 
 /* Precompute isometric viewport (432 squares) & minimap (36 squares) LUTs */
@@ -690,30 +690,30 @@ void ovr09_free_temp_buffers(void)
     i16 i;
 
     for (i = 0; i < (i16)g_temp_alloc_count; i++) {
-        ovr17_free(g_temp_allocs[i]);
+        res_free(g_temp_allocs[i]);
     }
     g_temp_alloc_count = 0;
 
-    if (g_temp_buf_7e3 != NULL)  ovr17_free(g_temp_buf_7e3);
-    if (g_temp_buf_7e7 != NULL)  ovr17_free(g_temp_buf_7e7);
-    if (g_temp_buf_1d05 != NULL) ovr17_free(g_temp_buf_1d05);
-    g_temp_buf_1d05 = NULL;
-    g_temp_buf_7e3  = NULL;
-    g_temp_buf_7e7  = NULL;
+    if (g_view_save_top != NULL)  res_free(g_view_save_top);
+    if (g_view_save_bot != NULL)  res_free(g_view_save_bot);
+    if (g_capitalize_buf != NULL) res_free(g_capitalize_buf);
+    g_capitalize_buf = NULL;
+    g_view_save_top  = NULL;
+    g_view_save_bot  = NULL;
 
-    ovr17_flush_msg();
+    res_flush_msg();
 
-    if (g_temp_buf_434 != NULL) {
-        ovr17_free(g_temp_buf_434);
+    if (g_sparkle_save_buf != NULL) {
+        res_free(g_sparkle_save_buf);
     }
-    g_temp_buf_434 = NULL;
-    ovr08_reset_cursor_drawn();
+    g_sparkle_save_buf = NULL;
+    cursor_reset_drawn();
 }
 
 /* Purge audio and free session temp buffers */
 void ovr09_reset_session(void)
 {
-    ovr11_purge_sound(1);
+    audio_purge(1);
     ovr09_free_temp_buffers();
 }
 
@@ -739,9 +739,9 @@ void ovr09_new_game_world(void)
     g_world_state_9069 = 0UL;
     g_world_flag_9210  = 0;
 
-    g_season_idx = (u8)(ovr17_rand_range(4) * 3);
+    g_season_idx = (u8)(res_rand_range(4) * 3);
     if (g_suppress_msgs == 0) {
-        g_river_count = (u8)ovr17_rand_range(40);
+        g_river_count = (u8)res_rand_range(40);
     } else {
         g_season_idx  = 0;
         g_river_count = 20;
@@ -774,7 +774,7 @@ void ovr09_new_game_world(void)
     g_world_state_92c6 = 0;
     g_world_state_91e2 = 0;
 
-    pal_src = ovr17_load_res(g_pal_entry);
+    pal_src = res_load(g_pal_entry);
     ovr37_unpack_palette(pal_src, pal);
     if (g_suppress_msgs == 0) {
         plat_video_set_palette(pal);
@@ -840,7 +840,7 @@ u8 ovr09_pick_river_dir(i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
 
     best_clean_elev = (u16)(ovr09_quad_elev_sum(x, y) + 20);
     best_any_elev   = best_clean_elev;
-    start_dir       = (u8)ovr17_rand_range(4);
+    start_dir       = (u8)res_rand_range(4);
     d               = start_dir;
 
     do {
@@ -920,8 +920,8 @@ void ovr09_carve_rivers(void)
     u8 turn_dir, turn_cnt;
 
     for (r = 0; r < (i16)g_river_count; r++) {
-        x = (i16)ovr17_rand_range(MAP_W - 1);
-        y = (i16)ovr17_rand_range(MAP_H - 1);
+        x = (i16)res_rand_range(MAP_W - 1);
+        y = (i16)res_rand_range(MAP_H - 1);
 
         min_e = 100;
         e1 = ovr09_get_elev(x, y);                     if (e1 < min_e) min_e = e1;
@@ -944,7 +944,7 @@ void ovr09_carve_rivers(void)
 
         turn_dir = 0;
         turn_cnt = 0;
-        cur_dir  = (u8)ovr17_rand_range(4);
+        cur_dir  = (u8)res_rand_range(4);
 
         while (x >= 0 && x < MAP_W - 1 && y >= 0 && y < MAP_H - 1) {
             if (g_map_elev[(i32)y * MAP_W + x] == 0 &&
@@ -1022,10 +1022,10 @@ void ovr09_build_remap_lut(void)
     i16 i;
 
     if (g_remap_lut == NULL) {
-        g_remap_lut = (u8 *)ovr17_alloc(256UL);
+        g_remap_lut = (u8 *)res_alloc(256UL);
     }
 
-    pal = (u8 *)ovr17_load_res(g_pal_entry);
+    pal = (u8 *)res_load(g_pal_entry);
     g_remap_lut[0] = 0;
 
     for (i = 1; i < 256; i++) {
@@ -1065,31 +1065,31 @@ void ovr09_check_manual(void)
         return;
     }
 
-    idx = (u8)ovr17_rand_range(25);
+    idx = (u8)res_rand_range(25);
     for (tries = 0; tries <= 3; tries++) {
         ovr16_clear_dialog();
 
         g_text_x = 0x16;
         g_text_y = 0x0C;
-        ovr02_draw_line("Stronghold copy protection.", g_font, 0xDE, 8);
+        font_draw_line("Stronghold copy protection.", g_font, 0xDE, 8);
 
         g_text_x = 0x16;
         g_text_y = 0x2F;
-        ovr02_draw_line(
-            ovr17_vsprintf_ret(msg, "Turn to page #%d of the manual.", (int)g_cp_pages[idx]),
+        font_draw_line(
+            res_sprintf(msg, "Turn to page #%d of the manual.", (int)g_cp_pages[idx]),
             g_font, 0xDE, 8);
 
         g_text_x = 0x16;
         g_text_y = 0x43;
-        ovr02_draw_line(
-            ovr17_vsprintf_ret(msg, "Including titles, count to line #%d.", (int)g_cp_lines[idx]),
+        font_draw_line(
+            res_sprintf(msg, "Including titles, count to line #%d.", (int)g_cp_lines[idx]),
             g_font, 0xDE, 8);
 
         g_text_x = 0x16;
         g_text_y = 0x57;
-        ovr02_draw_line("Enter the first word.", g_font, 0xDE, 8);
+        font_draw_line("Enter the first word.", g_font, 0xDE, 8);
 
-        hint = (char *)ovr17_alloc(2UL);
+        hint = (char *)res_alloc(2UL);
         hint[0] = g_cp_words[idx][0];
         hint[1] = '\0';
 
@@ -1098,13 +1098,13 @@ void ovr09_check_manual(void)
 
         if (g_dialog_cancelled != 0) {
             if (g_game_in_progress != 0) {
-                ovr19_auto_save(0);
+                save_write_slot(0);
             }
             fatal_error(0);
         }
 
         if (input != NULL && ascii_stricmp(input, g_cp_words[idx]) == 0) {
-            ovr17_free(input);
+            res_free(input);
             ovr16_clear_dialog();
             g_cp_passed = 1;
             return;
@@ -1112,7 +1112,7 @@ void ovr09_check_manual(void)
     }
 
     if (g_game_in_progress != 0) {
-        ovr19_auto_save(0);
+        save_write_slot(0);
     }
     fatal_error(0);
 }

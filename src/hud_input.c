@@ -22,10 +22,10 @@ void ovr01_draw_party_btn(i16 party, u8 *fb)
         px = (u16)(((u16)ovr14_get_priority_px((u8)party) * 23U) / 81U);
         y = (i16)(party * 13 + 0x91);
         if (px != 0) {
-            ovr00_fill_rect(0x124, y, (i16)(px + 0x123U), y, g_pal_hdr[6], fb);
+            gfx_fill_rect(0x124, y, (i16)(px + 0x123U), y, g_pal_hdr[6], fb);
         }
         if (px < 22) {
-            ovr00_fill_rect((i16)(px + 0x124U), y, 0x139, y, g_pal_hdr[7], fb);
+            gfx_fill_rect((i16)(px + 0x124U), y, 0x139, y, g_pal_hdr[7], fb);
         }
     }
 }
@@ -55,10 +55,10 @@ void ovr01_set_priority(i16 level, u8 *fb)
 
         px = (u16)ovr14_get_priority_px(g_active_party);
         if (px != 0) {
-            ovr00_fill_rect(0xEA, 0x6D, (i16)(px + 0xE9U), 0x6F, g_pal_hdr[6], fb);
+            gfx_fill_rect(0xEA, 0x6D, (i16)(px + 0xE9U), 0x6F, g_pal_hdr[6], fb);
         }
         if (px < 80) {
-            ovr00_fill_rect((i16)(px + 0xEAU), 0x6D, 0x139, 0x6F, g_pal_hdr[7], fb);
+            gfx_fill_rect((i16)(px + 0xEAU), 0x6D, 0x139, 0x6F, g_pal_hdr[7], fb);
         }
         ovr01_draw_party_btn((i16)g_active_party, fb);
         if (fb == g_screen_fb) {
@@ -121,9 +121,9 @@ void ovr01_redraw_view(void)
     g_sparkle_tick = 0;
     g_sparkle_frame = 1;
 
-    if (g_temp_buf_434 != NULL) {
-        ovr17_free(g_temp_buf_434);
-        g_temp_buf_434 = NULL;
+    if (g_sparkle_save_buf != NULL) {
+        res_free(g_sparkle_save_buf);
+        g_sparkle_save_buf = NULL;
     }
 
     if (g_party_mode == 1) {
@@ -157,18 +157,18 @@ void ovr01_redraw_view(void)
     }
 
     if (!g_sparkle_suppress) {
-        g_temp_buf_434 = ovr06_capture_rle(
+        g_sparkle_save_buf = sprite_capture_rle(
             g_screen_fb,
             g_sel_ent_x, g_sel_ent_y,
             (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
-        ovr06_blit_rle(g_ui_strip_8b75[0],
+        sprite_blit_rle(g_res_star_sparkle[0],
                        (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
         plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
                                 (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
     }
 
     if (!g_mouse_drag) {
-        ovr11_play_sound_pan(0, 1, ovr01_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, ovr01_x_to_pan(g_sel_ent_x));
     }
 }
 
@@ -182,25 +182,25 @@ void ovr01_tick_anim(void)
     if (g_sparkle_suppress) {
         return;
     }
-    if (g_temp_buf_434 != NULL) {
+    if (g_sparkle_save_buf != NULL) {
         g_sparkle_tick++;
         if (g_sparkle_tick > 2) {
             g_sparkle_tick = 0;
             if (g_sparkle_frame != 0 && g_sparkle_frame < 5) {
                 rect.x1 = g_sel_ent_x;
                 rect.y1 = g_sel_ent_y;
-                rect.x2 = (i16)(g_sel_ent_x + rd_i16_le((const u8 *)g_temp_buf_434 + 5) - 1);
-                rect.y2 = (i16)(g_sel_ent_y + rd_i16_le((const u8 *)g_temp_buf_434 + 7) - 1);
+                rect.x2 = (i16)(g_sel_ent_x + rd_i16_le((const u8 *)g_sparkle_save_buf + 5) - 1);
+                rect.y2 = (i16)(g_sel_ent_y + rd_i16_le((const u8 *)g_sparkle_save_buf + 7) - 1);
                 rect.fb = g_screen_fb;
 
-                ovr08_hide_cursor(&rect);
-                ovr06_blit_rle(g_temp_buf_434,
+                cursor_hide(&rect);
+                sprite_blit_rle(g_sparkle_save_buf,
                                (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
                 if (g_sparkle_frame < 4) {
-                    ovr06_blit_rle(g_ui_strip_8b75[g_sparkle_frame],
+                    sprite_blit_rle(g_res_star_sparkle[g_sparkle_frame],
                                    (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
                 }
-                ovr08_show_cursor(&rect);
+                cursor_show(&rect);
                 g_sparkle_frame++;
             }
         }
@@ -212,14 +212,14 @@ void ovr01_tick_anim(void)
  */
 void ovr01_clear_sparkle(void)
 {
-    if (g_sparkle_frame != 0 && g_temp_buf_434 != NULL) {
+    if (g_sparkle_frame != 0 && g_sparkle_save_buf != NULL) {
         g_sparkle_frame = 0;
-        ovr06_blit_rle(g_temp_buf_434,
+        sprite_blit_rle(g_sparkle_save_buf,
                        (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
         plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
                                 (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
-        ovr17_free(g_temp_buf_434);
-        g_temp_buf_434 = NULL;
+        res_free(g_sparkle_save_buf);
+        g_sparkle_save_buf = NULL;
     }
 }
 
@@ -266,7 +266,7 @@ void ovr01_step_build_queue(void)
                 tx = q->x;
                 ty = q->y;
                 if (ovr23_tile_in_view(tx, ty) && q->bldg_id != 0) {
-                    ovr11_play_music(0x50, 0);
+                    audio_play_music(0x50, 0);
                 }
                 if (ovr22_reveal_tile((u8)tx, (u8)ty)) {
                     need_minimap = 1;
@@ -291,7 +291,7 @@ void ovr01_step_build_queue(void)
         ovr23_refresh_build_sprites();
     }
     if (need_minimap) {
-        ovr10_redraw_minimap();
+        render3d_redraw_minimap();
     }
 }
 
@@ -326,7 +326,7 @@ void ovr01_step_anim_tick(void)
         if (g_debug_flag) {
             printf("%d \r", 4);
         }
-        ovr13_tick_fx();
+        render2d_tick_fx();
 
         g_sub_err = 6;
         if (g_debug_flag) {
@@ -352,7 +352,7 @@ void ovr01_step_anim_tick(void)
 void ovr01_reset_idle_fx(void)
 {
     ovr01_clear_sparkle();
-    ovr02_reset_msg_timer();
+    msg_reset_timer();
 }
 
 /*
@@ -366,32 +366,32 @@ u16 ovr01_wait_debug_key(void)
     key = plat_getkey();
 
     if (key == 0x320DU) { /* Ctrl+M: toggle music */
-        if (g_snd_flag_2) {
-            ovr11_stop_all();
+        if (g_music_enabled) {
+            audio_stop_all();
         }
-        g_snd_flag_2 = (u8)!g_snd_flag_2;
+        g_music_enabled = (u8)!g_music_enabled;
     } else if (key == 0x1F13U) { /* Ctrl+S: toggle SFX */
-        if (g_snd_flag_1) {
-            ovr11_stop_all();
+        if (g_sfx_enabled) {
+            audio_stop_all();
         }
-        g_snd_flag_1 = (u8)!g_snd_flag_1;
+        g_sfx_enabled = (u8)!g_sfx_enabled;
     } else if (g_anim_enabled) {
         if (key == 0x1000U) { /* Alt+Q */
             ovr30_debug_spawn(g_map_seed_y, g_map_seed_x);
         } else if (key == 0x1300U && !g_promo_reentry) { /* Alt+R */
             g_promo_reentry = 1;
-            ovr08_show_cursor(&g_screen_rect);
-            ovr40_show_promotion(0, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+            cursor_show(&g_screen_rect);
+            cutscene_show_promotion(0, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
                                  "Archduchess", 0);
-            ovr08_hide_cursor(&g_screen_rect);
+            cursor_hide(&g_screen_rect);
             g_promo_reentry = 0;
         } else if (key == 0x1500U) { /* Alt+Y */
             ovr41_debug_win();
         } else if (key == 0x1900U && !g_promo_reentry) { /* Alt+P */
             g_promo_reentry = 1;
-            ovr08_show_cursor(&g_screen_rect);
-            ovr37_promote_castle((u8)ovr17_rand_range(2));
-            ovr08_hide_cursor(&g_screen_rect);
+            cursor_show(&g_screen_rect);
+            ovr37_promote_castle((u8)res_rand_range(2));
+            cursor_hide(&g_screen_rect);
             g_promo_reentry = 0;
         } else if (key == 0x1F00U) { /* Alt+S */
             g_force_season_flag = 1;
@@ -402,15 +402,15 @@ u16 ovr01_wait_debug_key(void)
         } else if (key == 0x2200U) { /* Alt+G */
             g_debug_flag_165 = 1;
         } else if (key == 0x2300U) { /* Alt+H */
-            ovr02_show_msg_vga(ovr17_vsprintf_ret(buf, "The seed is %lx.", (unsigned long)g_world_seed));
+            msg_show_vga(res_sprintf(buf, "The seed is %lx.", (unsigned long)g_world_seed));
         } else if (key == 0x2400U) { /* Alt+J */
             ovr47_debug_info();
         } else if (key == 0x2500U) { /* Alt+K */
             g_debug_flag_164 = 1;
         } else if (key == 0x2600U) { /* Alt+L */
             g_debug_level_up++;
-            ovr02_show_msg_vga(
-                ovr17_vsprintf_ret(buf,
+            msg_show_vga(
+                res_sprintf(buf,
                                    "Increase by %d levels.  Click on character for higher levels.",
                                    (int)g_debug_level_up));
         } else if (key == 0x2C00U) { /* Alt+Z */
@@ -420,7 +420,7 @@ u16 ovr01_wait_debug_key(void)
         } else if (key == 0x3000U) { /* Alt+B */
             ovr41_debug_add_gold(1);
         } else if (key == 0x3200U) { /* Alt+M */
-            ovr20_dump_lru_lists();
+            packer_dump_lru_lists();
         }
     }
 
@@ -441,7 +441,7 @@ i16 ovr01_poll_event(void)
     i16 mx, my;
     u8 btn;
 
-    ovr08_show_cursor(&g_screen_rect);
+    cursor_show(&g_screen_rect);
     prev_y = g_mouse_view_y;
     prev_x = g_mouse_view_x;
     g_mouse_drag = 0;
@@ -452,7 +452,7 @@ i16 ovr01_poll_event(void)
             last_tick = now;
             ovr01_step_anim_tick();
             if (g_hud_dirty) {
-                ovr08_hide_cursor(&g_screen_rect);
+                cursor_hide(&g_screen_rect);
                 ovr01_reset_idle_fx();
                 return 0;
             }
@@ -463,7 +463,7 @@ i16 ovr01_poll_event(void)
             if (g_debug_flag) {
                 printf("%d \r", 0x3B);
             }
-            ovr08_hide_cursor(&g_screen_rect);
+            cursor_hide(&g_screen_rect);
             ovr01_reset_idle_fx();
             key = ovr01_wait_debug_key();
             while (plat_kbhit()) {
@@ -478,7 +478,7 @@ i16 ovr01_poll_event(void)
 
         mx = (i16)g_mouse_view_x;
         my = (i16)g_mouse_view_y;
-        btn = ovr08_poll_mouse(&mx, &my);
+        btn = cursor_poll(&mx, &my);
         g_mouse_view_x = (u16)mx;
         g_mouse_view_y = (u16)my;
 
@@ -488,7 +488,7 @@ i16 ovr01_poll_event(void)
             if (!released) {
                 g_mouse_drag = 1;
             }
-            ovr08_hide_cursor(&g_screen_rect);
+            cursor_hide(&g_screen_rect);
             g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
             ovr01_reset_idle_fx();
             g_sub_err = 0x36;
@@ -511,18 +511,18 @@ void ovr01_update_party_slot(i16 party)
 
     if (g_party_exists[party] != -1) {
         base_y = g_party_bar_y[party];
-        ovr06_blit_rle(g_res_8938, (u16)((i32)base_y * 320 + 0x124), g_vga_fb);
+        sprite_blit_rle(g_res_mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), g_vga_fb);
         tx = (i16)(ovr01_mini_tri_x(party) + 2);
         ty = ovr01_mini_tri_y(party);
 
-        ovr00_fill_tri_fast(0x12E, base_y, tx, ty, 0x126, (i16)(base_y + 8), g_pal_hdr[0], g_vga_fb);
-        ovr00_fill_tri_fast(0x12E, base_y, tx, ty, 0x136, (i16)(base_y + 8), g_pal_hdr[1], g_vga_fb);
-        ovr00_fill_tri_fast(tx, ty, 0x126, (i16)(base_y + 8), 0x136, (i16)(base_y + 8), g_pal_hdr[2], g_vga_fb);
+        gfx_fill_tri_fast(0x12E, base_y, tx, ty, 0x126, (i16)(base_y + 8), g_pal_hdr[0], g_vga_fb);
+        gfx_fill_tri_fast(0x12E, base_y, tx, ty, 0x136, (i16)(base_y + 8), g_pal_hdr[1], g_vga_fb);
+        gfx_fill_tri_fast(tx, ty, 0x126, (i16)(base_y + 8), 0x136, (i16)(base_y + 8), g_pal_hdr[2], g_vga_fb);
 
-        ovr00_draw_line_raw(0x12E, base_y, tx, ty, g_pal_hdr[3], g_vga_fb);
-        ovr00_draw_line_raw(tx, ty, 0x136, (i16)(base_y + 8), g_pal_hdr[4], g_vga_fb);
-        ovr00_draw_line_raw(0x126, (i16)(base_y + 8), tx, ty, g_pal_hdr[5], g_vga_fb);
-        ovr00_fill_rect(tx, ty, tx, ty, 0x6C, g_vga_fb);
+        gfx_draw_line_raw(0x12E, base_y, tx, ty, g_pal_hdr[3], g_vga_fb);
+        gfx_draw_line_raw(tx, ty, 0x136, (i16)(base_y + 8), g_pal_hdr[4], g_vga_fb);
+        gfx_draw_line_raw(0x126, (i16)(base_y + 8), tx, ty, g_pal_hdr[5], g_vga_fb);
+        gfx_fill_rect(tx, ty, tx, ty, 0x6C, g_vga_fb);
 
         ovr01_draw_party_btn((i16)g_active_party, g_vga_fb);
     }
@@ -549,14 +549,14 @@ void ovr01_set_stance(i16 x, i16 y)
     g_party_stance_x[g_active_party] = (i8)x;
     g_party_stance_y[g_active_party] = (i8)y;
 
-    ovr00_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, g_pal_hdr[0], g_vga_fb);
-    ovr00_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0x12B, 0x57, g_pal_hdr[1], g_vga_fb);
-    ovr00_fill_tri_fast((i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, 0x12B, 0x57, g_pal_hdr[2], g_vga_fb);
+    gfx_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, g_pal_hdr[0], g_vga_fb);
+    gfx_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0x12B, 0x57, g_pal_hdr[1], g_vga_fb);
+    gfx_fill_tri_fast((i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, 0x12B, 0x57, g_pal_hdr[2], g_vga_fb);
 
-    ovr00_draw_line_raw(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), g_pal_hdr[3], g_vga_fb);
-    ovr00_draw_line_raw((i16)(x + 0xF3), (i16)(y + 0x3B), 0x12B, 0x57, g_pal_hdr[4], g_vga_fb);
-    ovr00_draw_line_raw((i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, g_pal_hdr[5], g_vga_fb);
-    ovr00_fill_rect((i16)(x + 0xF3), (i16)(y + 0x3B), (i16)(x + 0xF3), (i16)(y + 0x3B), 0x6C, g_vga_fb);
+    gfx_draw_line_raw(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), g_pal_hdr[3], g_vga_fb);
+    gfx_draw_line_raw((i16)(x + 0xF3), (i16)(y + 0x3B), 0x12B, 0x57, g_pal_hdr[4], g_vga_fb);
+    gfx_draw_line_raw((i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, g_pal_hdr[5], g_vga_fb);
+    gfx_fill_rect((i16)(x + 0xF3), (i16)(y + 0x3B), (i16)(x + 0xF3), (i16)(y + 0x3B), 0x6C, g_vga_fb);
 
     ovr01_update_party_slot((i16)g_active_party);
     if (g_vga_fb == g_screen_fb) {
@@ -576,34 +576,34 @@ void ovr01_redraw_panel(void)
         return;
     }
 
-    buf = (u8 *)ovr17_alloc(0xFA0FUL);
+    buf = (u8 *)res_alloc(0xFA0FUL);
     g_vga_fb = buf;
 
-    ovr06_blit_rle(g_res_89f5[2], 0x4826U, g_vga_fb);
+    sprite_blit_rle(g_res_panel_bgs[2], 0x4826U, g_vga_fb);
 
     if (g_active_party == 5) {
-        ovr06_blit_rle(g_portrait_sprites[g_compass_dir], 0x4975U, g_vga_fb);
+        sprite_blit_rle(g_portrait_sprites[g_compass_dir], 0x4975U, g_vga_fb);
         g_text_x = 0xEA;
         g_text_y = 0x62;
-        ovr02_draw_line("Movement", g_font, 0x13F, 0x0E);
+        font_draw_line("Movement", g_font, 0x13F, 0x0E);
     } else if (g_active_party <= 4 && g_party_exists[g_active_party] != -1) {
-        ovr06_blit_rle(g_res_89f5[1], 0x482AU, g_vga_fb);
+        sprite_blit_rle(g_res_panel_bgs[1], 0x482AU, g_vga_fb);
 
         g_text_x = 0xE6;
         g_text_y = 0x3E;
-        ovr02_draw_line("Recruit", g_font_2, 0x13F, 0x0E);
+        font_draw_line("Recruit", g_font_2, 0x13F, 0x0E);
 
         g_text_x = 0x11E;
         g_text_y = 0x3E;
-        ovr02_draw_line("Train", g_font_2, 0x13F, 0x0E);
+        font_draw_line("Train", g_font_2, 0x13F, 0x0E);
 
         g_text_x = 0x104;
         g_text_y = 0x5B;
-        ovr02_draw_line("Build", g_font_2, 0x13F, 0x0E);
+        font_draw_line("Build", g_font_2, 0x13F, 0x0E);
 
         g_text_x = 0xEA;
         g_text_y = 0x62;
-        ovr02_draw_line(
+        font_draw_line(
             ovr45_fit_text(name_buf,
                            g_temp_allocs[(u8)g_party_exists[g_active_party]]->name,
                            g_font, 0x54, 3),
@@ -614,10 +614,10 @@ void ovr01_redraw_panel(void)
         ovr01_set_priority((i16)g_party_priority[g_active_party], g_vga_fb);
     }
 
-    ovr00_vga_blit_rect(0xE6, 0x39, 0x13A, 0x71, g_vga_fb, g_screen_fb);
+    gfx_blit_rect(0xE6, 0x39, 0x13A, 0x71, g_vga_fb, g_screen_fb);
     plat_video_present_rect(0xE6, 0x39, 0x13A, 0x71);
     g_vga_fb = g_screen_fb;
-    ovr17_free(buf);
+    res_free(buf);
 }
 
 /*
@@ -649,29 +649,29 @@ u8 ovr01_can_toggle_view(void)
  */
 void ovr01_clear_card_bg(void)
 {
-    if (g_temp_buf_7e3 != NULL) {
-        ovr17_free(g_temp_buf_7e3);
+    if (g_view_save_top != NULL) {
+        res_free(g_view_save_top);
     }
-    g_temp_buf_7e3 = NULL;
+    g_view_save_top = NULL;
 
-    if (g_temp_buf_7e7 != NULL) {
-        ovr17_free(g_temp_buf_7e7);
+    if (g_view_save_bot != NULL) {
+        res_free(g_view_save_bot);
     }
-    g_temp_buf_7e7 = NULL;
+    g_view_save_bot = NULL;
 
-    if (g_temp_buf_1d05 != NULL) {
-        ovr17_free(g_temp_buf_1d05);
+    if (g_capitalize_buf != NULL) {
+        res_free(g_capitalize_buf);
     }
-    g_temp_buf_1d05 = NULL;
+    g_capitalize_buf = NULL;
 
-    ovr17_flush_msg();
+    res_flush_msg();
 
-    if (g_temp_buf_434 != NULL) {
-        ovr17_free(g_temp_buf_434);
+    if (g_sparkle_save_buf != NULL) {
+        res_free(g_sparkle_save_buf);
     }
-    g_temp_buf_434 = NULL;
+    g_sparkle_save_buf = NULL;
 
-    ovr08_reset_cursor_drawn();
+    cursor_reset_drawn();
 }
 
 /*
@@ -720,7 +720,7 @@ void ovr01_handle_click(void)
                 ovr45_click_viewport((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN));
             }
         } else {
-            ovr13_click_overview((i16)((x - VIEW_X_MIN) >> 1), (i16)(y - VIEW_Y_MIN), 0);
+            render2d_click_overview((i16)((x - VIEW_X_MIN) >> 1), (i16)(y - VIEW_Y_MIN), 0);
         }
         return;
     }
@@ -737,7 +737,7 @@ void ovr01_handle_click(void)
     /* Minimap click */
     if (!g_mouse_drag && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
         (!g_map_overlay_mode || !ovr01_can_toggle_view())) {
-        ovr13_click_minimap((i16)((x - 0xEF) >> 1), (i16)(y - 7), 0);
+        minimap_click((i16)((x - 0xEF) >> 1), (i16)(y - 7), 0);
         return;
     }
 
@@ -893,6 +893,6 @@ u8 ovr01_check_input(void)
             return 1;
         }
     }
-    ovr11_poll_sound();
+    audio_poll();
     return 0;
 }

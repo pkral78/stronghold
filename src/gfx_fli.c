@@ -5,7 +5,7 @@
 
 #define FB_W 320
 
-void ovr00_fn_0aac(const u8 *src, u8 *dst, i16 rows)
+void fli_decode_brun(const u8 *src, u8 *dst, i16 rows)
 {
     i16 r;
 
@@ -37,7 +37,7 @@ void ovr00_fn_0aac(const u8 *src, u8 *dst, i16 rows)
     }
 }
 
-void ovr00_fn_0af7(const u8 *src, u8 *dst)
+void fli_decode_lc(const u8 *src, u8 *dst)
 {
     u16 skip_lines;
     u16 change_lines;
@@ -83,7 +83,7 @@ void ovr00_fn_0af7(const u8 *src, u8 *dst)
     }
 }
 
-void ovr00_fn_0bad(const void *src, void *dst, u16 words)
+void fli_copy_words(const void *src, void *dst, u16 words)
 {
     if (src == NULL || dst == NULL || words == 0U) {
         return;
@@ -91,7 +91,7 @@ void ovr00_fn_0bad(const void *src, void *dst, u16 words)
     memmove(dst, src, (size_t)words * 2U);
 }
 
-void ovr00_fn_0bc8(void *dst, u16 words)
+void fli_clear_words(void *dst, u16 words)
 {
     if (dst == NULL || words == 0U) {
         return;
@@ -99,7 +99,7 @@ void ovr00_fn_0bc8(void *dst, u16 words)
     memset(dst, 0, (size_t)words * 2U);
 }
 
-void ovr00_fn_0bde(const u8 *src, u8 *pal)
+void fli_decode_color(const u8 *src, u8 *pal)
 {
     u16 packets;
     u16 idx = 0U;

@@ -17,7 +17,7 @@ static AnimSpec *get_ent_spec(const DisplayEntity *e)
 
 u8 ovr12_any_anim_active(void)
 {
-    return (u8)(g_entity_count != 0 || g_proj_active_91d6 != 0 || g_anim_dirty != 0);
+    return (u8)(g_entity_count != 0 || g_scaffold_anim_active != 0 || g_anim_dirty != 0);
 }
 
 u16 ovr12_get_terrain_y(i16 x)
@@ -273,8 +273,8 @@ u8 ovr12_find_nearest_enemy(void *ent, i16 *dx_s, i16 *dy_s, u16 *dist)
             u16 d = (u16)(abs(ox - ex) + abs(oy - ey));
             if (d < *dist) {
                 *dist = d;
-                *dx_s = ovr07_sign((i16)(ox - ex));
-                *dy_s = ovr07_sign((i16)(oy - ey));
+                *dx_s = geom_sign_i16((i16)(ox - ex));
+                *dy_s = geom_sign_i16((i16)(oy - ey));
             }
         }
     }
@@ -321,25 +321,25 @@ char *ovr12_format_unit_title(void *ent, char *dst)
     UnitDef *udef = e->unit_def;
 
     if ((flags & 0x0020U) != 0) {
-        return ovr17_vsprintf_ret(dst, "charmed %s", udef->name);
+        return res_sprintf(dst, "charmed %s", udef->name);
     }
     if ((flags & 0x0004U) != 0) {
-        return ovr17_vsprintf_ret(dst, "turned %s", udef->name);
+        return res_sprintf(dst, "turned %s", udef->name);
     }
     if ((flags & 0x0800U) != 0) {
-        return ovr17_vsprintf_ret(dst, "stoned %s", udef->name);
+        return res_sprintf(dst, "stoned %s", udef->name);
     }
     if ((unit->status_flags & 0x0001U) != 0) {
-        return ovr17_vsprintf_ret(dst, "diseased %s", udef->name);
+        return res_sprintf(dst, "diseased %s", udef->name);
     }
     if ((flags & 0x0200U) != 0) {
-        return ovr17_vsprintf_ret(dst, "paralyzed %s", udef->name);
+        return res_sprintf(dst, "paralyzed %s", udef->name);
     }
     if ((flags & 0x0080U) != 0) {
-        return ovr17_vsprintf_ret(dst, "sleeping %s", udef->name);
+        return res_sprintf(dst, "sleeping %s", udef->name);
     }
     if ((flags & 0x0040U) != 0) {
-        return ovr17_vsprintf_ret(dst, "held %s", udef->name);
+        return res_sprintf(dst, "held %s", udef->name);
     }
     return udef->name;
 }
@@ -539,7 +539,7 @@ void ovr12_draw_ent_fx(u8 ent_idx, RectBuf *clip)
         at = g_fx_anim_table;
     }
     fx_spec = at->specs[fx_id];
-    frame_hdr = (u8 *)ovr17_get_frame(at->frames[fx_id], e->fx_frame);
+    frame_hdr = (u8 *)res_get_frame(at->frames[fx_id], e->fx_frame);
 
     if (fx_id == 13) {
         sy = e->screen_y;
@@ -549,7 +549,7 @@ void ovr12_draw_ent_fx(u8 ent_idx, RectBuf *clip)
         sy = (i16)(e->screen_y - (base_spr->anchor_y >> 1));
     }
 
-    ovr06_blit(frame_hdr + 6, e->screen_x, sy, clip, 16, (char)e->fx_flip);
+    sprite_blit(frame_hdr + 6, e->screen_x, sy, clip, 16, (char)e->fx_flip);
 
     e->fx_frame++;
     if (e->fx_frame >= fx_spec->num_frames) {
@@ -747,18 +747,18 @@ void ovr12_notify_unit_moved(void *unit)
 /* Captures viewport backdrop strips, syncs visible entities, and renders them. */
 void ovr12_draw_entities(void)
 {
-    if (g_temp_buf_7e3 != NULL) {
-        ovr17_free(g_temp_buf_7e3);
+    if (g_view_save_top != NULL) {
+        res_free(g_view_save_top);
     }
-    if (g_temp_buf_7e7 != NULL) {
-        ovr17_free(g_temp_buf_7e7);
+    if (g_view_save_bot != NULL) {
+        res_free(g_view_save_bot);
     }
 
     g_sub_err = 0x28;
-    ovr11_purge_sound((char)(g_suppress_msgs == 0));
+    audio_purge((char)(g_suppress_msgs == 0));
 
-    g_temp_buf_7e3 = ovr06_capture_rle(g_view_rect.fb, 12, 7, 222, 77);
-    g_temp_buf_7e7 = ovr06_capture_rle(g_view_rect.fb, 12, 78, 222, 150);
+    g_view_save_top = sprite_capture_rle(g_view_rect.fb, 12, 7, 222, 77);
+    g_view_save_bot = sprite_capture_rle(g_view_rect.fb, 12, 78, 222, 150);
     g_sub_err = 0x29;
 
     if (g_entities_dirty != 0) {
@@ -787,7 +787,7 @@ void ovr12_step_entities(void)
     if (g_ent_anim_active != 0 && g_map_overlay_mode == 0) {
         g_ent_frame_skip++;
         if (g_ent_frame_skip >= 3) {
-            g_fli_buf = ovr17_alloc(0xFA0FUL);
+            g_fli_buf = res_alloc(0xFA0FUL);
             g_combat_msg_fb = (u8 *)g_fli_buf;
             view_clip.fb = g_combat_msg_fb;
 
@@ -798,14 +798,14 @@ void ovr12_step_entities(void)
             g_ent_frame_skip = 0;
             ovr12_draw_sparkle();
 
-            ovr08_show_cursor(&view_clip);
-            ovr00_vga_blit_rect(12, 7, 222, 150, g_combat_msg_fb, g_screen_fb);
+            cursor_show(&view_clip);
+            gfx_blit_rect(12, 7, 222, 150, g_combat_msg_fb, g_screen_fb);
             plat_video_present_rect(12, 7, 222, 150);
-            ovr08_flush_cursor();
-            ovr17_free(g_fli_buf);
+            cursor_flush();
+            res_free(g_fli_buf);
 
             if (g_ent_map_dirty != 0) {
-                ovr10_refresh_2d_views();
+                render3d_refresh_2d_views();
             }
         }
     }
@@ -852,7 +852,7 @@ u8 ovr12_find_turn_target(void *ent, u8 *out_id)
             ovr12_can_turn_undead_hd(tudef->undead_hd, unit->level)) {
             e->status_flags |= 3U;
             *out_id = (u8)(i + 1);
-            ovr11_play_sound_pan(0x3B, 0, (u16)ovr11_screen_x_to_pan(&e->x));
+            audio_play_sfx_pan(0x3B, 0, (u16)audio_screen_x_to_pan(&e->x));
             return 1;
         }
     }
@@ -863,7 +863,7 @@ u8 ovr12_find_turn_target(void *ent, u8 *out_id)
 void ovr12_draw_sparkle(void)
 {
     if (g_sparkle_suppress != 0 && g_sparkle_frame != 0 && g_sparkle_frame <= 4) {
-        ovr06_blit_rle(g_ui_strip_8b75[g_sparkle_frame - 1],
+        sprite_blit_rle(g_res_star_sparkle[g_sparkle_frame - 1],
                        (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x),
                        g_combat_msg_fb);
         g_sparkle_frame++;

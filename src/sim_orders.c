@@ -370,7 +370,7 @@ void ovr14_recount_units(void)
     Unit *u;
     char msg[80];
 
-    ovr00_fn_0a67(g_map_flags, 0, 0, 0x93, 0x3B, 0xCFFFU);
+    gfx_map_flags_and_rect(g_map_flags, 0, 0, 0x93, 0x3B, 0xCFFFU);
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         sx = u->x;
@@ -396,8 +396,8 @@ void ovr14_recount_units(void)
         if (mask == 0x3000U) {
             if (u->in_combat == 0) {
                 if (g_suppress_msgs == 0 && g_unit_defs[u->unit_type].side == 0) {
-                    ovr02_show_msg_modal(
-                        ovr17_vsprintf_ret(msg,
+                    msg_show_modal(
+                        res_sprintf(msg,
                             "Intelligence reports %s unit engaged in combat. (%d, %d)",
                             g_unit_defs[u->unit_type].name,
                             (int)ovr24_tile_to_map_x(ux),
@@ -417,9 +417,9 @@ void ovr14_recount_units(void)
             if (u->in_combat != 0) {
                 if (ovr23_tile_in_view(ux, uy)) {
                     if (g_unit_defs[u->unit_type].side == 0) {
-                        ovr11_play_music(0x26, 0);
+                        audio_play_music(0x26, 0);
                     } else {
-                        ovr11_play_music(0x24, 0);
+                        audio_play_music(0x24, 0);
                     }
                 }
                 u->in_combat = 0;
@@ -430,13 +430,13 @@ void ovr14_recount_units(void)
 
     if (enemy_new != 0 || friendly_new != 0) {
         if (in_battle == 0) {
-            ovr11_stop_all();
+            audio_stop_all();
             g_dig_loop_track = -1;
-            ovr11_play_music(0x5A, 0);
+            audio_play_music(0x5A, 0);
         } else if (friendly_new != 0) {
-            ovr11_play_music(0x23, 0);
+            audio_play_music(0x23, 0);
         } else if (enemy_new != 0) {
-            ovr11_play_music(0x25, 0);
+            audio_play_music(0x25, 0);
         }
     }
 
@@ -505,9 +505,9 @@ void ovr14_tick_units(void)
                 u->path_len = 0;
             }
         } else {
-            sx = ovr07_sign((i16)(tx - ux));
-            sy = ovr07_sign((i16)(ty - uy));
-            if (sx != 0 && ovr17_rand_range(2) != 0 &&
+            sx = geom_sign_i16((i16)(tx - ux));
+            sy = geom_sign_i16((i16)(ty - uy));
+            if (sx != 0 && res_rand_range(2) != 0 &&
                 !ovr14_tile_blocked_fly(ox, oy, (u8)(2 - sx), is_enemy, can_fly)) {
                 ux = (i16)(ux + sx);
                 u->x = ux;
@@ -621,7 +621,7 @@ void ovr14_tick_units(void)
     ovr24_tick_battles(&moved);
     g_sub_err = 0x1F;
     if (moved != 0) {
-        ovr10_refresh_2d_views();
+        render3d_refresh_2d_views();
         g_sub_err = 0x13;
     }
     ovr14_draw_party_names();
@@ -655,13 +655,13 @@ void ovr14_focus_party(u8 party, i16 force)
         return;
     }
     g_focus_last_prio = val;
-    ovr02_reset_msg_timer();
+    msg_reset_timer();
     reg_idx = g_party_exists[party];
     if (reg_idx == -1) {
         return;
     }
     if (ovr23_tile_region_owner(g_map_seed_y, g_map_seed_x) < 0) {
-        ovr02_show_msg("You cannot attract units to this location.", g_screen_fb);
+        msg_show("You cannot attract units to this location.", g_screen_fb);
         g_party_priority[party] = 0;
         return;
     }
@@ -672,8 +672,8 @@ void ovr14_focus_party(u8 party, i16 force)
     }
     cls = g_temp_allocs[(u8)reg_idx]->char_class;
     if (cls != -1) {
-        ovr02_show_msg(
-            ovr17_vsprintf_ret(buf,
+        msg_show(
+            res_sprintf(buf,
                 "Attracting %u of a possible %u %s%s to this location.",
                 (unsigned)val, (unsigned)g_focus_max_prio,
                 g_class_unit_names[(u8)cls],
@@ -903,7 +903,7 @@ void ovr14_on_unit_exit_view(void *unit, u8 dir)
     i16 tx, ty;
 
     if (dir == 0xFF) {
-        dir = (u8)ovr17_rand_range(4);
+        dir = (u8)res_rand_range(4);
         start_dir = dir;
         do {
             tx = u->x;
@@ -1047,7 +1047,7 @@ static void ovr14_draw_sun_dial(void)
 {
     u16 idx;
 
-    g_bar_state_9016 = 1;
+    g_bottom_bar_mode = 1;
     if (g_world_state_92c8 < 15U) {
         idx = g_world_state_92c8;
     } else {
@@ -1056,8 +1056,8 @@ static void ovr14_draw_sun_dial(void)
     if (idx > 14U) {
         idx = 14U;
     }
-    ovr06_blit_rle(g_ui_sprites_9033[(idx * 12U) / 15U], 0xC510U, g_screen_fb);
-    ovr13_step_sun_anim();
+    sprite_blit_rle(g_res_hourglass_frames[(idx * 12U) / 15U], 0xC510U, g_screen_fb);
+    render2d_step_sun_anim();
 }
 
 void ovr14_refresh_bottom_bar(void)
@@ -1074,29 +1074,29 @@ void ovr14_refresh_bottom_bar(void)
     hide_cur = (g_cursor_busy == 0) ? 1 : 0;
 
     if (!ovr01_can_toggle_view()) {
-        if (hide_cur) ovr08_hide_cursor(&full_rect);
+        if (hide_cur) cursor_hide(&full_rect);
         ovr14_draw_sun_dial();
-        if (hide_cur) ovr08_show_cursor(&full_rect);
+        if (hide_cur) cursor_show(&full_rect);
         return;
     }
 
     ovr14_sum_view_power(&friendly, &enemy);
     if (friendly == 0 || enemy == 0) {
-        if (hide_cur) ovr08_hide_cursor(&full_rect);
+        if (hide_cur) cursor_hide(&full_rect);
         ovr14_draw_sun_dial();
-        if (hide_cur) ovr08_show_cursor(&full_rect);
+        if (hide_cur) cursor_show(&full_rect);
         return;
     }
 
-    if (g_bar_state_9016 != 0) {
-        if (hide_cur) ovr08_hide_cursor(&full_rect);
-        ovr06_blit_rle(g_res_9017, 0xC510U, g_screen_fb);
-        ovr06_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
-        if (hide_cur) ovr08_show_cursor(&full_rect);
+    if (g_bottom_bar_mode != 0) {
+        if (hide_cur) cursor_hide(&full_rect);
+        sprite_blit_rle(g_res_powerbar_bg, 0xC510U, g_screen_fb);
+        sprite_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
+        if (hide_cur) cursor_show(&full_rect);
     }
 
-    if (hide_cur) ovr08_hide_cursor(&bar_rect);
-    g_bar_state_9016 = 0;
+    if (hide_cur) cursor_hide(&bar_rect);
+    g_bottom_bar_mode = 0;
 
     if (friendly == 0 && enemy != 0) {
         h1 = 0;
@@ -1121,11 +1121,11 @@ void ovr14_refresh_bottom_bar(void)
     }
 
     if ((i16)(0xC4 - h1) >= 0x9F) {
-        ovr00_fill_rect(0xDF, 0x9F, 0xE2, (i16)(0xC4 - h1), 0x24, g_screen_fb);
+        gfx_fill_rect(0xDF, 0x9F, 0xE2, (i16)(0xC4 - h1), 0x24, g_screen_fb);
     }
     if (h1 != 0) {
-        ovr00_fill_rect(0xDF, (i16)(0xC5 - h1), 0xE2, 0xC4, 7, g_screen_fb);
+        gfx_fill_rect(0xDF, (i16)(0xC5 - h1), 0xE2, 0xC4, 7, g_screen_fb);
     }
 
-    if (hide_cur) ovr08_show_cursor(&bar_rect);
+    if (hide_cur) cursor_show(&bar_rect);
 }

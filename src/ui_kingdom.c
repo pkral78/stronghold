@@ -134,15 +134,15 @@ void ovr21_enter_card_mode(void)
     u8 pal[768];
     void *pal_src;
 
-    g_bar_state_9016 = 0xFF;
+    g_bottom_bar_mode = 0xFF;
     g_card_mode = 1;
-    pal_src = ovr17_load_res(g_res_926c[6]);
+    pal_src = res_load(g_res_dialog_btns[6]);
     ovr37_unpack_palette(pal_src, pal);
-    ovr00_fill_rect(12, 7, 222, 150, 0xEC, g_screen_fb);
+    gfx_fill_rect(12, 7, 222, 150, 0xEC, g_screen_fb);
     plat_video_set_palette(pal);
-    ovr06_blit(g_res_8b85, 0, 0, &g_screen_rect, 16, 0);
-    ovr06_blit(g_res_929c[2], 0, 0, &g_screen_rect, 16, 0);
-    ovr06_blit(g_res_929c[1], 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit(g_res_talkwin_bg, 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit(g_res_talkwin_parts[2], 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit(g_res_talkwin_parts[1], 0, 0, &g_screen_rect, 16, 0);
     plat_video_present();
 }
 
@@ -159,7 +159,7 @@ void ovr21_clear_input_area(void)
     clip.x2 = 222;
     clip.y2 = 150;
     clip.fb = g_screen_fb;
-    ovr06_blit(g_res_8b85, 0, 0, &clip, 16, 0);
+    sprite_blit(g_res_talkwin_bg, 0, 0, &clip, 16, 0);
     plat_video_present();
 }
 
@@ -173,7 +173,7 @@ u8 ovr21_roll_dice(i16 num, i16 sides)
     u8 n = (u8)num;
 
     while (n != 0) {
-        total = (u8)(total + ovr17_rand_range((u16)(u8)sides) + 1U);
+        total = (u8)(total + res_rand_range((u16)(u8)sides) + 1U);
         n--;
     }
     return total;
@@ -190,7 +190,7 @@ void ovr21_roll_lord_stats(void *reg)
     u8 val;
 
     for (i = 0; i < 6; i++) {
-        val = (u8)(ovr21_roll_dice(3, 6) + (u8)ovr17_rand_range(4));
+        val = (u8)(ovr21_roll_dice(3, 6) + (u8)res_rand_range(4));
         if (val > 18) {
             val = 18;
         }
@@ -313,9 +313,9 @@ u16 ovr21_get_popularity(void)
  * ------------------------------------------------------------------------- */
 void ovr21_draw_rjust(char *str, i16 right_x)
 {
-    i16 w = ovr02_measure_str(str, g_font_2);
+    i16 w = font_measure_str(str, g_font_2);
     g_text_x = (u16)(right_x - w);
-    ovr02_draw_clipped(str, g_font_2, 222, 0x50);
+    font_draw_clipped(str, g_font_2, 222, 0x50);
 }
 
 /* -------------------------------------------------------------------------
@@ -324,9 +324,9 @@ void ovr21_draw_rjust(char *str, i16 right_x)
  * ------------------------------------------------------------------------- */
 void ovr21_draw_rjust_col(char *str, i16 right_x, u8 color)
 {
-    i16 w = ovr02_measure_str(str, g_font_2);
+    i16 w = font_measure_str(str, g_font_2);
     g_text_x = (u16)(right_x - w);
-    ovr02_draw_clipped(str, g_font_2, 222, color);
+    font_draw_clipped(str, g_font_2, 222, color);
 }
 
 /* -------------------------------------------------------------------------
@@ -350,8 +350,8 @@ void ovr21_draw_lord_sheet(void *reg)
         for (i = 0; i < 6; i++) {
             g_text_x = 0x15;
             g_text_y = (u16)y;
-            ovr02_draw_clipped(s_stat_names[i], g_font_2, 222, 0xE0);
-            ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)r->abilities[i]), 0x33);
+            font_draw_clipped(s_stat_names[i], g_font_2, 222, 0xE0);
+            ovr21_draw_rjust(res_sprintf(buf1, "%d", (int)r->abilities[i]), 0x33);
             y += 10;
         }
     }
@@ -359,21 +359,21 @@ void ovr21_draw_lord_sheet(void *reg)
     g_text_y = 0x0C;
     if ((flags & 2) != 0) {
         g_text_x = 0x15;
-        title_w = ovr02_measure_str(ovr21_get_lord_title(r), g_font_2);
-        ovr02_draw_clipped(
-            ovr17_vsprintf_ret(buf2, "%s%s, ",
+        title_w = font_measure_str(ovr21_get_lord_title(r), g_font_2);
+        font_draw_clipped(
+            res_sprintf(buf2, "%s%s, ",
                                ovr21_get_lord_title(r),
                                ovr45_fit_text(buf1, r->name, g_font_2, (i16)(125 - title_w), 3)),
             g_font_2, 222, 0x50);
     }
 
     if ((flags & 4) != 0) {
-        ovr02_draw_clipped(ovr17_fmt_temp("%s ", s_align_names[r->alignment]),
+        font_draw_clipped(res_fmt_temp("%s ", s_align_names[r->alignment]),
                            g_font_2, 222, 0x50);
     }
 
     if ((flags & 1) != 0) {
-        ovr02_draw_clipped(ovr17_fmt_temp("%s", g_class_names[(u8)r->char_class]),
+        font_draw_clipped(res_fmt_temp("%s", g_class_names[(u8)r->char_class]),
                            g_font_2, 222, 0x50);
     }
 
@@ -382,26 +382,26 @@ void ovr21_draw_lord_sheet(void *reg)
         i16 trade_amt;
 
         g_text_x = 0x37;
-        ovr02_draw_clipped("Population", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)(i16)r->population), 0x7D);
+        font_draw_clipped("Population", g_font_2, 222, 0xE0);
+        ovr21_draw_rjust(res_sprintf(buf1, "%d", (int)(i16)r->population), 0x7D);
 
         g_text_x = 0x82;
         ovr22_init_region_ai(r->self_idx);
-        ovr02_draw_clipped("Food prod.", g_font_2, 222, 0xE0);
+        font_draw_clipped("Food prod.", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)r->food_prod), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x82;
-        ovr02_draw_clipped("Food stored", g_font_2, 222, 0xE0);
+        font_draw_clipped("Food stored", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)r->food_stored), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        ovr02_draw_clipped("Housing", g_font_2, 222, 0xE0);
-        ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)(i16)r->housing), 0x7D);
+        font_draw_clipped("Housing", g_font_2, 222, 0xE0);
+        ovr21_draw_rjust(res_sprintf(buf1, "%d", (int)(i16)r->housing), 0x7D);
 
         g_text_x = 0x82;
-        ovr02_draw_clipped("Food storage", g_font_2, 222, 0xE0);
+        font_draw_clipped("Food storage", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf2, r->granary_cap), 0xDC);
 
         g_text_y = (u16)(g_text_y + 15U);
@@ -409,40 +409,40 @@ void ovr21_draw_lord_sheet(void *reg)
             g_text_x = 0x37;
             trade_amt = r->last_trade;
             if (trade_amt < 0) {
-                ovr02_draw_clipped("Food sold", g_font_2, 222, 0xE0);
+                font_draw_clipped("Food sold", g_font_2, 222, 0xE0);
                 ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)(i32)(-(int)trade_amt)), 0x7D);
             } else {
-                ovr02_draw_clipped("Food bought", g_font_2, 222, 0xE0);
+                font_draw_clipped("Food bought", g_font_2, 222, 0xE0);
                 ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)(i32)trade_amt), 0x7D);
             }
             g_text_x = 0x82;
-            ovr02_draw_clipped("Max. trade", g_font_2, 222, 0xE0);
+            font_draw_clipped("Max. trade", g_font_2, 222, 0xE0);
             ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)(i32)r->max_trade), 0xDC);
         }
 
         g_text_y = (u16)(g_text_y + 15U);
         g_text_x = 0x37;
-        ovr02_draw_clipped("Income", g_font_2, 222, 0xE0);
+        font_draw_clipped("Income", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf1, (u32)(i32)r->income), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        ovr02_draw_clipped("Gold", g_font_2, 222, 0xE0);
+        font_draw_clipped("Gold", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf1, (u32)r->gold), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        ovr02_draw_clipped("Vault storage", g_font_2, 222, 0xE0);
+        font_draw_clipped("Vault storage", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf1, r->vault_cap), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        ovr02_draw_clipped("Fund Access", g_font_2, 222, 0xE0);
+        font_draw_clipped("Fund Access", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf2, ovr45_get_region_fund(r->self_idx)), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        ovr02_draw_clipped("Common fund", g_font_2, 222, 0xE0);
+        font_draw_clipped("Common fund", g_font_2, 222, 0xE0);
         ovr21_draw_rjust(ovr21_fmt_commas(buf2, (u32)COMMON_FUND), 0xDC);
 
         preg = ovr21_find_player_region();
@@ -453,15 +453,15 @@ void ovr21_draw_lord_sheet(void *reg)
 
             g_text_y = (u16)(g_text_y + 10U);
             g_text_x = 0x11;
-            ovr02_draw_clipped("Current", g_font_2, 222, 0xE0);
-            ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d%%", (int)ovr21_get_popularity()), 0x7D);
-            ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)g_world_state_92ca), 0xDC);
+            font_draw_clipped("Current", g_font_2, 222, 0xE0);
+            ovr21_draw_rjust(res_sprintf(buf1, "%d%%", (int)ovr21_get_popularity()), 0x7D);
+            ovr21_draw_rjust(res_sprintf(buf1, "%d", (int)g_world_state_92ca), 0xDC);
 
             g_text_y = (u16)(g_text_y + 10U);
             g_text_x = 0x11;
-            ovr02_draw_clipped("to promote", g_font_2, 222, 0xE0);
-            ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d%%", (int)ovr37_needed_popularity()), 0x7D);
-            ovr21_draw_rjust(ovr17_vsprintf_ret(buf1, "%d", (int)ovr37_needed_buildings()), 0xDC);
+            font_draw_clipped("to promote", g_font_2, 222, 0xE0);
+            ovr21_draw_rjust(res_sprintf(buf1, "%d%%", (int)ovr37_needed_popularity()), 0x7D);
+            ovr21_draw_rjust(res_sprintf(buf1, "%d", (int)ovr37_needed_buildings()), 0xDC);
         }
     }
     plat_video_present();
@@ -628,7 +628,7 @@ void ovr21_roll_lord_hp(void *reg)
     int roll;
 
     for (i = 0; i < (int)r->level; i++) {
-        roll = (int)ovr17_rand_range((u16)s_hd_by_class[(u8)r->char_class]) +
+        roll = (int)res_rand_range((u16)s_hd_by_class[(u8)r->char_class]) +
                (int)ovr21_wisdom_save_mod(r->abilities[4]) + 1;
         if (roll < 1) {
             roll = 1;
@@ -679,9 +679,9 @@ void *ovr21_create_lord(void)
     u16 choice;
     char *name_in;
 
-    ovr11_purge_sound(1);
-    ovr13_refresh_minimap_2d();
-    reg = (Region *)ovr17_alloc(sizeof(Region));
+    audio_purge(1);
+    minimap_refresh_2d();
+    reg = (Region *)res_alloc(sizeof(Region));
 
     do {
         for (;;) {
@@ -727,7 +727,7 @@ void *ovr21_create_lord(void)
                     choice = (u16)codes[choice - 1];
                 }
                 if (choice == 0) {
-                    ovr17_free(reg);
+                    res_free(reg);
                     return NULL;
                 }
                 if (choice != 1) {
@@ -784,7 +784,7 @@ void *ovr21_create_lord(void)
                                 if (g_dialog_cancelled == 0) {
                                     goto pick_gender;
                                 }
-                                ovr17_free(reg);
+                                res_free(reg);
                                 return NULL;
                             }
                             ovr21_clear_input_area();
@@ -794,9 +794,9 @@ void *ovr21_create_lord(void)
                         ovr33_card_msg("");
                         strncpy(reg->name, name_in, 0x27);
                         reg->name[0x27] = '\0';
-                        ovr17_free(name_in);
+                        res_free(name_in);
 
-                        ovr33_card_msg(ovr17_vsprintf_ret(msg_buf, "Keep %s.", reg->name));
+                        ovr33_card_msg(res_sprintf(msg_buf, "Keep %s.", reg->name));
                         choice = (u16)ovr28_run_menu(s_keep_disc, 2, NULL, 0);
                         if (choice != 0) {
                             if (choice != 2) {
@@ -809,22 +809,22 @@ void *ovr21_create_lord(void)
                             break;
                         }
                     } while (g_dialog_cancelled == 0);
-                    ovr17_free(reg);
+                    res_free(reg);
                     return NULL;
                 }
                 if (g_dialog_cancelled != 0) {
-                    ovr17_free(reg);
+                    res_free(reg);
                     return NULL;
                 }
             }
             if (g_dialog_cancelled != 0) {
-                ovr17_free(reg);
+                res_free(reg);
                 return NULL;
             }
         }
     } while (g_dialog_cancelled == 0);
 
-    ovr17_free(reg);
+    res_free(reg);
     return NULL;
 }
 
@@ -836,7 +836,7 @@ void ovr21_click_lord_row(u8 reg_idx)
 {
     ovr14_main_menu();
     ovr01_clear_card_bg();
-    ovr11_stop_all();
+    audio_stop_all();
     g_midi_loop_track = -1;
     g_saved_active_party = g_active_party;
     g_saved_party_mode = g_party_mode;
@@ -859,10 +859,10 @@ void ovr21_overview(void)
     Region *reg;
     u16 choice;
 
-    ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+    sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
     ovr14_main_menu();
     ovr01_clear_card_bg();
-    ovr11_stop_all();
+    audio_stop_all();
     g_midi_loop_track = -1;
     g_saved_active_party = g_active_party;
     g_saved_party_mode = g_party_mode;
@@ -902,7 +902,7 @@ void ovr21_overview(void)
         }
         if (i < (int)g_temp_alloc_count) {
             g_world_flag_90e4 = (u8)(i + 1);
-            ovr17_free(g_temp_allocs[g_world_flag_90e4 - 1]);
+            res_free(g_temp_allocs[g_world_flag_90e4 - 1]);
         } else {
             if (g_temp_alloc_count >= 80) {
                 fatal_error(0x1D);
@@ -923,7 +923,7 @@ void ovr21_overview(void)
         ovr21_draw_lord_sheet(reg);
     }
 
-    ovr33_card_msg(ovr17_fmt_temp("Place %s here.", reg->name));
+    ovr33_card_msg(res_fmt_temp("Place %s here.", reg->name));
     choice = (u16)ovr28_run_menu(s_place_cont, 2, NULL, 0);
     if (choice == 1) {
         if (g_world_flag_90e5 == 1) {
@@ -998,7 +998,7 @@ void ovr21_show_leader(u8 reg_idx)
     u16 pop;
     int nitems;
 
-    ovr13_refresh_minimap_2d();
+    minimap_refresh_2d();
     pop = ovr21_get_popularity();
     ovr33_draw_card_bg();
     g_saved_map_y = g_map_seed_y;
@@ -1020,7 +1020,7 @@ void ovr21_show_leader(u8 reg_idx)
 
         g_unit_filter_reg = (i8)reg_idx;
         g_unit_filter_mode = (i8)0xFE;
-        ovr13_refresh_minimap_2d();
+        minimap_refresh_2d();
         g_unit_filter_reg = -1;
         g_unit_filter_mode = -1;
 
@@ -1030,11 +1030,11 @@ void ovr21_show_leader(u8 reg_idx)
         if (custom_prompt == 0) {
             if (preg == reg_idx) {
                 if ((u8)g_state_6a88 == 0) {
-                    ovr17_vsprintf_ret(prompt_buf, "Year %d. %s",
+                    res_sprintf(prompt_buf, "Year %d. %s",
                                        (int)(g_world_state_91e4 + 1),
                                        s_align_desc[reg->alignment]);
                 } else {
-                    ovr17_vsprintf_ret(prompt_buf, "Year %d. This leader %s",
+                    res_sprintf(prompt_buf, "Year %d. This leader %s",
                                        (int)(g_world_state_91e4 + 1),
                                        s_align_win[reg->alignment]);
                 }
@@ -1149,10 +1149,10 @@ void ovr21_show_leader(u8 reg_idx)
         case 8:
             reg->flags ^= 2;
             if ((reg->flags & 2) == 0) {
-                ovr17_vsprintf_ret(prompt_buf, "%s will now build homes automatically.",
+                res_sprintf(prompt_buf, "%s will now build homes automatically.",
                                    ovr15_format_lord_name(name_buf, reg));
             } else {
-                ovr17_vsprintf_ret(prompt_buf, "%s will no longer build houses automatically.",
+                res_sprintf(prompt_buf, "%s will no longer build houses automatically.",
                                    ovr15_format_lord_name(name_buf, reg));
             }
             custom_prompt = 1;
@@ -1172,8 +1172,8 @@ void ovr21_show_leader(u8 reg_idx)
     if (g_force_exit_card == 0) {
         g_map_seed_y = g_saved_map_y;
         g_map_seed_x = g_saved_map_x;
-        ovr13_refresh_minimap_2d();
-        ovr11_stop_all();
+        minimap_refresh_2d();
+        audio_stop_all();
     }
 }
 
@@ -1351,17 +1351,17 @@ void ovr21_show_property(u8 reg_idx)
             if (g_card_mode == 0) {
                 ovr21_enter_card_mode();
             } else {
-                ovr06_blit(g_res_8b85, 0, 0, &g_screen_rect, 16, 0);
+                sprite_blit(g_res_talkwin_bg, 0, 0, &g_screen_rect, 16, 0);
             }
 
             g_text_y = 0x0C;
             g_text_x = 0x11;
             if (reg_idx == 0xFF) {
-                ovr02_draw_clipped("All property.", g_font_2, 222, 0x50);
+                font_draw_clipped("All property.", g_font_2, 222, 0x50);
             } else {
                 reg = g_temp_allocs[reg_idx];
-                ovr02_draw_clipped(
-                    ovr17_vsprintf_ret(hdr_buf, "Buildings belonging to %s%s",
+                font_draw_clipped(
+                    res_sprintf(hdr_buf, "Buildings belonging to %s%s",
                                        ovr21_get_lord_title(reg),
                                        ovr45_fit_text(num_buf, reg->name, g_font_2, 105, 3)),
                     g_font_2, 222, 0x50);
@@ -1369,7 +1369,7 @@ void ovr21_show_property(u8 reg_idx)
 
             g_text_y = (u16)(g_text_y + 12U);
             g_text_x = 0x11;
-            ovr02_draw_clipped("Buildings", g_font_2, 222, 0xE0);
+            font_draw_clipped("Buildings", g_font_2, 222, 0xE0);
             ovr21_draw_rjust_col("Total",   100, 0xE0);
             ovr21_draw_rjust_col("Level 1", 140, 0xE0);
             ovr21_draw_rjust_col("Level 2", 180, 0xE0);
@@ -1383,30 +1383,30 @@ void ovr21_show_property(u8 reg_idx)
             for (i = 0; i < 13; i++) {
                 if (base + i < 30) {
                     g_text_x = 0x11;
-                    ovr02_draw_clipped(s_prop_groups[base + i].label, g_font_2, 222, 0xE0);
+                    font_draw_clipped(s_prop_groups[base + i].label, g_font_2, 222, 0xE0);
                     total = ovr21_count_bldg_group((char)reg_idx,
                                                    s_prop_groups[base + i].group_id,
                                                    &c1, &c2, &c3, &btot, &b1, &b2, &b3);
                     if (btot == 0) {
                         ovr21_draw_rjust(ovr21_fmt_commas(num_buf, (u32)(i32)total), 100);
                     } else {
-                        ovr21_draw_rjust(ovr17_vsprintf_ret(hdr_buf, "%d (%d)", (int)total, (int)btot), 100);
+                        ovr21_draw_rjust(res_sprintf(hdr_buf, "%d (%d)", (int)total, (int)btot), 100);
                     }
                     if (s_prop_groups[base + i].has_levels != 0) {
                         if (b1 == 0) {
                             ovr21_draw_rjust(ovr21_fmt_commas(num_buf, (u32)(i32)c1), 140);
                         } else {
-                            ovr21_draw_rjust(ovr17_vsprintf_ret(hdr_buf, "%d (%d)", (int)c1, (int)b1), 140);
+                            ovr21_draw_rjust(res_sprintf(hdr_buf, "%d (%d)", (int)c1, (int)b1), 140);
                         }
                         if (b2 == 0) {
                             ovr21_draw_rjust(ovr21_fmt_commas(num_buf, (u32)(i32)c2), 180);
                         } else {
-                            ovr21_draw_rjust(ovr17_vsprintf_ret(hdr_buf, "%d (%d)", (int)c2, (int)b2), 180);
+                            ovr21_draw_rjust(res_sprintf(hdr_buf, "%d (%d)", (int)c2, (int)b2), 180);
                         }
                         if (b3 == 0) {
                             ovr21_draw_rjust(ovr21_fmt_commas(num_buf, (u32)(i32)c3), 220);
                         } else {
-                            ovr21_draw_rjust(ovr17_vsprintf_ret(hdr_buf, "%d (%d)", (int)c3, (int)b3), 220);
+                            ovr21_draw_rjust(res_sprintf(hdr_buf, "%d (%d)", (int)c3, (int)b3), 220);
                         }
                     }
                     g_text_y = (u16)(g_text_y + 12U);
@@ -1455,7 +1455,7 @@ void ovr21_highlight_property(char reg_idx, i16 grp)
     saved_x = g_map_seed_x;
     g_map_seed_y = g_saved_map_y;
     g_map_seed_x = g_saved_map_x;
-    ovr13_draw_overview_map();
+    render2d_draw_overview_map();
     g_map_seed_y = saved_y;
     g_map_seed_x = saved_x;
 
@@ -1464,10 +1464,10 @@ void ovr21_highlight_property(char reg_idx, i16 grp)
 
     if (grp == 0xFE) {
         if ((i8)reg_idx == -1) {
-            ovr02_show_msg_vga("The damaged structures belonging to all leaders are highlighted in red.");
+            msg_show_vga("The damaged structures belonging to all leaders are highlighted in red.");
         } else {
-            ovr02_show_msg_vga(
-                ovr17_vsprintf_ret(msg_buf,
+            msg_show_vga(
+                res_sprintf(msg_buf,
                                    "The damaged structures belonging to %s the %s are highlighted in red.",
                                    g_temp_allocs[(u8)reg_idx]->name,
                                    ovr22_get_region_class_name((u8)reg_idx)));
@@ -1479,13 +1479,13 @@ void ovr21_highlight_property(char reg_idx, i16 grp)
         }
         if (i != 30) {
             if ((i8)reg_idx == -1) {
-                ovr02_show_msg_vga(
-                    ovr17_vsprintf_ret(msg_buf,
+                msg_show_vga(
+                    res_sprintf(msg_buf,
                                        "The %s belonging to all leaders are highlighted in red.",
                                        s_prop_groups[i].label));
             } else {
-                ovr02_show_msg_vga(
-                    ovr17_vsprintf_ret(msg_buf,
+                msg_show_vga(
+                    res_sprintf(msg_buf,
                                        "The %s belonging to %s the %s are highlighted in red.",
                                        s_prop_groups[i].label,
                                        g_temp_allocs[(u8)reg_idx]->name,
@@ -1556,11 +1556,11 @@ void ovr21_show_census(u8 reg_idx)
             g_text_y = 0x0C;
             g_text_x = 0x11;
             if (reg_idx == 0xFF) {
-                ovr02_draw_clipped("Total population.", g_font_2, 222, 0x50);
+                font_draw_clipped("Total population.", g_font_2, 222, 0x50);
             } else {
                 reg = g_temp_allocs[reg_idx];
-                ovr02_draw_clipped(
-                    ovr17_vsprintf_ret(line_buf, "%s population, loyal to %s%s",
+                font_draw_clipped(
+                    res_sprintf(line_buf, "%s population, loyal to %s%s",
                                        g_class_names[(u8)reg->char_class],
                                        ovr21_get_lord_title(reg),
                                        ovr45_fit_text(fit_buf, reg->name, g_font_2, 75, 3)),
@@ -1568,12 +1568,12 @@ void ovr21_show_census(u8 reg_idx)
             }
 
             g_text_y = (u16)(g_text_y + 12U);
-            w = ovr02_measure_str("UNITS", g_font_2);
+            w = font_measure_str("UNITS", g_font_2);
             g_text_x = (u16)(0x89 - w);
-            ovr02_draw_clipped("UNITS", g_font_2, 222, 0xE0);
-            w = ovr02_measure_str("POPULATION", g_font_2);
+            font_draw_clipped("UNITS", g_font_2, 222, 0xE0);
+            w = font_measure_str("POPULATION", g_font_2);
             g_text_x = (u16)(0xD4 - w);
-            ovr02_draw_clipped("POPULATION", g_font_2, 222, 0xE0);
+            font_draw_clipped("POPULATION", g_font_2, 222, 0xE0);
             g_text_y = (u16)(g_text_y + 12U);
 
             for (i = 0; i < (int)nbands; i++) {
@@ -1584,19 +1584,19 @@ void ovr21_show_census(u8 reg_idx)
                     u8 cls = (u8)g_temp_allocs[reg_idx]->char_class;
                     band_lbl = s_demi_bands[cls - 4][i - 5];
                 }
-                ovr02_draw_clipped(band_lbl, g_font_2, 319, 0xE0);
+                font_draw_clipped(band_lbl, g_font_2, 319, 0xE0);
 
                 ovr21_count_units_band((char)reg_idx, s_band_min[i], s_band_max[i],
                                        &u_cnt, &pop_cnt);
-                ovr17_vsprintf_ret(line_buf, "%d", (int)u_cnt);
-                w = ovr02_measure_str(line_buf, g_font_2);
+                res_sprintf(line_buf, "%d", (int)u_cnt);
+                w = font_measure_str(line_buf, g_font_2);
                 g_text_x = (u16)(0x89 - w);
-                ovr02_draw_clipped(line_buf, g_font_2, 222, 0x50);
+                font_draw_clipped(line_buf, g_font_2, 222, 0x50);
 
-                ovr17_vsprintf_ret(line_buf, "%d", (int)pop_cnt);
-                w = ovr02_measure_str(line_buf, g_font_2);
+                res_sprintf(line_buf, "%d", (int)pop_cnt);
+                w = font_measure_str(line_buf, g_font_2);
                 g_text_x = (u16)(0xD4 - w);
-                ovr02_draw_clipped(line_buf, g_font_2, 222, 0x50);
+                font_draw_clipped(line_buf, g_font_2, 222, 0x50);
 
                 g_text_y = (u16)(g_text_y + 12U);
             }
@@ -1639,7 +1639,7 @@ void ovr21_highlight_census(char reg_idx, i16 band, char *label)
     saved_x = g_map_seed_x;
     g_map_seed_y = g_saved_map_y;
     g_map_seed_x = g_saved_map_x;
-    ovr13_draw_overview_map();
+    render2d_draw_overview_map();
     g_map_seed_y = saved_y;
     g_map_seed_x = saved_x;
 
@@ -1648,20 +1648,20 @@ void ovr21_highlight_census(char reg_idx, i16 band, char *label)
 
     if (band == 0xFE) {
         if ((i8)reg_idx == -1) {
-            ovr02_show_msg_vga("All units are displayed.");
+            msg_show_vga("All units are displayed.");
         } else {
-            ovr02_show_msg_vga(
-                ovr17_vsprintf_ret(msg_buf,
+            msg_show_vga(
+                res_sprintf(msg_buf,
                                    "All units loyal to %s the %s are displayed.",
                                    g_temp_allocs[(u8)reg_idx]->name,
                                    ovr22_get_region_class_name((u8)reg_idx)));
         }
     } else if ((i8)reg_idx == -1) {
-        ovr02_show_msg_vga(
-            ovr17_vsprintf_ret(msg_buf, "Only units of %s are displayed.", label));
+        msg_show_vga(
+            res_sprintf(msg_buf, "Only units of %s are displayed.", label));
     } else {
-        ovr02_show_msg_vga(
-            ovr17_vsprintf_ret(msg_buf,
+        msg_show_vga(
+            res_sprintf(msg_buf,
                                "Only units of %s loyal to %s the %s are displayed.",
                                label,
                                g_temp_allocs[(u8)reg_idx]->name,

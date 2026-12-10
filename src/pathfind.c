@@ -239,8 +239,8 @@ u8 ovr26_try_breach_wall(i16 unit_idx, void *a, void *b)
     tx = u->dest_x;
     ty = u->dest_y;
 
-    dx = ovr07_sign((i16)(tx - ux));
-    dy = ovr07_sign((i16)(ty - uy));
+    dx = geom_sign_i16((i16)(tx - ux));
+    dy = geom_sign_i16((i16)(ty - uy));
 
     if (dx != 0 && (g_map_flags[(i32)(uy + 1) * 148 + (ux + dx)] & 3U) == 0) {
         dx = 0;
@@ -253,7 +253,7 @@ u8 ovr26_try_breach_wall(i16 unit_idx, void *a, void *b)
     }
 
     if (dx != 0 && dy != 0) {
-        if (ovr17_rand_range(2) == 0) {
+        if (res_rand_range(2) == 0) {
             dx = 0;
         } else {
             dy = 0;

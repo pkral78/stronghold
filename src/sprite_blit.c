@@ -11,7 +11,7 @@
 
 typedef i16 (*RowDecodeFn)(const u8 *rle_src, u8 *row_buf, i16 width);
 
-u8 *ovr06_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
+u8 *sprite_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
 {
     u16 max_rle;
     u8 *base;
@@ -27,14 +27,14 @@ u8 *ovr06_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
     w = (i16)(x2 - x1 + 1);
     h = (i16)(y2 - y1 + 1);
     max_rle = (u16)((w + ((u16)w >> 7) + 2) * h);
-    base = (u8 *)ovr17_alloc((u32)max_rle + hdr_len - 1U);
+    base = (u8 *)res_alloc((u32)max_rle + hdr_len - 1U);
     hdr = base + hdr_len - 10;
     src_p = src + (i32)y1 * 320 + (i32)x1;
     dst_p = base + hdr_len - 1;
 
     rows = h;
     while (rows != 0) {
-        n = ovr00_fn_032d(src_p, dst_p, w);
+        n = rle_encode_row(src_p, dst_p, w);
         dst_p += n;
         src_p += 320;
         rows--;
@@ -49,27 +49,27 @@ u8 *ovr06_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
     wr_i16_le(hdr + 5, w);
     wr_i16_le(hdr + 7, h);
     hdr[0] = 1;
-    base = (u8 *)ovr17_realloc(base, (u32)rle_len + hdr_len - 1U);
+    base = (u8 *)res_realloc(base, (u32)rle_len + hdr_len - 1U);
     return base;
 }
 
-u8 *ovr06_capture_rle(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2)
+u8 *sprite_capture_rle(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2)
 {
-    return ovr06_compress_rect(src, x1, y1, x2, y2, 10);
+    return sprite_compress_rect(src, x1, y1, x2, y2, 10);
 }
 
-u8 *ovr06_capture_anchored(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 ay)
+u8 *sprite_capture_anchored(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 ay)
 {
     u8 *p;
 
-    p = ovr06_compress_rect(src, x1, y1, x2, y2, 15);
+    p = sprite_compress_rect(src, x1, y1, x2, y2, 15);
     wr_i16_le(p + 1, ax);
     wr_i16_le(p + 3, ay);
     p[0] = 2;
     return p;
 }
 
-void ovr06_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
+void sprite_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
 {
     u8 *s = (u8 *)sprite;
     u8 *rle;
@@ -82,7 +82,7 @@ void ovr06_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)ovr17_load_res((DatEntry *)s);
+        s = (u8 *)res_load((DatEntry *)s);
     }
     if (s[0] != 1) {
         fatal_error(0x1A);
@@ -91,14 +91,14 @@ void ovr06_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
     w = rd_i16_le(s + 5);
     rows = rd_i16_le(s + 7);
     while (rows != 0) {
-        n = ovr00_fn_0241(rle, dst_fb + off, w);
+        n = rle_decode_row_transparent(rle, dst_fb + off, w);
         rle += n;
         off += 320U;
         rows--;
     }
 }
 
-void ovr06_blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
+void sprite_blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
 {
     u8 *s = (u8 *)sprite;
     u8 *rle;
@@ -108,19 +108,19 @@ void ovr06_blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
     u32 off = dst_off;
 
     if (flip == 0) {
-        ovr06_blit_rle(s, dst_off, dst_fb);
+        sprite_blit_rle(s, dst_off, dst_fb);
     } else if (s != NULL) {
         rle = s + 9;
         w = rd_i16_le(s + 5);
         for (rows = rd_i16_le(s + 7); rows != 0; rows--) {
-            n = ovr00_fn_03fc(rle, dst_fb + off, w);
+            n = rle_decode_row_flipped_transparent(rle, dst_fb + off, w);
             rle += n;
             off += 320U;
         }
     }
 }
 
-void ovr06_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
+void sprite_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
 {
     u8 *s = (u8 *)sprite;
     u8 row_buf[320];
@@ -138,7 +138,7 @@ void ovr06_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)ovr17_load_res((DatEntry *)s);
+        s = (u8 *)res_load((DatEntry *)s);
     }
     if (s[0] != 1) {
         fatal_error(0x1A);
@@ -151,11 +151,11 @@ void ovr06_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
     h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
-        ovr06_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, flip);
+        sprite_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, flip);
         return;
     }
 
-    dec_fn = (flip == 0) ? ovr00_fn_0203 : ovr00_fn_03b6;
+    dec_fn = (flip == 0) ? rle_decode_row : rle_decode_row_flipped;
     if (x + w - 1 < cx1 || x > cx2) {
         return;
     }
@@ -179,13 +179,13 @@ void ovr06_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
         n = dec_fn(rle, row_buf, w);
         rle += n;
         if (row + y >= cy1) {
-            blit_transparent_row(dst_fb + dst_off, row_buf + src_skip, (u16)draw_w);
+            gfx_blit_transparent_row(dst_fb + dst_off, row_buf + src_skip, (u16)draw_w);
             dst_off += 320;
         }
     }
 }
 
-void ovr06_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
+void sprite_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
 {
     u8 *s = (u8 *)sprite;
     u8 row_buf[320];
@@ -202,7 +202,7 @@ void ovr06_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)ovr17_load_res((DatEntry *)s);
+        s = (u8 *)res_load((DatEntry *)s);
     }
     if (s[0] != 1) {
         fatal_error(0x1A);
@@ -215,7 +215,7 @@ void ovr06_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
     h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
-        ovr06_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, 0);
+        sprite_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, 0);
         return;
     }
 
@@ -239,7 +239,7 @@ void ovr06_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
     dst_fb = clip->fb;
     rle = s + 9;
     for (row = 0; row < draw_rows && row + y <= cy2; row++) {
-        n = ovr00_fn_0203(rle, row_buf, w);
+        n = rle_decode_row(rle, row_buf, w);
         rle += n;
         if (row + y >= cy1) {
             memcpy(dst_fb + dst_off, row_buf + src_skip, (size_t)draw_w);
@@ -248,7 +248,7 @@ void ovr06_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
     }
 }
 
-void ovr06_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
+void sprite_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
 {
     u8 *s = (u8 *)sprite;
     u8 row_buf[320];
@@ -265,13 +265,13 @@ void ovr06_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)ovr17_load_res((DatEntry *)s);
+        s = (u8 *)res_load((DatEntry *)s);
     }
     if (s[0] != 1) {
         fatal_error(0x1A);
     }
     if (scale >= 16) {
-        ovr06_blit_clipped(s, x, y, clip, flip);
+        sprite_blit_clipped(s, x, y, clip, flip);
         return;
     }
     cx1 = clip->x1;
@@ -293,7 +293,7 @@ void ovr06_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char
     dst_off = (i32)cur_y * 320 + (i32)dx;
     dst_fb = clip->fb;
     bit = 1;
-    dec_fn = (flip == 0) ? ovr00_fn_0203 : ovr00_fn_03b6;
+    dec_fn = (flip == 0) ? rle_decode_row : rle_decode_row_flipped;
     rle = s + 9;
     w = rd_u16_le(s + 5);
     h = rd_u16_le(s + 7);
@@ -302,7 +302,7 @@ void ovr06_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char
         rle += n;
         if (g_scale_masks[scale] & bit) {
             if (cur_y >= cy1) {
-                ovr00_fn_02b5(dst_fb + dst_off, row_buf, src_skip, (i16)w, draw_w, g_scale_masks[scale]);
+                gfx_blit_scaled_row(dst_fb + dst_off, row_buf, src_skip, (i16)w, draw_w, g_scale_masks[scale]);
             }
             dst_off += 320;
             cur_y++;
@@ -311,11 +311,11 @@ void ovr06_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char
     }
 }
 
-void ovr06_dissolve_row(u8 *row, i16 count, u8 color, u8 thresh)
+void sprite_dissolve_row(u8 *row, i16 count, u8 color, u8 thresh)
 {
     while (count != 0) {
         if (*row != 0) {
-            if ((u8)ovr17_rand_range(256) > thresh) {
+            if ((u8)res_rand_range(256) > thresh) {
                 *row = 0;
             } else {
                 *row = color;
@@ -326,7 +326,7 @@ void ovr06_dissolve_row(u8 *row, i16 count, u8 color, u8 thresh)
     }
 }
 
-void ovr06_remap_row(u8 *row, i16 count)
+void sprite_remap_row(u8 *row, i16 count)
 {
     while (count != 0) {
         *row = g_remap_lut[*row];
@@ -335,7 +335,7 @@ void ovr06_remap_row(u8 *row, i16 count)
     }
 }
 
-void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
+void sprite_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
                        u8 scale, char flip, u8 color, u8 thresh, u8 seed)
 {
     u8 *s = (u8 *)sprite;
@@ -353,7 +353,7 @@ void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)ovr17_load_res((DatEntry *)s);
+        s = (u8 *)res_load((DatEntry *)s);
     }
     if (s[0] != 2) {
         fatal_error(0x1A);
@@ -391,7 +391,7 @@ void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
     dst_off = (i32)cur_y * 320 + (i32)dx;
     dst_fb = clip->fb;
     bit = 1;
-    dec_fn = (flip == 0) ? ovr00_fn_0203 : ovr00_fn_03b6;
+    dec_fn = (flip == 0) ? rle_decode_row : rle_decode_row_flipped;
     rle = s + 14;
 
     if (color == 0xFF) {
@@ -400,8 +400,8 @@ void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
             rle += n;
             if (g_scale_masks[scale] & bit) {
                 if (cur_y >= cy1) {
-                    ovr06_remap_row(row_buf + src_skip, (i16)(w - src_skip));
-                    ovr00_fn_02b5(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, g_scale_masks[scale]);
+                    sprite_remap_row(row_buf + src_skip, (i16)(w - src_skip));
+                    gfx_blit_scaled_row(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, g_scale_masks[scale]);
                 }
                 dst_off += 320;
                 cur_y++;
@@ -414,8 +414,8 @@ void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
             rle += n;
             if (g_scale_masks[scale] & bit) {
                 if (cur_y >= cy1) {
-                    ovr00_fn_044e(row_buf + src_skip, (i16)(w - src_skip), (i16)color, (i16)thresh, g_noise_lut, (i16)seed);
-                    ovr00_fn_02b5(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, g_scale_masks[scale]);
+                    gfx_dither_row(row_buf + src_skip, (i16)(w - src_skip), (i16)color, (i16)thresh, g_noise_lut, (i16)seed);
+                    gfx_blit_scaled_row(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, g_scale_masks[scale]);
                 }
                 dst_off += 320;
                 cur_y++;
@@ -425,7 +425,7 @@ void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
     }
 }
 
-void ovr06_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
+void sprite_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
 {
     u8 *s = (u8 *)sprite;
     i16 ax, ay, w;
@@ -434,13 +434,13 @@ void ovr06_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)ovr17_load_res((DatEntry *)s);
+        s = (u8 *)res_load((DatEntry *)s);
     }
     if (s[0] == 1) {
         if (scale == 16) {
-            ovr06_blit_clipped(s, x, y, clip, flip);
+            sprite_blit_clipped(s, x, y, clip, flip);
         } else {
-            ovr06_blit_scaled(s, x, y, clip, scale, flip);
+            sprite_blit_scaled(s, x, y, clip, scale, flip);
         }
     } else if (s[0] == 2) {
         ax = rd_i16_le(s + 1);
@@ -448,18 +448,18 @@ void ovr06_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
         w = rd_i16_le(s + 10);
         if (flip == 0) {
             if (scale == 16) {
-                ovr06_blit_clipped(s + 5, (i16)(x - ax), (i16)(y - ay), clip, 0);
+                sprite_blit_clipped(s + 5, (i16)(x - ax), (i16)(y - ay), clip, 0);
             } else {
-                ovr06_blit_scaled(s + 5,
+                sprite_blit_scaled(s + 5,
                                   (i16)(x - (((i32)scale * (i32)ax) >> 4)),
                                   (i16)(y - (((i32)scale * (i32)ay) >> 4)),
                                   clip, scale, 0);
             }
         } else {
             if (scale == 16) {
-                ovr06_blit_clipped(s + 5, (i16)(x + ax - (w - 1)), (i16)(y - ay), clip, flip);
+                sprite_blit_clipped(s + 5, (i16)(x + ax - (w - 1)), (i16)(y - ay), clip, flip);
             } else {
-                ovr06_blit_scaled(s + 5,
+                sprite_blit_scaled(s + 5,
                                   (i16)(x - (((i32)scale * (i32)(w - 1 - ax)) >> 4)),
                                   (i16)(y - (((i32)scale * (i32)ay) >> 4)),
                                   clip, scale, flip);
@@ -471,7 +471,7 @@ void ovr06_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
     }
 }
 
-void ovr06_blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
+void sprite_blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
 {
     i16 tmp_i;
     u8 tmp_b;
@@ -490,11 +490,11 @@ void ovr06_blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBu
         q = (i16)(((i16)s2 - (i16)s1) / steps);
         rem = (i16)abs(((i16)s2 - (i16)s1) % steps);
     }
-    sgn = ovr07_sign((i16)((i16)s2 - (i16)s1));
+    sgn = geom_sign_i16((i16)((i16)s2 - (i16)s1));
     err = (i16)(abs(steps) >> 1);
     cur_s = s1;
     for (; y1 <= y2; y1 = (i16)(y1 + 2)) {
-        ovr06_blit_scaled(sprite, x, y1, clip, (u8)cur_s, 0);
+        sprite_blit_scaled(sprite, x, y1, clip, (u8)cur_s, 0);
         cur_s = (u16)((i16)cur_s + q);
         err = (i16)(err + rem);
         if (err >= abs(steps)) {
@@ -539,7 +539,7 @@ static void blit_slanted_row(u8 *vga, i16 y, i16 x, u8 *row_buf,
     }
 }
 
-void ovr06_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
+void sprite_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
                         i16 x2, i16 y2, u8 s2, RectBuf *clip, char flip)
 {
     u8 *s = (u8 *)sprite;
@@ -564,7 +564,7 @@ void ovr06_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)ovr17_load_res((DatEntry *)s);
+        s = (u8 *)res_load((DatEntry *)s);
     }
     if (s[0] != 1) {
         fatal_error(0x1A);
@@ -589,7 +589,7 @@ void ovr06_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
     h = rd_u16_le(s + 7);
     y1 = (i16)(y1 - (((i32)h * (i32)scale) >> 4));
     bit = 1;
-    dec_fn = (flip == 0) ? ovr00_fn_0203 : ovr00_fn_03b6;
+    dec_fn = (flip == 0) ? rle_decode_row : rle_decode_row_flipped;
     rle = s + 9;
     span_x = (i16)(x2 - x1);
     span_y = (i16)((y2 - (((i32)h * (i32)scale) >> 4)) - y1);
@@ -600,7 +600,7 @@ void ovr06_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
         dy_q = (i16)(span_y / span_x);
         dy_rem = (i16)abs(span_y % span_x);
     }
-    dy_sgn = ovr07_sign(span_y);
+    dy_sgn = geom_sign_i16(span_y);
     for (row = 0; row < h && y1 <= cy2; row++) {
         n = dec_fn(rle, row_buf, (i16)w);
         rle += n;
@@ -613,17 +613,17 @@ void ovr06_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
     }
 }
 
-void ovr06_init_noise(void)
+void sprite_init_noise(void)
 {
     i16 i;
 
     rng_seed((u32)((i32)g_map_seed_x + (i32)g_map_seed_y * 256));
     for (i = 0; i < 256; i++) {
-        g_noise_lut[i] = (u8)ovr17_rand_range(256);
+        g_noise_lut[i] = (u8)res_rand_range(256);
     }
 }
 
-void ovr06_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
+void sprite_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
                              i16 x2, i16 y2, u8 s2, RectBuf *clip, u8 ratio)
 {
     i16 tmp_i;
@@ -635,7 +635,7 @@ void ovr06_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
 
     y1 = (i16)(y1 + (((i32)s1 * 56) >> 4));
     y2 = (i16)(y2 + (((i32)s2 * 56) >> 4));
-    ovr07_draw_line(x1, y1, x2, y2, 0x35, clip);
+    geom_draw_line(x1, y1, x2, y2, 0x35, clip);
     if (y2 < y1) {
         tmp_i = x1; x1 = x2; x2 = tmp_i;
         tmp_i = y1; y1 = y2; y2 = tmp_i;
@@ -651,8 +651,8 @@ void ovr06_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
         xq = (i16)((x2 - x1) / steps);
         xrem = (i16)abs((x2 - x1) % steps);
     }
-    ssgn = ovr07_sign((i16)((i16)s2 - (i16)s1));
-    xsgn = ovr07_sign((i16)(x2 - x1));
+    ssgn = geom_sign_i16((i16)((i16)s2 - (i16)s1));
+    xsgn = geom_sign_i16((i16)(x2 - x1));
     serr = (i16)(steps >> 1);
     xerr = serr;
     cur_s = s1;
@@ -661,9 +661,9 @@ void ovr06_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
     for (y = y1; y <= y2; y = (i16)(y + 4)) {
         noise_i &= 0xFFU;
         if ((g_noise_lut[noise_i++] & 7U) < ratio) {
-            ovr06_blit_scaled(spr1, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
+            sprite_blit_scaled(spr1, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
         } else {
-            ovr06_blit_scaled(spr2, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
+            sprite_blit_scaled(spr2, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
         }
         cur_s = (u16)((i16)cur_s + sq);
         serr = (i16)(serr + srem);
@@ -682,16 +682,16 @@ void ovr06_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
 
 /* --- Animation frame helpers --- */
 
-void ovr29_init(void)
+void sprite_anim_init(void)
 {
     i16 i;
 
     for (i = 0; i < 3; i++) {
-        g_anim_ptrs[i] = (void **)ovr17_alloc((u32)g_anim_counts[i] * (u32)sizeof(void *));
+        g_anim_ptrs[i] = (void **)res_alloc((u32)g_anim_counts[i] * (u32)sizeof(void *));
     }
 }
 
-void ovr29_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
+void sprite_anim_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
 {
     u8 frame;
 
@@ -699,7 +699,7 @@ void ovr29_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
     if (frame >= g_anim_counts[anim_type - 1]) {
         frame = 0;
     }
-    ovr06_blit(g_anim_ptrs[anim_type - 1][frame], x, y, clip, 16, 0);
+    sprite_blit(g_anim_ptrs[anim_type - 1][frame], x, y, clip, 16, 0);
     frame++;
     g_slot_frame[slot + 2] = frame;
     g_anim_dirty = 1;

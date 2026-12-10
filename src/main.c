@@ -26,7 +26,7 @@ int stronghold_main(int argc, char **argv)
     } while (!ovr42_title_screen());
 
     g_loading_flag = 1;
-    ovr19_load_save(0);
+    save_load_slot(0);
     g_loading_flag = 0;
 
     g_map_overlay_mode = 0;
@@ -35,7 +35,7 @@ int stronghold_main(int argc, char **argv)
     g_party_mode = 1;
     g_game_started = 1;
     ovr41_refresh_hud();
-    ovr11_play_music(7, 0);
+    audio_play_music(7, 0);
 
     for (;;) {
         g_cursor_enabled = 1;
@@ -255,10 +255,10 @@ int stronghold_main(int argc, char **argv)
 
         case 0x3920: /* Space */
             if (!g_map_overlay_mode && ovr15_battle_active()) {
-                ovr02_show_msg("Sorry, you may not pass time during a battle.", g_screen_fb);
+                msg_show("Sorry, you may not pass time during a battle.", g_screen_fb);
             } else {
                 g_pass_time_flag = 1;
-                ovr02_show_msg("Time passes...", g_screen_fb);
+                msg_show("Time passes...", g_screen_fb);
                 if (g_paused) {
                     g_paused = 0;
                     ovr28_update_pause_btn();
@@ -297,9 +297,9 @@ void fatal_error(int err)
     }
     plat_audio_shutdown();
     if (g_dat_fd >= 0) {
-        ovr17_close_file((i16)g_dat_fd);
+        res_close_file((i16)g_dat_fd);
     }
-    ovr17_shutdown();
+    res_shutdown();
     ovr09_cleanup(g_sav_path);
     if (err) {
         exit(0x80);

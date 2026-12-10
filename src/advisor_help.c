@@ -17,15 +17,15 @@ char *ovr39_load_help_text(u8 idx)
     u32 sz;
 
     if (idx < 0x22U) {
-        src = ovr17_load_res(g_help_entries[idx]);
+        src = res_load(g_help_entries[idx]);
         sz = g_help_entries[idx]->size;
         if (sz == 0UL) {
             sz = 1UL;
         }
-        dst = (char *)ovr17_alloc(sz);
+        dst = (char *)res_alloc(sz);
         memcpy(dst, src, (size_t)sz);
     } else {
-        dst = (char *)ovr17_alloc(1UL);
+        dst = (char *)res_alloc(1UL);
         sz = 1UL;
     }
     dst[sz - 1UL] = '\0';
@@ -106,28 +106,28 @@ void ovr39_draw_banner_crest(u8 reg_idx)
                     } else {
                         fmt = ovr39_load_help_text(9);
                     }
-                    ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
-                    ovr17_free(fmt);
+                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                    res_free(fmt);
                     return;
                 }
                 if (pass == 1 && obj < 0xF8U &&
                     (g_bldg_defs[bldg_id].flags & 0x02U) != 0) {
                     fmt = ovr39_load_help_text(10);
-                    ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
-                    ovr17_free(fmt);
+                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                    res_free(fmt);
                     return;
                 }
                 if (pass == 2 && obj < 0xF8U &&
                     (g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
                     fmt = ovr39_load_help_text(11);
-                    ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
-                    ovr17_free(fmt);
+                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                    res_free(fmt);
                     return;
                 }
                 if (pass == 3 && ovr45_is_clear_land((i16)(map_x + dx), g_map_seed_x)) {
                     fmt = ovr39_load_help_text(12);
-                    ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
-                    ovr17_free(fmt);
+                    ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+                    res_free(fmt);
                     return;
                 }
             }
@@ -235,18 +235,18 @@ void ovr39_draw_banner_crest(u8 reg_idx)
 
     if (housing_need != 0 && housing_need >= jobs_need && housing_need >= food_need) {
         fmt = ovr39_load_help_text((u8)(housing_need + 18));
-        ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
-        ovr17_free(fmt);
+        ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+        res_free(fmt);
     } else if (jobs_need != 0 && jobs_need >= food_need) {
         fmt = ovr39_load_help_text((u8)(jobs_need + 13));
-        ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
-        ovr17_free(fmt);
+        ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+        res_free(fmt);
     } else if (food_need != 0) {
         fmt = ovr39_load_help_text((u8)(food_need + 23));
-        ovr33_card_msg(ovr17_vsprintf_ret(msg, fmt, ovr39_lord_title()));
-        ovr17_free(fmt);
+        ovr33_card_msg(res_sprintf(msg, fmt, ovr39_lord_title()));
+        res_free(fmt);
     } else {
-        ovr33_card_msg(ovr17_vsprintf_ret(msg, s_all_well_fmt, ovr39_lord_title()));
+        ovr33_card_msg(res_sprintf(msg, s_all_well_fmt, ovr39_lord_title()));
     }
 }
 
@@ -260,7 +260,7 @@ void ovr50_print_help(char *text)
     g_text_x = 19;
     g_text_y = 12;
     while (g_text_y + 9U <= 199U) {
-        n = ovr02_draw_line(text, g_font, 215, 237);
+        n = font_draw_line(text, g_font, 215, 237);
         if (strlen(text) <= (size_t)n) {
             break;
         }
@@ -277,7 +277,7 @@ void ovr50_show_page(u8 page)
     void *raw;
     u32 len;
 
-    raw = ovr17_load_res(g_help_entries[page]);
+    raw = res_load(g_help_entries[page]);
     len = g_help_entries[page]->size;
     text = (char *)raw;
     if (len != 0U) {

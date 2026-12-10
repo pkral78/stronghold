@@ -32,7 +32,7 @@ void ovr23_refresh_build_sprites(void)
         mask |= (MAP_FLAGS_AT((i16)(sx + i - 2), g_map_seed_x) & 0x3000U);
     }
 
-    g_proj_active_91d6 = 0;
+    g_scaffold_anim_active = 0;
     memset(g_view_build_slots, 0xFF, sizeof(g_view_build_slots));
     memset(g_view_build_cont, 0, sizeof(g_view_build_cont));
 
@@ -53,14 +53,14 @@ void ovr23_refresh_build_sprites(void)
                         }
                     }
                 }
-                g_proj_active_91d6 = 1;
+                g_scaffold_anim_active = 1;
             }
         }
     }
 
     g_dig_loop_track = -1;
     if (g_map_overlay_mode == 0 && mask != 0x3000U) {
-        if (g_proj_active_91d6 != 0) {
+        if (g_scaffold_anim_active != 0) {
             g_dig_loop_track = 'p';
         } else {
             u8 min_lvl = 0xFF;
@@ -92,7 +92,7 @@ void ovr23_refresh_build_sprites(void)
                 if (amb != 0) {
                     if (g_dig_loop_track == -1) {
                         g_dig_loop_track = amb;
-                    } else if (ovr17_rand_range(2) == 0) {
+                    } else if (res_rand_range(2) == 0) {
                         g_dig_loop_track = amb;
                     }
                 }
@@ -107,7 +107,7 @@ void ovr23_refresh_build_sprites(void)
             }
 
             if (g_dig_loop_track == -1) {
-                switch (ovr10_tile_slope_class(g_map_seed_y, (i16)(g_map_seed_x + 1))) {
+                switch (render3d_tile_slope_class(g_map_seed_y, (i16)(g_map_seed_x + 1))) {
                 case 0:
                     g_dig_loop_track = (i8)0x80;
                     break;
@@ -179,17 +179,17 @@ static i16 ovr23_bldg_base_elev(i16 rel_col, i16 bldg_id)
     i16 raw0, raw1, raw2, raw3;
     i16 avg, top_min, bias;
 
-    e0 = ovr10_proj_elev(rel_col, -1, &raw0);
-    e1 = ovr10_proj_elev(rel_col, 0, &raw1);
+    e0 = render3d_proj_elev(rel_col, -1, &raw0);
+    e1 = render3d_proj_elev(rel_col, 0, &raw1);
     if (g_bldg_defs[bldg_id].width_tiles < 2) {
-        e2 = ovr10_proj_elev((i16)(rel_col + 1), -1, &raw2);
-        e3 = ovr10_proj_elev((i16)(rel_col + 1), 0, &raw3);
+        e2 = render3d_proj_elev((i16)(rel_col + 1), -1, &raw2);
+        e3 = render3d_proj_elev((i16)(rel_col + 1), 0, &raw3);
     } else if (g_bldg_defs[bldg_id].width_tiles < 3) {
-        e2 = ovr10_proj_elev((i16)(rel_col + 2), -1, &raw2);
-        e3 = ovr10_proj_elev((i16)(rel_col + 2), 0, &raw3);
+        e2 = render3d_proj_elev((i16)(rel_col + 2), -1, &raw2);
+        e3 = render3d_proj_elev((i16)(rel_col + 2), 0, &raw3);
     } else {
-        e2 = ovr10_proj_elev((i16)(rel_col + 4), -1, &raw2);
-        e3 = ovr10_proj_elev((i16)(rel_col + 4), 0, &raw3);
+        e2 = render3d_proj_elev((i16)(rel_col + 4), -1, &raw2);
+        e3 = render3d_proj_elev((i16)(rel_col + 4), 0, &raw3);
     }
 
     bias = (i16)g_bldg_y_bias[0];
@@ -208,15 +208,15 @@ static i16 ovr23_scaff_base_elev(i16 rel_col, i16 width)
     i16 avg, top_min;
 
     if (width == 4) {
-        e0 = ovr10_proj_elev((i16)(rel_col + 1), -1, &raw0);
-        e1 = ovr10_proj_elev((i16)(rel_col + 1), 0, &raw1);
-        e2 = ovr10_proj_elev((i16)(rel_col + 2), -1, &raw2);
-        e3 = ovr10_proj_elev((i16)(rel_col + 2), 0, &raw3);
+        e0 = render3d_proj_elev((i16)(rel_col + 1), -1, &raw0);
+        e1 = render3d_proj_elev((i16)(rel_col + 1), 0, &raw1);
+        e2 = render3d_proj_elev((i16)(rel_col + 2), -1, &raw2);
+        e3 = render3d_proj_elev((i16)(rel_col + 2), 0, &raw3);
     } else {
-        e0 = ovr10_proj_elev(rel_col, -1, &raw0);
-        e1 = ovr10_proj_elev(rel_col, 0, &raw1);
-        e2 = ovr10_proj_elev((i16)(rel_col + width), -1, &raw2);
-        e3 = ovr10_proj_elev((i16)(rel_col + width), 0, &raw3);
+        e0 = render3d_proj_elev(rel_col, -1, &raw0);
+        e1 = render3d_proj_elev(rel_col, 0, &raw1);
+        e2 = render3d_proj_elev((i16)(rel_col + width), -1, &raw2);
+        e3 = render3d_proj_elev((i16)(rel_col + width), 0, &raw3);
     }
 
     avg = (i16)((e0 + e1 + e2 + e3) >> 2);
@@ -237,10 +237,10 @@ void ovr23_draw_3d_overlays(RectBuf *clip)
     for (i = g_proj_row_start[0]; i < g_proj_row_end[0]; i++) {
         col = g_proj_sq_col[i];
         if (col > -3 && col < 2) {
-            bldg_id = (i16)ovr10_rel_bldg(col, 0);
+            bldg_id = (i16)render3d_rel_bldg(col, 0);
             if (g_bldg_anim_flags[bldg_id][g_proj_sq_side[i]] != 0) {
                 elev = ovr23_bldg_base_elev(col, bldg_id);
-                ovr29_draw(col, g_bldg_anim_flags[bldg_id][g_proj_sq_side[i]],
+                sprite_anim_draw(col, g_bldg_anim_flags[bldg_id][g_proj_sq_side[i]],
                            g_proj_sq_x1[i], (i16)((i16)g_proj_y_tbl[0] - elev), clip);
                 drew = 1;
             }
@@ -260,7 +260,7 @@ void ovr23_draw_3d_overlays(RectBuf *clip)
         }
     }
     if (drew) {
-        ovr10_draw_foreground(clip);
+        render3d_draw_foreground(clip);
     }
 }
 
@@ -673,35 +673,35 @@ static void ovr23_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
         ny = (i16)(by + 0x26);
         if (state != 2 && timer <= 19U) {
             if ((i16)stories - 1 == floor_idx && timer < 15U) {
-                spr = g_ui_strip_8aa9[timer];
+                spr = g_res_csite_wide[timer];
             } else {
-                spr = g_ui_strip_8aa9[14];
+                spr = g_res_csite_wide[14];
             }
-            ovr06_blit(spr, bx, ny, clip, 0x10, 0);
+            sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else if (state >= 2) {
             if (timer < 9U) {
-                spr = g_ui_strip_8aa9[timer + 14U];
+                spr = g_res_csite_wide[timer + 14U];
             } else {
-                spr = g_ui_strip_8aa9[23];
+                spr = g_res_csite_wide[23];
             }
-            ovr06_blit(spr, bx, ny, clip, 0x10, 0);
+            sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else {
             if (floor_idx == 0 && ((timer - (u16)bx) & 0x3FU) < 0x20U) {
-                spr = g_ui_strip_8a29[(timer - (u16)bx) & 0x3FU];
+                spr = g_res_csite_crane[(timer - (u16)bx) & 0x3FU];
             } else {
-                spr = g_ui_strip_8aa9[14];
+                spr = g_res_csite_wide[14];
             }
             if (floor_idx == 0) {
-                ovr06_blit(g_ui_strip_919e[(timer + (u16)g_map_seed_x) % 14U],
+                sprite_blit(g_res_worker_walk[(timer + (u16)g_map_seed_x) % 14U],
                            (i16)(sx + 0x0E), (i16)(by + 0x8B), clip, 0x10, 1);
             }
-            ovr06_blit(spr, bx, ny, clip, 0x10, 0);
+            sprite_blit(spr, bx, ny, clip, 0x10, 0);
 
             idx = (u16)((timer + (u16)floor_idx + (u16)g_map_seed_x + (u16)bx) & 0x1FU);
             if (idx < 17U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx + (u16)g_map_seed_x + (u16)bx) >> 5) +
                                      (u16)floor_idx + (u16)g_map_seed_x) & 0xFFU)];
-                ovr06_blit(g_ui_strip_915a[idx],
+                sprite_blit(g_res_worker_hammer[idx],
                            (i16)(bx + (i16)(((u16)n * 0x50U) / 0x100U)),
                            (i16)(by + 0x66), clip, 0x10, 0);
             }
@@ -709,17 +709,17 @@ static void ovr23_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
             if (idx < 7U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx - (u16)g_map_seed_x - (u16)bx) >> 4) +
                                      (u16)floor_idx - (u16)g_map_seed_x + 0x0EU) & 0xFFU)];
-                ovr06_blit(g_ui_strip_913e[idx],
+                sprite_blit(g_res_worker_saw[idx],
                            (i16)(bx + (i16)(((u16)n * 0x50U) / 0x100U)),
                            (i16)(by + 0x66), clip, 0x10, 0);
             }
-            ovr06_blit(g_ui_strip_9122[(timer + 5U) % 7U], (i16)(sx + 9),    (i16)(by + 0x62), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9122[timer % 7U],        (i16)(sx + 0x0D), (i16)(by + 0x62), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9122[(timer + 2U) % 7U], (i16)(sx + 0x31), (i16)(by + 0x62), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9102[(timer + 3U) & 7U], (i16)(sx + 0x45), (i16)(by + 0x62), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9102[timer & 7U],        (i16)(sx + 0x3B), (i16)(by + 0x62), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_90ee[timer % 5U],        (i16)(sx + 0x27), (i16)(by + 0x62), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_90ee[timer % 5U],        (i16)(sx + 0x3F), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(g_res_worker_climb[(timer + 5U) % 7U], (i16)(sx + 9),    (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(g_res_worker_climb[timer % 7U],        (i16)(sx + 0x0D), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(g_res_worker_climb[(timer + 2U) % 7U], (i16)(sx + 0x31), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(g_res_worker_carry[(timer + 3U) & 7U], (i16)(sx + 0x45), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(g_res_worker_carry[timer & 7U],        (i16)(sx + 0x3B), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x27), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x3F), (i16)(by + 0x62), clip, 0x10, 0);
         }
         by = ny;
     }
@@ -756,30 +756,30 @@ static void ovr23_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
         ny = (i16)(by + 0x13);
         if (state != 2 && timer <= 19U) {
             if ((i16)stories - 1 == floor_idx && timer < 13U) {
-                spr = g_ui_strip_8b09[timer];
+                spr = g_res_csite_small[timer];
             } else {
-                spr = g_ui_strip_8b09[12];
+                spr = g_res_csite_small[12];
             }
-            ovr06_blit(spr, bx, ny, clip, 0x10, 0);
+            sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else if (state >= 2) {
             if (timer < 10U) {
-                spr = g_ui_strip_8b09[timer + 12U];
+                spr = g_res_csite_small[timer + 12U];
             } else {
-                spr = g_ui_strip_8b09[22];
+                spr = g_res_csite_small[22];
             }
-            ovr06_blit(spr, bx, ny, clip, 0x10, 0);
+            sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else {
             if (floor_idx == 0) {
-                ovr06_blit(g_ui_strip_919e[(timer + (u16)g_map_seed_x) % 14U],
+                sprite_blit(g_res_worker_walk[(timer + (u16)g_map_seed_x) % 14U],
                            (i16)(sx + 0x0E), (i16)(by + 0x22), clip, 0x10, 1);
             }
-            ovr06_blit(g_ui_strip_8b09[12], bx, ny, clip, 0x10, 0);
+            sprite_blit(g_res_csite_small[12], bx, ny, clip, 0x10, 0);
 
             idx = (u16)((timer + (u16)floor_idx + (u16)g_map_seed_x + (u16)bx) & 0x1FU);
             if (idx < 17U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx + (u16)g_map_seed_x + (u16)bx) >> 5) +
                                      (u16)floor_idx + (u16)g_map_seed_x) & 0xFFU)];
-                ovr06_blit(g_ui_strip_915a[idx],
+                sprite_blit(g_res_worker_hammer[idx],
                            (i16)(bx + (i16)(((u16)n * 0x25U) >> 8) + 3),
                            (i16)(by + 0x10), clip, 0x10, 0);
             }
@@ -787,17 +787,17 @@ static void ovr23_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
             if (idx < 7U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx - (u16)g_map_seed_x - (u16)bx) >> 4) +
                                      (u16)floor_idx - (u16)g_map_seed_x + 0x0EU) & 0xFFU)];
-                ovr06_blit(g_ui_strip_913e[idx],
+                sprite_blit(g_res_worker_saw[idx],
                            (i16)(bx + (i16)(((u16)n * 0x25U) >> 8) + 3),
                            (i16)(by + 0x10), clip, 0x10, 0);
             }
-            ovr06_blit(g_ui_strip_9122[(timer + 5U) % 7U], (i16)(sx + 4),    (i16)(by + 0x0D), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9122[timer % 7U],        (i16)(sx + 6),    (i16)(by + 0x0D), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9122[(timer + 2U) % 7U], (i16)(sx + 0x18), (i16)(by + 0x0D), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9102[(timer + 3U) & 7U], (i16)(sx + 0x22), (i16)(by + 0x0D), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_9102[timer & 7U],        (i16)(sx + 0x1D), (i16)(by + 0x0D), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_90ee[timer % 5U],        (i16)(sx + 0x13), (i16)(by + 0x0D), clip, 0x10, 0);
-            ovr06_blit(g_ui_strip_90ee[timer % 5U],        (i16)(sx + 0x1F), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(g_res_worker_climb[(timer + 5U) % 7U], (i16)(sx + 4),    (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(g_res_worker_climb[timer % 7U],        (i16)(sx + 6),    (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(g_res_worker_climb[(timer + 2U) % 7U], (i16)(sx + 0x18), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(g_res_worker_carry[(timer + 3U) & 7U], (i16)(sx + 0x22), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(g_res_worker_carry[timer & 7U],        (i16)(sx + 0x1D), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x13), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x1F), (i16)(by + 0x0D), clip, 0x10, 0);
         }
         by = ny;
     }
@@ -840,7 +840,7 @@ static void ovr23_check_site_enemy(i16 qidx)
         mask == (u16)(0x1000U << (side ^ 1U)) &&
         !ovr24_has_defenders_in_view(sx, sy, side)) {
         if (ovr23_tile_in_view(sx, sy)) {
-            ovr02_show_msg_vga("Construction abandoned.");
+            msg_show_vga("Construction abandoned.");
         }
         if ((u16)(qidx + 1) < g_world_flag_91df) {
             memmove(&g_build_queue[qidx],
@@ -957,8 +957,8 @@ static void ovr23_flood_tile(i16 x, i16 y)
             if (dry_x < 0) {
                 uid = u->unit_type;
                 if (g_unit_defs[uid].side == 0) {
-                    ovr02_show_msg_modal(
-                        ovr17_vsprintf_ret(msg_buf,
+                    msg_show_modal(
+                        res_sprintf(msg_buf,
                             "%s unit drowns.  (%d, %d)",
                             ovr15_format_lord_name(name_buf, g_unit_defs[uid].name),
                             (int)x, (int)y),

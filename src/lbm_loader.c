@@ -29,7 +29,7 @@ typedef struct PACKED {
 STATIC_ASSERT(sizeof(BmhdChunk) == 20, "BmhdChunk must be 20 bytes");
 
 /* Decode PBM or planar ILBM body into 320x200 pixel buffer */
-static void ovr03_decode_lbm(
+static void lbm_decode(
     u8 is_ilbm, u8 comp, u8 nplanes, u8 masking,
     u8 *body, LbmImage *img,
     i16 off_x, i16 off_y, u16 width, u16 height)
@@ -46,7 +46,7 @@ static void ovr03_decode_lbm(
     u16 consumed;
     u32 body_off;
 
-    img->alloc = ovr17_alloc(0xFA0FUL);
+    img->alloc = res_alloc(0xFA0FUL);
     img->pixels = (u8 *)img->alloc;
     memset(img->pixels, 0, 64000U);
     dst = img->pixels;
@@ -58,7 +58,7 @@ static void ovr03_decode_lbm(
             height = 200U;
         }
         for (y = 0; y < height; y++) {
-            consumed = (u16)ovr00_fn_0203(src, dst, 320);
+            consumed = (u16)rle_decode_row(src, dst, 320);
             src += consumed;
             dst += 320;
         }
@@ -76,8 +76,8 @@ static void ovr03_decode_lbm(
         }
     }
 
-    row_buf    = (u8 *)ovr17_alloc((u32)(line_bytes + 0x80U));
-    planar_buf = (u8 *)ovr17_alloc((u32)(line_bytes + 0x80U));
+    row_buf    = (u8 *)res_alloc((u32)(line_bytes + 0x80U));
+    planar_buf = (u8 *)res_alloc((u32)(line_bytes + 0x80U));
 
     if (g_debug_flag != 0) {
         printf("N %d W %u s %u \r", (int)is_ilbm, (unsigned)row_bytes, (unsigned)line_bytes);
@@ -105,7 +105,7 @@ static void ovr03_decode_lbm(
                 memmove(row_buf, src, line_bytes);
                 consumed = line_bytes;
             } else {
-                consumed = (u16)ovr00_fn_0203(src, row_buf, (i16)line_bytes);
+                consumed = (u16)rle_decode_row(src, row_buf, (i16)line_bytes);
             }
             body_off += consumed;
 
@@ -113,21 +113,21 @@ static void ovr03_decode_lbm(
                 if (is_ilbm == 0) {
                     memmove(dst, row_buf + src_x, copy_w);
                 } else if (src_x == 0) {
-                    ovr00_planar_to_chunky(row_buf, dst, copy_w, nplanes, row_bytes);
+                    gfx_planar_to_chunky(row_buf, dst, copy_w, nplanes, row_bytes);
                 } else {
-                    ovr00_planar_to_chunky(row_buf, planar_buf, width, nplanes, row_bytes);
+                    gfx_planar_to_chunky(row_buf, planar_buf, width, nplanes, row_bytes);
                     memmove(dst, planar_buf + src_x, copy_w);
                 }
                 dst += 320;
             }
         }
-        ovr17_free(row_buf);
-        ovr17_free(planar_buf);
+        res_free(row_buf);
+        res_free(planar_buf);
     }
 }
 
 /* Open and decode an IFF FORM/PBM/ILBM image file into an LbmImage */
-LbmImage *ovr03_load_lbm(i16 file_id, i16 off_x, i16 off_y)
+LbmImage *lbm_load(i16 file_id, i16 off_x, i16 off_y)
 {
     u32 tag_form = MAKE_IFF_TAG('F', 'O', 'R', 'M');
     u32 tag_ilbm = MAKE_IFF_TAG('I', 'L', 'B', 'M');
@@ -148,19 +148,19 @@ LbmImage *ovr03_load_lbm(i16 file_id, i16 off_x, i16 off_y)
     u16 i, ncolors;
     u8 *body_buf;
 
-    fh = (i16)ovr17_open_file(file_id);
+    fh = (i16)res_open_file(file_id);
     if (fh < 0) {
         fatal_error(0x16);
     }
 
-    img = (LbmImage *)ovr17_alloc((u32)sizeof(LbmImage));
+    img = (LbmImage *)res_alloc((u32)sizeof(LbmImage));
     memset(img, 0, sizeof(LbmImage));
     memset(&bmhd, 0, sizeof(bmhd));
 
-    if (ovr17_read_file(fh, &tag, 4UL) == 0 && tag == tag_form) {
+    if (res_read_file(fh, &tag, 4UL) == 0 && tag == tag_form) {
         has_bmhd = 0;
-        ovr17_read_file(fh, &padded_len, 4UL);
-        ovr17_read_file(fh, &tag, 4UL);
+        res_read_file(fh, &padded_len, 4UL);
+        res_read_file(fh, &tag, 4UL);
 
         if (tag == tag_pbm) {
             is_ilbm = 0;
@@ -170,35 +170,35 @@ LbmImage *ovr03_load_lbm(i16 file_id, i16 off_x, i16 off_y)
             goto fail;
         }
 
-        while (ovr17_read_file(fh, &tag, 4UL) == 0) {
+        while (res_read_file(fh, &tag, 4UL) == 0) {
             if (tag == tag_bmhd) {
                 has_bmhd = 1;
-                if (ovr17_read_file(fh, &chunk_len, 4UL) != 0) {
+                if (res_read_file(fh, &chunk_len, 4UL) != 0) {
                     break;
                 }
-                chunk_len = ovr00_bswap32(chunk_len);
+                chunk_len = gfx_bswap32(chunk_len);
                 if (chunk_len != 20UL) {
                     break;
                 }
-                if (ovr17_read_file(fh, &bmhd, 20UL) != 0) {
+                if (res_read_file(fh, &bmhd, 20UL) != 0) {
                     break;
                 }
-                width  = ovr00_bswap16(bmhd.width);
-                height = ovr00_bswap16(bmhd.height);
+                width  = gfx_bswap16(bmhd.width);
+                height = gfx_bswap16(bmhd.height);
             } else if (tag == tag_cmap) {
-                ovr17_read_file(fh, &chunk_len, 4UL);
-                chunk_len = ovr00_bswap32(chunk_len);
+                res_read_file(fh, &chunk_len, 4UL);
+                chunk_len = gfx_bswap32(chunk_len);
                 padded_len = chunk_len;
                 if (chunk_len & 1UL) {
                     padded_len++;
                 }
                 if (padded_len >= 768UL) {
-                    ovr17_read_file(fh, cmap_buf, 768UL);
+                    res_read_file(fh, cmap_buf, 768UL);
                     if (padded_len > 768UL) {
-                        ovr17_seek_file(fh, ovr17_tell_file(fh) + (padded_len - 768UL));
+                        res_seek_file(fh, res_tell_file(fh) + (padded_len - 768UL));
                     }
                 } else if (padded_len > 0UL) {
-                    ovr17_read_file(fh, cmap_buf, padded_len);
+                    res_read_file(fh, cmap_buf, padded_len);
                 }
                 ncolors = (chunk_len > 768UL) ? 768U : (u16)chunk_len;
                 for (i = 0; i < ncolors; i++) {
@@ -208,37 +208,37 @@ LbmImage *ovr03_load_lbm(i16 file_id, i16 off_x, i16 off_y)
                 if (!has_bmhd) {
                     break;
                 }
-                ovr17_read_file(fh, &chunk_len, 4UL);
-                chunk_len = ovr00_bswap32(chunk_len);
+                res_read_file(fh, &chunk_len, 4UL);
+                chunk_len = gfx_bswap32(chunk_len);
                 padded_len = chunk_len;
                 if (chunk_len & 1UL) {
                     padded_len++;
                 }
-                body_buf = (u8 *)ovr17_alloc(padded_len);
-                ovr17_read_file(fh, body_buf, padded_len);
-                ovr17_close_file(fh);
-                ovr03_decode_lbm(is_ilbm, bmhd.compression, bmhd.nplanes,
+                body_buf = (u8 *)res_alloc(padded_len);
+                res_read_file(fh, body_buf, padded_len);
+                res_close_file(fh);
+                lbm_decode(is_ilbm, bmhd.compression, bmhd.nplanes,
                                  bmhd.masking, body_buf, img,
                                  off_x, off_y, width, height);
-                ovr17_free(body_buf);
+                res_free(body_buf);
                 return img;
             } else {
-                ovr17_read_file(fh, &padded_len, 4UL);
-                padded_len = ovr00_bswap32(padded_len);
+                res_read_file(fh, &padded_len, 4UL);
+                padded_len = gfx_bswap32(padded_len);
                 if (padded_len & 1UL) {
                     padded_len++;
                 }
-                ovr17_seek_file(fh, ovr17_tell_file(fh) + padded_len);
+                res_seek_file(fh, res_tell_file(fh) + padded_len);
             }
         }
     }
 
 fail:
     if (img->alloc != NULL) {
-        ovr17_free(img->alloc);
+        res_free(img->alloc);
     }
-    ovr17_close_file(fh);
-    ovr17_free(img);
+    res_close_file(fh);
+    res_free(img);
     printf("Filename %d %s  \r", (int)file_id, g_file_names[file_id]);
     (void)plat_getkey();
     fatal_error(0x0D);

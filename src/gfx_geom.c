@@ -8,7 +8,7 @@
 #include "globals.h"
 
 /* Swap two 16-bit integers */
-void ovr07_swap(i16 *a, i16 *b)
+void geom_swap_i16(i16 *a, i16 *b)
 {
     i16 tmp = *a;
     *a = *b;
@@ -16,7 +16,7 @@ void ovr07_swap(i16 *a, i16 *b)
 }
 
 /* Signum (-1, 0, +1) */
-i16 ovr07_sign(i16 val)
+i16 geom_sign_i16(i16 val)
 {
     if (val < 0) {
         return -1;
@@ -28,7 +28,7 @@ i16 ovr07_sign(i16 val)
 }
 
 /* Filled triangle rasterizer with fast unclipped path & clipped span loop */
-void ovr07_fill_triangle(
+void geom_fill_triangle(
     i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3,
     u16 color, RectBuf *clip)
 {
@@ -44,7 +44,7 @@ void ovr07_fill_triangle(
     if (x1 >= min_x && x1 <= max_x && y1 >= min_y && y1 <= max_y &&
         x2 >= min_x && x2 <= max_x && y2 >= min_y && y2 <= max_y &&
         x3 >= min_x && x3 <= max_x && y3 >= min_y && y3 <= max_y) {
-        ovr00_fill_tri_fast(x1, y1, x2, y2, x3, y3, (u8)color, clip->fb);
+        gfx_fill_tri_fast(x1, y1, x2, y2, x3, y3, (u8)color, clip->fb);
         return;
     }
 
@@ -83,14 +83,14 @@ void ovr07_fill_triangle(
     if (y1 != y3) {
         step_long = (i16)((x3 - x1) / (y3 - y1));
         rem_long  = (i16)abs((x3 - x1) % (y3 - y1));
-        sgn_long  = ovr07_sign((i16)(x3 - x1));
+        sgn_long  = geom_sign_i16((i16)(x3 - x1));
         err_long  = (i16)((y3 - y1) >> 1);
     }
 
     /* Upper half: (x1,y1) -> (x2,y2) */
     cur_x_short = x1;
     err_short   = (i16)((y2 - y1) >> 1);
-    sgn_short   = ovr07_sign((i16)(x2 - x1));
+    sgn_short   = geom_sign_i16((i16)(x2 - x1));
     if (y1 == y2) {
         step_short = 0;
         rem_short  = 0;
@@ -101,7 +101,7 @@ void ovr07_fill_triangle(
 
     for (y = y1; y < y2; y++) {
         if (y >= min_y && y <= max_y) {
-            ovr00_hline_clip(cur_x_short, cur_x_long, y, color, clip);
+            gfx_hline_clip(cur_x_short, cur_x_long, y, color, clip);
         }
         cur_x_short = (i16)(cur_x_short + step_short);
         err_short   = (i16)(err_short + rem_short);
@@ -120,7 +120,7 @@ void ovr07_fill_triangle(
     /* Lower half: (x2,y2) -> (x3,y3) */
     cur_x_short = x2;
     err_short   = (i16)((y3 - y2) >> 1);
-    sgn_short   = ovr07_sign((i16)(x3 - x2));
+    sgn_short   = geom_sign_i16((i16)(x3 - x2));
     if (y2 == y3) {
         step_short = 0;
         rem_short  = 0;
@@ -131,7 +131,7 @@ void ovr07_fill_triangle(
 
     for (y = y2; y <= y3; y++) {
         if (y >= min_y && y <= max_y) {
-            ovr00_hline_clip(cur_x_short, cur_x_long, y, color, clip);
+            gfx_hline_clip(cur_x_short, cur_x_long, y, color, clip);
         }
         cur_x_short = (i16)(cur_x_short + step_short);
         err_short   = (i16)(err_short + rem_short);
@@ -149,7 +149,7 @@ void ovr07_fill_triangle(
 }
 
 /* Clipped solid rectangle fill */
-void ovr07_fill_rect(
+void geom_fill_rect(
     i16 x1, i16 y1, i16 x2, i16 y2, u16 color, RectBuf *clip)
 {
     i16 tmp;
@@ -163,12 +163,12 @@ void ovr07_fill_rect(
     if (y2 > clip->y2) y2 = clip->y2;
 
     if (x1 <= x2 && y1 <= y2) {
-        ovr00_fill_rect(x1, y1, x2, y2, (u8)color, clip->fb);
+        gfx_fill_rect(x1, y1, x2, y2, (u8)color, clip->fb);
     }
 }
 
 /* Cohen-Sutherland clipped line drawer */
-void ovr07_draw_line(
+void geom_draw_line(
     i16 x1, i16 y1, i16 x2, i16 y2, u8 color, RectBuf *clip)
 {
     i16 min_x = clip->x1;
@@ -225,6 +225,6 @@ void ovr07_draw_line(
     }
 
     if (!need_clip) {
-        ovr00_draw_line_raw(x1, y1, x2, y2, color, clip->fb);
+        gfx_draw_line_raw(x1, y1, x2, y2, color, clip->fb);
     }
 }

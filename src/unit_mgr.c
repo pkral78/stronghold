@@ -66,12 +66,12 @@ AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
 
         first_step_ptr = NULL;
         for (frame_i = 0; frame_i < (u16)sp->num_frames; frame_i++) {
-            frame_buf = ovr06_compress_rect(pixels, (i16)x1, y1, x2, (i16)y2, 0x15);
+            frame_buf = sprite_compress_rect(pixels, (i16)x1, y1, x2, (i16)y2, 0x15);
             frame_buf[6] = 2;
             wr_u16_le(frame_buf + 7, sp->anchor_x);
             wr_u16_le(frame_buf + 9, (u16)sp->anchor_y);
 
-            node = (PackFrameNode *)ovr17_alloc((u32)sizeof(PackFrameNode));
+            node = (PackFrameNode *)res_alloc((u32)sizeof(PackFrameNode));
             node->buf = frame_buf;
             node->next = NULL;
             *link_ptr = node;
@@ -142,13 +142,13 @@ AnimTable *ovr15_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pac
     AnimTable *tbl;
 
     if (!pack_mode) {
-        return ovr20_build_anim_table(specs, count);
+        return packer_build_anim_table(specs, count);
     }
-    lbm = ovr03_load_lbm(lbm_id, 0, 0);
-    ovr00_replace_color(lbm->pixels, 0xFF, 0);
+    lbm = lbm_load(lbm_id, 0, 0);
+    gfx_replace_color(lbm->pixels, 0xFF, 0);
     tbl = ovr15_slice_anim_table(lbm->pixels, specs, (u16)count);
-    ovr17_free(lbm->alloc);
-    ovr17_free(lbm);
+    res_free(lbm->alloc);
+    res_free(lbm);
     ovr15_pack_anim_table(tbl, specs, (i16)count);
     return tbl;
 }
@@ -156,7 +156,7 @@ AnimTable *ovr15_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pac
 /* Allocate 79-slot AnimTable pool sized natively for 32-bit DOS or 64-bit host */
 void ovr15_alloc_anim_tables(void)
 {
-    g_anim_tables = (AnimTable *)ovr17_alloc((u32)(79U * sizeof(AnimTable)));
+    g_anim_tables = (AnimTable *)res_alloc((u32)(79U * sizeof(AnimTable)));
 }
 
 /* Pack or bind spell FX animations & all 42 unit animation/portrait tables */
@@ -206,14 +206,14 @@ void ovr15_load_unit_anims(char pack_mode)
             lbm_id = def->port_lbm_ids[j];
             if (lbm_id != 0) {
                 if (!pack_mode) {
-                    rt->port_spr[j] = ovr44_next_dat_entry();
-                    rt->port_pal[j] = ovr44_next_dat_entry();
+                    rt->port_spr[j] = manifest_next_dat_entry();
+                    rt->port_pal[j] = manifest_next_dat_entry();
                 } else {
-                    lbm = ovr03_load_lbm(lbm_id, 0, 0);
-                    ovr20_remap_lbm_palette(lbm);
-                    rt->port_spr[j] = ovr20_pack_typed(ovr06_capture_anchored(lbm->pixels, 0, 0, 0x72, 0x67, 0, 0));
-                    rt->port_pal[j] = ovr20_write_dat_blob(lbm->palette, 0x300UL);
-                    ovr20_free_lbm(lbm);
+                    lbm = lbm_load(lbm_id, 0, 0);
+                    packer_remap_lbm_palette(lbm);
+                    rt->port_spr[j] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 0, 0, 0x72, 0x67, 0, 0));
+                    rt->port_pal[j] = packer_write_dat_blob(lbm->palette, 0x300UL);
+                    packer_free_lbm(lbm);
                 }
             }
         }
@@ -589,9 +589,9 @@ void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
                 if (atbl->frames[4] == NULL || atbl->frames[0] == NULL) {
                     ent->is_flying = (atbl->frames[4] == NULL) ? 0 : 1;
                 } else {
-                    ent->is_flying = (u8)ovr17_rand_range(2);
+                    ent->is_flying = (u8)res_rand_range(2);
                 }
-                ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&ent->x));
+                audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&ent->x));
             }
         }
     }
@@ -642,13 +642,13 @@ void ovr15_split_unit(i16 unit_idx)
     }
 }
 
-/* Copy string into g_temp_buf_1d05 and capitalize first letter */
+/* Copy string into g_capitalize_buf and capitalize first letter */
 char *ovr15_capitalize_temp(char *src)
 {
-    g_temp_buf_1d05 = ovr17_realloc(g_temp_buf_1d05, (u32)(strlen(src) + 1U));
-    strcpy((char *)g_temp_buf_1d05, src);
-    ((char *)g_temp_buf_1d05)[0] = (char)toupper((unsigned char)((char *)g_temp_buf_1d05)[0]);
-    return (char *)g_temp_buf_1d05;
+    g_capitalize_buf = res_realloc(g_capitalize_buf, (u32)(strlen(src) + 1U));
+    strcpy((char *)g_capitalize_buf, src);
+    ((char *)g_capitalize_buf)[0] = (char)toupper((unsigned char)((char *)g_capitalize_buf)[0]);
+    return (char *)g_capitalize_buf;
 }
 
 /* Copy lord name into dst and capitalize first letter */
@@ -678,11 +678,11 @@ void ovr15_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count)
                 next = cur->next;
                 wr_u32_le(cur->buf + 1, 0UL);
                 if (first) {
-                    tbl->frames[slot] = ovr20_pack_typed(cur->buf);
+                    tbl->frames[slot] = packer_pack_typed(cur->buf);
                 } else {
-                    (void)ovr20_pack_typed(cur->buf);
+                    (void)packer_pack_typed(cur->buf);
                 }
-                ovr17_free(cur);
+                res_free(cur);
                 first = 0;
                 cur = next;
             }
@@ -775,7 +775,7 @@ u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
     if (!keep_pos) {
         if (dir < 0) {
             ent->x = 0;
-            ent->y = (i16)ovr17_rand_range(20);
+            ent->y = (i16)res_rand_range(20);
         } else if (dir == 0) {
             slot = (i16)(ent->unit->x - g_map_seed_y + 2);
             if (slot < 0) slot = 0;
@@ -784,11 +784,11 @@ u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
             if (!random_y) {
                 ent->y = 0x20;
             } else {
-                ent->y = (i16)ovr17_rand_range(20);
+                ent->y = (i16)res_rand_range(20);
             }
         } else {
             ent->x = 0xD2;
-            ent->y = (i16)ovr17_rand_range(20);
+            ent->y = (i16)res_rand_range(20);
         }
     }
 
@@ -847,7 +847,7 @@ u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
         if (dir == 0 && !random_y) {
             ent->y = 0x20;
         } else {
-            ent->y = (i16)ovr17_rand_range(20);
+            ent->y = (i16)res_rand_range(20);
         }
         ovr49_update_ent_screen(ent);
     }
@@ -913,17 +913,17 @@ u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
             ent.is_flying = 1;
         }
     } else {
-        ent.is_flying = (u8)ovr17_rand_range(2);
+        ent.is_flying = (u8)res_rand_range(2);
     }
 
-    vel_x = (i8)((i16)ovr17_rand_range(2) * 2 - 1);
+    vel_x = (i8)((i16)res_rand_range(2) * 2 - 1);
     ent.dx = vel_x;
     if (vel_x > 0) {
         ent.facing = 0;
     } else if (vel_x < 0) {
         ent.facing = 1;
     } else {
-        ent.facing = (u8)ovr17_rand_range(2);
+        ent.facing = (u8)res_rand_range(2);
     }
 
     return ovr15_place_entity(&ent, dir, 0, random_y);
@@ -1176,7 +1176,7 @@ u16 ovr15_pick_cull_unit(void)
     }
 
     if (max_enemy_reg != 0xFF && max_enemy_cnt > 14U) {
-        start_idx = ovr17_rand_range((i16)g_unit_count);
+        start_idx = res_rand_range((i16)g_unit_count);
         i = start_idx;
         do {
             u = &g_units[i];
@@ -1192,7 +1192,7 @@ u16 ovr15_pick_cull_unit(void)
     }
 
     if (max_friend_reg != 0xFF && max_friend_cnt > 29U) {
-        start_idx = ovr17_rand_range((i16)g_unit_count);
+        start_idx = res_rand_range((i16)g_unit_count);
         i = start_idx;
         do {
             u = &g_units[i];
@@ -1208,5 +1208,5 @@ u16 ovr15_pick_cull_unit(void)
         } while (i != start_idx);
     }
 
-    return ovr17_rand_range((i16)g_unit_count);
+    return res_rand_range((i16)g_unit_count);
 }

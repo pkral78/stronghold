@@ -28,7 +28,7 @@ void ovr28_clear_menu_bar(void)
 {
     if (!g_card_mode) {
         ovr18_draw_msg_frame();
-        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+        sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present();
     }
 }
@@ -38,15 +38,15 @@ void ovr28_update_pause_btn(void)
 {
     g_vga_fb = g_screen_fb;
     if (!g_paused || (ovr15_battle_active() && !g_map_overlay_mode)) {
-        ovr06_blit(g_res_926c[0], 0xEB, 0x74, &g_screen_rect, 16, 0);
+        sprite_blit(g_res_dialog_btns[0], 0xEB, 0x74, &g_screen_rect, 16, 0);
         g_text_x = 0xF0;
         g_text_y = 0x76;
-        ovr02_draw_clipped("Pause", g_font_3, 0x13F, 0xE0);
+        font_draw_clipped("Pause", g_font_3, 0x13F, 0xE0);
     } else {
-        ovr06_blit(g_res_926c[1], 0xEB, 0x74, &g_screen_rect, 16, 0);
+        sprite_blit(g_res_dialog_btns[1], 0xEB, 0x74, &g_screen_rect, 16, 0);
         g_text_x = 0xF1;
         g_text_y = 0x76;
-        ovr02_draw_clipped("Resume", g_font_4, 0x13F, 0xE0);
+        font_draw_clipped("Resume", g_font_4, 0x13F, 0xE0);
     }
     plat_video_present();
 }
@@ -54,7 +54,7 @@ void ovr28_update_pause_btn(void)
 /* Flashes the 2D/3D view toggle button and redraws its state. */
 void ovr28_toggle_view_btn(void)
 {
-    ovr06_blit(g_res_89a9[1], 0xDF, 8, &g_screen_rect, 16, 0);
+    sprite_blit(g_res_hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
     ovr28_step_time(3);
     ovr28_draw_view_btn();
 }
@@ -63,11 +63,11 @@ void ovr28_toggle_view_btn(void)
 void ovr28_draw_view_btn(void)
 {
     if (!ovr01_can_toggle_view() || g_suppress_msgs) {
-        ovr06_blit(g_res_89a9[1], 0xDF, 8, &g_screen_rect, 16, 0);
+        sprite_blit(g_res_hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
     } else if (!g_map_overlay_mode) {
-        ovr06_blit(g_res_89a9[3], 0xDF, 8, &g_screen_rect, 16, 0);
+        sprite_blit(g_res_hud_buttons[3], 0xDF, 8, &g_screen_rect, 16, 0);
     } else {
-        ovr06_blit(g_res_89a9[2], 0xDF, 8, &g_screen_rect, 16, 0);
+        sprite_blit(g_res_hud_buttons[2], 0xDF, 8, &g_screen_rect, 16, 0);
     }
     plat_video_present();
 }
@@ -82,10 +82,10 @@ void ovr28_redraw_world(void)
     char line_buf[128];
 
     ovr18_draw_msg_frame();
-    ovr06_blit_clipped(g_backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
+    sprite_blit_clipped(g_backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
     if (!g_suppress_msgs) {
-        ovr06_blit_rle(g_res_89f5[0], 0x8FA4U, g_screen_fb);
-        ovr06_blit_rle(g_res_89a9[6], 0xE249U, g_screen_fb);
+        sprite_blit_rle(g_res_panel_bgs[0], 0x8FA4U, g_screen_fb);
+        sprite_blit_rle(g_res_hud_buttons[6], 0xE249U, g_screen_fb);
         g_vga_fb = g_screen_fb;
         for (i = 0; i < 5; i++) {
             if (g_party_exists[i] != -1) {
@@ -97,8 +97,8 @@ void ovr28_redraw_world(void)
                 } else {
                     cls_ch = g_class_names[cls][0];
                 }
-                ovr02_draw_line(
-                    ovr17_vsprintf_ret(
+                font_draw_line(
+                    res_sprintf(
                         line_buf,
                         "%s-%c",
                         ovr45_fit_text(
@@ -129,19 +129,19 @@ void ovr28_toggle_pause(void)
     if (!ovr15_battle_active() || g_map_overlay_mode) {
         g_paused = (u8)(!g_paused);
         if (g_paused) {
-            ovr02_show_msg(
+            msg_show(
                 "Pause. Select 'Resume' to enable game events. Press SPACE for a single game event.",
                 g_screen_fb
             );
         } else {
-            ovr02_show_msg(
+            msg_show(
                 "Resume. Game events will now occur normally.",
                 g_screen_fb
             );
         }
         ovr28_update_pause_btn();
     } else {
-        ovr02_show_msg("Sorry, you may not pause during a battle.", g_screen_fb);
+        msg_show("Sorry, you may not pause during a battle.", g_screen_fb);
         g_paused = 0;
     }
 }
@@ -155,19 +155,19 @@ static void draw_menu_buttons(char **items, i16 count)
     char *label;
     char fit_buf[120];
 
-    ovr06_blit_clipped(g_backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
+    sprite_blit_clipped(g_backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
     x = 0xEB;
     y = 0x3C;
     for (i = 0; i < count; i++) {
         if (items[i] != NULL) {
-            ovr06_blit_rle(g_res_926c[4], (u16)(x + y * 320), g_screen_fb);
+            sprite_blit_rle(g_res_dialog_btns[4], (u16)(x + y * 320), g_screen_fb);
             g_vga_fb = g_screen_fb;
             g_text_x = (u16)(x + 6);
             g_text_y = (u16)(y + 2);
             label = items[i];
             if (label[0] == '%') {
                 g_font_mode = 2;
-                ovr02_draw_clipped(
+                font_draw_clipped(
                     ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
                     g_font_4,
                     0x13F,
@@ -175,14 +175,14 @@ static void draw_menu_buttons(char **items, i16 count)
                 );
                 g_font_mode = 0;
             } else if (label[0] == '@') {
-                ovr02_draw_clipped(
+                font_draw_clipped(
                     ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
                     g_font_4,
                     0x13F,
                     0x0F
                 );
             } else {
-                ovr02_draw_clipped(
+                font_draw_clipped(
                     ovr45_fit_text(fit_buf, items[i], g_font_4, 0x45, 3),
                     g_font_4,
                     0x13F,
@@ -206,26 +206,26 @@ void ovr28_draw_gold_box(u8 reg_idx)
     u32 fund;
 
     g_vga_fb = g_screen_fb;
-    g_text_x = (u16)(0x10EU - ((u16)ovr02_measure_str("Gold", (u8 *)g_font) >> 1));
+    g_text_x = (u16)(0x10EU - ((u16)font_measure_str("Gold", (u8 *)g_font) >> 1));
     g_text_y = 0x9C;
-    ovr02_draw_line("Gold", g_font, 0x13F, 0xED);
+    font_draw_line("Gold", g_font, 0x13F, 0xED);
 
     gold = (u32)g_temp_allocs[reg_idx]->gold;
     ovr21_fmt_commas(buf, gold);
-    g_text_x = (u16)(0x10EU - ((u16)ovr02_measure_str(buf, (u8 *)g_font) >> 1));
+    g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)g_font) >> 1));
     g_text_y = 0xA7;
-    ovr02_draw_line(buf, g_font, 0x13F, 0xED);
+    font_draw_line(buf, g_font, 0x13F, 0xED);
 
     if (ovr45_get_region_fund(reg_idx) != 0UL) {
-        g_text_x = (u16)(0x10EU - ((u16)ovr02_measure_str("Fund", (u8 *)g_font) >> 1));
+        g_text_x = (u16)(0x10EU - ((u16)font_measure_str("Fund", (u8 *)g_font) >> 1));
         g_text_y = 0xB2;
-        ovr02_draw_line("Fund", g_font, 0x13F, 0xED);
+        font_draw_line("Fund", g_font, 0x13F, 0xED);
 
         fund = ovr45_get_region_fund(reg_idx);
         ovr21_fmt_commas(buf, fund);
-        g_text_x = (u16)(0x10EU - ((u16)ovr02_measure_str(buf, (u8 *)g_font) >> 1));
+        g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)g_font) >> 1));
         g_text_y = 0xBD;
-        ovr02_draw_line(
+        font_draw_line(
             ovr21_fmt_commas(buf, ovr45_get_region_fund(reg_idx)),
             g_font,
             0x13F,
@@ -241,12 +241,12 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
     char fit_buf[80];
 
     g_vga_fb = g_screen_fb;
-    ovr06_blit_rle(g_res_926c[5], (u16)(x + y * 320), g_screen_fb);
+    sprite_blit_rle(g_res_dialog_btns[5], (u16)(x + y * 320), g_screen_fb);
     g_text_x = (u16)(x + 6);
     g_text_y = (u16)(y + 2);
     if (label[0] == '%') {
         g_font_mode = 2;
-        ovr02_draw_clipped(
+        font_draw_clipped(
             ovr45_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
             g_font_3,
             0x13F,
@@ -254,14 +254,14 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
         );
         g_font_mode = 0;
     } else if (label[0] == '@') {
-        ovr02_draw_clipped(
+        font_draw_clipped(
             ovr45_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
             g_font_3,
             0x13F,
             8
         );
     } else {
-        ovr02_draw_line(
+        font_draw_line(
             ovr45_fit_text(fit_buf, label, g_font_3, 0x45, 3),
             g_font_3,
             0x13F,
@@ -271,12 +271,12 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
 
     ovr28_step_time(3);
 
-    ovr06_blit_rle(g_res_926c[4], (u16)(x + y * 320), g_screen_fb);
+    sprite_blit_rle(g_res_dialog_btns[4], (u16)(x + y * 320), g_screen_fb);
     g_text_x = (u16)(x + 6);
     g_text_y = (u16)(y + 2);
     if (label[0] == '%') {
         g_font_mode = 2;
-        ovr02_draw_clipped(
+        font_draw_clipped(
             ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
             g_font_4,
             0x13F,
@@ -284,14 +284,14 @@ void ovr28_flash_button(i16 x, i16 y, char *label)
         );
         g_font_mode = 0;
     } else if (label[0] == '@') {
-        ovr02_draw_clipped(
+        font_draw_clipped(
             ovr45_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
             g_font_4,
             0x13F,
             8
         );
     } else {
-        ovr02_draw_line(
+        font_draw_line(
             ovr45_fit_text(fit_buf, label, g_font_4, 0x45, 3),
             g_font_4,
             0x13F,
@@ -332,24 +332,24 @@ void ovr28_draw_menu_sparkle(void)
         g_sel_ent_y = 0xB0;
     }
 
-    if (g_temp_buf_434 != NULL) {
-        ovr17_free(g_temp_buf_434);
+    if (g_sparkle_save_buf != NULL) {
+        res_free(g_sparkle_save_buf);
     }
-    g_temp_buf_434 = ovr06_capture_rle(
+    g_sparkle_save_buf = sprite_capture_rle(
         g_screen_fb,
         g_sel_ent_x,
         g_sel_ent_y,
         (i16)(g_sel_ent_x + 13),
         (i16)(g_sel_ent_y + 9)
     );
-    ovr06_blit_rle(
-        g_ui_strip_8b75[0],
+    sprite_blit_rle(
+        g_res_star_sparkle[0],
         (u16)(g_sel_ent_x + g_sel_ent_y * 320),
         g_screen_fb
     );
     plat_video_present();
     if (!g_mouse_drag) {
-        ovr11_play_sound_pan(0, 1, ovr01_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, ovr01_x_to_pan(g_sel_ent_x));
     }
 }
 
@@ -390,7 +390,7 @@ u8 ovr28_hit_test_menu(char **items, i16 count)
         g_mouse_view_x >= 0x0C && g_mouse_view_x <= 0xDE &&
         g_mouse_view_y >= 7 && g_mouse_view_y <= 0x96) {
         ovr28_redraw_world();
-        ovr13_click_overview((i16)((g_mouse_view_x - 0x0CU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
+        render2d_click_overview((i16)((g_mouse_view_x - 0x0CU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
         return 0xFE;
     }
 
@@ -398,7 +398,7 @@ u8 ovr28_hit_test_menu(char **items, i16 count)
         g_mouse_view_x >= 0xEF && g_mouse_view_x <= 0x134 &&
         g_mouse_view_y >= 7 && g_mouse_view_y <= 0x36) {
         ovr28_redraw_world();
-        ovr13_click_minimap((i16)((g_mouse_view_x - 0xEFU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
+        minimap_click((i16)((g_mouse_view_x - 0xEFU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
         return 0xFE;
     }
 
@@ -416,7 +416,7 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
         if (g_card_mode) {
             ovr33_card_msg(prompt);
         } else {
-            ovr02_show_msg(prompt, g_screen_fb);
+            msg_show(prompt, g_screen_fb);
         }
     }
 
@@ -430,9 +430,9 @@ u8 ovr28_run_menu(char **items, i16 count, char *prompt, u8 flags)
         g_active_party = 0;
     }
 
-    ovr40_flush_input();
+    cutscene_flush_input();
     if (g_menu_open_snd != 0) {
-        ovr11_play_music(g_menu_open_snd, 0);
+        audio_play_music(g_menu_open_snd, 0);
         g_menu_open_snd = 0;
     }
 

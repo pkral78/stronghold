@@ -120,7 +120,7 @@ void ovr27_draw_lightning(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phas
         step_y = (i16)((y2 - y1) / (x2 - x1));
         rem_y = (i16)abs((int)(y2 - y1) % (int)(x2 - x1));
     }
-    sgn_y = ovr07_sign((i16)(y2 - y1));
+    sgn_y = geom_sign_i16((i16)(y2 - y1));
     err = (i16)((x2 - x1) >> 1);
     k = 0;
 
@@ -183,7 +183,7 @@ void ovr27_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase
         step_y = (i16)((y2 - y1) / (x2 - x1));
         rem_y = (i16)abs((int)(y2 - y1) % (int)(x2 - x1));
     }
-    sgn_y = ovr07_sign((i16)(y2 - y1));
+    sgn_y = geom_sign_i16((i16)(y2 - y1));
     err = (i16)((x2 - x1) >> 1);
     k = phase;
 
@@ -193,15 +193,15 @@ void ovr27_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase
         k = (u8)((k + 1U) & 0x0FU);
 
         if (yt >= clip->y1 && yt <= clip->y2 &&
-            beam_top[k] != 0 && ovr17_rand_range(3) == 0) {
+            beam_top[k] != 0 && res_rand_range(3) == 0) {
             clip->fb[(i32)yt * 320 + x] = beam_top[k];
         }
         if (y1 >= clip->y1 && y1 <= clip->y2 &&
-            beam_mid[k] != 0 && ovr17_rand_range(3) == 0) {
+            beam_mid[k] != 0 && res_rand_range(3) == 0) {
             clip->fb[(i32)y1 * 320 + x] = beam_mid[k];
         }
         if (yb >= clip->y1 && yb <= clip->y2 &&
-            beam_bot[k] != 0 && ovr17_rand_range(3) == 0) {
+            beam_bot[k] != 0 && res_rand_range(3) == 0) {
             clip->fb[(i32)yb * 320 + x] = beam_bot[k];
         }
 
@@ -253,7 +253,7 @@ u8 ovr27_roll_cast_stat(void *ent, u8 stat_idx)
     u8 reg_idx = unit->region_idx;
     u8 stat_val = (reg_idx == 0xFFU) ? 6 : g_temp_allocs[reg_idx]->abilities[stat_idx];
 
-    return (u8)((u16)stat_val >= (u16)(ovr17_rand_range(40) + 1U));
+    return (u8)((u16)stat_val >= (u16)(res_rand_range(40) + 1U));
 }
 
 /* Checks caster class/level, target immunities/flags, and spell probability. */
@@ -331,7 +331,7 @@ u8 ovr27_spell_valid(void *caster, SpellDef *sp, i16 target_idx)
     if (tunit->level >= sp->max_target_lvl) {
         return 0;
     }
-    if (sp->cast_chance < 100 && (u8)ovr17_rand_range(100) >= sp->cast_chance) {
+    if (sp->cast_chance < 100 && (u8)res_rand_range(100) >= sp->cast_chance) {
         return 0;
     }
     return 1;
@@ -343,7 +343,7 @@ u8 ovr27_level_cast_check(u8 level, u8 min_lvl)
         return 0;
     }
     if (level == min_lvl) {
-        return (u8)(ovr17_rand_range(8) == 0);
+        return (u8)(res_rand_range(8) == 0);
     }
     return 1;
 }
@@ -414,7 +414,7 @@ u8 ovr27_pick_spell(void *caster)
     if (count == 0) {
         return 0;
     }
-    return valid[ovr17_rand_range((i16)count)];
+    return valid[res_rand_range((i16)count)];
 }
 
 /* Picks and launches a spell for entity caster_idx. */
@@ -441,7 +441,7 @@ u8 ovr27_begin_spell_cast(i16 caster_idx)
         (tdef->flags2 & 0x0010U) == 0 &&
         ((tdef->flags2 & 0x0008U) == 0 ||
          ovr12_get_weapon_bonus(ce) > 0) &&
-        ovr17_rand_range(2) == 0) {
+        res_rand_range(2) == 0) {
         return 0;
     }
 
@@ -451,8 +451,8 @@ u8 ovr27_begin_spell_cast(i16 caster_idx)
         return 0;
     }
 
-    ovr02_show_msg_modal(
-        ovr17_vsprintf_ret(msg_buf, "%s casts a %s spell %s %s.",
+    msg_show_modal(
+        res_sprintf(msg_buf, "%s casts a %s spell %s %s.",
                            ovr15_capitalize_temp(cdef->name),
                            g_spells[spell_id - 1].name,
                            g_spells[spell_id - 1].prep,
@@ -461,11 +461,11 @@ u8 ovr27_begin_spell_cast(i16 caster_idx)
 
     ce->spell_id = spell_id;
     if (g_spells[spell_id - 1].cast_sfx == 0x39U) {
-        u16 pan = (u16)ovr11_screen_x_to_pan(&ce->x);
-        ovr11_play_sound_pan((u8)(ovr17_rand_range(2) + 0x39U), 0, pan);
+        u16 pan = (u16)audio_screen_x_to_pan(&ce->x);
+        audio_play_sfx_pan((u8)(res_rand_range(2) + 0x39U), 0, pan);
     } else {
-        u16 pan = (u16)ovr11_screen_x_to_pan(&ce->x);
-        ovr11_play_sound_pan(g_spells[spell_id - 1].cast_sfx, 0, pan);
+        u16 pan = (u16)audio_screen_x_to_pan(&ce->x);
+        audio_play_sfx_pan(g_spells[spell_id - 1].cast_sfx, 0, pan);
     }
 
     if (g_spells[spell_id - 1].fx_anim == 0) {
@@ -539,7 +539,7 @@ void ovr27_step_spell_beam(i16 caster_idx, RectBuf *clip)
                                  (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                                  clip, ce->proj_frame);
         }
-        ovr06_blit(g_ui_strip_91ec[ce->proj_frame & 3U],
+        sprite_blit(g_res_spell_bolts[ce->proj_frame & 3U],
                    te->screen_x,
                    (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                    clip, 16, 0);
@@ -558,9 +558,9 @@ void ovr27_step_spell_beam(i16 caster_idx, RectBuf *clip)
                                 clip, (u8)(ce->proj_frame << 1));
         }
         if (ce->proj_frame >= 0xF9U) {
-            u8 *fr = (u8 *)ovr17_get_frame(g_fx_anim_table->frames[13],
+            u8 *fr = (u8 *)res_get_frame(g_fx_anim_table->frames[13],
                                            (u8)(ce->proj_frame + 7U));
-            ovr06_blit(fr + 6, te->screen_x, te->screen_y,
+            sprite_blit(fr + 6, te->screen_x, te->screen_y,
                        clip, 16, (char)ce->beam_flip);
         }
     }
@@ -585,8 +585,8 @@ u8 ovr27_save_vs_spell_half(void *ent)
 
     if ((udef->char_class == 4 && unit->level >= 16) ||
         (udef->char_class == 6 && unit->level >= 9)) {
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg_buf, "%s takes half damage from spells.",
+        msg_show_modal(
+            res_sprintf(msg_buf, "%s takes half damage from spells.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(ent, name_buf))),
             g_combat_msg_fb);
         return 1;
@@ -605,8 +605,8 @@ u8 ovr27_save_vs_breath(void *ent)
 
     if ((udef->char_class == 5 && unit->level >= 14) ||
         (udef->char_class == 6 && unit->level >= 15)) {
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg_buf, "%s takes half damage from dragon breath.",
+        msg_show_modal(
+            res_sprintf(msg_buf, "%s takes half damage from dragon breath.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(ent, name_buf))),
             g_combat_msg_fb);
         return 1;
@@ -650,8 +650,8 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
             de->fx_id = 11;
             de->fx_frame = 0;
         } else {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s takes half damage from lightning.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s takes half damage from lightning.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d))),
                 g_combat_msg_fb);
         }
@@ -666,19 +666,19 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
         de->fx_frame = 0;
     } else if (spell == 10) {
         if ((de->status_flags & 0x0420U) == 0) {
-            if (ovr17_rand_range(3) == 0 && !ovr27_saving_throw(de, 3)) {
-                ovr02_show_msg_modal(
-                    ovr17_vsprintf_ret(msg_buf, "%s is charmed by %s.",
+            if (res_rand_range(3) == 0 && !ovr27_saving_throw(de, 3)) {
+                msg_show_modal(
+                    res_sprintf(msg_buf, "%s is charmed by %s.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                        ovr12_format_unit_title(atk, buf_a)),
                     g_combat_msg_fb);
                 ovr41_dec_if_active(de);
                 de->side = ae->side;
                 de->status_flags |= 0x0020U;
-                ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+                audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
             } else {
-                ovr02_show_msg_modal(
-                    ovr17_vsprintf_ret(msg_buf, "%s fails to charm %s.",
+                msg_show_modal(
+                    res_sprintf(msg_buf, "%s fails to charm %s.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(atk, buf_d)),
                                        ovr12_format_unit_title(de, buf_a)),
                     g_combat_msg_fb);
@@ -687,18 +687,18 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
         }
     } else if (spell == 3 || spell == 5) {
         if ((de->status_flags & 0x0020U) == 0 && !ovr27_saving_throw(de, 3)) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s is charmed by %s.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s is charmed by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
             de->side = ae->side;
             ovr41_dec_if_active(de);
             de->status_flags |= 0x0020U;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 4) {
-        ovr11_play_sound_pan(0x4C, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+        audio_play_sfx_pan(0x4C, 0, (u16)audio_screen_x_to_pan(&de->x));
         if ((dudef->flags3 & 0x0020U) == 0) {
             i16 dmg;
             ovr28_step_time(6);
@@ -710,8 +710,8 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
                 dmg >>= 1;
             }
             if ((dudef->flags2 & 0x0200U) != 0) {
-                ovr02_show_msg_modal(
-                    ovr17_vsprintf_ret(msg_buf, "%s takes half damage from fire.",
+                msg_show_modal(
+                    res_sprintf(msg_buf, "%s takes half damage from fire.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d))),
                     g_combat_msg_fb);
                 dmg >>= 1;
@@ -720,16 +720,16 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
             de->fx_id = 10;
             de->fx_frame = 0;
         } else {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s is immune to fire.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s is immune to fire.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d))),
                 g_combat_msg_fb);
         }
     } else if (spell == 6) {
         if (de->is_flying == 0 && (de->status_flags & 0x0040U) == 0 &&
             !ovr27_saving_throw(de, 3)) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s is held by %s.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s is held by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
@@ -737,26 +737,26 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
             de->status_flags |= 0x0040U;
             de->fx_id = 16;
             de->fx_frame = 0;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 7) {
         if (de->is_flying == 0 && (de->status_flags & 0x0080U) == 0 &&
             dunit->level < 5) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s is put to sleep by %s.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s is put to sleep by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
             ovr41_dec_if_active(de);
             de->status_flags |= 0x0080U;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
             de->fx_id = 12;
             de->fx_frame = 0;
         }
     } else if (spell == 8) {
         if (de->is_flying == 0 && (de->status_flags & 0x0100U) == 0) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s is entangled in a web created by %s.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s is entangled in a web created by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
@@ -764,12 +764,12 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
             de->fx_id = 13;
             de->fx_frame = 5;
             de->status_flags |= 0x0100U;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 9) {
         if ((de->status_flags & 0x0040U) == 0 && !ovr27_saving_throw(de, 3)) {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s is held by %s.",
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s is held by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
@@ -777,7 +777,7 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
             de->status_flags |= 0x0040U;
             de->fx_id = 16;
             de->fx_frame = 0;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 11) {
         if (!ovr27_saving_throw(de, 3)) {
@@ -801,7 +801,7 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
         if (de->is_flying == 0 && !ovr27_saving_throw(de, 3)) {
             ovr41_dec_if_active(de);
             de->status_flags |= 0x0800U;
-            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 15) {
         i16 rem_hd = 30;
@@ -811,15 +811,15 @@ void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
         do {
             if ((cur->status_flags & 0x0020U) == 0 &&
                 !ovr27_saving_throw(cur, 3)) {
-                ovr02_show_msg_modal(
-                    ovr17_vsprintf_ret(msg_buf, "%s is charmed by %s.",
+                msg_show_modal(
+                    res_sprintf(msg_buf, "%s is charmed by %s.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(cur, buf_d)),
                                        ovr12_format_unit_title(atk, buf_a)),
                     g_combat_msg_fb);
                 ovr41_dec_if_active(cur);
                 cur->side = ae->side;
                 cur->status_flags |= 0x0020U;
-                ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&cur->x));
+                audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&cur->x));
             }
             do {
                 cur = (DisplayEntity *)ovr27_find_mass_target(atk, 14, (u8)rem_hd, &cursor);
@@ -883,7 +883,7 @@ u8 ovr27_saving_throw(void *ent, i16 save_type)
     if (save_type == 3 && unit->region_idx != 0xFFU) {
         target = (i8)(target - ovr21_wisdom_save_mod(g_temp_allocs[unit->region_idx]->abilities[2]));
     }
-    return (u8)((i16)(ovr17_rand_range(20) + 1U) >= (i16)target);
+    return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
 }
 
 /* Performs a D&D saving throw directly on a world unit record.
@@ -914,7 +914,7 @@ u8 ovr27_unit_saving_throw(void *unit, u8 save_type)
         g_temp_allocs[u->region_idx]->abilities[2] = 18;
         target = (i8)(target - ovr21_wisdom_save_mod(g_temp_allocs[u->region_idx]->abilities[2]));
     }
-    return (u8)((i16)(ovr17_rand_range(20) + 1U) >= (i16)target);
+    return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
 }
 
 /* Drains `levels` experience levels from a world unit; returns 1 if killed (lvl 0). */
@@ -981,6 +981,6 @@ u8 ovr27_drain_levels(void *atk, void *def, i16 levels)
             }
         }
     }
-    ovr11_play_sound_pan(0x1C, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+    audio_play_sfx_pan(0x1C, 0, (u16)audio_screen_x_to_pan(&de->x));
     return 1;
 }

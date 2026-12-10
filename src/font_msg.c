@@ -19,7 +19,7 @@ static void copy_glyph_rect(u8 *src, u8 *dst, i16 w, i16 h)
     }
 }
 
-u8 *ovr02_font_parse(u8 *lbm_pixels)
+u8 *font_parse(u8 *lbm_pixels)
 {
     u8 *font;
     u16 glyph;
@@ -86,7 +86,7 @@ u8 *ovr02_font_parse(u8 *lbm_pixels)
     }
 
     g_last_font_size = (u32)((u16)total_bytes + 0x121U);
-    font = (u8 *)ovr17_alloc(g_last_font_size);
+    font = (u8 *)res_alloc(g_last_font_size);
     font[0] = (u8)h;
     for (glyph = 0; glyph < 96; glyph++) {
         copy_glyph_rect(lbm_pixels + src_offs[glyph],
@@ -98,22 +98,22 @@ u8 *ovr02_font_parse(u8 *lbm_pixels)
     return font;
 }
 
-u8 *ovr02_font_load(i16 res_id)
+u8 *font_load(i16 res_id)
 {
     LbmImage *img;
     u8 *font;
 
-    img = ovr03_load_lbm(res_id, 0, 0);
+    img = lbm_load(res_id, 0, 0);
     if (img == NULL) {
         fatal_error(6);
     }
-    font = ovr02_font_parse(img->pixels);
-    ovr17_free(img->alloc);
-    ovr17_free(img);
+    font = font_parse(img->pixels);
+    res_free(img->alloc);
+    res_free(img);
     return font;
 }
 
-void ovr02_draw_char(char ch, u8 *font, u8 color)
+void font_draw_char(char ch, u8 *font, u8 color)
 {
     u8 idx;
     u16 h;
@@ -127,7 +127,7 @@ void ovr02_draw_char(char ch, u8 *font, u8 color)
         return;
     }
     if (ch == 0x7F) {
-        ovr06_blit_rle(g_glyph_7f_sprite, (u16)(g_text_y * 320 + g_text_x + 320), g_vga_fb);
+        sprite_blit_rle(g_glyph_7f_sprite, (u16)(g_text_y * 320 + g_text_x + 320), g_vga_fb);
         return;
     }
     idx = (u8)((u8)ch - 0x20U);
@@ -189,7 +189,7 @@ void ovr02_draw_char(char ch, u8 *font, u8 color)
     g_text_x = (u16)(g_text_x + w);
 }
 
-u8 ovr02_char_width(u8 *font, u8 ch)
+u8 font_char_width(u8 *font, u8 ch)
 {
     if (ch < 0x20) {
         return 0;
@@ -197,7 +197,7 @@ u8 ovr02_char_width(u8 *font, u8 ch)
     return font[ch + 0xA1];
 }
 
-u16 ovr02_draw_line(char *text, void *font, i16 max_x, u8 color)
+u16 font_draw_line(char *text, void *font, i16 max_x, u8 color)
 {
     u16 break_pos;
     u16 last_fit;
@@ -212,12 +212,12 @@ u16 ovr02_draw_line(char *text, void *font, i16 max_x, u8 color)
     cur_x = (i16)g_text_x;
     i = 0;
     while (text[i] != '\0' && text[i] != '\n' && text[i] != 0x1A &&
-           (u16)(cur_x + ovr02_char_width((u8 *)font, (u8)text[i])) <= (u16)(max_x + 1)) {
+           (u16)(cur_x + font_char_width((u8 *)font, (u8)text[i])) <= (u16)(max_x + 1)) {
         if (text[i] == ' ') {
             break_pos = (u16)(i + 1);
         }
         last_fit = (u16)(i + 1);
-        cur_x = (i16)(cur_x + ovr02_char_width((u8 *)font, (u8)text[i]));
+        cur_x = (i16)(cur_x + font_char_width((u8 *)font, (u8)text[i]));
         i++;
     }
     if (text[i] == '\0' || text[i] == '\n' || text[i] == ' ' || text[i] == 0x1A) {
@@ -227,7 +227,7 @@ u16 ovr02_draw_line(char *text, void *font, i16 max_x, u8 color)
         break_pos = last_fit;
     }
     for (i = 0; i < break_pos; i++) {
-        ovr02_draw_char(text[i], (u8 *)font, color);
+        font_draw_char(text[i], (u8 *)font, color);
     }
     while (text[break_pos] == '\r') {
         break_pos++;
@@ -245,7 +245,7 @@ u16 ovr02_draw_line(char *text, void *font, i16 max_x, u8 color)
     return break_pos;
 }
 
-u16 ovr02_draw_clipped(char *text, void *font, i16 max_x, u8 color)
+u16 font_draw_clipped(char *text, void *font, i16 max_x, u8 color)
 {
     u16 count;
     i16 i;
@@ -266,12 +266,12 @@ u16 ovr02_draw_clipped(char *text, void *font, i16 max_x, u8 color)
         i++;
     }
     for (k = 0; k < count; k++) {
-        ovr02_draw_char(text[k], f, color);
+        font_draw_char(text[k], f, color);
     }
     return count;
 }
 
-i16 ovr02_measure_str(char *text, u8 *font)
+i16 font_measure_str(char *text, u8 *font)
 {
     i16 w;
     i16 i;
@@ -286,7 +286,7 @@ i16 ovr02_measure_str(char *text, u8 *font)
     return w;
 }
 
-u8 ovr02_wait_ticks(u32 ticks)
+u8 wait_ticks(u32 ticks)
 {
     u8 saved_anim;
     u8 inp;
@@ -295,7 +295,7 @@ u8 ovr02_wait_ticks(u32 ticks)
     g_wait_aborted = 0;
     was_busy = (u8)(g_cursor_busy != 0);
     if (was_busy) {
-        ovr08_show_cursor(&g_screen_rect);
+        cursor_show(&g_screen_rect);
     }
     saved_anim = g_anim_enabled;
     g_anim_enabled = 0;
@@ -315,34 +315,34 @@ u8 ovr02_wait_ticks(u32 ticks)
     } while (ovr14_elapsed_ticks(g_msg_start_tick) < ticks);
 
     if (was_busy) {
-        ovr08_hide_cursor(&g_screen_rect);
+        cursor_hide(&g_screen_rect);
     }
     g_anim_enabled = saved_anim;
     return inp;
 }
 
-u8 ovr02_wait_sound(u8 fallback_ticks)
+u8 wait_sound(u8 fallback_ticks)
 {
     u8 was_busy;
     u8 inp = 0;
 
     g_wait_aborted = 0;
-    if (!ovr11_sound_playing()) {
+    if (!audio_midi_playing()) {
         g_msg_start_tick = plat_ticks();
-        ovr02_wait_ticks((u32)fallback_ticks);
+        wait_ticks((u32)fallback_ticks);
         return 0;
     }
     if (g_cursor_busy == 0) {
         was_busy = 0;
     } else {
-        ovr08_show_cursor(&g_screen_rect);
+        cursor_show(&g_screen_rect);
         was_busy = 1;
     }
     while (ovr01_check_input() != 0) {
     }
     do {
         u32 now;
-        if (!ovr11_sound_playing()) {
+        if (!audio_midi_playing()) {
             break;
         }
         now = plat_ticks();
@@ -354,12 +354,12 @@ u8 ovr02_wait_sound(u8 fallback_ticks)
         plat_video_present();
     } while (inp == 0);
     if (was_busy) {
-        ovr08_hide_cursor(&g_screen_rect);
+        cursor_hide(&g_screen_rect);
     }
     return inp;
 }
 
-void ovr02_show_msg(char *msg, u8 *fb)
+void msg_show(char *msg, u8 *fb)
 {
     u16 n;
 
@@ -367,11 +367,11 @@ void ovr02_show_msg(char *msg, u8 *fb)
         g_msg_active = 1;
         g_vga_fb = fb;
         g_msg_start_tick = plat_ticks();
-        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, fb);
+        sprite_blit_rle(g_msg_box_sprite, 0xC31DU, fb);
         for (g_text_y = 0x9C; g_text_x = 0x1D, g_text_y + 9 < 200; g_text_y = (u16)(g_text_y + 11)) {
-            n = ovr02_draw_line(msg, g_font, 0xCF, 0xED);
+            n = font_draw_line(msg, g_font, 0xCF, 0xED);
             if (strlen(msg) <= n) {
-                ovr17_flush_msg();
+                res_flush_msg();
                 if (fb == g_screen_fb) {
                     plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
                 }
@@ -383,44 +383,44 @@ void ovr02_show_msg(char *msg, u8 *fb)
             plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
         }
     } else if (fb != g_screen_fb) {
-        ovr00_vga_blit_rect(0x1D, 0x9C, 0xCF, 199, g_screen_fb, fb);
+        gfx_blit_rect(0x1D, 0x9C, 0xCF, 199, g_screen_fb, fb);
     }
 }
 
-void ovr02_show_msg_delayed(char *msg, u8 *fb)
+void msg_show_delayed(char *msg, u8 *fb)
 {
-    ovr02_wait_ticks((u32)((u16)g_msg_delay << 1));
-    ovr02_show_msg(msg, fb);
+    wait_ticks((u32)((u16)g_msg_delay << 1));
+    msg_show(msg, fb);
 }
 
-void ovr02_show_msg_vga(char *msg)
+void msg_show_vga(char *msg)
 {
-    ovr02_show_msg_delayed(msg, g_screen_fb);
+    msg_show_delayed(msg, g_screen_fb);
 }
 
-void ovr02_reset_msg_timer(void)
+void msg_reset_timer(void)
 {
     g_msg_start_tick = 0;
 }
 
-void ovr02_show_msg_modal(char *msg, u8 *fb)
+void msg_show_modal(char *msg, u8 *fb)
 {
     u8 need_hide;
 
-    ovr02_wait_ticks((u32)((u16)g_msg_delay << 1));
+    wait_ticks((u32)((u16)g_msg_delay << 1));
     g_msg_start_tick = plat_ticks();
     g_msg_rect.fb = fb;
     need_hide = (u8)(g_cursor_busy == 0);
     if (need_hide) {
-        ovr08_hide_cursor(&g_msg_rect);
+        cursor_hide(&g_msg_rect);
     }
-    ovr02_show_msg(msg, fb);
+    msg_show(msg, fb);
     if (need_hide) {
-        ovr08_show_cursor(&g_msg_rect);
+        cursor_show(&g_msg_rect);
     }
     if (fb != g_screen_fb) {
-        ovr10_copy_rect(&g_msg_rect);
-        ovr08_flush_cursor();
+        render3d_copy_rect(&g_msg_rect);
+        cursor_flush();
     }
     g_msg_rect.fb = g_screen_fb;
 }

@@ -327,8 +327,8 @@ void ovr25_ai_strategic_tick(void)
             if (reg->home_units >= 15U) {
                 ovr25_dispatch_raid((u8)r, 10, trx, try_, rx, ry);
                 if (reg->ai_state != 2) {
-                    ovr02_show_msg_modal(
-                        ovr17_vsprintf_ret(msg_buf,
+                    msg_show_modal(
+                        res_sprintf(msg_buf,
                             "Spies report %s heading towards stronghold. (%d, %d)",
                             g_unit_defs[reg->unit_type].name,
                             (int)ovr24_tile_to_map_x(trx),
@@ -346,8 +346,8 @@ void ovr25_ai_strategic_tick(void)
             reg->ai_state = 0;
             pwr = ovr25_monster_power(reg->unit_type);
             if ((i16)g_world_state_91e6 < pwr) {
-                i16 px = (i16)(rx - 20 + (i16)ovr17_rand_range(40));
-                i16 py = (i16)(ry - 10 + (i16)ovr17_rand_range(20));
+                i16 px = (i16)(rx - 20 + (i16)res_rand_range(40));
+                i16 py = (i16)(ry - 10 + (i16)res_rand_range(20));
                 if (px < 4) {
                     px = 4;
                 }
@@ -469,7 +469,7 @@ void ovr25_disperse_crowds(void)
 
             if (pick != 0xFFFFU && stack_cnt > 1U) {
                 Unit *up = &g_units[pick];
-                start_dir = (u8)ovr17_rand_range(4);
+                start_dir = (u8)res_rand_range(4);
                 dir = start_dir;
                 do {
                     nx = ovr24_tile_to_map_x((i16)(up->x + g_dir_dx[dir] * 4));
@@ -512,11 +512,11 @@ void ovr25_on_unit_casualty(u8 reg_idx)
                     (u16)g_unit_defs[unit_id].base_level +
                     (u16)g_unit_defs[unit_id].power_bonus);
         if (pwr < g_world_state_91e6 && (reg->flags & 1U) == 0 &&
-            (i16)ovr17_rand_range(100) < (i16)(g_world_state_91e6 - pwr)) {
+            (i16)res_rand_range(100) < (i16)(g_world_state_91e6 - pwr)) {
             reg->war_timer = 25;
-            ovr11_play_music(0x52, 0);
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "%s is attacking.",
+            audio_play_music(0x52, 0);
+            msg_show_modal(
+                res_sprintf(msg_buf, "%s is attacking.",
                                    ovr15_capitalize_temp(reg->name)),
                 g_combat_msg_fb);
             reg->flags |= 1U;
@@ -549,21 +549,21 @@ void ovr25_check_war_trigger(u8 reg_idx)
         reg->target_region != 0xFFU) {
         target = reg->target_region;
         tgt_units = g_temp_allocs[target]->total_units;
-        if ((tgt_units < 80U || ovr17_rand_range(40) == 0) && reg->abilities[1] >= 9) {
+        if ((tgt_units < 80U || res_rand_range(40) == 0) && reg->abilities[1] >= 9) {
             u8 roll;
             if (tgt_units < 40U) {
                 if (tgt_units < 20U) {
                     return;
                 }
-                roll = (u8)ovr17_rand_range(120);
+                roll = (u8)res_rand_range(120);
             } else {
-                roll = (u8)ovr17_rand_range(80);
+                roll = (u8)res_rand_range(80);
             }
             if (roll == 0) {
-                ovr11_play_music(0x52, 0);
+                audio_play_music(0x52, 0);
                 reg->war_timer = 25;
-                ovr02_show_msg_modal(
-                    ovr17_vsprintf_ret(msg_buf, "Intelligence reports %s attacking.",
+                msg_show_modal(
+                    res_sprintf(msg_buf, "Intelligence reports %s attacking.",
                                        ovr15_capitalize_temp(reg->name)),
                     g_combat_msg_fb);
                 reg->flags |= 1U;

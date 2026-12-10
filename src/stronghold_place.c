@@ -10,7 +10,7 @@
 /* Draws the action bullet at bottom-left and unlocks overview click. */
 void ovr18_draw_action_btn(void)
 {
-    ovr06_blit_rle(g_res_89a9[7], 0xC306U, g_screen_fb);
+    sprite_blit_rle(g_res_hud_buttons[7], 0xC306U, g_screen_fb);
     g_overview_unlocked = 1;
 }
 
@@ -18,7 +18,7 @@ void ovr18_draw_action_btn(void)
 void ovr18_draw_msg_frame(void)
 {
     if (!g_suppress_msgs) {
-        ovr06_blit_rle(g_res_90a8, 0xC306U, g_screen_fb);
+        sprite_blit_rle(g_res_msg_frame_icon, 0xC306U, g_screen_fb);
     }
 }
 
@@ -45,7 +45,7 @@ void ovr18_update_nav_nodes(void)
                     }
                     name = reg->name;
                     if (!g_suppress_msgs) {
-                        ovr02_show_msg_vga(ovr17_fmt_temp("View %s.", name));
+                        msg_show_vga(res_fmt_temp("View %s.", name));
                     }
                     ovr18_draw_action_btn();
                     return;
@@ -56,9 +56,9 @@ void ovr18_update_nav_nodes(void)
         if (g_world_flag_90e4 != 0) {
             name = g_temp_allocs[g_world_flag_90e4 - 1]->name;
             if (ovr18_can_place_stronghold()) {
-                ovr02_show_msg_vga(ovr17_fmt_temp("Place %s.", name));
+                msg_show_vga(res_fmt_temp("Place %s.", name));
             } else {
-                ovr02_show_msg_vga(ovr17_fmt_temp("View %s. (Cannot place)", name));
+                msg_show_vga(res_fmt_temp("View %s. (Cannot place)", name));
             }
             g_overview_unlocked = 1;
             ovr18_draw_action_btn();
@@ -68,9 +68,9 @@ void ovr18_update_nav_nodes(void)
         if (g_world_flag_90e5 < g_world_flag_90e3) {
             if (!g_suppress_msgs) {
                 if (g_world_flag_90e5 == 0) {
-                    ovr02_show_msg_vga("Create baron or baroness.");
+                    msg_show_vga("Create baron or baroness.");
                 } else {
-                    ovr02_show_msg_vga("Create party member.");
+                    msg_show_vga("Create party member.");
                 }
             }
             g_overview_unlocked = 1;
@@ -93,7 +93,7 @@ void ovr18_spawn_undead_minion(
 
     lord_type = g_temp_allocs[reg_idx]->unit_type;
     if ((g_unit_defs[lord_type].flags3 & 0x0800U) != 0) {
-        switch (ovr17_rand_range(5)) {
+        switch (res_rand_range(5)) {
         case 0: unit_type = 0x13; break;
         case 1: unit_type = 0x19; break;
         case 2: unit_type = 0x06; break;
@@ -140,14 +140,14 @@ void ovr18_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
 
     switch ((u8)reg->char_class) {
     case 0: /* Fighter */
-        if (ovr17_rand_range(2) == 0) {
+        if (res_rand_range(2) == 0) {
             ovr15_spawn_unit(sx, sy, tx, ty, 0, 1, reg_idx);
-            if (ovr17_rand_range(2) == 0) {
+            if (res_rand_range(2) == 0) {
                 ovr15_spawn_unit(sx, sy, tx, ty, 5, 1, reg_idx);
             }
         } else {
             ovr15_spawn_unit(sx, sy, tx, ty, 5, 1, reg_idx);
-            if (ovr17_rand_range(2) == 0) {
+            if (res_rand_range(2) == 0) {
                 ovr15_spawn_unit(sx, sy, tx, ty, 0, 1, reg_idx);
             }
         }
@@ -211,7 +211,7 @@ void ovr18_place_stronghold(char mode)
             ovr24_tile_to_map_x(u->x) == ovr24_tile_to_map_x(g_map_seed_y) &&
             u->y == g_map_seed_x) {
             ovr33_close_card();
-            ovr02_show_msg_vga("A fortress cannot be placed among enemy units.");
+            msg_show_vga("A fortress cannot be placed among enemy units.");
             g_suppress_nav_msg = 1;
             return;
         }
@@ -223,20 +223,20 @@ void ovr18_place_stronghold(char mode)
             reg->castle_x == g_map_seed_y &&
             reg->castle_y == g_map_seed_x) {
             ovr33_close_card();
-            ovr02_show_msg_vga("Cannot place another fortress here.");
+            msg_show_vga("Cannot place another fortress here.");
             g_suppress_nav_msg = 1;
             return;
         }
     }
 
     if (mode == 2) {
-        if (!ovr10_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
-            !ovr10_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
-            !ovr10_tile_flat(g_map_seed_y,           g_map_seed_x) ||
-            !ovr10_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x)) {
+        if (!render3d_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
+            !render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
+            !render3d_tile_flat(g_map_seed_y,           g_map_seed_x) ||
+            !render3d_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x)) {
             ovr33_close_card();
-            ovr02_show_msg_vga(
-                ovr17_fmt_temp(
+            msg_show_vga(
+                res_fmt_temp(
                     "This location is unsuitable for a main stronghold.  %s",
                     reasons[g_flat_fail_reason - 1]
                 )
@@ -245,11 +245,11 @@ void ovr18_place_stronghold(char mode)
             return;
         }
     } else {
-        if (!ovr10_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
-            !ovr10_tile_flat(g_map_seed_y,           g_map_seed_x)) {
+        if (!render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
+            !render3d_tile_flat(g_map_seed_y,           g_map_seed_x)) {
             ovr33_close_card();
-            ovr02_show_msg_vga(
-                ovr17_fmt_temp(
+            msg_show_vga(
+                res_fmt_temp(
                     "This location is unsuitable.  %s",
                     reasons[g_flat_fail_reason - 1]
                 )
@@ -261,7 +261,7 @@ void ovr18_place_stronghold(char mode)
 
     if (!ovr01_can_toggle_view()) {
         ovr33_close_card();
-        ovr02_show_msg_vga("Your stronghold is too far away.");
+        msg_show_vga("Your stronghold is too far away.");
         g_suppress_nav_msg = 1;
         return;
     }
@@ -280,7 +280,7 @@ void ovr18_place_stronghold(char mode)
         }
         if (min_dist > 30) {
             ovr33_close_card();
-            ovr02_show_msg_vga("Your stronghold is too far away.");
+            msg_show_vga("Your stronghold is too far away.");
             g_suppress_nav_msg = 1;
             return;
         }
@@ -318,7 +318,7 @@ void ovr18_place_stronghold(char mode)
     ovr21_reset_kingdom_ui();
     ovr33_close_card();
     ovr34_clear_command_mode();
-    ovr02_show_msg_vga("");
+    msg_show_vga("");
     if (g_world_flag_9210 == 0) {
         ovr30_spawn_enemy_wave(2);
     }
@@ -358,7 +358,7 @@ u16 ovr18_place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
             if ((u32)g_tile_def_count + 1U < 0x4B0U) {
                 g_tile_def_count++;
             } else {
-                start = (u16)(ovr17_rand_range(0x3B8) + 0xF8U);
+                start = (u16)(res_rand_range(0x3B8) + 0xF8U);
                 slot = start;
                 do {
                     u8 cur_bldg = g_tile_defs[slot].bldg_id;
@@ -401,13 +401,13 @@ u16 ovr18_place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
     if ((g_bldg_defs[bldg_id].flags & 0x40U) == 0) {
         td->mine_timer = 0;
     } else {
-        terrain = ovr10_tile_slope_class(x, y);
+        terrain = render3d_tile_slope_class(x, y);
         if (terrain == 3) {
-            td->mine_timer = (u8)(ovr17_rand_range(40) + 30U);
+            td->mine_timer = (u8)(res_rand_range(40) + 30U);
         } else if (terrain == 4) {
-            td->mine_timer = (u8)(ovr17_rand_range(80) + 60U);
+            td->mine_timer = (u8)(res_rand_range(80) + 60U);
         } else {
-            td->mine_timer = (u8)(ovr17_rand_range(20) + 15U);
+            td->mine_timer = (u8)(res_rand_range(20) + 15U);
         }
     }
     return slot;
@@ -462,14 +462,14 @@ u8 ovr18_can_place_stronghold(void)
         }
     }
 
-    if (!ovr10_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
-        !ovr10_tile_flat(g_map_seed_y,           g_map_seed_x)) {
+    if (!render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
+        !render3d_tile_flat(g_map_seed_y,           g_map_seed_x)) {
         return 0;
     }
 
     if (g_world_flag_90e5 == 1 &&
-        (!ovr10_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
-         !ovr10_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x))) {
+        (!render3d_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
+         !render3d_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x))) {
         return 0;
     }
 

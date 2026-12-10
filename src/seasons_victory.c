@@ -58,24 +58,24 @@ u8 ovr37_promote_castle(u8 is_growth)
     }
 
     if (won) {
-        ovr40_show_promotion(2, ovr15_format_lord_name(name_buf, reg->name), title_buf, is_growth);
+        cutscene_show_promotion(2, ovr15_format_lord_name(name_buf, reg->name), title_buf, is_growth);
     } else {
-        ovr40_show_promotion(0, ovr15_format_lord_name(name_buf, reg->name), title_buf, is_growth);
+        cutscene_show_promotion(0, ovr15_format_lord_name(name_buf, reg->name), title_buf, is_growth);
     }
 
     if (won) {
-        ovr11_stop_all();
+        audio_stop_all();
         g_midi_loop_track = 0x54;
-        ovr11_play_music(0x54, 0);
+        audio_play_music(0x54, 0);
         ovr38_enter_victory();
-        ovr08_hide_cursor(&g_screen_rect);
+        cursor_hide(&g_screen_rect);
         ovr33_draw_card_bg();
-        ovr02_show_msg_vga("Your may continue playing, but your score will not be recorded.");
+        msg_show_vga("Your may continue playing, but your score will not be recorded.");
         ovr38_leave_victory();
         ovr28_redraw_world();
         ovr41_redraw_all();
-        ovr08_show_cursor(&g_screen_rect);
-        ovr11_stop_all();
+        cursor_show(&g_screen_rect);
+        audio_stop_all();
         g_midi_loop_track = -1;
     }
 
@@ -224,7 +224,7 @@ DatEntry *ovr37_unpack_palette(void *src, u8 *pal_out)
 
     memmove(pal_out, src, 0x300);
     pal_entry = g_season_pals[(u16)g_season_idx + (u16)g_cur_season];
-    season_pal = ovr17_load_res(pal_entry);
+    season_pal = res_load(pal_entry);
     memmove(pal_out + 0x1E0, season_pal, 0x90);
     memmove(pal_out + 0x2D0, tints[g_cur_season], 0x2D);
     if (!g_suppress_msgs) {
@@ -277,26 +277,26 @@ void ovr37_advance_season(void)
             g_world_state_91e4++;
         }
 
-        raw_pal = ovr17_load_res(g_pal_entry);
+        raw_pal = res_load(g_pal_entry);
         ovr37_unpack_palette(raw_pal, pal);
-        ovr40_fade_out(pal);
+        fade_out_palette(pal);
 
-        ovr08_hide_cursor(&g_screen_rect);
+        cursor_hide(&g_screen_rect);
         g_cur_season = new_season;
         ovr41_draw_sky(0);
-        ovr08_show_cursor(&g_screen_rect);
+        cursor_show(&g_screen_rect);
 
         if (new_season == 0 && g_world_state_92c8 == 15U) {
-            ovr02_show_msg_modal("The season has changed to summer.", g_screen_fb);
+            msg_show_modal("The season has changed to summer.", g_screen_fb);
         } else {
-            ovr02_show_msg_modal(
-                ovr17_vsprintf_ret(msg_buf, "The season has changed to %s.", season_names[new_season]),
+            msg_show_modal(
+                res_sprintf(msg_buf, "The season has changed to %s.", season_names[new_season]),
                 g_screen_fb);
         }
 
-        raw_pal = ovr17_load_res(g_pal_entry);
+        raw_pal = res_load(g_pal_entry);
         ovr37_unpack_palette(raw_pal, pal);
-        ovr40_fade_in(pal);
+        fade_in_palette(pal);
         g_force_season_flag = 0;
 
         if (new_season == 0 && g_world_state_92c8 == 15U) {
@@ -372,9 +372,9 @@ void ovr37_repair_buildings(u8 season_4)
     }
 
     if (repaired > 0) {
-        ovr02_wait_ticks(36UL);
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg_buf, "%d building%s repaired.", (int)repaired, ovr41_plural_s(repaired)),
+        wait_ticks(36UL);
+        msg_show_modal(
+            res_sprintf(msg_buf, "%d building%s repaired.", (int)repaired, ovr41_plural_s(repaired)),
             g_screen_fb);
     }
 }

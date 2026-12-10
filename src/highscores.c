@@ -15,7 +15,7 @@ void ovr38_load_highscores(char **list)
     int fd;
     i16 i;
 
-    fd = plat_fs_open_read(ovr17_vsprintf_ret(path, "%shigh.txt", g_sav_dir));
+    fd = plat_fs_open_read(res_sprintf(path, "%shigh.txt", g_sav_dir));
     if (fd < 0) {
         for (i = 0; i < 6; i++) {
             list[i] = NULL;
@@ -35,7 +35,7 @@ void ovr38_save_highscores(char **list)
     int fd;
     i16 i;
 
-    fd = plat_fs_open_write(ovr17_vsprintf_ret(path, "%shigh.txt", g_sav_dir));
+    fd = plat_fs_open_write(res_sprintf(path, "%shigh.txt", g_sav_dir));
     if (fd >= 0) {
         for (i = 0; i < 6; i++) {
             if (list[i] != NULL) {
@@ -53,10 +53,10 @@ void ovr38_free_highscores(char **list)
 
     for (i = 0; i < 6; i++) {
         if (list[i] != NULL) {
-            ovr17_free(list[i]);
+            res_free(list[i]);
         }
     }
-    ovr17_free(list);
+    res_free(list);
 }
 
 /* Displays the "Great Achievements" leaderboard dialog. */
@@ -69,21 +69,21 @@ void ovr38_leave_victory(void)
     i16 i;
     i16 k;
 
-    list = (char **)ovr17_alloc((u32)(6U * sizeof(char *)));
+    list = (char **)res_alloc((u32)(6U * sizeof(char *)));
     ovr38_load_highscores(list);
 
     ovr16_clear_dialog();
     g_vga_fb = g_screen_fb;
     g_text_x = 0x16;
     g_text_y = 0x0B;
-    ovr02_draw_line("Great Achievements", g_font, 0xDE, 7);
+    font_draw_line("Great Achievements", g_font, 0xDE, 7);
 
     g_text_x = 0x16;
     g_text_y = 0x1A;
-    ovr02_draw_line("Name", g_font, 0xDE, 7);
+    font_draw_line("Name", g_font, 0xDE, 7);
 
     g_text_x = 0xAE;
-    ovr02_draw_line("Enemies", g_font, 0xDE, 7);
+    font_draw_line("Enemies", g_font, 0xDE, 7);
 
     for (i = 0; i < 6; i++) {
         g_text_x = 0x16;
@@ -95,13 +95,13 @@ void ovr38_leave_victory(void)
                 name_buf[k++] = *p++;
             }
             name_buf[k] = '\0';
-            ovr02_draw_line(name_buf, g_font, 0xDE, 8);
+            font_draw_line(name_buf, g_font, 0xDE, 8);
 
             g_text_x = 0xC2;
             if (*p == '@') {
                 p++;
             }
-            ovr02_draw_line(p, g_font, 0xDE, 8);
+            font_draw_line(p, g_font, 0xDE, 8);
         }
     }
     plat_video_present();
@@ -165,11 +165,11 @@ void ovr38_enter_victory(void)
         return;
     }
 
-    list = (char **)ovr17_alloc((u32)(6U * sizeof(char *)));
+    list = (char **)res_alloc((u32)(6U * sizeof(char *)));
     ovr38_load_highscores(list);
 
     if (list[5] != NULL) {
-        ovr17_free(list[5]);
+        res_free(list[5]);
     }
 
     snprintf(
@@ -188,7 +188,7 @@ void ovr38_enter_victory(void)
         pos--;
     }
 
-    list[pos] = (char *)ovr17_alloc((u32)strlen(entry_buf) + 1UL);
+    list[pos] = (char *)res_alloc((u32)strlen(entry_buf) + 1UL);
     strcpy(list[pos], entry_buf);
 
     ovr38_save_highscores(list);

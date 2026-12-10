@@ -328,7 +328,7 @@ static void clean_exit(int code)
     plat_audio_shutdown();
     plat_mouse_shutdown();
     if (g_dat_entries != NULL || g_dat_image != NULL) {
-        ovr17_shutdown();
+        res_shutdown();
     }
     exit(code);
 }
@@ -536,7 +536,7 @@ int main(int argc, char **argv)
     plat_fs_set_root(data_dir);
 
     /* Start virtual BIOS tick counter well past 0 (like real DOS time-of-day)
-     * so ovr02_reset_msg_timer() (g_msg_start_tick = 0) behaves as expired. */
+     * so msg_reset_timer() (g_msg_start_tick = 0) behaves as expired. */
     plat_host_advance_ticks(10000U);
 
     plat_host_set_hook(host_script_hook);

@@ -19,7 +19,7 @@ i16 ovr34_bldg_sight_radius(i16 tile_def_idx)
 
     td = &g_tile_defs[(u16)tile_def_idx];
     radius = g_bldg_defs[td->bldg_id].sight_radius;
-    slope = ovr10_tile_slope_class(td->x, td->y);
+    slope = render3d_tile_slope_class(td->x, td->y);
     if (slope == 3) {
         radius = (i16)((radius * 3) >> 1);
     } else if (slope == 4) {
@@ -54,7 +54,7 @@ void ovr34_clear_command_mode(void)
     }
     g_units_dirty = 0;
 
-    ovr00_fn_0a67(g_map_flags, 0, 0, 0x93, 0x3B, 0xFFF7U);
+    gfx_map_flags_and_rect(g_map_flags, 0, 0, 0x93, 0x3B, 0xFFF7U);
 
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
@@ -77,7 +77,7 @@ void ovr34_clear_command_mode(void)
             y2 = (i16)(uy + rad);
             if (y1 < 0) y1 = 0;
             if (y2 > 0x3B) y2 = 0x3B;
-            ovr00_fn_0a24(g_map_flags, x1, y1, x2, y2, 8);
+            gfx_map_flags_or_rect(g_map_flags, x1, y1, x2, y2, 8);
         }
     }
 
@@ -97,7 +97,7 @@ void ovr34_clear_command_mode(void)
                 y2 = (i16)(uy + rad);
                 if (y1 < 0) y1 = 0;
                 if (y2 > 0x3B) y2 = 0x3B;
-                ovr00_fn_0a24(g_map_flags, x1, y1, x2, y2, 8);
+                gfx_map_flags_or_rect(g_map_flags, x1, y1, x2, y2, 8);
             }
         }
     }
@@ -109,7 +109,7 @@ u8 ovr34_handle_region_key(i16 *x, i16 *y, u8 *action)
 {
     u16 key;
 
-    ovr13_tick_fx();
+    render2d_tick_fx();
     if (!plat_kbhit()) {
         return 0;
     }
@@ -255,7 +255,7 @@ void ovr34_command_region(u8 party)
         return;
     }
 
-    ovr08_show_cursor(&g_screen_rect);
+    cursor_show(&g_screen_rect);
     reg_idx = (u8)g_party_exists[party];
     if (reg_idx == 0xFFU) {
         return;
@@ -265,8 +265,8 @@ void ovr34_command_region(u8 party)
         return;
     }
 
-    ovr02_show_msg_vga(
-        ovr17_vsprintf_ret(
+    msg_show_vga(
+        res_sprintf(
             msg_buf,
             "Define region to command %s loyal to %s.",
             g_class_plural[cls],
@@ -274,7 +274,7 @@ void ovr34_command_region(u8 party)
         )
     );
 
-    while (ovr08_poll_mouse(&mx, &my)) {
+    while (cursor_poll(&mx, &my)) {
     }
     while (plat_kbhit()) {
         (void)ovr01_wait_debug_key();
@@ -282,11 +282,11 @@ void ovr34_command_region(u8 party)
 
     rect = g_view_rect;
     rect.fb = g_screen_fb;
-    ovr08_hide_cursor(&rect);
-    saved_bg = ovr06_capture_rle(g_screen_fb, 12, 7, 222, 150);
-    ovr08_show_cursor(&rect);
+    cursor_hide(&rect);
+    saved_bg = sprite_capture_rle(g_screen_fb, 12, 7, 222, 150);
+    cursor_show(&rect);
 
-    off_fb = (u8 *)ovr17_alloc(0xFA0FUL);
+    off_fb = (u8 *)res_alloc(0xFA0FUL);
 
     prev_mx = mx;
     prev_my = my;
@@ -309,15 +309,15 @@ void ovr34_command_region(u8 party)
             prev_ky = ky;
             y1 = ky;
             rect.fb = off_fb;
-            ovr06_blit_rle(saved_bg, 0x08CCU, off_fb);
-            ovr06_blit_clipped(g_cursor_entries[3], (i16)(kx - 6), (i16)(ky - 5), &rect, 0);
-            ovr08_show_cursor(&rect);
-            ovr10_copy_rect(&rect);
-            ovr08_flush_cursor();
+            sprite_blit_rle(saved_bg, 0x08CCU, off_fb);
+            sprite_blit_clipped(g_cursor_entries[3], (i16)(kx - 6), (i16)(ky - 5), &rect, 0);
+            cursor_show(&rect);
+            render3d_copy_rect(&rect);
+            cursor_flush();
             plat_video_present();
         }
         if (action == 0) {
-            action = ovr08_poll_mouse(&mx, &my);
+            action = cursor_poll(&mx, &my);
         }
         if (g_wait_aborted) {
             goto abort_sel;
@@ -331,7 +331,7 @@ void ovr34_command_region(u8 party)
     } while (action == 0);
 
     if (x1 >= 12 && x1 <= 222 && y1 >= 7 && y1 <= 150) {
-        while (ovr08_poll_mouse(&mx, &my)) {
+        while (cursor_poll(&mx, &my)) {
         }
         prev_x2 = -1;
         prev_y2 = -1;
@@ -356,14 +356,14 @@ void ovr34_command_region(u8 party)
 
             if (prev_x2 != x2 || prev_y2 != y2) {
                 rect.fb = off_fb;
-                ovr06_blit_rle(saved_bg, 0x08CCU, off_fb);
-                ovr00_draw_line_raw(x1, y1, x2, y1, 0xFF, off_fb);
-                ovr00_draw_line_raw(x1, y1, x1, y2, 0xFF, off_fb);
-                ovr00_draw_line_raw(x2, y1, x2, y2, 0xFF, off_fb);
-                ovr00_draw_line_raw(x1, y2, x2, y2, 0xFF, off_fb);
-                ovr08_show_cursor(&rect);
-                ovr10_copy_rect(&rect);
-                ovr08_flush_cursor();
+                sprite_blit_rle(saved_bg, 0x08CCU, off_fb);
+                gfx_draw_line_raw(x1, y1, x2, y1, 0xFF, off_fb);
+                gfx_draw_line_raw(x1, y1, x1, y2, 0xFF, off_fb);
+                gfx_draw_line_raw(x2, y1, x2, y2, 0xFF, off_fb);
+                gfx_draw_line_raw(x1, y2, x2, y2, 0xFF, off_fb);
+                cursor_show(&rect);
+                render3d_copy_rect(&rect);
+                cursor_flush();
                 plat_video_present();
 
                 ty2 = (i16)((y2 - 9) / 3 + g_view_2d_y);
@@ -383,9 +383,9 @@ void ovr34_command_region(u8 party)
                     }
                 }
 
-                ovr02_reset_msg_timer();
-                ovr02_show_msg_modal(
-                    ovr17_vsprintf_ret(
+                msg_reset_timer();
+                msg_show_modal(
+                    res_sprintf(
                         msg_buf,
                         "%d %s%s loyal to %s found. Left click: set triangles. R: ready. U: unassign. H: home. Right click: abort.",
                         (int)found,
@@ -400,7 +400,7 @@ void ovr34_command_region(u8 party)
             prev_y2 = y2;
             prev_x2 = x2;
             if (action == 0) {
-                action = ovr08_poll_mouse(&mx, &my);
+                action = cursor_poll(&mx, &my);
             }
             if (g_wait_aborted) {
                 goto abort_sel;
@@ -413,7 +413,7 @@ void ovr34_command_region(u8 party)
             }
         } while (action == 0);
 
-        ovr08_hide_cursor(&g_screen_rect);
+        cursor_hide(&g_screen_rect);
         if (x2 >= 12 && x2 <= 222 && y2 >= 7 && y2 <= 150) {
             ty2 = (i16)((y2 - 9) / 3 + g_view_2d_y);
             tx2 = (i16)((g_view_2d_x + ((x2 - 12) >> 1) + 2) & ~3);
@@ -443,61 +443,61 @@ void ovr34_command_region(u8 party)
                     ovr41_redraw_party_slider(p);
                 }
             }
-            ovr10_redraw_minimap();
-            ovr02_reset_msg_timer();
+            render3d_redraw_minimap();
+            msg_reset_timer();
 
             if (action == 1U) {
-                ovr02_show_msg_vga(
-                    ovr17_vsprintf_ret(
+                msg_show_vga(
+                    res_sprintf(
                         msg_buf,
                         "Priorities adjusted for %d %s%s.",
                         (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
                     )
                 );
             } else if (action == 2U) {
-                ovr02_show_msg_vga(
-                    ovr17_vsprintf_ret(
+                msg_show_vga(
+                    res_sprintf(
                         msg_buf,
                         "%d %s%s unassigned.",
                         (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
                     )
                 );
             } else if (action == 3U) {
-                ovr02_show_msg_vga(
-                    ovr17_vsprintf_ret(
+                msg_show_vga(
+                    res_sprintf(
                         msg_buf,
                         "%d %s%s readied.",
                         (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
                     )
                 );
             } else if (action == 4U) {
-                ovr02_show_msg_vga(
-                    ovr17_vsprintf_ret(
+                msg_show_vga(
+                    res_sprintf(
                         msg_buf,
                         "%d %s%s homed.",
                         (int)found, g_class_unit_names[cls], ovr41_plural_s(found)
                     )
                 );
             }
-            ovr02_wait_ticks((u32)g_msg_delay * 2UL + 36UL);
+            wait_ticks((u32)g_msg_delay * 2UL + 36UL);
             goto cleanup;
         }
     }
 
 abort_sel:
-    ovr08_hide_cursor(&g_screen_rect);
-    ovr02_show_msg_vga("Region selection aborted.");
+    cursor_hide(&g_screen_rect);
+    msg_show_vga("Region selection aborted.");
 
 cleanup:
     rect.fb = off_fb;
-    ovr06_blit_rle(saved_bg, 0x08CCU, off_fb);
-    ovr08_show_cursor(&rect);
-    ovr10_copy_rect(&rect);
-    ovr08_flush_cursor();
+    sprite_blit_rle(saved_bg, 0x08CCU, off_fb);
+    cursor_show(&rect);
+    render3d_copy_rect(&rect);
+    cursor_flush();
     plat_video_present();
-    ovr17_free(saved_bg);
-    ovr17_free(off_fb);
-    ovr08_hide_cursor(&g_screen_rect);
+    res_free(saved_bg);
+    res_free(off_fb);
+    cursor_hide(&g_screen_rect);
 }
 
 /* Updates the 19-byte stance override entry for `(x, y)` in g_seg11_items. */

@@ -144,7 +144,7 @@ u8 ovr45_choose_build_party(i16 x, i16 y, u16 *unit_ptr)
 
     {
         u8 cur_reg = g_units[*unit_ptr].region_idx;
-        char *prompt = ovr17_fmt_temp(
+        char *prompt = res_fmt_temp(
             "Choose party to build for.  Now building for %s the %s.",
             g_temp_allocs[cur_reg]->name,
             ovr22_get_region_class_name(cur_reg));
@@ -268,7 +268,7 @@ void ovr45_spend_gold(u8 reg_idx, u32 amount)
 
 u8 ovr45_is_clear_land(i16 x, i16 y)
 {
-    if (!ovr10_tile_flat(x, y)) {
+    if (!render3d_tile_flat(x, y)) {
         return 0;
     }
     if (ovr23_find_build_at(x, y) != -1) {
@@ -359,10 +359,10 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
 
         done = 0;
         if (g_bldg_defs[bldg_id].desc != NULL) {
-            ovr17_vsprintf_ret(prompt_buf, g_bldg_defs[bldg_id].desc,
+            res_sprintf(prompt_buf, g_bldg_defs[bldg_id].desc,
                                ovr15_capitalize_temp(g_bldg_defs[bldg_id].name));
         } else {
-            ovr17_vsprintf_ret(prompt_buf, "%s:",
+            res_sprintf(prompt_buf, "%s:",
                                ovr15_capitalize_temp(g_bldg_defs[bldg_id].name));
         }
 
@@ -375,18 +375,18 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
         } else if (!ovr35_can_build_type(bldg_id, reg_idx)) {
             if (g_bldg_defs[bldg_id].group_id == 0x12) {
                 if (ovr45_next_outpost_rank() != 0) {
-                    ovr17_vsprintf_ret(sub_buf, " Next outpost available at rank %s.",
+                    res_sprintf(sub_buf, " Next outpost available at rank %s.",
                                        g_castle_titles[ovr45_next_outpost_rank()][0]);
                     strcat(prompt_buf, sub_buf);
                 } else {
                     strcat(prompt_buf, " No more outposts are available.");
                 }
             } else if ((g_bldg_defs[bldg_id].req_rank_or_level & 0x80) != 0) {
-                ovr17_vsprintf_ret(sub_buf, " Requires a rank of %s.",
+                res_sprintf(sub_buf, " Requires a rank of %s.",
                                    g_castle_titles[g_bldg_defs[bldg_id].req_rank_or_level & 0x7F][0]);
                 strcat(prompt_buf, sub_buf);
             } else {
-                ovr17_vsprintf_ret(sub_buf, " Requires a unit of level %d.",
+                res_sprintf(sub_buf, " Requires a unit of level %d.",
                                    (int)(g_bldg_defs[bldg_id].req_rank_or_level & 0x7F));
                 strcat(prompt_buf, sub_buf);
             }
@@ -396,14 +396,14 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                     !ovr45_is_clear_land((i16)(x - (int)sub_x + 1), y) ||
                     !ovr45_is_clear_land((i16)(x - (int)sub_x + 2), y) ||
                     !ovr45_is_clear_land((i16)(x - (int)sub_x + 3), y))) {
-            ovr17_vsprintf_ret(sub_buf, " Location is too narrow for %s.",
+            res_sprintf(sub_buf, " Location is too narrow for %s.",
                                g_bldg_defs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
         } else if (g_bldg_defs[bldg_id].width_tiles == 2 &&
                    ((sub_x == 3 || !ovr45_is_clear_land((i16)(x + 1), y)) &&
                     (sub_x == 0 || !ovr45_is_clear_land((i16)(x - 1), y)))) {
-            ovr17_vsprintf_ret(sub_buf, " Location is too narrow for a %s.",
+            res_sprintf(sub_buf, " Location is too narrow for a %s.",
                                g_bldg_defs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
@@ -416,12 +416,12 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                    !ovr14_tile_has_water(x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
-        } else if (!ovr10_tile_flat(x, y) && (bflags & 0x20U) == 0 &&
+        } else if (!render3d_tile_flat(x, y) && (bflags & 0x20U) == 0 &&
                    g_bldg_defs[bldg_id].wall_flags == 0) {
             strcpy(prompt_buf, "This location is unsuitable for buildings.");
             blocked = 1;
         } else {
-            ovr17_vsprintf_ret(sub_buf, " It will cost %s the %s %d gp. ",
+            res_sprintf(sub_buf, " It will cost %s the %s %d gp. ",
                                ovr45_fit_text(fit_buf, g_temp_allocs[reg_idx]->name,
                                               g_font, 0x55, 3),
                                ovr22_get_region_class_name(g_units[unit_idx].region_idx),
@@ -430,7 +430,7 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
         }
 
         if (blocked == 0 &&
-            (ovr10_tile_flat(x, y) || (bflags & 0x20U) != 0 ||
+            (render3d_tile_flat(x, y) || (bflags & 0x20U) != 0 ||
              g_bldg_defs[bldg_id].wall_flags != 0)) {
             items[n_items] = "Place";
             actions[n_items++] = 1;
@@ -458,17 +458,17 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
             break;
         case 1:
             if (ovr45_get_avail_gold(reg_idx) < (i32)bcost) {
-                ovr02_show_msg_vga(
-                    ovr17_vsprintf_ret(sub_buf,
+                msg_show_vga(
+                    res_sprintf(sub_buf,
                         "Party member %s doesn't have enough gold to construct a %s.",
                         g_temp_allocs[reg_idx]->name,
                         g_bldg_defs[bldg_id].name));
                 g_msg_start_tick = plat_ticks();
-                ovr02_wait_ticks((u32)g_msg_delay * 2U + 36U);
+                wait_ticks((u32)g_msg_delay * 2U + 36U);
             } else if (g_world_flag_91df >= 50) {
-                ovr02_show_msg_vga("Too many construction sites.");
+                msg_show_vga("Too many construction sites.");
                 g_msg_start_tick = plat_ticks();
-                ovr02_wait_ticks((u32)g_msg_delay * 2U + 36U);
+                wait_ticks((u32)g_msg_delay * 2U + 36U);
             } else {
                 u8 tmp_flag = 0;
                 if (g_bldg_defs[bldg_id].width_tiles == 2) {
@@ -481,9 +481,9 @@ void ovr45_build_menu(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                     x = (i16)(x - (int)sub_x);
                 }
                 if ((bflags & 0x20U) != 0) {
-                    ovr11_play_music(0x56, 0);
+                    audio_play_music(0x56, 0);
                 } else {
-                    ovr11_play_music(0x4F, 0);
+                    audio_play_music(0x4F, 0);
                 }
                 ovr45_spend_gold(reg_idx, (u32)bcost);
                 ovr23_queue_build(ovr35_group_rand_bldg(g_temp_allocs[reg_idx]->ai_build_grp),
@@ -513,12 +513,12 @@ u8 ovr45_roll_excavate(i16 unit_idx)
     }
     cls = (u8)g_temp_allocs[reg_idx]->char_class;
     if (cls == 4) {
-        return (ovr17_rand_range(5) < 4) ? 1 : 0;
+        return (res_rand_range(5) < 4) ? 1 : 0;
     }
     if (cls == 5) {
-        return (ovr17_rand_range(3) == 0) ? 1 : 0;
+        return (res_rand_range(3) == 0) ? 1 : 0;
     }
-    return (ovr17_rand_range(4) < 2) ? 1 : 0;
+    return (res_rand_range(4) < 2) ? 1 : 0;
 }
 
 void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
@@ -547,7 +547,7 @@ void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
         u8 sel;
 
         strcpy(prompt_buf,
-               ovr17_fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
+               res_fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
                               ovr15_capitalize_temp(g_bldg_defs[bldg_id].name),
                               ovr45_fit_text(fit_buf, g_temp_allocs[reg_idx]->name,
                                              g_font, 0x55, 3),
@@ -562,29 +562,29 @@ void ovr45_excavate_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
 
         if (sel == 1) {
             if (!ovr45_roll_excavate(unit_idx)) {
-                ovr11_play_music(0x2F, 0);
-                ovr02_show_msg_vga("No minerals were found.");
+                audio_play_music(0x2F, 0);
+                msg_show_vga("No minerals were found.");
                 ovr23_queue_build(0, x, g_map_seed_x, flag_ptr, reg_idx);
-            } else if (ovr17_rand_range(16) == 0) {
-                ovr11_play_music(0x2A, 0);
-                ovr02_show_msg_vga("Gems discovered.");
+            } else if (res_rand_range(16) == 0) {
+                audio_play_music(0x2A, 0);
+                msg_show_vga("Gems discovered.");
                 ovr23_queue_build(0x72, x, g_map_seed_x, flag_ptr, reg_idx);
-            } else if (ovr17_rand_range(4) == 0) {
-                ovr11_play_music(0x2B, 0);
-                ovr02_show_msg_vga("Gold discovered.");
+            } else if (res_rand_range(4) == 0) {
+                audio_play_music(0x2B, 0);
+                msg_show_vga("Gold discovered.");
                 ovr23_queue_build(0x71, x, g_map_seed_x, flag_ptr, reg_idx);
             } else {
-                ovr11_play_music(0x2A, 0);
-                ovr02_show_msg_vga("Iron deposits discovered.");
+                audio_play_music(0x2A, 0);
+                msg_show_vga("Iron deposits discovered.");
                 ovr23_queue_build(0x70, x, g_map_seed_x, flag_ptr, reg_idx);
             }
-            ovr02_wait_ticks((u32)g_msg_delay * 2U + 18U);
+            wait_ticks((u32)g_msg_delay * 2U + 18U);
             done = 1;
         } else if (sel == 2) {
             char *yn[2] = { "Remove", "No" };
             u8 c = ovr28_run_paged_menu_0(
                 yn, 2,
-                ovr17_fmt_temp("Remove %s permanently. Are you sure?",
+                res_fmt_temp("Remove %s permanently. Are you sure?",
                                g_bldg_defs[bldg_id].name));
             if (c == 1) {
                 ovr23_queue_build(0, x, g_map_seed_x, flag_ptr, reg_idx);
@@ -634,7 +634,7 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
         u8 sel;
 
         strcpy(prompt_buf,
-               ovr17_fmt_temp(
+               res_fmt_temp(
                    "%s: Claim this tree? Harvest value is %d gold. Active party is %s the %s.",
                    ovr15_capitalize_temp(g_bldg_defs[bldg_id].name),
                    (int)harvest_gp,
@@ -653,7 +653,7 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
             u8 saved_prop;
             i16 food, income;
 
-            ovr11_play_music(0x56, 0);
+            audio_play_music(0x56, 0);
             if (g_bldg_defs[bldg_id].tier == 0) {
                 if (g_unit_defs[g_units[unit_idx].unit_type].char_class == 5) {
                     new_id = (u8)(bldg_id + 24);
@@ -671,16 +671,16 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
 
             food = ovr22_calc_bldg_food(new_id, reg_idx, x, g_map_seed_x);
             income = ovr22_calc_bldg_income(new_id, reg_idx, x, g_map_seed_x);
-            ovr02_show_msg_vga(
-                ovr17_fmt_temp("Forest claimed. This forest creates %d gold of income and feeds %d %s.",
+            msg_show_vga(
+                res_fmt_temp("Forest claimed. This forest creates %d gold of income and feeds %d %s.",
                                (int)income, (int)food, s_people_word[ovr45_is_plural_people(food)]));
-            ovr02_wait_ticks((u32)g_msg_delay * 2U);
+            wait_ticks((u32)g_msg_delay * 2U);
             done = 1;
         } else if (sel == 2) {
             Region *reg = g_temp_allocs[reg_idx];
             u32 gold;
             u32 cap;
-            ovr11_play_music(0x30, 0);
+            audio_play_music(0x30, 0);
             ovr23_queue_build(0, x, g_map_seed_x, flag_ptr, reg_idx);
             done = 1;
             gold = (u32)reg->gold + (u32)harvest_gp;
@@ -689,9 +689,9 @@ void ovr45_forest_menu(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
                 gold = cap;
             }
             reg->gold = (i32)gold;
-            ovr02_show_msg_vga(
-                ovr17_vsprintf_ret(fit_buf, "Tree cut down. %d gold obtained.", (int)harvest_gp));
-            ovr02_wait_ticks((u32)g_msg_delay * 2U);
+            msg_show_vga(
+                res_sprintf(fit_buf, "Tree cut down. %d gold obtained.", (int)harvest_gp));
+            wait_ticks((u32)g_msg_delay * 2U);
         } else if (sel == 3) {
             u16 u_tmp = (u16)unit_idx;
             if (ovr45_choose_build_party(x, g_map_seed_x, &u_tmp) == 0xFF) {
@@ -775,11 +775,11 @@ char *ovr45_fit_text(char *dst, char *src, void *font, i16 max_w, i16 mode)
     i16 ellipsis_w;
     int i, w;
 
-    if ((u16)ovr02_measure_str(src, (u8 *)font) <= (u16)max_w) {
+    if ((u16)font_measure_str(src, (u8 *)font) <= (u16)max_w) {
         return src;
     }
 
-    ellipsis_w = ovr02_measure_str((mode == 2) ? ".." : "...", (u8 *)font);
+    ellipsis_w = font_measure_str((mode == 2) ? ".." : "...", (u8 *)font);
     i = 0;
     w = 0;
     while (src[i] != '\0') {

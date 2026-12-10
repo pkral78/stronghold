@@ -277,7 +277,7 @@ void ovr35_select_bldg_menu(u8 reg_idx)
     ovr35_sort_build_menu(ids, labels, count, reg_idx);
 
     bldg_id = ovr35_group_first_bldg(g_temp_allocs[reg_idx]->ai_build_grp);
-    ovr17_vsprintf_ret(
+    res_sprintf(
         prompt,
         "Building is now %s.  Select type of building.",
         g_bldg_defs[bldg_id].name
@@ -299,5 +299,5 @@ u8 ovr35_group_first_bldg(u8 group_id)
 u8 ovr35_group_rand_bldg(u8 group_id)
 {
     u8 *grp = s_bldg_groups[group_id];
-    return grp[1 + (u8)ovr17_rand_range((i16)grp[0])];
+    return grp[1 + (u8)res_rand_range((i16)grp[0])];
 }

@@ -36,7 +36,7 @@ u8        g_force_season_flag = 0;                      /* DGROUP 0x0166 */
 i16       g_promo_reentry    = 0;                       /* DGROUP 0x0167 */
 u8        g_font_mode        = 0;                       /* DGROUP 0x02f2 */
 u8        g_msg_delay        = 3;                       /* DGROUP 0x02f3 */
-u8        g_msg_flag_2f4     = 15;                      /* DGROUP 0x02f4 */
+u8        g_victory_msg_delay     = 15;                      /* DGROUP 0x02f4 */
 
 char *err_msgs[5] = {                                   /* DGROUP 0x033e */
     "Bad 'game.cfg' file. Please reconfigure.",
@@ -50,7 +50,7 @@ u16       g_text_x           = 0;                       /* DGROUP 0x042c */
 u16       g_text_y           = 0;                       /* DGROUP 0x042e */
 u8       *g_vga_fb           = g_screen_fb;             /* DGROUP 0x0430 */
 i16       g_mouse_active     = 1;                       /* DGROUP 0x0432 */
-void     *g_temp_buf_434     = NULL;                    /* DGROUP 0x0434 */
+void     *g_sparkle_save_buf     = NULL;                    /* DGROUP 0x0434 */
 u8        g_debug_flag       = 0;                       /* DGROUP 0x0438 */
 u8        g_paused           = 0;                       /* DGROUP 0x0439 */
 u8        g_anim_enabled     = 0;                       /* DGROUP 0x043a */
@@ -102,14 +102,14 @@ u8        g_season_idx       = 0;                       /* DGROUP 0x0744 */
 u8        g_row_scales[6]    = { 16, 12,  6,  4,  2,  1 };                 /* DGROUP 0x0745 */
 u8        g_mini_y_tbl[10]   = { 31, 28, 25, 22, 16, 12,  6,  4,  2,  1 }; /* DGROUP 0x074b */
 
-void     *g_snd_buf_1        = NULL;                    /* DGROUP 0x079e */
-void     *g_snd_buf_2        = NULL;                    /* DGROUP 0x07a2 */
+void     *g_dig_pcm_buf        = NULL;                    /* DGROUP 0x079e */
+void     *g_midi_xmi_buf        = NULL;                    /* DGROUP 0x07a2 */
 i8        g_midi_loop_track  = -1;                      /* DGROUP 0x07a6 */
 i8        g_dig_loop_track   = -1;                      /* DGROUP 0x07a7 */
 u8        g_dig_busy_lock    = 0;                       /* DGROUP 0x07a8 */
 u8        g_midi_busy_lock   = 0;                       /* DGROUP 0x07a9 */
-u8        g_snd_flag_1       = 0;                       /* DGROUP 0x07aa */
-u8        g_snd_flag_2       = 0;                       /* DGROUP 0x07ab */
+u8        g_sfx_enabled       = 0;                       /* DGROUP 0x07aa */
+u8        g_music_enabled       = 0;                       /* DGROUP 0x07ab */
 char      g_sound_active     = 0;                       /* DGROUP 0x07ac */
 char      g_dig_active       = 0;                       /* DGROUP 0x07ad */
 u32       g_ambient_tick     = 0;                       /* DGROUP 0x07ae */
@@ -117,19 +117,19 @@ u16       g_ambient_delay    = 0;                       /* DGROUP 0x07b2 */
 u8        g_last_dig_id      = 0;                       /* DGROUP 0x07b4 */
 u8        g_last_midi_id     = 0;                       /* DGROUP 0x07b5 */
 void     *g_dig_drv_raw      = NULL;                    /* DGROUP 0x07b6 */
-void     *g_buf2             = NULL;                    /* DGROUP 0x07ba */
+void     *g_digpak_drv_buf             = NULL;                    /* DGROUP 0x07ba */
 void     *g_cmidpak_raw      = NULL;                    /* DGROUP 0x07be */
-void     *g_buf1             = NULL;                    /* DGROUP 0x07c2 */
+void     *g_midpak_drv_buf             = NULL;                    /* DGROUP 0x07c2 */
 void     *g_midi_adv_raw     = NULL;                    /* DGROUP 0x07c6 */
 void     *g_midi_adv_aligned = NULL;                    /* DGROUP 0x07ca */
 void     *g_midpak_ad_buf    = NULL;                    /* DGROUP 0x07ce */
 u8        g_ent_step_flag    = 0;                       /* DGROUP 0x07e2 */
-void     *g_temp_buf_7e3     = NULL;                    /* DGROUP 0x07e3 */
-void     *g_temp_buf_7e7     = NULL;                    /* DGROUP 0x07e7 */
+void     *g_view_save_top     = NULL;                    /* DGROUP 0x07e3 */
+void     *g_view_save_bot     = NULL;                    /* DGROUP 0x07e7 */
 u8        g_entities_dirty   = 0;                       /* DGROUP 0x07eb */
 u8        g_ent_frame_skip   = 0;                       /* DGROUP 0x07f6 */
 u8        g_in_menu          = 0;                       /* DGROUP 0x0844 */
-u8        g_fx_suppress_845  = 0;                       /* DGROUP 0x0845 */
+u8        g_sun_anim_suppress  = 0;                       /* DGROUP 0x0845 */
 i8        g_bldg_filter_type = -1;                      /* DGROUP 0x0862 */
 i8        g_bldg_filter_reg  = -1;                      /* DGROUP 0x0863 */
 TileOrderRec g_default_stance = {                       /* DGROUP 0x086e */
@@ -144,7 +144,7 @@ u16       g_seg11_cur_idx    = 0;                       /* DGROUP 0x0883 */
 i8        g_dir_dx[4]        = {  0,  1,  0, -1 };      /* DGROUP 0x0885 */
 i8        g_dir_dy[4]        = { -1,  0,  1,  0 };      /* DGROUP 0x0889 */
 
-void     *g_temp_buf_1d05    = NULL;                    /* DGROUP 0x1d05 */
+void     *g_capitalize_buf    = NULL;                    /* DGROUP 0x1d05 */
 u8        g_card_mode        = 0;                       /* DGROUP 0x26a8 */
 u32       g_world_seed       = 0;                       /* DGROUP 0x26df */
 u8        g_allow_oom_null   = 0;                       /* DGROUP 0x2a4e */
@@ -212,7 +212,7 @@ int       g_dat_out_fd       = -1;                      /* DGROUP 0x90b4 */
 
 /* --- Uninitialized globals (originally DGROUP _BSS 0x8934..0x9499) --- */
 u32       g_build_last_tick;
-DatEntry *g_res_8938;
+DatEntry *g_res_mini_tri_bg;
 u8        g_nav_up[12];
 u8        g_nav_down[12];
 u8        g_nav_left[12];
@@ -241,28 +241,28 @@ u16       g_tile_def_count;
 i16       g_map_seed_x;
 i16       g_map_seed_y;
 u8        g_pal_hdr[8];
-DatEntry *g_res_89a9[9];
+DatEntry *g_res_hud_buttons[9];
 u8        g_party_flag_9b;
 u8        g_map_overlay_mode;
 void     *g_backdrop_sprite;
 void     *g_portrait_sprites[8];
 void     *g_bottom_bar_sprite;
-DatEntry *g_res_89f5[3];
+DatEntry *g_res_panel_bgs[3];
 void     *g_msg_box_sprite;
 i8       *g_map_elev;
 u16      *g_map_flags;
 u16      *g_map_objs;
-DatEntry *g_res_8a11;
+DatEntry *g_res_tri_corner;
 void     *g_font_4;
 void     *g_font_3;
 void     *g_font_2;
 void     *g_font;
-DatEntry *g_ui_strip_8a29[32];
-DatEntry *g_ui_strip_8aa9[24];
-DatEntry *g_ui_strip_8b09[23];
-DatEntry *g_ui_strip_8b65[4];
-DatEntry *g_ui_strip_8b75[4];
-DatEntry *g_res_8b85;
+DatEntry *g_res_csite_crane[32];
+DatEntry *g_res_csite_wide[24];
+DatEntry *g_res_csite_small[23];
+DatEntry *g_res_combat_stars[4];
+DatEntry *g_res_star_sparkle[4];
+DatEntry *g_res_talkwin_bg;
 i16       g_mouse_y;
 i16       g_mouse_x;
 u8       *g_cursor_sprites[4];
@@ -319,10 +319,10 @@ i16       g_view_2d_y;
 i16       g_view_2d_x;
 u16       g_focus_last_prio;
 u16       g_focus_max_prio;
-u8        g_bar_state_9016;
-DatEntry *g_res_9017;
-void     *g_ui_sprites_901b[6];
-void     *g_ui_sprites_9033[12];
+u8        g_bottom_bar_mode;
+DatEntry *g_res_powerbar_bg;
+void     *g_res_sun_anim_frames[6];
+void     *g_res_hourglass_frames[12];
 u16       g_path_fail_cnt;
 u16       g_path_req_cnt;
 u16       g_world_state_9067;
@@ -344,7 +344,7 @@ u8         g_difficulty;
 u8         g_world_id;
 void      *g_hud_frame_sprite;
 void      *g_hud_overlay_sprite;
-DatEntry  *g_res_90a8;
+DatEntry  *g_res_msg_frame_icon;
 u8         g_overview_unlocked;
 DatEntry  *g_demo_save_entry;
 u16        g_dat_count;
@@ -364,20 +364,20 @@ u8         g_world_flag_90e5;
 u8         g_temp_alloc_count;
 u8         g_has_xp_bldg;
 u8         g_view_build_cont[4];
-DatEntry  *g_ui_strip_90ee[5];
-DatEntry  *g_ui_strip_9102[8];
-DatEntry  *g_ui_strip_9122[7];
-DatEntry  *g_ui_strip_913e[7];
-DatEntry  *g_ui_strip_915a[17];
-DatEntry  *g_ui_strip_919e[14];
-u8         g_proj_active_91d6;
+DatEntry  *g_res_worker_dig[5];
+DatEntry  *g_res_worker_carry[8];
+DatEntry  *g_res_worker_climb[7];
+DatEntry  *g_res_worker_saw[7];
+DatEntry  *g_res_worker_hammer[17];
+DatEntry  *g_res_worker_walk[14];
+u8         g_scaffold_anim_active;
 i16        g_view_build_slots[4];
 u16        g_world_flag_91df;
 u16        g_world_state_91e2;
 u16        g_world_state_91e4;
 u16        g_world_state_91e6;
 void      *g_map_extra;
-DatEntry  *g_ui_strip_91ec[4];
+DatEntry  *g_res_spell_bolts[4];
 u8         g_dialog_cancelled;
 u8         g_world_flag_9210;
 char       g_orig_cwd[80];
@@ -385,8 +385,8 @@ u8         g_slot_frame[4];
 u8         g_anim_dirty;
 void     **g_anim_ptrs[3];
 void      *g_glyph_7f_sprite;
-DatEntry  *g_res_926c[7];
-DatEntry  *g_res_929c[3];
+DatEntry  *g_res_dialog_btns[7];
+DatEntry  *g_res_talkwin_parts[3];
 u16        g_world_arr_92bc[5];
 u16        g_world_state_92c6;
 u16        g_world_state_92c8;
@@ -394,9 +394,9 @@ u16        g_world_state_92ca;
 u8         g_world_state_92cc;
 u8         g_world_arr_92cd[2];
 DatEntry  *g_scene_sprites[31];
-DatEntry  *g_res_9358[5];
-DatEntry  *g_res_9374;
-DatEntry  *g_res_937c[3];
+DatEntry  *g_res_title_screens[5];
+DatEntry  *g_res_ssi_logo;
+DatEntry  *g_res_intro_assets[3];
 i16        g_click_y;
 i16        g_click_x;
 DatEntry  *g_help_entries[34];

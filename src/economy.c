@@ -131,7 +131,7 @@ i16 ovr22_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
     }
 
     if ((g_bldg_defs[bldg_id].flags & 0x80U) != 0) {
-        switch (ovr10_tile_slope_class(x, y)) {
+        switch (render3d_tile_slope_class(x, y)) {
         case 1:
             val = (u16)(val << 1);
             break;
@@ -668,7 +668,7 @@ void ovr22_economy_tick(void)
             owner = td->region_idx;
             max_roll = (owner == 0xFF || g_temp_allocs[owner]->side == 0) ? 150 : 1500;
             if (td->condition != 0) {
-                if ((int)ovr17_rand_range((u16)max_roll) <
+                if ((int)res_rand_range((u16)max_roll) <
                     (int)(100 - g_bldg_defs[td->bldg_id].durability)) {
                     bldg_id = td->bldg_id;
                     td->condition--;
@@ -708,7 +708,7 @@ void ovr22_economy_tick(void)
                 if (td->region_idx == (u8)i && g_bldg_defs[bldg_id].income < 0) {
                     if (reg->gold + (i32)g_bldg_defs[bldg_id].income < 0) {
                         if (is_enemy == 0 && td->condition != 0) {
-                            if ((u8)ovr17_rand_range(100) >= g_bldg_defs[bldg_id].durability) {
+                            if ((u8)res_rand_range(100) >= g_bldg_defs[bldg_id].durability) {
                                 if (td->condition != 0) {
                                     td->condition--;
                                 }
@@ -838,29 +838,29 @@ void ovr22_economy_tick(void)
         reg->arm_avail[1] = 0;
         reg->arm_avail[2] = 0;
 
-        if ((u8)ovr17_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
             reg->weap_avail[1] = (i16)reg->weap_prod[0];
         } else {
             reg->weap_avail[0] = (i16)reg->weap_prod[0];
         }
-        if ((u8)ovr17_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
             reg->weap_avail[2] = (i16)reg->weap_prod[1];
         } else {
             reg->weap_avail[1] = (i16)((u16)reg->weap_avail[1] + reg->weap_prod[1]);
         }
         reg->weap_avail[2] = (i16)((u16)reg->weap_avail[2] + reg->weap_prod[2]);
 
-        if ((u8)ovr17_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[1] = (i16)reg->arm_prod[0];
         } else {
             reg->arm_avail[0] = (i16)reg->arm_prod[0];
         }
-        if ((u8)ovr17_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[2] = (i16)reg->arm_prod[1];
         } else {
             reg->arm_avail[1] = (i16)((u16)reg->arm_avail[1] + reg->arm_prod[1]);
         }
-        if ((u8)ovr17_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[3] = (i16)reg->arm_prod[2];
         } else {
             reg->arm_avail[2] = (i16)((u16)reg->arm_avail[2] + reg->arm_prod[2]);
@@ -917,12 +917,12 @@ void ovr22_economy_tick(void)
             if (td->mine_timer == 0) {
                 u8 mine_owner = td->region_idx;
                 if (mine_owner != 0xFF && g_temp_allocs[mine_owner]->side == 0) {
-                    ovr11_play_music(0x51, 0);
-                    ovr02_show_msg_vga(
-                        ovr17_fmt_temp("Mine exhausted at (%d, %d).",
+                    audio_play_music(0x51, 0);
+                    msg_show_vga(
+                        res_fmt_temp("Mine exhausted at (%d, %d).",
                             (int)ovr24_tile_to_map_x(td->x),
                             (int)td->y));
-                    ovr02_wait_ticks((u32)g_msg_delay * 2U + 0x24U);
+                    wait_ticks((u32)g_msg_delay * 2U + 0x24U);
                 }
                 ovr22_demolish_obj((int)j, &redraw_mini, mine_owner);
             }
@@ -935,7 +935,7 @@ void ovr22_economy_tick(void)
     }
 
     /* Mark tiles that have custom stance records */
-    ovr00_fn_0a67(g_map_flags, 0, 0, 0x93, 0x3B, 0xFFF7U);
+    gfx_map_flags_and_rect(g_map_flags, 0, 0, 0x93, 0x3B, 0xFFF7U);
     for (i = 0; i < g_seg11_count; i++) {
         MAP_FLAGS_AT(g_seg11_items[i].x, g_seg11_items[i].y) |= 8U;
     }
@@ -996,7 +996,7 @@ void ovr22_economy_tick(void)
                     pct_train = 0x21;
                     pct_build = 0x22;
                 }
-                roll = (u8)ovr17_rand_range(100);
+                roll = (u8)res_rand_range(100);
                 if (roll < pct_recruit) {
                     do_recruit = 1;
                 } else if ((u16)roll < (u16)((u16)pct_train + (u16)pct_recruit)) {
@@ -1008,10 +1008,10 @@ void ovr22_economy_tick(void)
 
             if (do_build && !ovr23_advance_build_at(u->x, u->y, is_enemy)) {
                 if (pct_train == 0 && pct_recruit == 0) {
-                    if (ovr17_rand_range(2) == 0) do_recruit = 1;
+                    if (res_rand_range(2) == 0) do_recruit = 1;
                     else do_train = 1;
                 } else {
-                    if ((u8)ovr17_rand_range((u16)((int)pct_train + (int)pct_recruit)) < pct_recruit) {
+                    if ((u8)res_rand_range((u16)((int)pct_train + (int)pct_recruit)) < pct_recruit) {
                         do_recruit = 1;
                     } else {
                         do_train = 1;
@@ -1084,8 +1084,8 @@ void ovr22_economy_tick(void)
             u = &g_units[j];
             if (u->count == 0) {
                 if (g_unit_defs[u->unit_type].side == 0) {
-                    ovr02_show_msg_modal(
-                        ovr17_fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
+                    msg_show_modal(
+                        res_fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
                             g_unit_defs[u->unit_type].name,
                             (int)ovr24_tile_to_map_x(u->x),
                             (int)u->y),
@@ -1097,7 +1097,7 @@ void ovr22_economy_tick(void)
     }
 
     if (redraw_mini != 0) {
-        ovr10_redraw_minimap();
+        render3d_redraw_minimap();
     }
 }
 
@@ -1201,8 +1201,8 @@ static u8 ovr22_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2)
     if (is_monster != 0) {
         return 1;
     }
-    sx = (int)ovr07_sign((i16)(x2 - x1));
-    sy = (int)ovr07_sign((i16)(y2 - y1));
+    sx = (int)geom_sign_i16((i16)(x2 - x1));
+    sy = (int)geom_sign_i16((i16)(y2 - y1));
     if (sx == 0 && sy == 0) {
         return 1;
     }
@@ -1357,35 +1357,35 @@ static u16 ovr22_pick_ai_bldg(u8 reg_idx, int x, int y)
 
     b = ovr22_find_monster_upgrade(x, y);
     if ((g_bldg_defs[b].flags & 2U) != 0) {
-        if (ovr17_rand_range(0x14) == 0) return 0x72;
-        if (ovr17_rand_range(4) == 0) return 0x71;
+        if (res_rand_range(0x14) == 0) return 0x72;
+        if (res_rand_range(4) == 0) return 0x71;
         return 0x70;
     }
-    if (ovr17_rand_range(2) == 0 && (g_bldg_defs[b].flags & 0x20U) != 0) {
+    if (res_rand_range(2) == 0 && (g_bldg_defs[b].flags & 0x20U) != 0) {
         if (g_bldg_defs[b].tier == 0) {
             b = (u16)(b + 6U);
         }
         return b;
     }
-    if (ovr17_rand_range(8) == 0 ||
-        (ovr17_rand_range(3) == 0 && reg->food_prod < reg->population)) {
-        return (u16)(ovr17_rand_range(3) + 1U);
+    if (res_rand_range(8) == 0 ||
+        (res_rand_range(3) == 0 && reg->food_prod < reg->population)) {
+        return (u16)(res_rand_range(3) + 1U);
     }
-    if (ovr17_rand_range(0x0C) == 0) {
-        b = (u16)(ovr17_rand_range(3) + 0x2BU);
+    if (res_rand_range(0x0C) == 0) {
+        b = (u16)(res_rand_range(3) + 0x2BU);
         if (reg->gold >= (i32)g_bldg_defs[b].cost) {
             return b;
         }
     }
-    if (ovr17_rand_range(0x0C) == 0) {
-        b = (u16)(ovr17_rand_range(3) + 0xECU);
+    if (res_rand_range(0x0C) == 0) {
+        b = (u16)(res_rand_range(3) + 0xECU);
         if (reg->gold >= (i32)g_bldg_defs[b].cost) {
             return b;
         }
     }
     {
         u8 base = g_unit_defs[reg->unit_type].lair_bldg_base;
-        b = (u16)((u16)base + ovr17_rand_range(3));
+        b = (u16)((u16)base + res_rand_range(3));
         if (reg->gold < (i32)g_bldg_defs[b].cost) {
             return (u16)base;
         }
@@ -1402,8 +1402,8 @@ void ovr22_expand_border(u8 reg_idx, u8 *flag_ptr)
     u16 b;
 
     if (reg->border_bldgs != 0 &&
-        ovr17_rand_range(100) < ((u16)reg->border_bldgs * 100U) / ((u16)reg->border_bldgs + 1U)) {
-        pick = (u8)ovr17_rand_range(reg->border_bldgs);
+        res_rand_range(100) < ((u16)reg->border_bldgs * 100U) / ((u16)reg->border_bldgs + 1U)) {
+        pick = (u8)res_rand_range(reg->border_bldgs);
         seen = 0;
         for (out_idx = 0; out_idx < (u8)g_world_state_92c6; out_idx++) {
             u16 obj = g_world_arr_92bc[out_idx];
@@ -1470,7 +1470,7 @@ void ovr22_season_tick(void)
     for (i = 0; i < (int)g_temp_alloc_count; i++) {
         reg = g_temp_allocs[i];
         if (reg->is_active != 0 &&
-            (u8)ovr17_rand_range(g_unit_defs[reg->unit_type].spawn_chance) < reg->abilities[5] &&
+            (u8)res_rand_range(g_unit_defs[reg->unit_type].spawn_chance) < reg->abilities[5] &&
             (reg->side != 0 || reg->housing >= reg->population)) {
             if (g_unit_count < 540U) {
                 ovr22_expand_border((u8)i, &redraw_mini);
@@ -1478,10 +1478,10 @@ void ovr22_season_tick(void)
                 if (reg->total_units < 35U) {
                     ovr22_expand_border((u8)i, &redraw_mini);
                 } else if (reg->total_units < 75U) {
-                    if (ovr17_rand_range(8) == 0) {
+                    if (res_rand_range(8) == 0) {
                         ovr22_expand_border((u8)i, &redraw_mini);
                     }
-                } else if (ovr17_rand_range(16) == 0) {
+                } else if (res_rand_range(16) == 0) {
                     ovr22_expand_border((u8)i, &redraw_mini);
                 }
             } else if ((i16)reg->home_units == 0) {
@@ -1489,19 +1489,19 @@ void ovr22_season_tick(void)
             } else if (reg->total_units < 25U) {
                 ovr22_expand_border((u8)i, &redraw_mini);
             } else if (reg->total_units < 50U) {
-                if (ovr17_rand_range(8) == 0) {
+                if (res_rand_range(8) == 0) {
                     ovr22_expand_border((u8)i, &redraw_mini);
                 }
-            } else if (ovr17_rand_range(16) == 0) {
+            } else if (res_rand_range(16) == 0) {
                 ovr22_expand_border((u8)i, &redraw_mini);
             }
         }
     }
 
     if (redraw_mini == 0) {
-        ovr10_refresh_2d_views();
+        render3d_refresh_2d_views();
     } else {
-        ovr10_redraw_minimap();
+        render3d_redraw_minimap();
     }
 }
 

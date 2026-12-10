@@ -10,7 +10,7 @@ and verifies 5 complete scenarios:
   3. Toggle 2D overhead map (100.00% match), scroll N/E/S/W (scrolled 100.00% match),
      open F5-F8 info tabs, exercise Party 1 RECRUIT/TRAIN/BUILD UI & priority bar,
      and sweep mouse over viewport/minimap/compass rose (zero cursor corruption)
-  4. SAVE.000 -> Save SAVE.001 (ovr19_auto_save) -> Reload SAVE.001 round-trip
+  4. SAVE.000 -> Save SAVE.001 (save_write_slot) -> Reload SAVE.001 round-trip
      (exact file size, 40-byte header/trailer magic, byte-exact map/unit/queue/full file,
      and 100.00% pixel/palette match after reload)
   5. New Game procedural world generation (rng_seed + ovr09_new_game_world) and
@@ -151,7 +151,7 @@ def rect_diff_count(fb_a: bytes, fb_b: bytes, x1: int, y1: int, x2: int, y2: int
 
 
 def parse_save_sections(blob: bytes) -> dict[str, bytes | int]:
-    """Parse Stronghold v1.0 SAVE.xxx binary format matching ovr19_load_from_fd()."""
+    """Parse Stronghold v1.0 SAVE.xxx binary format matching save_load_from_fd()."""
     pos = 0
 
     def take(n: int) -> bytes:
@@ -362,7 +362,7 @@ def test_scenarios_1_2_3() -> None:
 
 
 def test_scenario_4_save_roundtrip() -> None:
-    print("\n=== Scenario 4: SAVE.000 -> Save SAVE.001 (ovr19_auto_save) -> Reload Round-Trip ===")
+    print("\n=== Scenario 4: SAVE.000 -> Save SAVE.001 (save_write_slot) -> Reload Round-Trip ===")
     stage_dir, dump_dir = stage_workdir(STAGE_ROOT / "s4")
 
     script = """
@@ -379,14 +379,14 @@ def test_scenario_4_save_roundtrip() -> None:
     wait 4
     key enter
     wait 6
-    # Slot 1 -> name "e2etest" -> ovr19_auto_save(1)
+    # Slot 1 -> name "e2etest" -> save_write_slot(1)
     key enter
     wait 6
     type e2etest
     wait 4
     key enter
     wait 20
-    # Main Menu: item 3 = Load Game -> Slot 1 -> ovr19_load_save(1)
+    # Main Menu: item 3 = Load Game -> Slot 1 -> save_load_slot(1)
     key down
     wait 4
     key down
@@ -413,7 +413,7 @@ def test_scenario_4_save_roundtrip() -> None:
         p for p in (stage_dir / "STRONG.SAV").iterdir() if p.name.lower() == "save.001"
     ]
     if not sav1_candidates:
-        raise AssertionError("SAVE.001 was not created by ovr19_auto_save(1)")
+        raise AssertionError("SAVE.001 was not created by save_write_slot(1)")
     sav1_path = sav1_candidates[0]
 
     orig_bytes = orig_path.read_bytes()

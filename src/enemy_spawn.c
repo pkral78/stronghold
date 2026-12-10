@@ -39,19 +39,19 @@ void ovr30_spawn_enemy_wave(u8 flags)
 
     if (g_world_flag_9210 == 1) {
         n = (u8)(g_anim_counts[3 + g_difficulty] +
-                 (u8)ovr17_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
+                 (u8)res_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
         while (n--) {
             ovr30_create_lord(ovr30_pick_monster_type(0), 1, 1, 25);
         }
 
         n = (u8)(g_anim_counts[11 + g_difficulty] +
-                 (u8)ovr17_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
+                 (u8)res_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
         while (n--) {
             ovr30_create_lord(ovr30_pick_monster_type(1), 1, 1, 25);
         }
 
         n = (u8)(g_anim_counts[19 + g_difficulty] +
-                 (u8)ovr17_rand_range((i16)(g_anim_counts[23 + g_difficulty] + 1)));
+                 (u8)res_rand_range((i16)(g_anim_counts[23 + g_difficulty] + 1)));
         while (n--) {
             ovr30_create_lord(ovr30_pick_monster_type(2), 1, 1, 0);
         }
@@ -64,18 +64,18 @@ void ovr30_spawn_enemy_wave(u8 flags)
             ovr30_create_lord(ovr30_pick_monster_type(4), 1, 1, 0);
         }
         if (flags & 1U) {
-            ovr02_show_msg_modal("All enemies destroyed.", g_screen_fb);
-            ovr02_wait_ticks((u32)g_msg_delay * 2UL + 54UL);
+            msg_show_modal("All enemies destroyed.", g_screen_fb);
+            wait_ticks((u32)g_msg_delay * 2UL + 54UL);
         }
-        ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg, "Next wave of enemies appear."),
+        msg_show_modal(
+            res_sprintf(msg, "Next wave of enemies appear."),
             g_screen_fb
         );
-        ovr02_wait_ticks((u32)g_msg_delay * 2UL + 54UL);
+        wait_ticks((u32)g_msg_delay * 2UL + 54UL);
     }
 
     if ((flags & 2U) == 0) {
-        ovr10_refresh_2d_views();
+        render3d_refresh_2d_views();
     }
 }
 
@@ -101,7 +101,7 @@ u8 ovr30_pick_monster_type(u8 tier)
 
     for (;;) {
         do {
-            m = (u8)ovr17_rand_range(42);
+            m = (u8)res_rand_range(42);
         } while (m == 0x29U);
 
         if (g_unit_defs[m].side != 0 &&
@@ -143,9 +143,9 @@ u8 ovr30_init_enemy_region(u8 monster_id, i16 x, i16 y)
             fatal_error(0x21);
         }
         if (!g_suppress_msgs) {
-            ovr11_purge_sound(1);
+            audio_purge(1);
         }
-        reg = (Region *)ovr17_alloc((u32)sizeof(Region));
+        reg = (Region *)res_alloc((u32)sizeof(Region));
         slot = g_temp_alloc_count;
         g_temp_allocs[g_temp_alloc_count++] = reg;
     }
@@ -158,7 +158,7 @@ u8 ovr30_init_enemy_region(u8 monster_id, i16 x, i16 y)
     reg->unit_type = monster_id;
     reg->char_class = -1;
     reg->level = 3;
-    reg->gender = (u8)ovr17_rand_range(1);
+    reg->gender = (u8)res_rand_range(1);
     ovr21_roll_lord_stats(reg);
 
     if ((i8)g_unit_defs[monster_id].monster_tier != -1) {
@@ -215,19 +215,19 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
             hi = (i16)(g_spawn_y + tries * 8);
             if (lo < 8) lo = 8;
             if (hi > 0x8C) hi = 0x8C;
-            x = (i16)(((i16)ovr17_rand_range((i16)(hi - lo + 1)) + lo) & ~3);
+            x = (i16)(((i16)res_rand_range((i16)(hi - lo + 1)) + lo) & ~3);
 
             lo = (i16)(g_spawn_x - tries * 4);
             hi = (i16)(g_spawn_x + tries * 4);
             if (lo < 8) lo = 8;
             if (hi > 0x34) hi = 0x34;
-            y = (i16)((i16)ovr17_rand_range((i16)(hi - lo + 1)) + lo);
+            y = (i16)((i16)res_rand_range((i16)(hi - lo + 1)) + lo);
         } else {
             retry = 0;
             do {
                 overlap = 0;
-                x = (i16)(((i16)ovr17_rand_range(0x8C) + 4) & ~3);
-                y = (i16)ovr17_rand_range(0x3A);
+                x = (i16)(((i16)res_rand_range(0x8C) + 4) & ~3);
+                y = (i16)res_rand_range(0x3A);
                 for (i = 0; i < (i16)g_temp_alloc_count; i++) {
                     reg = g_temp_allocs[i];
                     if (reg->is_active != 0 && reg->side != 0 &&
@@ -248,8 +248,8 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
             } while (overlap && retry < 100);
         }
 
-        if (ovr10_tile_flat((i16)(x - 1), y) &&
-            ovr10_tile_flat(x, y) &&
+        if (render3d_tile_flat((i16)(x - 1), y) &&
+            render3d_tile_flat(x, y) &&
             !ovr18_tile_occupied(x, y)) {
             reg_idx = ovr30_init_enemy_region(unit_id, x, y);
             reg = g_temp_allocs[reg_idx];
@@ -286,7 +286,7 @@ u8 ovr30_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
             count--;
             g_spawn_x = y;
             g_spawn_y = x;
-            mode = ((u8)ovr17_rand_range(100) < scatter_pct) ? 1 : 0;
+            mode = ((u8)res_rand_range(100) < scatter_pct) ? 1 : 0;
             tries = 0;
         } else {
             tries++;
@@ -308,9 +308,9 @@ void ovr30_debug_spawn(i16 x, i16 y)
 
     for (dx = -12; dx <= 12; dx++) {
         for (dy = -8; dy <= 8; dy++) {
-            if (ovr17_rand_range(2) == 0 &&
+            if (res_rand_range(2) == 0 &&
                 ovr45_is_clear_land((i16)(x + dx), (i16)(y + dy))) {
-                g_map_objs[(i32)(x + dx) * 60 + (y + dy)] = (u16)(ovr17_rand_range(9) + 0xEFU);
+                g_map_objs[(i32)(x + dx) * 60 + (y + dy)] = (u16)(res_rand_range(9) + 0xEFU);
             }
         }
     }

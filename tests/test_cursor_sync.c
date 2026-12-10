@@ -19,51 +19,51 @@ void fatal_error(int err)
     s_fatal_count++;
 }
 
-void ovr11_poll_sound(void) {}
+void audio_poll(void) {}
 u8   ovr01_can_toggle_view(void) { return 0; }
-u16  ovr02_draw_line(char *text, void *font, i16 max_x, u8 color)
+u16  font_draw_line(char *text, void *font, i16 max_x, u8 color)
 {
     (void)text; (void)font; (void)max_x; (void)color;
     return 0;
 }
-void ovr06_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
+void sprite_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
 {
     (void)sprite; (void)x; (void)y; (void)clip; (void)scale; (void)flip;
 }
-void ovr06_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip, u8 color, u8 thresh, u8 seed)
+void sprite_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip, u8 color, u8 thresh, u8 seed)
 {
     (void)sprite; (void)x; (void)y; (void)clip; (void)scale; (void)flip;
     (void)color; (void)thresh; (void)seed;
 }
-void ovr06_blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
+void sprite_blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
 {
     (void)sprite; (void)x; (void)y1; (void)s1; (void)y2; (void)s2; (void)clip;
 }
-void ovr06_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1, i16 x2, i16 y2, u8 s2, RectBuf *clip, char flip)
+void sprite_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1, i16 x2, i16 y2, u8 s2, RectBuf *clip, char flip)
 {
     (void)sprite; (void)x1; (void)y1; (void)s1; (void)x2; (void)y2; (void)s2; (void)clip; (void)flip;
 }
-void ovr06_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1, i16 x2, i16 y2, u8 s2, RectBuf *clip, u8 ratio)
+void sprite_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1, i16 x2, i16 y2, u8 s2, RectBuf *clip, u8 ratio)
 {
     (void)spr1; (void)spr2; (void)x1; (void)y1; (void)s1; (void)x2; (void)y2; (void)s2; (void)clip; (void)ratio;
 }
-void ovr07_fill_triangle(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u16 color, RectBuf *clip)
+void geom_fill_triangle(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u16 color, RectBuf *clip)
 {
     (void)x1; (void)y1; (void)x2; (void)y2; (void)x3; (void)y3; (void)color; (void)clip;
 }
-void ovr07_draw_line(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, RectBuf *clip)
+void geom_draw_line(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, RectBuf *clip)
 {
     (void)x1; (void)y1; (void)x2; (void)y2; (void)color; (void)clip;
 }
 void ovr12_draw_entities(void) {}
-void ovr13_draw_minimap_2d(void) {}
-void ovr13_draw_overview_map(void) {}
+void minimap_draw_2d(void) {}
+void render2d_draw_overview_map(void) {}
 void ovr14_refresh_bottom_bar(void) {}
 void ovr15_block_ent_col(u16 col2) { (void)col2; }
 void ovr15_clear_entities(void) {}
-void *ovr17_alloc(u32 size) { (void)size; return g_scratch_fb; }
-void ovr17_free(void *ptr) { (void)ptr; }
-char *ovr17_vsprintf_ret(char *dst, const char *fmt, ...) { (void)fmt; dst[0] = '\0'; return dst; }
+void *res_alloc(u32 size) { (void)size; return g_scratch_fb; }
+void res_free(void *ptr) { (void)ptr; }
+char *res_sprintf(char *dst, const char *fmt, ...) { (void)fmt; dst[0] = '\0'; return dst; }
 void ovr23_refresh_build_sprites(void) {}
 i16  ovr24_tile_to_map_x(i16 x) { return x; }
 
@@ -154,13 +154,13 @@ static void test_move_and_hide_restore(void)
     assert(g_screen_fb[86 * SCREEN_W + 120] == 0xFB);
 
     /* Step 3: Hide cursor over full screen -> entire framebuffer matches clean background */
-    ovr08_hide_cursor(&g_screen_rect);
+    cursor_hide(&g_screen_rect);
     assert(g_cursor_drawn == 0);
     assert(g_cursor_busy == 1);
     assert(memcmp(g_screen_fb, s_expected_bg, sizeof(g_screen_fb)) == 0);
 
     /* Step 4: Show cursor on screen again -> drawn back at (120, 86) */
-    ovr08_show_cursor(&g_screen_rect);
+    cursor_show(&g_screen_rect);
     assert(g_cursor_drawn == 1);
     assert(g_cursor_busy == 0);
     assert(g_screen_fb[86 * SCREEN_W + 120] == 0xFB);
@@ -187,11 +187,11 @@ static void test_offscreen_copy_rect_sync(void)
      * hide(offscreen no-op) -> show(patch save_under + composite cursor into scratch)
      * -> copy_rect(scratch -> screen) -> flush_cursor
      */
-    ovr08_hide_cursor(&g_view_rect);
+    cursor_hide(&g_view_rect);
     assert(g_cursor_drawn == 1);
-    ovr08_show_cursor(&g_view_rect);
-    ovr10_copy_rect(&g_view_rect);
-    ovr08_flush_cursor();
+    cursor_show(&g_view_rect);
+    render3d_copy_rect(&g_view_rect);
+    cursor_flush();
     g_view_rect.fb = g_screen_fb;
 
     /* Update our expected clean background for g_view_rect */
@@ -207,7 +207,7 @@ static void test_offscreen_copy_rect_sync(void)
     /* Move cursor out of g_view_rect; old (120, 86) area must restore NEW background, not old! */
     mouse_isr_update(20, 10, 0);
     assert(g_mouse_x == 10 && g_mouse_y == 10);
-    ovr08_hide_cursor(&g_screen_rect);
+    cursor_hide(&g_screen_rect);
     assert(memcmp(g_screen_fb, s_expected_bg, sizeof(g_screen_fb)) == 0);
 }
 
@@ -221,7 +221,7 @@ static void test_poll_mouse_and_bottom_right_clip(void)
 
     /* Synchronous polling via plat_host_set_mouse updates cursor directly */
     plat_host_set_mouse(150, 90, 1);
-    btn = ovr08_poll_mouse(&mx, &my);
+    btn = cursor_poll(&mx, &my);
     assert(btn == 1);
     assert(mx == 150 && my == 90);
     assert(g_mouse_x == 150 && g_mouse_y == 90);
@@ -230,14 +230,14 @@ static void test_poll_mouse_and_bottom_right_clip(void)
 
     /* Bottom-right corner clipping (y >= 103 exercises y*320 > 32767, w < 17, h < 17) */
     plat_host_set_mouse(315, 195, 2);
-    btn = ovr08_poll_mouse(&mx, &my);
+    btn = cursor_poll(&mx, &my);
     assert(btn == 0);
     assert(g_wait_aborted == 1);
     assert(mx == 315 && my == 195);
     assert(g_cursor_drawn == 1);
 
     /* Hide cursor -> clean background restored with zero OOB/corruption */
-    ovr08_hide_cursor(&g_screen_rect);
+    cursor_hide(&g_screen_rect);
     assert(memcmp(g_screen_fb, s_expected_bg, sizeof(g_screen_fb)) == 0);
     assert(s_fatal_count == 0);
 }
