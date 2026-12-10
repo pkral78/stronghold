@@ -234,12 +234,14 @@ start:
     ; Seed 0x12345678UL (little-endian: 0x78, 0x56, 0x34, 0x12)
     push word 0x1234
     push word 0x5678
-    call far_rng_seed_wrap
+    push cs
+    call _rng_seed
     add sp, 4
 
     xor si, si
 .gen:
-    call far_rng_next_wrap
+    push cs
+    call _rng_next_byte
     mov [out_buf + si], al
     inc si
     cmp si, 256
@@ -263,16 +265,6 @@ start:
 .fail:
     mov ax, 0x4C01
     int 0x21
-
-far_rng_seed_wrap:
-    push cs
-    call _rng_seed
-    ret
-
-far_rng_next_wrap:
-    push cs
-    call _rng_next_byte
-    ret
 
 rng_state:
     times 6 db 0
