@@ -1,55 +1,60 @@
+/*
+ * OVR_50: In-game help / manual viewer
+ */
 #include <string.h>
 #include "globals.h"
 
-void far ovr50_print_help(char *text)
+void ovr50_print_help(char *text)
 {
-    word n;
+    u16 n;
 
+    g_vga_fb = g_screen_fb;
     g_text_x = 19;
     g_text_y = 12;
-    while (g_text_y + 9 <= 199) {
+    while (g_text_y + 9U <= 199U) {
         n = ovr02_draw_line(text, g_font, 215, 237);
-        if (strlen(text) <= n) {
+        if (strlen(text) <= (size_t)n) {
             break;
         }
         text += n;
         g_text_x = 19;
-        g_text_y += 11;
+        g_text_y = (u16)(g_text_y + 11U);
     }
+    plat_video_present();
 }
 
-void far ovr50_show_page(byte page)
+void ovr50_show_page(u8 page)
 {
     char *text;
-    void far *raw;
-    int len;
+    void *raw;
+    u32 len;
 
     raw = ovr17_load_res(g_help_entries[page]);
     len = g_help_entries[page]->size;
     text = (char *)raw;
-    if (len) {
-        text[len - 1] = 0;
+    if (len != 0U) {
+        text[len - 1U] = '\0';
         ovr50_print_help(text);
     }
 }
 
-void far ovr50_help_menu(void)
+void ovr50_help_menu(void)
 {
-    byte choice;
-    byte done;
-    byte page;
-    char *items[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    u8 choice;
+    u8 done;
+    u8 page;
+    char *items[9] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 
     page = 0;
     do {
         ovr21_enter_card_mode();
         ovr50_show_page(page);
         choice = ovr28_run_menu(items, 9, NULL, 0);
-        if (choice == 9 || !choice) {
+        if (choice == 9 || choice == 0) {
             done = 1;
         } else {
             done = 0;
-            page = choice - 1;
+            page = (u8)(choice - 1);
         }
     } while (!done);
 }

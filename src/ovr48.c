@@ -8,9 +8,9 @@
 #include "globals.h"
 
 /* 0x0000: Pack or bind the 34 in-game help/report text files */
-void far ovr48_load_help_texts(char pack_mode)
+void ovr48_load_help_texts(char pack_mode)
 {
-    byte i;
+    u8 i;
     char *names[34] = {
         "help0.txt", "help1.txt", "help2.txt", "help3.txt", "help4.txt", "help5.txt",
         "help6.txt", "help7.txt", "text1.txt", "text2.txt", "text3.txt", "text4.txt",
@@ -30,12 +30,12 @@ void far ovr48_load_help_texts(char pack_mode)
 }
 
 /* 0x0086: Pack or bind remaining buildings, UI strips, skies, sounds, anims & scenes */
-void far ovr48_load_assets(char pack_mode)
+void ovr48_load_assets(char pack_mode)
 {
-    byte far *p;
-    LbmImage far *lbm;
-    int i;
-    int row;
+    u8 *p = NULL;
+    LbmImage *lbm = NULL;
+    i16 i;
+    i16 row;
 
     row = 0xda;
     if (pack_mode) {
@@ -712,9 +712,9 @@ void far ovr48_load_assets(char pack_mode)
 }
 
 /* 0x3e84: Slice and pack 9 anchored center-column tiles (rows +8..+0) from 2 LBMs */
-void far ovr48_pack_bldg_col1(int base_row, int lbm1, int lbm2)
+void ovr48_pack_bldg_col1(i16 base_row, i16 lbm1, i16 lbm2)
 {
-    LbmImage far *lbm;
+    LbmImage *lbm;
 
     lbm = ovr20_load_sprite_lbm(lbm1);
     g_bldg_sprites_a[base_row + 8][1] = ovr20_pack_typed(ovr06_capture_anchored(lbm->pixels, 0, 130, 99, 194, 26, -1));
@@ -742,7 +742,7 @@ void far ovr48_pack_bldg_col1(int base_row, int lbm1, int lbm2)
 }
 
 /* 0x43f1: Bind 18 sequential DatEntry slots into center-column building rows +8..+0 */
-void far ovr48_load_bldg_col1(int base_row)
+void ovr48_load_bldg_col1(i16 base_row)
 {
     g_bldg_sprites_a[base_row + 8][1] = ovr44_next_dat_entry();
     g_bldg_sprites_a[base_row + 7][1] = ovr44_next_dat_entry();

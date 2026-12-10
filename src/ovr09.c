@@ -204,11 +204,12 @@ void ovr09_init(void)
     if (strcmp(g_argv1, "grab") == 0) {
         g_anim_enabled = 1;
         ovr44_init_dat(1);
+        ovr17_init_files();
     } else {
+        ovr17_init_files();
         ovr44_init_dat(0);
     }
 
-    ovr17_init_files();
     g_dat_fd = ovr17_open_file(0);
     ovr11_init_digpak();
     ovr11_init_midpak();

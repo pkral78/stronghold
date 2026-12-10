@@ -1,114 +1,122 @@
 /*
  * OVR_25: AI strategic commander, raid dispatch, dispersion & war declarations
- * Original segment: 5905:0000..1be8 (7,145 bytes, 15 functions)
  */
 #include <stdlib.h>
 #include "strong.h"
 #include "globals.h"
 
-#define UNIT_STRIDE  55
-#define UNIT_PTR(i)  ((byte far *)g_units + (word)(i) * UNIT_STRIDE)
-#define REG_PTR(i)   ((byte far *)g_temp_allocs[(i)])
+#define UNIT_STRIDE  55U
+#define UNIT_PTR(i)  ((u8 *)g_units + (u32)(u16)(i) * UNIT_STRIDE)
+#define REG_PTR(i)   ((u8 *)g_temp_allocs[(i)])
 
-/* -------------------------------------------------------------------------
- * ovr25_find_raid_unit @ 5905:0000 (thunk 07)
- * Finds a region unit not currently stationed at home that can be sent to (tx, ty).
- * ------------------------------------------------------------------------- */
-int far ovr25_find_raid_unit(byte reg_idx, int hx, int hy, int tx, int ty)
+static u16 read_u16_le(const u8 *p)
 {
-    int tx_m = ovr24_tile_to_map_x(tx);
-    int hx_m = ovr24_tile_to_map_x(hx);
-    word i;
-    byte far *u;
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
+
+static i16 read_i16_le(const u8 *p)
+{
+    return (i16)read_u16_le(p);
+}
+
+static void write_u16_le(u8 *p, u16 v)
+{
+    p[0] = (u8)(v & 0xFFU);
+    p[1] = (u8)(v >> 8);
+}
+
+static void write_i16_le(u8 *p, i16 v)
+{
+    write_u16_le(p, (u16)v);
+}
+
+/* Finds a region unit not currently stationed at home that can be sent to (tx, ty). */
+i16 ovr25_find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty)
+{
+    i16 tx_m = ovr24_tile_to_map_x(tx);
+    i16 hx_m = ovr24_tile_to_map_x(hx);
+    u16 i;
+    u8 *u;
 
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
-        if (u[0x1A] == reg_idx && (u[0x33] & 2) == 0) {
-            int ux_m = ovr24_tile_to_map_x(*(int far *)(u + 0x00));
-            if ((ux_m == hx_m && *(int far *)(u + 0x02) == hy) ||
-                (ovr24_tile_to_map_x(*(int far *)(u + 0x08)) != tx_m ||
-                 *(int far *)(u + 0x0A) != ty)) {
-                return (int)i;
+        if (u[0x1A] == reg_idx && (u[0x33] & 2U) == 0) {
+            i16 ux_m = ovr24_tile_to_map_x(read_i16_le(u + 0x00));
+            if ((ux_m == hx_m && read_i16_le(u + 0x02) == hy) ||
+                (ovr24_tile_to_map_x(read_i16_le(u + 0x08)) != tx_m ||
+                 read_i16_le(u + 0x0A) != ty)) {
+                return (i16)i;
             }
         }
     }
     return -1;
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_dispatch_raid @ 5905:00ff (thunk 08)
- * Marks units already heading to (tx, ty) as busy and dispatches up to count more.
- * ------------------------------------------------------------------------- */
-int far ovr25_dispatch_raid(byte reg_idx, byte count, int tx, int ty, int hx, int hy)
+/* Marks units already heading to (tx, ty) as busy and dispatches up to count more. */
+i16 ovr25_dispatch_raid(u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 hy)
 {
-    word i;
-    int sent;
-    int idx;
-    byte far *u;
+    u16 i;
+    i16 sent;
+    i16 idx;
+    u8 *u;
 
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
         if (u[0x1A] == reg_idx) {
-            if ((ovr24_tile_to_map_x(*(int far *)(u + 0x00)) == ovr24_tile_to_map_x(tx) &&
-                 *(int far *)(u + 0x02) == ty) ||
-                (ovr24_tile_to_map_x(*(int far *)(u + 0x08)) == ovr24_tile_to_map_x(tx) &&
-                 *(int far *)(u + 0x0A) == ty)) {
-                u[0x33] |= 8;
+            if ((ovr24_tile_to_map_x(read_i16_le(u + 0x00)) == ovr24_tile_to_map_x(tx) &&
+                 read_i16_le(u + 0x02) == ty) ||
+                (ovr24_tile_to_map_x(read_i16_le(u + 0x08)) == ovr24_tile_to_map_x(tx) &&
+                 read_i16_le(u + 0x0A) == ty)) {
+                u[0x33] |= 8U;
             }
         }
     }
 
     if (count != 0) {
         sent = 0;
-        while (sent < (int)count &&
+        while (sent < (i16)count &&
                (idx = ovr25_find_raid_unit(reg_idx, hx, hy, tx, ty)) >= 0) {
             u = UNIT_PTR(idx);
             u[0x30] = 0;
-            *(int far *)(u + 0x08) = tx;
-            *(int far *)(u + 0x0A) = ty;
-            u[0x33] |= 8;
+            write_i16_le(u + 0x08, tx);
+            write_i16_le(u + 0x0A, ty);
+            u[0x33] |= 8U;
             sent++;
         }
     }
     return -1;
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_find_nearest_unit @ 5905:028d (thunk 09)
- * Finds the nearest eligible unit belonging to reg_idx to (tx, ty).
- * ------------------------------------------------------------------------- */
-byte far ovr25_find_nearest_unit(word far *out_idx, byte allow_busy, byte reg_idx, int tx, int ty)
+/* Finds the nearest eligible unit belonging to reg_idx to (tx, ty). */
+u8 ovr25_find_nearest_unit(u16 *out_idx, u8 allow_busy, u8 reg_idx, i16 tx, i16 ty)
 {
-    word best_dist = 0xFFFFU;
-    int tx_m = ovr24_tile_to_map_x(tx);
-    word i;
-    byte far *u;
+    u16 best_dist = 0xFFFFU;
+    i16 tx_m = ovr24_tile_to_map_x(tx);
+    u16 i;
+    u8 *u;
 
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
         if (u[0x1A] == reg_idx) {
-            int ux_m = ovr24_tile_to_map_x(*(int far *)(u + 0x00));
-            word dist = (word)(abs(ux_m - tx_m) + abs(*(int far *)(u + 0x02) - ty) * 2);
+            i16 ux_m = ovr24_tile_to_map_x(read_i16_le(u + 0x00));
+            u16 dist = (u16)(abs((int)ux_m - (int)tx_m) + abs((int)read_i16_le(u + 0x02) - (int)ty) * 2);
             if (dist != 0 && dist < best_dist &&
-                (u[0x33] & 2) == 0 &&
-                (allow_busy != 0 || (u[0x33] & 8) == 0)) {
+                (u[0x33] & 2U) == 0 &&
+                (allow_busy != 0 || (u[0x33] & 8U) == 0)) {
                 *out_idx = i;
                 best_dist = dist;
             }
         }
     }
-    return (byte)(best_dist != 0xFFFFU);
+    return (u8)(best_dist != 0xFFFFU);
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_dispatch_units @ 5905:038d (thunk 10)
- * Ensures at least count units from reg_idx are at or heading to (tx, ty).
- * ------------------------------------------------------------------------- */
-void far ovr25_dispatch_units(byte reg_idx, byte count, int tx, int ty, byte mark_busy)
+/* Ensures at least count units from reg_idx are at or heading to (tx, ty). */
+void ovr25_dispatch_units(u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_busy)
 {
-    int have;
-    word i;
-    byte far *u;
+    i16 have;
+    u16 i;
+    u8 *u;
 
     if (count == 0) {
         return;
@@ -118,39 +126,36 @@ void far ovr25_dispatch_units(byte reg_idx, byte count, int tx, int ty, byte mar
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
         if (u[0x1A] == reg_idx) {
-            if ((ovr24_tile_to_map_x(*(int far *)(u + 0x00)) == ovr24_tile_to_map_x(tx) &&
-                 *(int far *)(u + 0x02) == ty) ||
-                (ovr24_tile_to_map_x(*(int far *)(u + 0x08)) == ovr24_tile_to_map_x(tx) &&
-                 *(int far *)(u + 0x0A) == ty)) {
+            if ((ovr24_tile_to_map_x(read_i16_le(u + 0x00)) == ovr24_tile_to_map_x(tx) &&
+                 read_i16_le(u + 0x02) == ty) ||
+                (ovr24_tile_to_map_x(read_i16_le(u + 0x08)) == ovr24_tile_to_map_x(tx) &&
+                 read_i16_le(u + 0x0A) == ty)) {
                 have++;
                 if (mark_busy != 0) {
-                    u[0x33] |= 8;
+                    u[0x33] |= 8U;
                 }
             }
         }
     }
 
-    while (have < (int)count && ovr25_find_nearest_unit(&i, mark_busy, reg_idx, tx, ty)) {
+    while (have < (i16)count && ovr25_find_nearest_unit(&i, mark_busy, reg_idx, tx, ty)) {
         u = UNIT_PTR(i);
         u[0x30] = 0;
-        *(int far *)(u + 0x08) = tx;
-        *(int far *)(u + 0x0A) = ty;
+        write_i16_le(u + 0x08, tx);
+        write_i16_le(u + 0x0A, ty);
         if (mark_busy != 0) {
-            u[0x33] |= 8;
+            u[0x33] |= 8U;
         }
         have++;
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_add_waypoint @ 5905:0530 (thunk 00)
- * Dispatches up to count units of reg_idx to waypoint (x, y).
- * ------------------------------------------------------------------------- */
-void far ovr25_add_waypoint(byte reg_idx, byte kind, int x, int y)
+/* Dispatches up to count units of reg_idx to waypoint (x, y). */
+void ovr25_add_waypoint(u8 reg_idx, u8 kind, i16 x, i16 y)
 {
-    int have;
-    word i;
-    byte far *u;
+    i16 have;
+    u16 i;
+    u8 *u;
 
     if (kind == 0) {
         return;
@@ -160,57 +165,55 @@ void far ovr25_add_waypoint(byte reg_idx, byte kind, int x, int y)
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
         if (u[0x1A] == reg_idx) {
-            if (ovr24_tile_to_map_x(*(int far *)(u + 0x08)) == ovr24_tile_to_map_x(x) &&
-                *(int far *)(u + 0x0A) == y) {
+            if (ovr24_tile_to_map_x(read_i16_le(u + 0x08)) == ovr24_tile_to_map_x(x) &&
+                read_i16_le(u + 0x0A) == y) {
                 have++;
             }
         }
     }
 
-    while (have < (int)kind && ovr25_find_nearest_unit(&i, 2, reg_idx, x, y)) {
+    while (have < (i16)kind && ovr25_find_nearest_unit(&i, 2, reg_idx, x, y)) {
         u = UNIT_PTR(i);
         u[0x30] = 0;
-        *(int far *)(u + 0x08) = x;
-        *(int far *)(u + 0x0A) = y;
+        write_i16_le(u + 0x08, x);
+        write_i16_le(u + 0x0A, y);
         have++;
     }
-    while (have < (int)kind && ovr25_find_nearest_unit(&i, 1, reg_idx, x, y)) {
+    while (have < (i16)kind && ovr25_find_nearest_unit(&i, 1, reg_idx, x, y)) {
         u = UNIT_PTR(i);
         u[0x30] = 0;
-        *(int far *)(u + 0x08) = x;
-        *(int far *)(u + 0x0A) = y;
+        write_i16_le(u + 0x08, x);
+        write_i16_le(u + 0x0A, y);
         have++;
     }
-    while (have < (int)kind && ovr25_find_nearest_unit(&i, 0, reg_idx, x, y)) {
+    while (have < (i16)kind && ovr25_find_nearest_unit(&i, 0, reg_idx, x, y)) {
         u = UNIT_PTR(i);
         u[0x30] = 0;
-        *(int far *)(u + 0x08) = x;
-        *(int far *)(u + 0x0A) = y;
+        write_i16_le(u + 0x08, x);
+        write_i16_le(u + 0x0A, y);
         have++;
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_find_passable_near @ 5905:0722 (thunk 11)
- * Spiral search for the nearest passable tile.
- * Preserves the original 1993 sign-multiplier quirk (uses sy for both axes).
- * ------------------------------------------------------------------------- */
-byte far ovr25_find_passable_near(int far *x, int far *y)
+/* Spiral search for the nearest passable tile.
+ * Preserves the original 1993 sign-multiplier quirk (uses sy for both axes). */
+u8 ovr25_find_passable_near(i16 *x, i16 *y)
 {
-    int bx = *x;
-    int by = *y;
-    word r, dx, dy;
-    signed char sx, sy;
+    i16 bx = *x;
+    i16 by = *y;
+    u16 r, dx, dy;
+    i8 sx, sy;
 
-    for (r = 0; r < 100; r++) {
+    for (r = 0; r < 100U; r++) {
         for (dx = 0; dx <= r; dx++) {
             for (dy = 0; dy <= r; dy++) {
-                for (sx = -1; sx <= -1 || (dx != 0 && sx <= 1); sx += 2) {
-                    for (sy = -1; sy <= -1 || (dy != 0 && sy <= 1); sy += 2) {
-                        if (ovr14_tile_passable(bx + (int)dx * (int)sy,
-                                                by + (int)dy * (int)sy)) {
-                            *x = bx + (int)dx * (int)sy;
-                            *y = by + (int)dy * (int)sy;
+                for (sx = -1; sx <= -1 || (dx != 0 && sx <= 1); sx = (i8)(sx + 2)) {
+                    for (sy = -1; sy <= -1 || (dy != 0 && sy <= 1); sy = (i8)(sy + 2)) {
+                        i16 cx = (i16)(bx + (i16)dx * (i16)sy);
+                        i16 cy = (i16)(by + (i16)dy * (i16)sy);
+                        if (ovr14_tile_passable(cx, cy)) {
+                            *x = cx;
+                            *y = cy;
                             return 1;
                         }
                     }
@@ -221,90 +224,87 @@ byte far ovr25_find_passable_near(int far *x, int far *y)
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_clear_busy_flags @ 5905:080f (thunk 12)
- * Clears the bit-3 busy/raid flag on all units belonging to reg_idx.
- * ------------------------------------------------------------------------- */
-void far ovr25_clear_busy_flags(byte reg_idx)
+/* Clears the bit-3 busy/raid flag on all units belonging to reg_idx. */
+void ovr25_clear_busy_flags(u8 reg_idx)
 {
-    word i;
+    u16 i;
 
     for (i = 0; i < g_unit_count; i++) {
-        byte far *u = UNIT_PTR(i);
+        u8 *u = UNIT_PTR(i);
         if (u[0x1A] == reg_idx) {
-            u[0x33] &= (byte)~8;
+            u[0x33] &= (u8)~8U;
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_ai_strategic_tick @ 5905:085d (thunk 01)
- * Counts forces per region, triggers AI defense/raids/patrols, then disperses crowds.
- * ------------------------------------------------------------------------- */
-void far ovr25_ai_strategic_tick(void)
+/* Counts forces per region, triggers AI defense/raids/patrols, then disperses crowds. */
+void ovr25_ai_strategic_tick(void)
 {
-    word r, u_idx, target_u;
-    word near_enemy_dist, near_reg_dist;
-    int home_xm;
-    byte near_reg;
-    byte far *reg;
-    byte far *u;
+    u16 r, u_idx, target_u;
+    u16 near_enemy_dist, near_reg_dist;
+    i16 home_xm;
+    u8 near_reg;
+    u8 *reg;
+    u8 *u;
     char msg_buf[81];
 
     for (r = 0; r < g_temp_alloc_count; r++) {
+        i16 rx, ry;
         reg = REG_PTR(r);
         if (reg[0x3D] == 0) {
             continue;
         }
 
-        *(word far *)(reg + 0x47) = 0;
-        *(word far *)(reg + 0x41) = 0;
-        *(word far *)(reg + 0x43) = 0;
-        *(word far *)(reg + 0x45) = 0;
+        write_u16_le(reg + 0x47, 0);
+        write_u16_le(reg + 0x41, 0);
+        write_u16_le(reg + 0x43, 0);
+        write_u16_le(reg + 0x45, 0);
         near_enemy_dist = 0xFFFFU;
         target_u = 0xFFFFU;
-        home_xm = ovr24_tile_to_map_x(*(int far *)(reg + 0x39));
+        rx = read_i16_le(reg + 0x39);
+        ry = read_i16_le(reg + 0x3B);
+        home_xm = ovr24_tile_to_map_x(rx);
 
         for (u_idx = 0; u_idx < g_unit_count; u_idx++) {
             int dx, dy, dist;
             u = UNIT_PTR(u_idx);
-            if (u[0x1A] == (byte)r) {
-                dx = abs(*(int far *)(reg + 0x39) - *(int far *)(u + 0x00));
-                dy = abs(*(int far *)(reg + 0x3B) - *(int far *)(u + 0x02));
-                (*(word far *)(reg + 0x45))++;
+            if (u[0x1A] == (u8)r) {
+                dx = abs((int)rx - (int)read_i16_le(u + 0x00));
+                dy = abs((int)ry - (int)read_i16_le(u + 0x02));
+                write_u16_le(reg + 0x45, (u16)(read_u16_le(reg + 0x45) + 1U));
                 if (dx / 2 + dy < 10) {
-                    (*(word far *)(reg + 0x41))++;
-                    if (*(int far *)(reg + 0x3B) == *(int far *)(u + 0x02) &&
-                        ovr24_tile_to_map_x(*(int far *)(u + 0x00)) == home_xm) {
-                        (*(word far *)(reg + 0x47))++;
+                    write_u16_le(reg + 0x41, (u16)(read_u16_le(reg + 0x41) + 1U));
+                    if (ry == read_i16_le(u + 0x02) &&
+                        ovr24_tile_to_map_x(read_i16_le(u + 0x00)) == home_xm) {
+                        write_u16_le(reg + 0x47, (u16)(read_u16_le(reg + 0x47) + 1U));
                     }
                 }
             } else if (g_unit_defs[u[0x0D]].stats[0] != reg[0x3F]) {
-                dx = abs(*(int far *)(reg + 0x39) - *(int far *)(u + 0x00));
-                dy = abs(*(int far *)(reg + 0x3B) - *(int far *)(u + 0x02));
+                dx = abs((int)rx - (int)read_i16_le(u + 0x00));
+                dy = abs((int)ry - (int)read_i16_le(u + 0x02));
                 dist = dx / 2 + dy;
-                if ((word)dist < near_enemy_dist) {
+                if ((u16)dist < near_enemy_dist) {
                     target_u = u_idx;
-                    near_enemy_dist = (word)dist;
+                    near_enemy_dist = (u16)dist;
                 }
                 if (dist < 10) {
-                    (*(word far *)(reg + 0x43))++;
+                    write_u16_le(reg + 0x43, (u16)(read_u16_le(reg + 0x43) + 1U));
                 }
             }
         }
-        *(word far *)(reg + 0x4B) = target_u;
+        write_u16_le(reg + 0x4B, target_u);
 
         near_reg = 0xFF;
         if (reg[0x40] != 0) {
             near_reg_dist = 0xFFFFU;
             for (u_idx = 0; u_idx < g_temp_alloc_count; u_idx++) {
-                byte far *other = REG_PTR(u_idx);
+                u8 *other = REG_PTR(u_idx);
                 if (other[0x3F] != reg[0x3F]) {
-                    int dx = abs(*(int far *)(reg + 0x39) - *(int far *)(other + 0x39));
-                    int dy = abs(*(int far *)(reg + 0x3B) - *(int far *)(other + 0x3B));
-                    word d = (word)(dx / 2 + dy);
+                    int dx = abs((int)rx - (int)read_i16_le(other + 0x39));
+                    int dy = abs((int)ry - (int)read_i16_le(other + 0x3B));
+                    u16 d = (u16)(dx / 2 + dy);
                     if (d < near_reg_dist) {
-                        near_reg = (byte)u_idx;
+                        near_reg = (u8)u_idx;
                         near_reg_dist = d;
                     }
                 }
@@ -314,64 +314,66 @@ void far ovr25_ai_strategic_tick(void)
     }
 
     for (r = 0; r < g_temp_alloc_count; r++) {
+        i16 rx, ry;
         reg = REG_PTR(r);
         if (reg[0x40] == 0 || reg[0x3D] == 0) {
             continue;
         }
 
-        ovr25_check_war_trigger((byte)r);
+        rx = read_i16_le(reg + 0x39);
+        ry = read_i16_le(reg + 0x3B);
 
-        if (*(int far *)(reg + 0x4B) == -1) {
+        ovr25_check_war_trigger((u8)r);
+
+        if (read_i16_le(reg + 0x4B) == -1) {
             near_enemy_dist = 0xFFFFU;
+            target_u = 0xFFFFU;
         } else {
-            target_u = *(word far *)(reg + 0x4B);
+            target_u = read_u16_le(reg + 0x4B);
             u = UNIT_PTR(target_u);
-            near_enemy_dist = (word)(abs(*(int far *)(reg + 0x39) - *(int far *)(u + 0x00)) / 2 +
-                                     abs(*(int far *)(reg + 0x3B) - *(int far *)(u + 0x02)));
+            near_enemy_dist = (u16)(abs((int)rx - (int)read_i16_le(u + 0x00)) / 2 +
+                                    abs((int)ry - (int)read_i16_le(u + 0x02)));
         }
 
-        if (*(word far *)(reg + 0x43) != 0 && near_enemy_dist < 10) {
-            ovr25_clear_busy_flags((byte)r);
-            if (*(word far *)(reg + 0x47) >= 10) {
+        if (read_u16_le(reg + 0x43) != 0 && near_enemy_dist < 10U) {
+            ovr25_clear_busy_flags((u8)r);
+            if (read_u16_le(reg + 0x47) >= 10U && target_u != 0xFFFFU) {
                 u = UNIT_PTR(target_u);
-                ovr25_dispatch_units((byte)r, 5,
-                                     *(int far *)(u + 0x00), *(int far *)(u + 0x02), 1);
+                ovr25_dispatch_units((u8)r, 5,
+                                     read_i16_le(u + 0x00), read_i16_le(u + 0x02), 1);
             }
-            ovr25_dispatch_units((byte)r, 10,
-                                 *(int far *)(reg + 0x39), *(int far *)(reg + 0x3B), 0);
+            ovr25_dispatch_units((u8)r, 10, rx, ry, 0);
             reg[0x4A] = 1;
-        } else if (reg[0x49] != 0xFF && (reg[0x5D] & 1) != 0) {
-            byte tgt = reg[0x49];
-            byte far *tgt_reg = REG_PTR(tgt);
-            ovr25_clear_busy_flags((byte)r);
-            if (*(word far *)(reg + 0x47) >= 15) {
-                ovr25_dispatch_raid((byte)r, 10,
-                                    *(int far *)(tgt_reg + 0x39), *(int far *)(tgt_reg + 0x3B),
-                                    *(int far *)(reg + 0x39), *(int far *)(reg + 0x3B));
+        } else if (reg[0x49] != 0xFFU && (reg[0x5D] & 1U) != 0) {
+            u8 tgt = reg[0x49];
+            u8 *tgt_reg = REG_PTR(tgt);
+            i16 trx = read_i16_le(tgt_reg + 0x39);
+            i16 try_ = read_i16_le(tgt_reg + 0x3B);
+            ovr25_clear_busy_flags((u8)r);
+            if (read_u16_le(reg + 0x47) >= 15U) {
+                ovr25_dispatch_raid((u8)r, 10, trx, try_, rx, ry);
                 if (reg[0x4A] != 2) {
                     ovr02_show_msg_modal(
                         ovr17_vsprintf_ret(msg_buf,
                             "Spies report %s heading towards stronghold. (%d, %d)",
                             g_unit_defs[reg[0x3E]].name,
-                            ovr24_tile_to_map_x(*(int far *)(tgt_reg + 0x39)),
-                            *(int far *)(tgt_reg + 0x3B)),
-                        VGA_SEG);
+                            (int)ovr24_tile_to_map_x(trx),
+                            (int)try_),
+                        g_screen_fb);
                 }
             }
-            ovr25_dispatch_units((byte)r, 15,
-                                 *(int far *)(reg + 0x39), *(int far *)(reg + 0x3B), 0);
+            ovr25_dispatch_units((u8)r, 15, rx, ry, 0);
             reg[0x4A] = 2;
-        } else if (*(word far *)(reg + 0x47) < 10) {
-            ovr25_dispatch_units((byte)r, 10,
-                                 *(int far *)(reg + 0x39), *(int far *)(reg + 0x3B), 0);
+        } else if (read_u16_le(reg + 0x47) < 10U) {
+            ovr25_dispatch_units((u8)r, 10, rx, ry, 0);
             reg[0x4A] = 0;
         } else {
-            int pwr;
+            i16 pwr;
             reg[0x4A] = 0;
             pwr = ovr25_monster_power(reg[0x3E]);
-            if ((int)g_world_state_91e6 < pwr) {
-                int px = *(int far *)(reg + 0x39) - 20 + (int)ovr17_rand_range(40);
-                int py = *(int far *)(reg + 0x3B) - 10 + (int)ovr17_rand_range(20);
+            if ((i16)g_world_state_91e6 < pwr) {
+                i16 px = (i16)(rx - 20 + (i16)ovr17_rand_range(40));
+                i16 py = (i16)(ry - 10 + (i16)ovr17_rand_range(20));
                 if (px < 4) {
                     px = 4;
                 }
@@ -384,7 +386,7 @@ void far ovr25_ai_strategic_tick(void)
                 if (py > 58) {
                     py = 58;
                 }
-                ovr25_add_waypoint((byte)r, 1, px, py);
+                ovr25_add_waypoint((u8)r, 1, px, py);
             }
         }
     }
@@ -392,19 +394,16 @@ void far ovr25_ai_strategic_tick(void)
     ovr25_disperse_crowds();
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_tile_has_bldg @ 5905:112d (thunk 13)
- * ------------------------------------------------------------------------- */
-byte far ovr25_tile_has_bldg(int x, int y)
+u8 ovr25_tile_has_bldg(i16 x, i16 y)
 {
-    int mx = ovr24_tile_to_map_x(x);
-    int dx;
+    i16 mx = ovr24_tile_to_map_x(x);
+    i16 dx;
 
     if (mx + 3 < 148 && mx >= 0 && y < 60 && y >= 0) {
         for (dx = -2; dx < 2; dx++) {
-            word obj = g_map_objs[(mx + dx) * 60 + y];
-            byte bldg_id = g_tile_defs[obj * 9];
-            if (bldg_id < 0xF8 && g_bldg_defs[bldg_id].field_0c != 0) {
+            u16 obj = g_map_objs[(i32)(mx + dx) * 60 + y];
+            u8 bldg_id = g_tile_defs[(u32)obj * 9U];
+            if (bldg_id < 0xF8U && g_bldg_defs[bldg_id].field_0c != 0) {
                 return 1;
             }
         }
@@ -412,27 +411,24 @@ byte far ovr25_tile_has_bldg(int x, int y)
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_count_tile_units @ 5905:11cb (thunk 14)
- * Counts same-side units on tile (x, y), returning 0xFF if an enemy is present.
- * ------------------------------------------------------------------------- */
-int far ovr25_count_tile_units(int x, int y, char is_enemy, byte far *has_home)
+/* Counts same-side units on tile (x, y), returning 0xFF if an enemy is present. */
+i16 ovr25_count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home)
 {
-    int xm = ovr24_tile_to_map_x(x);
-    int count = 0;
-    word i;
-    byte far *u;
+    i16 xm = ovr24_tile_to_map_x(x);
+    i16 count = 0;
+    u16 i;
+    u8 *u;
 
     *has_home = 0;
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
-        if ((u[0x33] & 2) != 0 &&
-            ovr24_tile_to_map_x(*(int far *)(u + 0x04)) == xm &&
-            *(int far *)(u + 0x06) == y) {
+        if ((u[0x33] & 2U) != 0 &&
+            ovr24_tile_to_map_x(read_i16_le(u + 0x04)) == xm &&
+            read_i16_le(u + 0x06) == y) {
             *has_home = 1;
         }
-        if (ovr24_tile_to_map_x(*(int far *)(u + 0x00)) == xm &&
-            *(int far *)(u + 0x02) == y) {
+        if (ovr24_tile_to_map_x(read_i16_le(u + 0x00)) == xm &&
+            read_i16_le(u + 0x02) == y) {
             if ((char)g_unit_defs[u[0x0D]].stats[0] != is_enemy) {
                 return 0xFF;
             }
@@ -442,22 +438,19 @@ int far ovr25_count_tile_units(int x, int y, char is_enemy, byte far *has_home)
     return count;
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_disperse_crowds @ 5905:12de (thunk 06)
- * Nudges idle stacked units onto less-crowded adjacent tiles.
- * ------------------------------------------------------------------------- */
-void far ovr25_disperse_crowds(void)
+/* Nudges idle stacked units onto less-crowded adjacent tiles. */
+void ovr25_disperse_crowds(void)
 {
-    word i, j;
-    word pick;
-    word stack_cnt;
-    byte reg_idx, unit_id;
+    u16 i, j;
+    u16 pick;
+    u16 stack_cnt;
+    u8 reg_idx, unit_id;
     char is_enemy;
-    byte has_home;
-    int xm, nx, ny;
-    byte start_dir, dir;
-    byte far *u;
-    byte far *u2;
+    u8 has_home;
+    i16 xm, nx, ny;
+    u8 start_dir, dir;
+    u8 *u;
+    u8 *u2;
 
     for (i = 0; i < g_unit_count; i++) {
         UNIT_PTR(i)[0x19] = 0;
@@ -474,159 +467,152 @@ void far ovr25_disperse_crowds(void)
         is_enemy = (char)g_unit_defs[unit_id].stats[0];
 
         if ((u[0x18] == 0 && is_enemy == 0) ||
-            (is_enemy != 0 && REG_PTR(reg_idx)[0x4A] == 0)) {
-            xm = ovr24_tile_to_map_x(*(int far *)(u + 0x00));
-            if (*(int far *)(u + 0x08) == 0 && *(int far *)(u + 0x0A) == 0 &&
-                (u[0x33] & 3) == 0) {
+            (is_enemy != 0 && reg_idx != 0xFFU && REG_PTR(reg_idx)[0x4A] == 0)) {
+            xm = ovr24_tile_to_map_x(read_i16_le(u + 0x00));
+            if (read_i16_le(u + 0x08) == 0 && read_i16_le(u + 0x0A) == 0 &&
+                (u[0x33] & 3U) == 0) {
                 pick = i;
             } else {
                 pick = 0xFFFFU;
             }
 
             stack_cnt = 1;
-            for (j = i + 1; j < g_unit_count; j++) {
+            for (j = (u16)(i + 1U); j < g_unit_count; j++) {
                 u2 = UNIT_PTR(j);
-                if (ovr24_tile_to_map_x(*(int far *)(u2 + 0x00)) == xm &&
-                    *(int far *)(u2 + 0x02) == *(int far *)(u + 0x02)) {
+                if (ovr24_tile_to_map_x(read_i16_le(u2 + 0x00)) == xm &&
+                    read_i16_le(u2 + 0x02) == read_i16_le(u + 0x02)) {
                     u2[0x19] = 1;
-                    if (*(int far *)(u2 + 0x08) == 0 && *(int far *)(u2 + 0x0A) == 0 &&
+                    if (read_i16_le(u2 + 0x08) == 0 && read_i16_le(u2 + 0x0A) == 0 &&
                         u2[0x18] == 0 &&
                         (char)g_unit_defs[u2[0x0D]].stats[0] == is_enemy) {
                         stack_cnt++;
-                        if ((u2[0x33] & 3) == 0) {
+                        if ((u2[0x33] & 3U) == 0) {
                             pick = j;
                         }
                     }
                 }
             }
 
-            if (pick != 0xFFFFU && stack_cnt > 1) {
-                byte far *up = UNIT_PTR(pick);
-                start_dir = (byte)ovr17_rand_range(4);
+            if (pick != 0xFFFFU && stack_cnt > 1U) {
+                u8 *up = UNIT_PTR(pick);
+                start_dir = (u8)ovr17_rand_range(4);
                 dir = start_dir;
                 do {
-                    nx = ovr24_tile_to_map_x(*(int far *)(up + 0x00) + g_dir_dx[dir] * 4);
-                    ny = *(int far *)(up + 0x02) + g_dir_dy[dir];
+                    nx = ovr24_tile_to_map_x((i16)(read_i16_le(up + 0x00) + g_dir_dx[dir] * 4));
+                    ny = (i16)(read_i16_le(up + 0x02) + g_dir_dy[dir]);
                     if (ovr14_tile_passable(nx, ny)) {
-                        word adj_cnt = (word)ovr25_count_tile_units(nx, ny, is_enemy, &has_home);
+                        u16 adj_cnt = (u16)ovr25_count_tile_units(nx, ny, is_enemy, &has_home);
                         if (adj_cnt < stack_cnt) {
-                            *(int far *)(up + 0x08) = nx;
-                            *(int far *)(up + 0x0A) = ny;
+                            write_i16_le(up + 0x08, nx);
+                            write_i16_le(up + 0x0A, ny);
                             if (is_enemy == 0 && has_home == 0) {
-                                *(int far *)(up + 0x04) = nx;
-                                *(int far *)(up + 0x06) = ny;
+                                write_i16_le(up + 0x04, nx);
+                                write_i16_le(up + 0x06, ny);
                                 up[0x33] = 2;
                             }
                         }
                         break;
                     }
-                    dir = (byte)((dir + 1) & 3);
+                    dir = (u8)((dir + 1U) & 3U);
                 } while (dir != start_dir);
             }
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_on_unit_casualty @ 5905:173b (thunk 02)
- * Chance for an enemy stronghold to declare war when one of its units dies.
- * ------------------------------------------------------------------------- */
-void far ovr25_on_unit_casualty(byte reg_idx)
+/* Chance for an enemy stronghold to declare war when one of its units dies. */
+void ovr25_on_unit_casualty(u8 reg_idx)
 {
-    byte far *reg;
-    byte unit_id;
-    word pwr;
+    u8 *reg;
+    u8 unit_id;
+    u16 pwr;
     char msg_buf[81];
 
-    if (reg_idx == 0xFF) {
+    if (reg_idx == 0xFFU) {
         return;
     }
     reg = REG_PTR(reg_idx);
-    if (reg[0x3F] != 0 && *(int far *)(reg + 0x5E) == 0) {
+    if (reg[0x3F] != 0 && read_i16_le(reg + 0x5E) == 0) {
         unit_id = reg[0x3E];
-        pwr = (word)g_unit_defs[unit_id].extra[22] +
-              (word)g_unit_defs[unit_id].extra[23] +
-              (word)g_unit_defs[unit_id].extra[24];
-        if (pwr < g_world_state_91e6 && (reg[0x5D] & 1) == 0 &&
-            (int)ovr17_rand_range(100) < (int)(g_world_state_91e6 - pwr)) {
-            *(word far *)(reg + 0x5E) = 25;
+        pwr = (u16)((u16)g_unit_defs[unit_id].extra[22] +
+                    (u16)g_unit_defs[unit_id].extra[23] +
+                    (u16)g_unit_defs[unit_id].extra[24]);
+        if (pwr < g_world_state_91e6 && (reg[0x5D] & 1U) == 0 &&
+            (i16)ovr17_rand_range(100) < (i16)(g_world_state_91e6 - pwr)) {
+            write_u16_le(reg + 0x5E, 25);
             ovr11_play_music(0x52, 0);
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s is attacking.",
-                                   ovr15_capitalize_temp((char far *)reg)),
-                g_combat_msg_seg);
-            reg[0x5D] |= 1;
+                                   ovr15_capitalize_temp((char *)reg)),
+                g_combat_msg_fb);
+            reg[0x5D] |= 1U;
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_monster_power @ 5905:18cc (thunk 04)
- * Returns sum of monster threat ratings (extra[22..24], UnitDef +0x42..+0x44).
- * ------------------------------------------------------------------------- */
-int far ovr25_monster_power(byte unit_type)
+/* Returns sum of monster threat ratings (extra[22..24], UnitDef +0x42..+0x44). */
+i16 ovr25_monster_power(u8 unit_type)
 {
-    return (int)g_unit_defs[unit_type].extra[22] +
-           (int)g_unit_defs[unit_type].extra[23] +
-           (int)g_unit_defs[unit_type].extra[24];
+    return (i16)((i16)g_unit_defs[unit_type].extra[22] +
+                 (i16)g_unit_defs[unit_type].extra[23] +
+                 (i16)g_unit_defs[unit_type].extra[24]);
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_check_war_trigger @ 5905:1929 (thunk 05)
- * Periodic chance for a strong monster lord to launch an attack on a neighbor.
- * ------------------------------------------------------------------------- */
-void far ovr25_check_war_trigger(byte reg_idx)
+/* Periodic chance for a strong monster lord to launch an attack on a neighbor. */
+void ovr25_check_war_trigger(u8 reg_idx)
 {
-    byte far *reg = REG_PTR(reg_idx);
-    int pwr = ovr25_monster_power(reg[0x3E]);
-    byte target;
-    word tgt_units;
+    u8 *reg = REG_PTR(reg_idx);
+    i16 pwr = ovr25_monster_power(reg[0x3E]);
+    u8 target;
+    u16 tgt_units;
     char msg_buf[81];
 
-    if (pwr < (int)g_world_state_91e6 &&
-        *(int far *)(reg + 0x5E) == 0 &&
+    if (pwr < (i16)g_world_state_91e6 &&
+        read_i16_le(reg + 0x5E) == 0 &&
         reg[0x40] != 0 &&
-        (reg[0x5D] & 1) == 0 &&
-        *(word far *)(reg + 0x45) >= 10 &&
-        reg[0x49] != 0xFF) {
+        (reg[0x5D] & 1U) == 0 &&
+        read_u16_le(reg + 0x45) >= 10U &&
+        reg[0x49] != 0xFFU) {
         target = reg[0x49];
-        tgt_units = *(word far *)(REG_PTR(target) + 0x45);
-        if ((tgt_units < 80 || ovr17_rand_range(40) == 0) && reg[0x2A] >= 9) {
-            byte roll;
-            if (tgt_units < 40) {
-                if (tgt_units < 20) {
+        tgt_units = read_u16_le(REG_PTR(target) + 0x45);
+        if ((tgt_units < 80U || ovr17_rand_range(40) == 0) && reg[0x2A] >= 9) {
+            u8 roll;
+            if (tgt_units < 40U) {
+                if (tgt_units < 20U) {
                     return;
                 }
-                roll = (byte)ovr17_rand_range(120);
+                roll = (u8)ovr17_rand_range(120);
             } else {
-                roll = (byte)ovr17_rand_range(80);
+                roll = (u8)ovr17_rand_range(80);
             }
             if (roll == 0) {
                 ovr11_play_music(0x52, 0);
-                *(word far *)(reg + 0x5E) = 25;
+                write_u16_le(reg + 0x5E, 25);
                 ovr02_show_msg_modal(
                     ovr17_vsprintf_ret(msg_buf, "Intelligence reports %s attacking.",
-                                       ovr15_capitalize_temp((char far *)reg)),
-                    g_combat_msg_seg);
-                reg[0x5D] |= 1;
+                                       ovr15_capitalize_temp((char *)reg)),
+                    g_combat_msg_fb);
+                reg[0x5D] |= 1U;
             }
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr25_tick_war_timer @ 5905:1b48 (thunk 03)
- * Decrements enemy attack/cooldown timer; switches attack state to cooldown.
- * ------------------------------------------------------------------------- */
-void far ovr25_tick_war_timer(int reg_idx)
+/* Decrements enemy attack/cooldown timer; switches attack state to cooldown. */
+void ovr25_tick_war_timer(i16 reg_idx)
 {
-    byte far *reg = REG_PTR(reg_idx);
+    u8 *reg = REG_PTR(reg_idx);
+    i16 timer;
 
-    if (reg[0x3F] != 0 && *(int far *)(reg + 0x5E) != 0) {
-        (*(int far *)(reg + 0x5E))--;
-        if ((reg[0x5D] & 1) != 0 && *(int far *)(reg + 0x5E) == 0) {
-            *(int far *)(reg + 0x5E) = 10;
-            reg[0x5D] &= (byte)~1;
+    if (reg[0x3F] != 0) {
+        timer = read_i16_le(reg + 0x5E);
+        if (timer != 0) {
+            timer--;
+            write_i16_le(reg + 0x5E, timer);
+            if ((reg[0x5D] & 1U) != 0 && timer == 0) {
+                write_i16_le(reg + 0x5E, 10);
+                reg[0x5D] &= (u8)~1U;
+            }
         }
     }
 }

@@ -15,6 +15,18 @@ static bool s_mouse_active = false;
 
 static u32 s_ticks = 0;
 
+static PlatHostHook s_hook = NULL;
+static bool s_in_hook = false;
+
+static void fire_hook(PlatHostEvent evt)
+{
+    if (s_hook != NULL && !s_in_hook) {
+        s_in_hook = true;
+        s_hook(evt);
+        s_in_hook = false;
+    }
+}
+
 static i16 clamp_i16(i16 val, i16 lo, i16 hi)
 {
     if (val < lo) {
@@ -24,6 +36,11 @@ static i16 clamp_i16(i16 val, i16 lo, i16 hi)
         return hi;
     }
     return val;
+}
+
+void plat_host_set_hook(PlatHostHook hook)
+{
+    s_hook = hook;
 }
 
 void plat_host_push_key(u16 key)
@@ -38,6 +55,9 @@ void plat_host_push_key(u16 key)
 
 bool plat_kbhit(void)
 {
+    if (s_key_count == 0U) {
+        fire_hook(PLAT_HOST_EVT_KBHIT);
+    }
     return s_key_count > 0U;
 }
 
@@ -45,6 +65,9 @@ u16 plat_getkey(void)
 {
     u16 key;
 
+    if (s_key_count == 0U) {
+        fire_hook(PLAT_HOST_EVT_GETKEY);
+    }
     if (s_key_count == 0U) {
         return 0U;
     }
@@ -70,6 +93,7 @@ void plat_mouse_shutdown(void)
 
 u16 plat_mouse_poll(i16 *out_x, i16 *out_y)
 {
+    fire_hook(PLAT_HOST_EVT_MOUSE_POLL);
     if (!s_mouse_active) {
         if (out_x != NULL) {
             *out_x = 0;
@@ -103,6 +127,7 @@ void plat_host_set_mouse(i16 x, i16 y, u16 buttons)
 
 u32 plat_ticks(void)
 {
+    fire_hook(PLAT_HOST_EVT_TICKS);
     return s_ticks;
 }
 

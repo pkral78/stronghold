@@ -1,18 +1,37 @@
 /*
  * OVR_27: Spell casting, lightning/beam FX, saving throws & level drain
- * Original segment: 5b66:0000..2105 (8,454 bytes, 18 functions)
  */
 #include <stdlib.h>
 #include <string.h>
-#include <dos.h>
 #include "strong.h"
 #include "globals.h"
 
-#define ENT_PTR(i)   ((byte far *)&g_entities[(i)])
-#define REG_PTR(i)   ((byte far *)g_temp_allocs[(i)])
+#define REG_PTR(i)   ((u8 *)g_temp_allocs[(i)])
+
+static u16 read_u16_le(const u8 *p)
+{
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
+
+static i16 read_i16_le(const u8 *p)
+{
+    return (i16)read_u16_le(p);
+}
+
+static void write_u32_le(u8 *p, u32 v)
+{
+    p[0] = (u8)(v & 0xFFU);
+    p[1] = (u8)((v >> 8) & 0xFFU);
+    p[2] = (u8)((v >> 16) & 0xFFU);
+    p[3] = (u8)((v >> 24) & 0xFFU);
+}
+
+static u16 udef_w3c(const UnitDef *d) { return read_u16_le(d->extra + 0x10); }
+static u16 udef_w3e(const UnitDef *d) { return read_u16_le(d->extra + 0x12); }
+static u16 udef_w40(const UnitDef *d) { return read_u16_le(d->extra + 0x14); }
 
 /* D&D Rules Cyclopedia saving throw tables by class (level_max, 5 save categories) */
-static byte s_save_fighter[][6] = {
+static const u8 s_save_fighter[][6] = {
     {   0, 14, 12, 16, 17, 17 },
     {   3, 12, 12, 14, 15, 16 },
     {   6, 10, 10, 12, 13, 14 },
@@ -28,7 +47,7 @@ static byte s_save_fighter[][6] = {
     { 255,  2,  2,  2,  2,  2 }
 };
 
-static byte s_save_mage[][6] = {
+static const u8 s_save_mage[][6] = {
     {   5, 13, 14, 13, 16, 15 },
     {  10, 11, 12, 11, 14, 12 },
     {  15,  9, 10,  9, 12,  9 },
@@ -39,7 +58,7 @@ static byte s_save_mage[][6] = {
     { 255,  2,  2,  2,  2,  2 }
 };
 
-static byte s_save_cleric[][6] = {
+static const u8 s_save_cleric[][6] = {
     {   4, 11, 12, 14, 16, 15 },
     {   8,  9, 10, 12, 14, 13 },
     {  12,  7,  8, 10, 12, 11 },
@@ -51,7 +70,7 @@ static byte s_save_cleric[][6] = {
     { 255,  2,  2,  2,  2,  2 }
 };
 
-static byte s_save_thief[][6] = {
+static const u8 s_save_thief[][6] = {
     {   4, 13, 14, 13, 16, 15 },
     {   8, 11, 12, 11, 14, 13 },
     {  12,  9, 10,  9, 12, 11 },
@@ -63,27 +82,27 @@ static byte s_save_thief[][6] = {
     { 255,  2,  2,  2,  2,  2 }
 };
 
-static byte s_save_dwarf[][6] = {
+static const u8 s_save_dwarf[][6] = {
     {   3,  8, 10, 10, 11, 12 },
     {   6,  6,  7,  8, 10,  9 },
     {   9,  4,  5,  6,  7,  6 },
     { 255,  2,  3,  4,  4,  3 }
 };
 
-static byte s_save_elf[][6] = {
+static const u8 s_save_elf[][6] = {
     {   3, 12, 13, 13, 15, 15 },
     {   6,  8, 10, 10, 11, 11 },
     {   9,  4,  7,  7,  7,  7 },
     { 255,  2,  4,  4,  3,  3 }
 };
 
-static byte s_save_halfling[][6] = {
+static const u8 s_save_halfling[][6] = {
     {   3,  8,  9, 10, 14, 12 },
     {   6,  5,  6,  7,  9,  8 },
     { 255,  2,  3,  4,  5,  4 }
 };
 
-static byte far *s_save_tables[7] = {
+static const u8 *const s_save_tables[7] = {
     &s_save_fighter[0][0],
     &s_save_mage[0][0],
     &s_save_cleric[0][0],
@@ -93,18 +112,15 @@ static byte far *s_save_tables[7] = {
     &s_save_halfling[0][0]
 };
 
-/* -------------------------------------------------------------------------
- * ovr27_draw_lightning @ 5b66:0000 (thunk 12)
- * Renders an animated jagged lightning bolt between (x1, y1) and (x2, y2).
- * ------------------------------------------------------------------------- */
-void far ovr27_draw_lightning(int x1, int y1, int x2, int y2, RectSeg far *clip, byte phase)
+/* Renders an animated jagged lightning bolt between (x1, y1) and (x2, y2). */
+void ovr27_draw_lightning(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase)
 {
-    int bolt_y[16] = { 0, -1, -2, -3, -1, 1, 3, 4, 2, 0, -1, 0, 1, 2, 1, 0 };
-    int step_y, rem_y, sgn_y, err, x;
-    byte k;
+    static const i16 bolt_y[16] = { 0, -1, -2, -3, -1, 1, 3, 4, 2, 0, -1, 0, 1, 2, 1, 0 };
+    i16 step_y, rem_y, sgn_y, err, x;
+    u8 k;
 
     if (x2 < x1) {
-        int tmp = x1;
+        i16 tmp = x1;
         x1 = x2;
         x2 = tmp;
         tmp = y1;
@@ -125,52 +141,49 @@ void far ovr27_draw_lightning(int x1, int y1, int x2, int y2, RectSeg far *clip,
         step_y = 0;
         rem_y = 0;
     } else {
-        step_y = (y2 - y1) / (x2 - x1);
-        rem_y = abs((y2 - y1) % (x2 - x1));
+        step_y = (i16)((y2 - y1) / (x2 - x1));
+        rem_y = (i16)abs((int)(y2 - y1) % (int)(x2 - x1));
     }
-    sgn_y = ovr07_sign(y2 - y1);
-    err = (x2 - x1) >> 1;
+    sgn_y = ovr07_sign((i16)(y2 - y1));
+    err = (i16)((x2 - x1) >> 1);
     k = 0;
 
     for (x = x1; x <= x2; x++) {
-        int yc = y1 + bolt_y[(k + phase) & 0x0F];
-        int yt = yc - 1;
-        byte far *p = (byte far *)MK_FP(clip->seg, (word)(yt * 320 + x));
+        i16 yc = (i16)(y1 + bolt_y[(k + phase) & 0x0FU]);
+        i16 yt = (i16)(yc - 1);
+        i16 yb = (i16)(yc + 1);
         k++;
 
         if (yt >= clip->y1 && yt <= clip->y2) {
-            p[0] = 0x0C;
+            clip->fb[(i32)yt * 320 + x] = 0x0C;
         }
         if (yc >= clip->y1 && yc <= clip->y2) {
-            p[320] = 0x0F;
+            clip->fb[(i32)yc * 320 + x] = 0x0F;
         }
-        if (yc + 1 >= clip->y1 && yc + 1 <= clip->y2) {
-            p[640] = 0x0C;
+        if (yb >= clip->y1 && yb <= clip->y2) {
+            clip->fb[(i32)yb * 320 + x] = 0x0C;
         }
 
-        y1 += step_y;
-        err += rem_y;
+        y1 = (i16)(y1 + step_y);
+        err = (i16)(err + rem_y);
         if (err >= x2 - x1) {
-            y1 += sgn_y;
-            err -= (x2 - x1);
+            y1 = (i16)(y1 + sgn_y);
+            err = (i16)(err - (x2 - x1));
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_draw_web_beam @ 5b66:01ac (thunk 13)
- * Renders a speckled web/ray beam between (x1, y1) and (x2, y2).
- * ------------------------------------------------------------------------- */
-void far ovr27_draw_web_beam(int x1, int y1, int x2, int y2, RectSeg far *clip, byte phase)
+/* Renders a speckled web/ray beam between (x1, y1) and (x2, y2). */
+void ovr27_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase)
 {
-    int beam_top[16] = {  0,  0,  4, 12, 13, 13, 13, 13, 12,  4,  0,  0,  0,  0,  0,  0 };
-    int beam_mid[16] = { 13, 13, 13, 13, 12,  4,  4, 12, 13, 13, 13, 13, 12,  4,  4, 12 };
-    int beam_bot[16] = { 12,  4,  0,  0,  0,  0,  0,  0,  0,  0,  4, 12, 13, 13, 13, 13 };
-    int step_y, rem_y, sgn_y, err, x;
-    byte k;
+    static const u8 beam_top[16] = {  0,  0,  4, 12, 13, 13, 13, 13, 12,  4,  0,  0,  0,  0,  0,  0 };
+    static const u8 beam_mid[16] = { 13, 13, 13, 13, 12,  4,  4, 12, 13, 13, 13, 13, 12,  4,  4, 12 };
+    static const u8 beam_bot[16] = { 12,  4,  0,  0,  0,  0,  0,  0,  0,  0,  4, 12, 13, 13, 13, 13 };
+    i16 step_y, rem_y, sgn_y, err, x;
+    u8 k;
 
     if (x2 < x1) {
-        int tmp = x1;
+        i16 tmp = x1;
         x1 = x2;
         x2 = tmp;
         tmp = y1;
@@ -191,61 +204,58 @@ void far ovr27_draw_web_beam(int x1, int y1, int x2, int y2, RectSeg far *clip, 
         step_y = 0;
         rem_y = 0;
     } else {
-        step_y = (y2 - y1) / (x2 - x1);
-        rem_y = abs((y2 - y1) % (x2 - x1));
+        step_y = (i16)((y2 - y1) / (x2 - x1));
+        rem_y = (i16)abs((int)(y2 - y1) % (int)(x2 - x1));
     }
-    sgn_y = ovr07_sign(y2 - y1);
-    err = (x2 - x1) >> 1;
+    sgn_y = ovr07_sign((i16)(y2 - y1));
+    err = (i16)((x2 - x1) >> 1);
     k = phase;
 
     for (x = x1; x <= x2; x++) {
-        int yt = y1 - 1;
-        byte far *p = (byte far *)MK_FP(clip->seg, (word)(yt * 320 + x));
-        k = (byte)((k + 1) & 0x0F);
+        i16 yt = (i16)(y1 - 1);
+        i16 yb = (i16)(y1 + 1);
+        k = (u8)((k + 1U) & 0x0FU);
 
         if (yt >= clip->y1 && yt <= clip->y2 &&
             beam_top[k] != 0 && ovr17_rand_range(3) == 0) {
-            p[0] = (byte)beam_top[k];
+            clip->fb[(i32)yt * 320 + x] = beam_top[k];
         }
         if (y1 >= clip->y1 && y1 <= clip->y2 &&
             beam_mid[k] != 0 && ovr17_rand_range(3) == 0) {
-            p[320] = (byte)beam_mid[k];
+            clip->fb[(i32)y1 * 320 + x] = beam_mid[k];
         }
-        if (y1 + 1 >= clip->y1 && y1 + 1 <= clip->y2 &&
+        if (yb >= clip->y1 && yb <= clip->y2 &&
             beam_bot[k] != 0 && ovr17_rand_range(3) == 0) {
-            p[640] = (byte)beam_bot[k];
+            clip->fb[(i32)yb * 320 + x] = beam_bot[k];
         }
 
-        y1 += step_y;
-        err += rem_y;
+        y1 = (i16)(y1 + step_y);
+        err = (i16)(err + rem_y);
         if (err >= x2 - x1) {
-            y1 += sgn_y;
-            err -= (x2 - x1);
+            y1 = (i16)(y1 + sgn_y);
+            err = (i16)(err - (x2 - x1));
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_can_cast_at @ 5b66:0404 (thunk 03)
- * Quick eligibility check whether caster has any castable spells vs target_idx.
- * ------------------------------------------------------------------------- */
-byte far ovr27_can_cast_at(void far *caster, int target_idx)
+/* Quick eligibility check whether caster has any castable spells vs target_idx. */
+u8 ovr27_can_cast_at(void *caster, i16 target_idx)
 {
-    byte far *ce = (byte far *)caster;
-    byte far *cdef = *(byte far * far *)(ce + 0x1D);
-    byte far *cunit = *(byte far * far *)(ce + 0x17);
-    byte far *tdef = *(byte far * far *)(ENT_PTR(target_idx) + 0x1D);
-    word cflags = *(word far *)(cdef + 0x3C);
+    DisplayEntity *ce = (DisplayEntity *)caster;
+    UnitDef *cdef = ce->unit_def;
+    u8 *cunit = ce->unit;
+    UnitDef *tdef = g_entities[target_idx].unit_def;
+    u16 cflags = udef_w3c(cdef);
 
     if ((cflags & 0x0002U) != 0) {
-        if ((*(word far *)(tdef + 0x3E) & 0x0010U) == 0 || cunit[0x0F] >= 3) {
+        if ((udef_w3e(tdef) & 0x0010U) == 0 || cunit[0x0F] >= 3) {
             return 1;
         }
         return 0;
     }
 
     if ((cflags & 0x0001U) != 0) {
-        if ((*(word far *)(tdef + 0x3C) & 0x0004U) != 0 && cunit[0x0F] >= 4) {
+        if ((udef_w3c(tdef) & 0x0004U) != 0 && cunit[0x0F] >= 4) {
             return 1;
         }
         if (cunit[0x0F] >= 10) {
@@ -253,41 +263,36 @@ byte far ovr27_can_cast_at(void far *caster, int target_idx)
         }
     }
 
-    if ((cflags & 0x0800U) != 0 && (*(word far *)(tdef + 0x3C) & 0x0004U) != 0) {
+    if ((cflags & 0x0800U) != 0 && (udef_w3c(tdef) & 0x0004U) != 0) {
         return 1;
     }
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_roll_cast_stat @ 5b66:04cd (thunk 05)
- * Rolls 1..40 against a lord's ability score (default 6 if unaffiliated).
- * ------------------------------------------------------------------------- */
-byte far ovr27_roll_cast_stat(void far *ent, byte stat_idx)
+/* Rolls 1..40 against a lord's ability score (default 6 if unaffiliated). */
+u8 ovr27_roll_cast_stat(void *ent, u8 stat_idx)
 {
-    byte far *unit = *(byte far * far *)((byte far *)ent + 0x17);
-    byte reg_idx = unit[0x1A];
-    byte stat_val = (reg_idx == 0xFF) ? 6 : REG_PTR(reg_idx)[0x29 + stat_idx];
+    DisplayEntity *e = (DisplayEntity *)ent;
+    u8 *unit = e->unit;
+    u8 reg_idx = unit[0x1A];
+    u8 stat_val = (reg_idx == 0xFFU) ? 6 : REG_PTR(reg_idx)[0x29 + stat_idx];
 
-    return (byte)((word)stat_val >= (word)(ovr17_rand_range(40) + 1));
+    return (u8)((u16)stat_val >= (u16)(ovr17_rand_range(40) + 1U));
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_spell_valid @ 5b66:052d (thunk 14)
- * Checks caster class/level, target immunities/flags, and spell probability.
- * ------------------------------------------------------------------------- */
-byte far ovr27_spell_valid(void far *caster, SpellDef far *sp, int target_idx)
+/* Checks caster class/level, target immunities/flags, and spell probability. */
+u8 ovr27_spell_valid(void *caster, SpellDef *sp, i16 target_idx)
 {
-    byte mage_lvl[10]   = { 0, 1, 3, 5, 7, 9, 11, 15, 18, 21 };
-    byte cleric_lvl[12] = { 0, 2, 4, 6, 8, 10, 12, 17, 17, 17, 17, 0 };
-    byte far *ce = (byte far *)caster;
-    byte far *cdef = *(byte far * far *)(ce + 0x1D);
-    byte far *cunit = *(byte far * far *)(ce + 0x17);
-    byte far *te = ENT_PTR(target_idx);
-    byte far *tdef = *(byte far * far *)(te + 0x1D);
-    byte far *tunit = *(byte far * far *)(te + 0x17);
-    word cflags = *(word far *)(cdef + 0x3C);
-    word req;
+    static const u8 mage_lvl[10]   = { 0, 1, 3, 5, 7, 9, 11, 15, 18, 21 };
+    static const u8 cleric_lvl[12] = { 0, 2, 4, 6, 8, 10, 12, 17, 17, 17, 17, 0 };
+    DisplayEntity *ce = (DisplayEntity *)caster;
+    UnitDef *cdef = ce->unit_def;
+    u8 *cunit = ce->unit;
+    DisplayEntity *te = &g_entities[target_idx];
+    UnitDef *tdef = te->unit_def;
+    u8 *tunit = te->unit;
+    u16 cflags = udef_w3c(cdef);
+    u16 req;
 
     if (sp->props[0] == 0) {
         if ((cflags & 0x0002U) == 0) {
@@ -309,92 +314,86 @@ byte far ovr27_spell_valid(void far *caster, SpellDef far *sp, int target_idx)
         }
     }
 
-    if ((*(word far *)(tdef + 0x3C) & *(word far *)&sp->props[13]) != 0) {
+    if ((udef_w3c(tdef) & read_u16_le(&sp->props[13])) != 0) {
         return 0;
     }
-    if ((*(word far *)(tdef + 0x3E) & *(word far *)&sp->props[17]) != 0) {
+    if ((udef_w3e(tdef) & read_u16_le(&sp->props[17])) != 0) {
         return 0;
     }
-    if ((*(word far *)(tdef + 0x40) & *(word far *)&sp->props[21]) != 0) {
+    if ((udef_w40(tdef) & read_u16_le(&sp->props[21])) != 0) {
         return 0;
     }
-    if ((*(word far *)(te + 0x2B) & *(word far *)&sp->props[7]) != 0) {
+    if ((te->status_flags & read_u16_le(&sp->props[7])) != 0) {
         return 0;
     }
-    if ((*(word far *)(tunit + 0x14) & (word)sp->props[11]) != 0) {
+    if ((read_u16_le(tunit + 0x14) & (u16)sp->props[11]) != 0) {
         return 0;
     }
 
-    req = *(word far *)&sp->props[15];
-    if (req != 0 && (*(word far *)(tdef + 0x3C) & req) == 0) {
+    req = read_u16_le(&sp->props[15]);
+    if (req != 0 && (udef_w3c(tdef) & req) == 0) {
         return 0;
     }
-    req = *(word far *)&sp->props[19];
-    if (req != 0 && (*(word far *)(tdef + 0x3E) & req) == 0) {
+    req = read_u16_le(&sp->props[19]);
+    if (req != 0 && (udef_w3e(tdef) & req) == 0) {
         return 0;
     }
-    req = *(word far *)&sp->props[23];
-    if (req != 0 && (*(word far *)(tdef + 0x40) & req) == 0) {
+    req = read_u16_le(&sp->props[23]);
+    if (req != 0 && (udef_w40(tdef) & req) == 0) {
         return 0;
     }
-    req = *(word far *)&sp->props[9];
-    if (req != 0 && (*(word far *)(te + 0x2B) & req) == 0) {
+    req = read_u16_le(&sp->props[9]);
+    if (req != 0 && (te->status_flags & req) == 0) {
         return 0;
     }
-    if (sp->props[12] != 0 && (*(word far *)(tunit + 0x14) & (word)sp->props[12]) == 0) {
+    if (sp->props[12] != 0 && (read_u16_le(tunit + 0x14) & (u16)sp->props[12]) == 0) {
         return 0;
     }
-    if (sp->props[4] != 0 && te[0x11] != 0) {
+    if (sp->props[4] != 0 && te->is_flying != 0) {
         return 0;
     }
     if (tunit[0x0F] >= sp->props[6]) {
         return 0;
     }
-    if (sp->props[5] < 100 && (byte)ovr17_rand_range(100) >= sp->props[5]) {
+    if (sp->props[5] < 100 && (u8)ovr17_rand_range(100) >= sp->props[5]) {
         return 0;
     }
     return 1;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_level_cast_check @ 5b66:079d (thunk 15)
- * ------------------------------------------------------------------------- */
-byte far ovr27_level_cast_check(byte level, byte min_lvl)
+u8 ovr27_level_cast_check(u8 level, u8 min_lvl)
 {
     if (level < min_lvl) {
         return 0;
     }
     if (level == min_lvl) {
-        return (byte)(ovr17_rand_range(8) == 0);
+        return (u8)(ovr17_rand_range(8) == 0);
     }
     return 1;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_should_cast_spell @ 5b66:07d0 (thunk 04)
- * Decides whether a spellcasting entity casts a spell instead of melee.
- * ------------------------------------------------------------------------- */
-byte far ovr27_should_cast_spell(void far *caster, int target_idx)
+/* Decides whether a spellcasting entity casts a spell instead of melee. */
+u8 ovr27_should_cast_spell(void *caster, i16 target_idx)
 {
-    byte far *ce = (byte far *)caster;
-    byte far *cdef = *(byte far * far *)(ce + 0x1D);
-    byte far *cunit = *(byte far * far *)(ce + 0x17);
-    byte far *te = ENT_PTR(target_idx);
-    byte far *tdef = *(byte far * far *)(te + 0x1D);
-    word cflags = *(word far *)(cdef + 0x3C);
+    DisplayEntity *ce = (DisplayEntity *)caster;
+    UnitDef *cdef = ce->unit_def;
+    u8 *cunit = ce->unit;
+    DisplayEntity *te = &g_entities[target_idx];
+    UnitDef *tdef = te->unit_def;
+    u16 cflags = udef_w3c(cdef);
 
     if ((cflags & 0x0002U) != 0) {
         if (!ovr27_level_cast_check(cunit[0x0F], 1)) {
             return 0;
         }
-        if ((*(word far *)(tdef + 0x3E) & 0x0010U) == 0 || cunit[0x0F] >= 3) {
+        if ((udef_w3e(tdef) & 0x0010U) == 0 || cunit[0x0F] >= 3) {
             return ovr27_roll_cast_stat(caster, 1);
         }
         return 0;
     }
 
     if ((cflags & 0x0001U) != 0) {
-        byte min_lvl;
+        u8 min_lvl;
         if (ovr27_spell_valid(caster, &g_spells[8], target_idx)) {
             min_lvl = 4;
         } else if (ovr27_spell_valid(caster, &g_spells[10], target_idx)) {
@@ -410,67 +409,61 @@ byte far ovr27_should_cast_spell(void far *caster, int target_idx)
 
     if ((cflags & 0x0800U) != 0 &&
         ovr27_roll_cast_stat(caster, 5) &&
-        (*(word far *)(te + 0x2B) & 0x07E0U) == 0 &&
-        (*(word far *)(tdef + 0x40) & 0x0080U) == 0 &&
-        (*(word far *)(tdef + 0x3C) & 0x0004U) != 0) {
+        (te->status_flags & 0x07E0U) == 0 &&
+        (udef_w40(tdef) & 0x0080U) == 0 &&
+        (udef_w3c(tdef) & 0x0004U) != 0) {
         return 1;
     }
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_pick_spell @ 5b66:0960 (thunk 16)
- * Collects all valid spells (1..15) for caster vs its target and picks one.
- * ------------------------------------------------------------------------- */
-byte far ovr27_pick_spell(void far *caster)
+/* Collects all valid spells (1..15) for caster vs its target and picks one. */
+u8 ovr27_pick_spell(void *caster)
 {
-    byte far *ce = (byte far *)caster;
-    byte valid[16];
-    byte count = 0;
-    byte i;
+    DisplayEntity *ce = (DisplayEntity *)caster;
+    u8 valid[16];
+    u8 count = 0;
+    u8 i;
 
-    if ((signed char)ce[0x0C] == -1) {
+    if ((i8)ce->target_idx == -1) {
         return 0;
     }
 
     memset(valid, 0, 15);
     for (i = 0; i < 15; i++) {
-        if (ovr27_spell_valid(caster, &g_spells[i], (int)ce[0x0C])) {
-            valid[count++] = (byte)(i + 1);
+        if (ovr27_spell_valid(caster, &g_spells[i], (i16)ce->target_idx)) {
+            valid[count++] = (u8)(i + 1U);
         }
     }
     if (count == 0) {
         return 0;
     }
-    return valid[ovr17_rand_range(count)];
+    return valid[ovr17_rand_range((i16)count)];
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_begin_spell_cast @ 5b66:0a05 (thunk 00)
- * Picks and launches a spell for entity caster_idx.
- * ------------------------------------------------------------------------- */
-byte far ovr27_begin_spell_cast(int caster_idx)
+/* Picks and launches a spell for entity caster_idx. */
+u8 ovr27_begin_spell_cast(i16 caster_idx)
 {
-    byte far *ce = ENT_PTR(caster_idx);
-    UnitDef far *cdef = *(UnitDef far * far *)(ce + 0x1D);
-    byte far *te;
-    UnitDef far *tdef;
-    byte spell_id;
+    DisplayEntity *ce = &g_entities[caster_idx];
+    UnitDef *cdef = ce->unit_def;
+    DisplayEntity *te;
+    UnitDef *tdef;
+    u8 spell_id;
     char msg_buf[151];
 
-    if ((*(word far *)((byte far *)cdef + 0x3C) & 0x0803U) == 0) {
+    if ((udef_w3c(cdef) & 0x0803U) == 0) {
         return 0;
     }
-    if ((signed char)ce[0x0E] != -1) {
+    if ((i8)ce->proj_frame != -1) {
         return 0;
     }
 
-    te = ENT_PTR(ce[0x0C]);
-    tdef = *(UnitDef far * far *)(te + 0x1D);
+    te = &g_entities[ce->target_idx];
+    tdef = te->unit_def;
 
-    if ((*(word far *)((byte far *)cdef + 0x3C) & 0x1000U) != 0 &&
-        (*(word far *)((byte far *)tdef + 0x3E) & 0x0010U) == 0 &&
-        ((*(word far *)((byte far *)tdef + 0x3E) & 0x0008U) == 0 ||
+    if ((udef_w3c(cdef) & 0x1000U) != 0 &&
+        (udef_w3e(tdef) & 0x0010U) == 0 &&
+        ((udef_w3e(tdef) & 0x0008U) == 0 ||
          ovr12_get_weapon_bonus(ce) > 0) &&
         ovr17_rand_range(2) == 0) {
         return 0;
@@ -488,383 +481,372 @@ byte far ovr27_begin_spell_cast(int caster_idx)
                            g_spells[spell_id - 1].name,
                            g_spells[spell_id - 1].prep,
                            tdef->name),
-        g_combat_msg_seg);
+        g_combat_msg_fb);
 
-    ce[0x2E] = spell_id;
-    if (g_spells[spell_id - 1].props[2] == 0x39) {
-        word pan = (word)ovr11_screen_x_to_pan((int far *)ce);
-        ovr11_play_sound_pan((byte)(ovr17_rand_range(2) + 0x39), 0, pan);
+    ce->spell_id = spell_id;
+    if (g_spells[spell_id - 1].props[2] == 0x39U) {
+        u16 pan = (u16)ovr11_screen_x_to_pan(&ce->x);
+        ovr11_play_sound_pan((u8)(ovr17_rand_range(2) + 0x39U), 0, pan);
     } else {
-        word pan = (word)ovr11_screen_x_to_pan((int far *)ce);
+        u16 pan = (u16)ovr11_screen_x_to_pan(&ce->x);
         ovr11_play_sound_pan(g_spells[spell_id - 1].props[2], 0, pan);
     }
 
     if (g_spells[spell_id - 1].props[3] == 0) {
-        ce[0x0E] = 0xF5;
+        ce->proj_frame = 0xF5;
         return 1;
     } else {
-        AnimTable far *at = *(AnimTable far * far *)(ce + 0x13);
-        byte far *sp = (byte far *)at->specs[ce[0x12]];
+        AnimTable *at = ce->anim_tbl;
+        u8 *sp = (u8 *)at->specs[ce->frame_idx];
         if (sp == NULL) {
             fatal_error(0x42);
+            return 0;
         }
-        ce[0x0E] = 0;
-        ce[0x0A] = (byte)(sp[0x15] + ce[0x28]);
-        if (ce[0x0F] == 0) {
-            *(int far *)(ce + 0x08) = *(int far *)(ce + 0x26) + *(int far *)(sp + 0x13);
+        ce->proj_frame = 0;
+        ce->proj_y = (u8)(sp[0x15] + (u8)ce->screen_y);
+        if (ce->facing == 0) {
+            ce->proj_x = (i16)(ce->screen_x + read_i16_le(sp + 0x13));
         } else {
-            *(int far *)(ce + 0x08) = *(int far *)(ce + 0x26) - *(int far *)(sp + 0x13);
+            ce->proj_x = (i16)(ce->screen_x - read_i16_le(sp + 0x13));
         }
-        ce[0x0B] = ce[0x0F];
+        ce->proj_facing = ce->facing;
         return 1;
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_step_spell_beam @ 5b66:0cc2 (thunk 01)
- * Steps instant-beam spell animations (Lightning Bolt = 1, Web = 8).
- * ------------------------------------------------------------------------- */
-void far ovr27_step_spell_beam(int caster_idx, RectSeg far *clip)
+/* Steps instant-beam spell animations (Lightning Bolt = 1, Web = 8). */
+void ovr27_step_spell_beam(i16 caster_idx, RectBuf *clip)
 {
-    byte far *ce = ENT_PTR(caster_idx);
-    byte tgt_idx = ce[0x0C];
-    byte far *te;
-    AnimTable far *at;
-    byte far *sp;
-    SpriteDesc far *tspr;
-    int sx;
+    DisplayEntity *ce = &g_entities[caster_idx];
+    u8 tgt_idx = ce->target_idx;
+    DisplayEntity *te;
+    AnimTable *at;
+    u8 *sp;
+    SpriteDesc tspr;
+    i16 sx;
 
-    if (ce[0x24] != 0 || (signed char)tgt_idx == -1 || (signed char)ce[0x0E] == -1) {
-        ce[0x0E] = 0xFF;
-        ce[0x2E] = 0;
+    if (ce->state != 0 || (i8)tgt_idx == -1 || (i8)ce->proj_frame == -1) {
+        ce->proj_frame = 0xFF;
+        ce->spell_id = 0;
         return;
     }
 
-    te = ENT_PTR(tgt_idx);
-    at = *(AnimTable far * far *)(ce + 0x13);
-    sp = (byte far *)((ce[0x11] == 0) ? at->specs[3] : at->specs[4]);
+    te = &g_entities[tgt_idx];
+    at = ce->anim_tbl;
+    sp = (u8 *)((ce->is_flying == 0) ? at->specs[3] : at->specs[4]);
 
-    if (ce[0x0F] == 0) {
-        sx = *(int far *)(ce + 0x26) + *(int far *)(sp + 0x13);
-        if ((word)*(int far *)(te + 0x26) <= (word)sx) {
-            ce[0x0E] = 0xFF;
-            ce[0x2E] = 0;
+    if (ce->facing == 0) {
+        sx = (i16)(ce->screen_x + read_i16_le(sp + 0x13));
+        if ((u16)te->screen_x <= (u16)sx) {
+            ce->proj_frame = 0xFF;
+            ce->spell_id = 0;
             return;
         }
     } else {
-        sx = *(int far *)(ce + 0x26) - *(int far *)(sp + 0x13);
-        if ((word)sx <= (word)*(int far *)(te + 0x26)) {
-            ce[0x0E] = 0xFF;
-            ce[0x2E] = 0;
+        sx = (i16)(ce->screen_x - read_i16_le(sp + 0x13));
+        if ((u16)sx <= (u16)te->screen_x) {
+            ce->proj_frame = 0xFF;
+            ce->spell_id = 0;
             return;
         }
     }
 
-    tspr = ((DisplayEntity far *)te)->frames[te[0x12]];
-    if (*(int far *)(te + 0x28) == 0 && *(int far *)(te + 0x26) == 0) {
+    if (te->screen_y == 0 && te->screen_x == 0) {
         return;
     }
+    memcpy(&tspr, te->anim_tbl->specs[te->frame_idx], sizeof(tspr));
 
-    if (ce[0x2E] == 1) {
-        if (ce[0x0E] < 0xFC) {
-            ovr27_draw_lightning(sx, *(int far *)(sp + 0x15) + *(int far *)(ce + 0x28),
-                                 *(int far *)(te + 0x26),
-                                 *(int far *)(te + 0x28) - (tspr->height >> 1),
-                                 clip, ce[0x0E]);
+    if (ce->spell_id == 1) {
+        if (ce->proj_frame < 0xFCU) {
+            ovr27_draw_lightning(sx, (i16)(read_i16_le(sp + 0x15) + ce->screen_y),
+                                 te->screen_x,
+                                 (i16)(te->screen_y - (tspr.height >> 1)),
+                                 clip, ce->proj_frame);
         }
-        ovr06_blit(g_ui_strip_91ec[ce[0x0E] & 3],
-                   *(int far *)(te + 0x26),
-                   *(int far *)(te + 0x28) - (tspr->height >> 1),
+        ovr06_blit(g_ui_strip_91ec[ce->proj_frame & 3U],
+                   te->screen_x,
+                   (i16)(te->screen_y - (tspr.height >> 1)),
                    clip, 16, 0);
     } else {
-        int tx;
-        if ((word)sx < (word)*(int far *)(te + 0x26)) {
-            ce[0x32] = 0;
-            tx = *(int far *)(te + 0x26) - 8;
+        i16 tx;
+        if ((u16)sx < (u16)te->screen_x) {
+            ce->beam_flip = 0;
+            tx = (i16)(te->screen_x - 8);
         } else {
-            ce[0x32] = 1;
-            tx = *(int far *)(te + 0x26) + 8;
+            ce->beam_flip = 1;
+            tx = (i16)(te->screen_x + 8);
         }
-        if (ce[0x0E] < 0xFB) {
-            ovr27_draw_web_beam(sx, *(int far *)(sp + 0x15) + *(int far *)(ce + 0x28),
-                                tx, *(int far *)(te + 0x28) - 6,
-                                clip, (byte)(ce[0x0E] << 1));
+        if (ce->proj_frame < 0xFBU) {
+            ovr27_draw_web_beam(sx, (i16)(read_i16_le(sp + 0x15) + ce->screen_y),
+                                tx, (i16)(te->screen_y - 6),
+                                clip, (u8)(ce->proj_frame << 1));
         }
-        if (ce[0x0E] >= 0xF9) {
-            byte far *fr = (byte far *)ovr17_get_frame(g_fx_anim_table->frames[13],
-                                                       (byte)(ce[0x0E] + 7));
-            ovr06_blit(fr + 6, *(int far *)(te + 0x26), *(int far *)(te + 0x28),
-                       clip, 16, (char)ce[0x32]);
+        if (ce->proj_frame >= 0xF9U) {
+            u8 *fr = (u8 *)ovr17_get_frame(g_fx_anim_table->frames[13],
+                                           (u8)(ce->proj_frame + 7U));
+            ovr06_blit(fr + 6, te->screen_x, te->screen_y,
+                       clip, 16, (char)ce->beam_flip);
         }
     }
 
-    ce[0x0E]++;
-    ce[0x10] = 2;
-    if (ce[0x0E] == 0xFF) {
-        ovr41_finish_attack(ce, (int)tgt_idx);
-        ce[0x2E] = 0;
-        ce[0x10] = 0;
+    ce->proj_frame++;
+    ce->action_state = 2;
+    if (ce->proj_frame == 0xFFU) {
+        ovr41_finish_attack(ce, (i16)tgt_idx);
+        ce->spell_id = 0;
+        ce->action_state = 0;
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_save_vs_spell_half @ 5b66:0fd2 (thunk 17)
- * High-level Dwarf (lvl >= 16) / Halfling (lvl >= 9) half damage from spells.
- * ------------------------------------------------------------------------- */
-byte far ovr27_save_vs_spell_half(void far *ent)
+/* High-level Dwarf (lvl >= 16) / Halfling (lvl >= 9) half damage from spells. */
+u8 ovr27_save_vs_spell_half(void *ent)
 {
-    byte far *e = (byte far *)ent;
-    byte far *udef = *(byte far * far *)(e + 0x1D);
-    byte far *unit = *(byte far * far *)(e + 0x17);
+    DisplayEntity *e = (DisplayEntity *)ent;
+    UnitDef *udef = e->unit_def;
+    u8 *unit = e->unit;
     char name_buf[80];
     char msg_buf[120];
 
-    if ((udef[0x46] == 4 && unit[0x0F] >= 16) ||
-        (udef[0x46] == 6 && unit[0x0F] >= 9)) {
+    if ((udef->extra[0x1A] == 4 && unit[0x0F] >= 16) ||
+        (udef->extra[0x1A] == 6 && unit[0x0F] >= 9)) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg_buf, "%s takes half damage from spells.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(ent, name_buf))),
-            g_combat_msg_seg);
+            g_combat_msg_fb);
         return 1;
     }
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_save_vs_breath @ 5b66:105e (thunk 09)
- * High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath.
- * ------------------------------------------------------------------------- */
-byte far ovr27_save_vs_breath(void far *ent)
+/* High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath. */
+u8 ovr27_save_vs_breath(void *ent)
 {
-    byte far *e = (byte far *)ent;
-    byte far *udef = *(byte far * far *)(e + 0x1D);
-    byte far *unit = *(byte far * far *)(e + 0x17);
+    DisplayEntity *e = (DisplayEntity *)ent;
+    UnitDef *udef = e->unit_def;
+    u8 *unit = e->unit;
     char name_buf[80];
     char msg_buf[120];
 
-    if ((udef[0x46] == 5 && unit[0x0F] >= 14) ||
-        (udef[0x46] == 6 && unit[0x0F] >= 15)) {
+    if ((udef->extra[0x1A] == 5 && unit[0x0F] >= 14) ||
+        (udef->extra[0x1A] == 6 && unit[0x0F] >= 15)) {
         ovr02_show_msg_modal(
             ovr17_vsprintf_ret(msg_buf, "%s takes half damage from dragon breath.",
                                ovr15_capitalize_temp(ovr12_format_unit_title(ent, name_buf))),
-            g_combat_msg_seg);
+            g_combat_msg_fb);
         return 1;
     }
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_resolve_spell_hit @ 5b66:10ea (thunk 02)
- * Resolves all 15 spell effects (Lightning, Magic Missile, Charm, Fireball,
- * Hold, Sleep, Web, Finger of Death, Disintegrate, Flesh to Stone, Mass Charm).
- * ------------------------------------------------------------------------- */
-void far ovr27_resolve_spell_hit(void far *atk, int def_idx)
+/* Resolves all 15 spell effects (Lightning, Magic Missile, Charm, Fireball,
+ * Hold, Sleep, Web, Finger of Death, Disintegrate, Flesh to Stone, Mass Charm). */
+void ovr27_resolve_spell_hit(void *atk, i16 def_idx)
 {
-    byte far *ae = (byte far *)atk;
-    byte far *audef = *(byte far * far *)(ae + 0x1D);
-    byte far *aunit = *(byte far * far *)(ae + 0x17);
-    byte far *de = ENT_PTR(def_idx);
-    byte far *dudef = *(byte far * far *)(de + 0x1D);
-    byte far *dunit = *(byte far * far *)(de + 0x17);
-    byte spell = ae[0x2E];
+    DisplayEntity *ae = (DisplayEntity *)atk;
+    UnitDef *audef = ae->unit_def;
+    u8 *aunit = ae->unit;
+    DisplayEntity *de = &g_entities[def_idx];
+    UnitDef *dudef = de->unit_def;
+    u8 *dunit = de->unit;
+    u8 spell = ae->spell_id;
     char buf_a[80];
     char buf_d[80];
     char msg_buf[120];
 
     if (spell == 1) {
-        int dmg;
-        if ((*(word far *)(audef + 0x40) & 1U) == 0) {
-            dmg = (int)ovr21_roll_dice((int)aunit[0x0F], 6);
+        i16 dmg;
+        if ((udef_w40(audef) & 1U) == 0) {
+            dmg = (i16)ovr21_roll_dice((i16)aunit[0x0F], 6);
             if (ovr27_save_vs_spell_half(de)) {
                 dmg >>= 1;
             }
         } else {
-            dmg = (int)ae[0x21];
+            dmg = (i16)ae->cur_hp;
             if (ovr27_save_vs_breath(de)) {
                 dmg >>= 1;
             }
         }
-        if ((*(word far *)(dudef + 0x40) & 1U) == 0) {
+        if ((udef_w40(dudef) & 1U) == 0) {
             if (ovr27_saving_throw(de, 3)) {
                 dmg >>= 1;
             }
             ovr41_apply_damage(atk, de, dmg);
-            de[0x30] = 11;
-            de[0x31] = 0;
+            de->fx_id = 11;
+            de->fx_frame = 0;
         } else {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s takes half damage from lightning.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d))),
-                g_combat_msg_seg);
+                g_combat_msg_fb);
         }
     } else if (spell == 2) {
-        int missiles = (aunit[0x0F] / 5) * 2 + 1;
-        int dmg = (int)ovr21_roll_dice(missiles, 6) + missiles;
+        i16 missiles = (i16)((aunit[0x0F] / 5) * 2 + 1);
+        i16 dmg = (i16)((i16)ovr21_roll_dice(missiles, 6) + missiles);
         if (ovr27_save_vs_spell_half(de)) {
             dmg >>= 1;
         }
         ovr41_apply_damage(atk, de, dmg);
-        de[0x30] = 11;
-        de[0x31] = 0;
+        de->fx_id = 11;
+        de->fx_frame = 0;
     } else if (spell == 10) {
-        if ((*(word far *)(de + 0x2B) & 0x0420U) == 0) {
+        if ((de->status_flags & 0x0420U) == 0) {
             if (ovr17_rand_range(3) == 0 && !ovr27_saving_throw(de, 3)) {
                 ovr02_show_msg_modal(
                     ovr17_vsprintf_ret(msg_buf, "%s is charmed by %s.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                        ovr12_format_unit_title(atk, buf_a)),
-                    g_combat_msg_seg);
+                    g_combat_msg_fb);
                 ovr41_dec_if_active(de);
-                de[0x2F] = ae[0x2F];
-                *(word far *)(de + 0x2B) |= 0x0020U;
-                ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)de));
+                de->side = ae->side;
+                de->status_flags |= 0x0020U;
+                ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
             } else {
                 ovr02_show_msg_modal(
                     ovr17_vsprintf_ret(msg_buf, "%s fails to charm %s.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(atk, buf_d)),
                                        ovr12_format_unit_title(de, buf_a)),
-                    g_combat_msg_seg);
-                *(word far *)(de + 0x2B) |= 0x0400U;
+                    g_combat_msg_fb);
+                de->status_flags |= 0x0400U;
             }
         }
     } else if (spell == 3 || spell == 5) {
-        if ((*(word far *)(de + 0x2B) & 0x0020U) == 0 && !ovr27_saving_throw(de, 3)) {
+        if ((de->status_flags & 0x0020U) == 0 && !ovr27_saving_throw(de, 3)) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s is charmed by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
-                g_combat_msg_seg);
-            de[0x2F] = ae[0x2F];
+                g_combat_msg_fb);
+            de->side = ae->side;
             ovr41_dec_if_active(de);
-            *(word far *)(de + 0x2B) |= 0x0020U;
-            ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)de));
+            de->status_flags |= 0x0020U;
+            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
         }
     } else if (spell == 4) {
-        ovr11_play_sound_pan(0x4C, 0, (word)ovr11_screen_x_to_pan((int far *)de));
-        if ((*(word far *)(dudef + 0x40) & 0x0020U) == 0) {
-            int dmg;
+        ovr11_play_sound_pan(0x4C, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+        if ((udef_w40(dudef) & 0x0020U) == 0) {
+            i16 dmg;
             ovr28_step_time(6);
-            dmg = (int)ovr21_roll_dice((int)aunit[0x0F], 6) + 1;
+            dmg = (i16)((i16)ovr21_roll_dice((i16)aunit[0x0F], 6) + 1);
             if (ovr27_saving_throw(de, 3)) {
                 dmg >>= 1;
             }
             if (ovr27_save_vs_spell_half(de)) {
                 dmg >>= 1;
             }
-            if ((*(word far *)(dudef + 0x3E) & 0x0200U) != 0) {
+            if ((udef_w3e(dudef) & 0x0200U) != 0) {
                 ovr02_show_msg_modal(
                     ovr17_vsprintf_ret(msg_buf, "%s takes half damage from fire.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d))),
-                    g_combat_msg_seg);
+                    g_combat_msg_fb);
                 dmg >>= 1;
             }
             ovr41_apply_damage(atk, de, dmg);
-            de[0x30] = 10;
-            de[0x31] = 0;
+            de->fx_id = 10;
+            de->fx_frame = 0;
         } else {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s is immune to fire.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d))),
-                g_combat_msg_seg);
+                g_combat_msg_fb);
         }
     } else if (spell == 6) {
-        if (de[0x11] == 0 && (*(word far *)(de + 0x2B) & 0x0040U) == 0 &&
+        if (de->is_flying == 0 && (de->status_flags & 0x0040U) == 0 &&
             !ovr27_saving_throw(de, 3)) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s is held by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
-                g_combat_msg_seg);
+                g_combat_msg_fb);
             ovr41_dec_if_active(de);
-            *(word far *)(de + 0x2B) |= 0x0040U;
-            de[0x30] = 16;
-            de[0x31] = 0;
-            ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)de));
+            de->status_flags |= 0x0040U;
+            de->fx_id = 16;
+            de->fx_frame = 0;
+            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
         }
     } else if (spell == 7) {
-        if (de[0x11] == 0 && (*(word far *)(de + 0x2B) & 0x0080U) == 0 &&
+        if (de->is_flying == 0 && (de->status_flags & 0x0080U) == 0 &&
             dunit[0x0F] < 5) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s is put to sleep by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
-                g_combat_msg_seg);
+                g_combat_msg_fb);
             ovr41_dec_if_active(de);
-            *(word far *)(de + 0x2B) |= 0x0080U;
-            ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)de));
-            de[0x30] = 12;
-            de[0x31] = 0;
+            de->status_flags |= 0x0080U;
+            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
+            de->fx_id = 12;
+            de->fx_frame = 0;
         }
     } else if (spell == 8) {
-        if (de[0x11] == 0 && (*(word far *)(de + 0x2B) & 0x0100U) == 0) {
+        if (de->is_flying == 0 && (de->status_flags & 0x0100U) == 0) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s is entangled in a web created by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
-                g_combat_msg_seg);
-            de[0x33] = ae[0x32];
-            de[0x30] = 13;
-            de[0x31] = 5;
-            *(word far *)(de + 0x2B) |= 0x0100U;
-            ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)de));
+                g_combat_msg_fb);
+            de->fx_flip = ae->beam_flip;
+            de->fx_id = 13;
+            de->fx_frame = 5;
+            de->status_flags |= 0x0100U;
+            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
         }
     } else if (spell == 9) {
-        if ((*(word far *)(de + 0x2B) & 0x0040U) == 0 && !ovr27_saving_throw(de, 3)) {
+        if ((de->status_flags & 0x0040U) == 0 && !ovr27_saving_throw(de, 3)) {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "%s is held by %s.",
                                    ovr15_capitalize_temp(ovr12_format_unit_title(de, buf_d)),
                                    ovr12_format_unit_title(atk, buf_a)),
-                g_combat_msg_seg);
+                g_combat_msg_fb);
             ovr41_dec_if_active(de);
-            *(word far *)(de + 0x2B) |= 0x0040U;
-            de[0x30] = 16;
-            de[0x31] = 0;
-            ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)de));
+            de->status_flags |= 0x0040U;
+            de->fx_id = 16;
+            de->fx_frame = 0;
+            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
         }
     } else if (spell == 11) {
         if (!ovr27_saving_throw(de, 3)) {
-            ovr41_apply_damage(atk, de, (int)de[0x21]);
-            de[0x30] = 11;
-            de[0x31] = 0;
+            ovr41_apply_damage(atk, de, (i16)de->cur_hp);
+            de->fx_id = 11;
+            de->fx_frame = 0;
         }
     } else if (spell == 12) {
         if (dunit[0x0F] < 8 && !ovr27_saving_throw(de, 3)) {
-            ovr41_apply_damage(atk, de, (int)de[0x21]);
-            de[0x30] = 11;
-            de[0x31] = 0;
+            ovr41_apply_damage(atk, de, (i16)de->cur_hp);
+            de->fx_id = 11;
+            de->fx_frame = 0;
         }
     } else if (spell == 13) {
         if (!ovr27_saving_throw(de, 3)) {
-            ovr41_apply_damage(atk, de, (int)de[0x21]);
-            de[0x30] = 11;
-            de[0x31] = 0;
+            ovr41_apply_damage(atk, de, (i16)de->cur_hp);
+            de->fx_id = 11;
+            de->fx_frame = 0;
         }
     } else if (spell == 14) {
-        if (de[0x11] == 0 && !ovr27_saving_throw(de, 3)) {
+        if (de->is_flying == 0 && !ovr27_saving_throw(de, 3)) {
             ovr41_dec_if_active(de);
-            *(word far *)(de + 0x2B) |= 0x0800U;
-            ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)de));
+            de->status_flags |= 0x0800U;
+            ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&de->x));
         }
     } else if (spell == 15) {
-        int rem_hd = 30;
-        int cursor = 0;
-        byte far *cur = de;
+        i16 rem_hd = 30;
+        i16 cursor = 0;
+        DisplayEntity *cur = de;
 
         do {
-            if ((*(word far *)(cur + 0x2B) & 0x0020U) == 0 &&
+            if ((cur->status_flags & 0x0020U) == 0 &&
                 !ovr27_saving_throw(cur, 3)) {
                 ovr02_show_msg_modal(
                     ovr17_vsprintf_ret(msg_buf, "%s is charmed by %s.",
                                        ovr15_capitalize_temp(ovr12_format_unit_title(cur, buf_d)),
                                        ovr12_format_unit_title(atk, buf_a)),
-                    g_combat_msg_seg);
+                    g_combat_msg_fb);
                 ovr41_dec_if_active(cur);
-                cur[0x2F] = ae[0x2F];
-                *(word far *)(cur + 0x2B) |= 0x0020U;
-                ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)cur));
+                cur->side = ae->side;
+                cur->status_flags |= 0x0020U;
+                ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&cur->x));
             }
             do {
-                cur = (byte far *)ovr27_find_mass_target(atk, 14, (byte)rem_hd, &cursor);
+                cur = (DisplayEntity *)ovr27_find_mass_target(atk, 14, (u8)rem_hd, &cursor);
                 if (cur == NULL) {
                     break;
                 }
@@ -872,26 +854,23 @@ void far ovr27_resolve_spell_hit(void far *atk, int def_idx)
             if (cur == NULL) {
                 break;
             }
-            rem_hd -= (int)(*(byte far * far *)(cur + 0x17))[0x0F];
-        } while (rem_hd != 0);
+            rem_hd = (i16)(rem_hd - (i16)cur->unit[0x0F]);
+        } while (rem_hd > 0);
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_find_mass_target @ 5b66:1beb (thunk 11)
- * Iterates display entities matching Mass Charm HD budget & spell validity.
- * ------------------------------------------------------------------------- */
-void far * far ovr27_find_mass_target(void far *caster, byte spell_idx, byte max_hd, int far *cursor)
+/* Iterates display entities matching Mass Charm HD budget & spell validity. */
+void *ovr27_find_mass_target(void *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
 {
-    byte far *ce = (byte far *)caster;
+    DisplayEntity *ce = (DisplayEntity *)caster;
 
-    while (*cursor < (int)g_entity_count) {
-        int idx = *cursor;
-        byte far *te = ENT_PTR(idx);
-        byte far *tunit = *(byte far * far *)(te + 0x17);
-        byte far *tdef = *(byte far * far *)(te + 0x1D);
+    while (*cursor < (i16)g_entity_count) {
+        i16 idx = *cursor;
+        DisplayEntity *te = &g_entities[idx];
+        u8 *tunit = te->unit;
+        UnitDef *tdef = te->unit_def;
         if (tunit[0x0F] <= max_hd &&
-            tdef[0x00] != ce[0x2F] &&
+            tdef->stats[0] != ce->side &&
             ovr27_spell_valid(caster, &g_spells[spell_idx], idx)) {
             (*cursor)++;
             return te;
@@ -901,102 +880,93 @@ void far * far ovr27_find_mass_target(void far *caster, byte spell_idx, byte max
     return NULL;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_saving_throw @ 5b66:1c94 (thunk 06)
- * Performs a D&D saving throw for display entity ent.
- * ------------------------------------------------------------------------- */
-byte far ovr27_saving_throw(void far *ent, int save_type)
+/* Performs a D&D saving throw for display entity ent. */
+u8 ovr27_saving_throw(void *ent, i16 save_type)
 {
-    byte far *e = (byte far *)ent;
-    byte far *unit = *(byte far * far *)(e + 0x17);
-    byte far *udef = *(byte far * far *)(e + 0x1D);
-    byte lvl = unit[0x0F];
-    byte cls = udef[0x46];
-    byte far *row;
-    signed char target;
+    DisplayEntity *e = (DisplayEntity *)ent;
+    u8 *unit = e->unit;
+    UnitDef *udef = e->unit_def;
+    u8 lvl = unit[0x0F];
+    u8 cls = udef->extra[0x1A];
+    const u8 *row;
+    i8 target;
 
-    if (cls == 0xFF) {
+    if (cls == 0xFFU) {
         cls = 0;
-        if (udef[0x53] < 4) {
+        if (udef->extra[0x27] < 4) {
             lvl >>= 1;
         }
     }
 
     row = s_save_tables[cls];
-    while (*row != 0xFF && *row < lvl) {
+    while (*row != 0xFFU && *row < lvl) {
         row += 6;
     }
 
-    target = (signed char)row[save_type + 1];
-    if (save_type == 3 && unit[0x1A] != 0xFF) {
-        target -= ovr21_wisdom_save_mod(REG_PTR(unit[0x1A])[0x2B]);
+    target = (i8)row[save_type + 1];
+    if (save_type == 3 && unit[0x1A] != 0xFFU) {
+        target = (i8)(target - ovr21_wisdom_save_mod(REG_PTR(unit[0x1A])[0x2B]));
     }
-    return (byte)((int)(ovr17_rand_range(20) + 1) >= (int)target);
+    return (u8)((i16)(ovr17_rand_range(20) + 1U) >= (i16)target);
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_unit_saving_throw @ 5b66:1d8e (thunk 07)
- * Performs a D&D saving throw directly on a world unit record.
- * Preserves the original 1993 quirk setting reg[0x2B] = 18 on save_type == 3.
- * ------------------------------------------------------------------------- */
-byte far ovr27_unit_saving_throw(void far *unit, byte save_type)
+/* Performs a D&D saving throw directly on a world unit record.
+ * Preserves the original 1993 quirk setting reg[0x2B] = 18 on save_type == 3. */
+u8 ovr27_unit_saving_throw(void *unit, u8 save_type)
 {
-    byte far *u = (byte far *)unit;
-    byte lvl = u[0x0F];
-    byte uid = u[0x0D];
-    byte cls = g_unit_defs[uid].extra[26]; /* UnitDef +0x46 */
-    byte far *row;
-    signed char target;
+    u8 *u = (u8 *)unit;
+    u8 lvl = u[0x0F];
+    u8 uid = u[0x0D];
+    u8 cls = g_unit_defs[uid].extra[26];
+    const u8 *row;
+    i8 target;
 
-    if (cls == 0xFF) {
+    if (cls == 0xFFU) {
         cls = 0;
-        if (g_unit_defs[uid].extra[39] < 4) { /* UnitDef +0x53 */
+        if (g_unit_defs[uid].extra[39] < 4) {
             lvl >>= 1;
         }
     }
 
     row = s_save_tables[cls];
-    while (*row != 0xFF && *row < lvl) {
+    while (*row != 0xFFU && *row < lvl) {
         row += 6;
     }
 
-    target = (signed char)row[save_type + 1];
-    if (save_type == 3 && u[0x1A] != 0xFF) {
+    target = (i8)row[save_type + 1];
+    if (save_type == 3 && u[0x1A] != 0xFFU) {
         REG_PTR(u[0x1A])[0x2B] = 18;
-        target -= ovr21_wisdom_save_mod(REG_PTR(u[0x1A])[0x2B]);
+        target = (i8)(target - ovr21_wisdom_save_mod(REG_PTR(u[0x1A])[0x2B]));
     }
-    return (byte)((int)(ovr17_rand_range(20) + 1) >= (int)target);
+    return (u8)((i16)(ovr17_rand_range(20) + 1U) >= (i16)target);
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_drain_unit_levels @ 5b66:1eb7 (thunk 10)
- * Drains `levels` experience levels from a world unit; returns 1 if killed (lvl 0).
- * ------------------------------------------------------------------------- */
-byte far ovr27_drain_unit_levels(void far *unit, byte levels)
+/* Drains `levels` experience levels from a world unit; returns 1 if killed (lvl 0). */
+u8 ovr27_drain_unit_levels(void *unit, u8 levels)
 {
-    byte far *u = (byte far *)unit;
-    word lost_hp = 0;
-    byte killed;
-    byte cls;
+    u8 *u = (u8 *)unit;
+    u16 lost_hp = 0;
+    u8 killed;
+    u8 cls;
 
     while (levels != 0 && u[0x0F] != 0) {
-        lost_hp += (word)ovr15_roll_level_hp(u);
+        lost_hp = (u16)(lost_hp + (u16)ovr15_roll_level_hp(u));
         u[0x0F]--;
         levels--;
     }
 
-    killed = (byte)(u[0x0F] == 0);
+    killed = (u8)(u[0x0F] == 0);
     if (killed) {
         u[0x0F] = 1;
     }
 
-    if (lost_hp < (word)u[0x32]) {
-        u[0x32] = (byte)(u[0x32] - (byte)lost_hp);
+    if (lost_hp < (u16)u[0x32]) {
+        u[0x32] = (u8)(u[0x32] - (u8)lost_hp);
     } else {
         u[0x32] = 1;
     }
-    if (lost_hp < (word)u[0x31]) {
-        u[0x31] = (byte)(u[0x31] - (byte)lost_hp);
+    if (lost_hp < (u16)u[0x31]) {
+        u[0x31] = (u8)(u[0x31] - (u8)lost_hp);
     } else {
         u[0x31] = 1;
     }
@@ -1005,39 +975,36 @@ byte far ovr27_drain_unit_levels(void far *unit, byte levels)
     }
 
     cls = g_unit_defs[u[0x0D]].extra[26];
-    if (cls == 0xFF) {
+    if (cls == 0xFFU) {
         cls = 0;
     }
-    *(dword far *)(u + 0x10) = g_xp_tables[cls][u[0x0F] - 1];
+    write_u32_le(u + 0x10, g_xp_tables[cls][u[0x0F] - 1]);
     return killed;
 }
 
-/* -------------------------------------------------------------------------
- * ovr27_drain_levels @ 5b66:1fe1 (thunk 08)
- * Applies undead energy drain to display entity def; kills if reduced to level 0.
- * ------------------------------------------------------------------------- */
-byte far ovr27_drain_levels(void far *atk, void far *def, int levels)
+/* Applies undead energy drain to display entity def; kills if reduced to level 0. */
+u8 ovr27_drain_levels(void *atk, void *def, i16 levels)
 {
-    byte far *de = (byte far *)def;
-    byte far *unit = *(byte far * far *)(de + 0x17);
-    int i;
+    DisplayEntity *de = (DisplayEntity *)def;
+    u8 *unit = de->unit;
+    i16 i;
 
-    if (ovr27_drain_unit_levels(unit, (byte)levels)) {
+    if (ovr27_drain_unit_levels(unit, (u8)levels)) {
         ovr41_kill_entity(atk, def);
         return 0;
     }
 
-    for (i = 0; i < (int)g_entity_count; i++) {
-        byte far *oe = ENT_PTR(i);
-        if (*(int far *)(oe + 0x1B) == *(int far *)(de + 0x1B)) {
-            if (unit[0x32] < oe[0x22]) {
-                oe[0x22] = unit[0x32];
+    for (i = 0; i < (i16)g_entity_count; i++) {
+        DisplayEntity *oe = &g_entities[i];
+        if (oe->unit_idx == de->unit_idx) {
+            if (unit[0x32] < oe->max_hp) {
+                oe->max_hp = unit[0x32];
             }
-            if (oe[0x22] < oe[0x21]) {
-                oe[0x21] = oe[0x22];
+            if (oe->max_hp < oe->cur_hp) {
+                oe->cur_hp = oe->max_hp;
             }
         }
     }
-    ovr11_play_sound_pan(0x1C, 0, (word)ovr11_screen_x_to_pan((int far *)def));
+    ovr11_play_sound_pan(0x1C, 0, (u16)ovr11_screen_x_to_pan(&de->x));
     return 1;
 }

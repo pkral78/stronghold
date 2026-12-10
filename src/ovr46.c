@@ -5,10 +5,10 @@
 #include "strong.h"
 #include "globals.h"
 
-void far ovr46_load_buildings(char pack_mode)
+void ovr46_load_buildings(char pack_mode)
 {
-    LbmImage far *lbm;
-    int row;
+    LbmImage *lbm = NULL;
+    i16 row;
 
     row = 171;
     if (pack_mode) {

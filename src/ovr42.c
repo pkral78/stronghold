@@ -1,30 +1,48 @@
 /*
  * OVR_42: Intro movie, interactive self-playing demo, character/monster showcase
  *         & credits sequence.
- * Original STRONG.EXE overlay 42 (seg[71], 8,297 bytes, 12 functions).
  */
-#include <dos.h>
-#include <mem.h>
 #include <stdio.h>
 #include <string.h>
+#include "plat_input.h"
+#include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
 
-/* 0x0000: Wait for ticks to elapse; return 2 on ESC/right-click, 1 on Enter/click, 0 on timeout */
-byte far ovr42_wait_abort(dword ticks)
+static u16 read_u16_le(const u8 *p)
 {
-    dword start_tick;
-    word key;
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
 
-    start_tick = *g_bios_ticks;
+static void write_u16_le(u8 *p, u16 v)
+{
+    p[0] = (u8)(v & 0xFFU);
+    p[1] = (u8)(v >> 8);
+}
+
+static void write_u32_le(u8 *p, u32 v)
+{
+    p[0] = (u8)(v & 0xFFU);
+    p[1] = (u8)((v >> 8) & 0xFFU);
+    p[2] = (u8)((v >> 16) & 0xFFU);
+    p[3] = (u8)((v >> 24) & 0xFFU);
+}
+
+/* Wait for ticks to elapse; return 2 on ESC/right-click, 1 on Enter/click, 0 on timeout */
+u8 ovr42_wait_abort(u32 ticks)
+{
+    u32 start_tick;
+    u16 key;
+
+    start_tick = plat_ticks();
     g_cursor_busy = 1;
     for (;;) {
-        if (ovr00_kbhit()) {
+        if (plat_kbhit()) {
             key = ovr01_wait_debug_key();
-            if (key == 0x011B) {
+            if (key == 0x011BU) {
                 return 2;
             }
-            if (key == 0x1C0D) {
+            if (key == 0x1C0DU) {
                 return 1;
             }
         }
@@ -40,13 +58,13 @@ byte far ovr42_wait_abort(dword ticks)
     }
 }
 
-/* 0x009b: Animated demo wait loop; steps map animations while polling for abort */
-byte far ovr42_demo_wait(byte ticks)
+/* Animated demo wait loop; steps map animations while polling for abort */
+u8 ovr42_demo_wait(u8 ticks)
 {
-    byte hid;
-    byte key;
+    u8 hid;
+    u8 key;
 
-    g_msg_start_tick = *g_bios_ticks;
+    g_msg_start_tick = plat_ticks();
     g_wait_aborted = 0;
     if (g_cursor_busy != 0) {
         ovr08_show_cursor(&g_screen_rect);
@@ -59,15 +77,16 @@ byte far ovr42_demo_wait(byte ticks)
     }
 
     for (;;) {
-        if (*g_bios_ticks != g_last_anim_tick) {
-            g_last_anim_tick = *g_bios_ticks;
+        u32 now = plat_ticks();
+        if (now != g_last_anim_tick) {
+            g_last_anim_tick = now;
             ovr01_step_anim_tick();
         }
         key = ovr01_check_input();
         if (key != 0) {
             break;
         }
-        if (ovr14_elapsed_ticks(g_msg_start_tick) >= (dword)ticks) {
+        if (ovr14_elapsed_ticks(g_msg_start_tick) >= (u32)ticks) {
             break;
         }
     }
@@ -78,8 +97,8 @@ byte far ovr42_demo_wait(byte ticks)
     return key;
 }
 
-/* 0x0190: Tear down demo state, restore main menu backdrop & stop music */
-void far ovr42_end_demo(char mode, byte far *pal)
+/* Tear down demo state, restore main menu backdrop & stop music */
+void ovr42_end_demo(char mode, u8 *pal)
 {
     if (mode != 0 && mode != 3) {
         ovr42_draw_subtitle("Demo cancelled.", 0);
@@ -96,8 +115,9 @@ void far ovr42_end_demo(char mode, byte far *pal)
     ovr09_draw_backdrop();
     g_suppress_msgs = 0;
     ovr06_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
-    ovr06_blit_rle(g_hud_frame_sprite, 0x09AFU, 0xA000U);
-    ovr06_blit_rle(g_bottom_bar_sprite, 0xC51DU, 0xA000U);
+    ovr06_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
+    ovr06_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
+    plat_video_present();
     g_bar_state_9016 = 0;
     g_game_in_progress = 0;
     g_world_flag_9096 = 0;
@@ -110,92 +130,92 @@ void far ovr42_end_demo(char mode, byte far *pal)
     }
 }
 
-/* 0x02ab: Clear animation coordinates of active non-hero demo units */
-void far ovr42_reset_demo_units(void)
+/* Clear animation coordinates of active non-hero demo units */
+void ovr42_reset_demo_units(void)
 {
-    word i;
-    byte far *u;
+    u16 i;
+    u8 *u;
 
     for (i = 0; i < g_unit_count; i++) {
-        u = (byte far *)g_units + i * 0x37;
-        if ((signed char)u[0x1a] != -1 && g_unit_defs[u[0x0d]].stats[0] != 0) {
-            *(word far *)(u + 0) = 0;
-            *(word far *)(u + 2) = 0;
+        u = (u8 *)g_units + (u32)i * 0x37U;
+        if ((i8)u[0x1A] != -1 && g_unit_defs[u[0x0D]].stats[0] != 0) {
+            write_u16_le(u + 0, 0);
+            write_u16_le(u + 2, 0);
         }
     }
 }
 
-/* 0x033e: Populate temporary unit & card structs and display D&D character/monster card */
-void far ovr42_show_unit_card(byte unit_id, byte reg_idx, byte is_female, byte far *pal, byte level)
+/* Populate temporary unit & card structs and display D&D character/monster card */
+void ovr42_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 level)
 {
-    byte unit_rec[0x37];
-    byte card[0x34];
-    RectSeg clip;
-    byte lvl;
-    byte cls;
-    dword xp;
+    u8 unit_rec[0x37];
+    DisplayEntity card;
+    RectBuf clip;
+    u8 lvl;
+    u8 cls;
+    u32 xp;
 
     ovr01_clear_card_bg();
-    memcpy(&clip, &g_screen_rect, sizeof(RectSeg));
+    clip = g_screen_rect;
     clip.y2 = 150;
     ovr06_blit(g_res_8b85, 0, 0, &clip, 16, 0);
-    memset(card, 0, sizeof(card));
+    memset(&card, 0, sizeof(card));
     memset(unit_rec, 0, sizeof(unit_rec));
 
-    *(UnitDef far **)(card + 0x1d) = &g_unit_defs[unit_id];
-    *(byte far **)(card + 0x17) = unit_rec;
-    unit_rec[0x0d] = unit_id;
-    unit_rec[0x0e] = 1;
-    unit_rec[0x1a] = reg_idx;
-    card[0x2f] = g_unit_defs[unit_id].stats[0];
-    card[0x21] = g_unit_defs[unit_id].extra[0x0f];
+    card.unit_def = &g_unit_defs[unit_id];
+    card.unit     = unit_rec;
+    unit_rec[0x0D] = unit_id;
+    unit_rec[0x0E] = 1;
+    unit_rec[0x1A] = reg_idx;
+    card.side     = g_unit_defs[unit_id].stats[0];
+    card.cur_hp   = g_unit_defs[unit_id].extra[0x0F];
 
     if (is_female != 0) {
-        *(word *)(unit_rec + 0x16) |= 1;
+        write_u16_le(unit_rec + 0x16, (u16)(read_u16_le(unit_rec + 0x16) | 1U));
     }
 
     if (level != 0) {
         lvl = level;
-        card[0x21] = (byte)(card[0x21] + (byte)(level * 3));
+        card.cur_hp = (u8)(card.cur_hp + (u8)(level * 3U));
     } else {
         lvl = g_unit_defs[unit_id].extra[0x17];
     }
-    unit_rec[0x0f] = lvl;
-    card[0x22] = card[0x21];
+    unit_rec[0x0F] = lvl;
+    card.max_hp = card.cur_hp;
 
-    cls = g_unit_defs[unit_id].extra[0x1a];
-    if ((signed char)cls == -1) {
+    cls = g_unit_defs[unit_id].extra[0x1A];
+    if ((i8)cls == -1) {
         xp = g_xp_tables[0][lvl - 1];
     } else {
         xp = g_xp_tables[cls][lvl - 1];
     }
-    if (xp == 0) {
+    if (xp == 0UL) {
         xp = 100UL;
     }
-    *(dword *)(unit_rec + 0x10) = xp;
+    write_u32_le(unit_rec + 0x10, xp);
 
-    ovr33_draw_unit_card(card, pal);
+    ovr33_draw_unit_card(&card, pal);
 }
 
-/* 0x04f2: Scatter random demo city buildings and wandering townsfolk around seed */
-void far ovr42_populate_demo_city(byte reg_idx)
+/* Scatter random demo city buildings and wandering townsfolk around seed */
+void ovr42_populate_demo_city(u8 reg_idx)
 {
-    byte bldgs[14] = { 7, 40, 37, 52, 53, 1, 2, 3, 46, 47, 48, 28, 31, 113 };
-    byte units[8]  = { 0,  1,  2,  3,  5, 8, 10, 11 };
-    int dx, dy;
-    int mx, my;
+    static const u8 bldgs[14] = { 7, 40, 37, 52, 53, 1, 2, 3, 46, 47, 48, 28, 31, 113 };
+    static const u8 units[8]  = { 0,  1,  2,  3,  5, 8, 10, 11 };
+    i16 dx, dy;
+    i16 mx, my;
 
     for (dy = -20; dy <= 10; dy++) {
         for (dx = -20; dx < 3; dx++) {
-            my = g_map_seed_y + dy;
-            mx = g_map_seed_x + dx;
+            my = (i16)(g_map_seed_y + dy);
+            mx = (i16)(g_map_seed_x + dx);
             if (dy > -11 || ovr17_rand_range(3) == 0) {
                 if (mx == 0x24 && ovr24_tile_to_map_x(my) == ovr24_tile_to_map_x(0x48)) {
                     continue;
                 }
                 if ((mx != g_map_seed_x || my < g_map_seed_y - 1 || my > g_map_seed_y + 1) &&
                     ovr10_tile_flat(my, mx)) {
-                    g_map_objs[my * 60 + mx] = (word)bldgs[ovr17_rand_range(14)];
+                    g_map_objs[(i32)my * 60 + mx] = (u16)bldgs[ovr17_rand_range(14)];
                     if (ovr17_rand_range(5) == 0) {
                         ovr15_spawn_unit(my, mx, my, mx, units[ovr17_rand_range(8)], 1, reg_idx);
                     }
@@ -205,86 +225,90 @@ void far ovr42_populate_demo_city(byte reg_idx)
     }
 }
 
-/* 0x0643: Upgrade all upgradeable buildings in the demo city area by one tier */
-void far ovr42_grow_demo_city(void)
+/* Upgrade all upgradeable buildings in the demo city area by one tier */
+void ovr42_grow_demo_city(void)
 {
-    int dy, dx;
-    int my, mx;
-    word obj_idx;
-    byte bldg_id;
+    i16 dy, dx;
+    i16 my, mx;
+    u16 obj_idx;
+    u8 bldg_id;
 
     for (dy = -10; dy <= 10; dy++) {
         for (dx = -20; dx < 3; dx++) {
-            my = g_map_seed_y + dy;
-            mx = g_map_seed_x + dx;
+            my = (i16)(g_map_seed_y + dy);
+            mx = (i16)(g_map_seed_x + dx);
             if (ovr10_tile_flat(my, mx)) {
-                obj_idx = g_map_objs[my * 60 + mx];
-                bldg_id = g_tile_defs[obj_idx * 9];
+                obj_idx = g_map_objs[(i32)my * 60 + mx];
+                bldg_id = g_tile_defs[(u32)obj_idx * 9U];
                 if (g_bldg_defs[bldg_id].props[0x10] != 0) {
-                    g_map_objs[my * 60 + mx] = (word)bldg_id + (word)g_bldg_defs[bldg_id].props[0x10];
+                    g_map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)g_bldg_defs[bldg_id].props[0x10]);
                 }
             }
         }
     }
 }
 
-/* 0x0736: Shift intro palette indices 0x50..0x9F up by +0x60 in palette and VGA RAM */
-void far ovr42_remap_intro_pal(byte far *pal)
+/* Shift intro palette indices 0x50..0x9F up by +0x60 in palette and screen FB */
+void ovr42_remap_intro_pal(u8 *pal)
 {
-    word i;
-    byte c;
+    u32 i;
+    u8 c;
 
-    memmove(pal + 0x210, pal + 0xf0, 0xf0);
+    memmove(pal + 0x210, pal + 0xF0, 0xF0);
     for (i = 0; i < 0xFA00U; i++) {
-        c = ((byte far *)MK_FP(0xA000U, 0))[i];
-        if (c >= 0x50 && c <= 0x9F) {
-            ((byte far *)MK_FP(0xA000U, 0))[i] = (byte)(c + 0x60);
+        c = g_screen_fb[i];
+        if (c >= 0x50U && c <= 0x9FU) {
+            g_screen_fb[i] = (u8)(c + 0x60U);
         }
     }
+    plat_video_present();
 }
 
-/* 0x078f: Render a subtitle line into the bottom bar (line 0 clears bar with backdrop) */
-void far ovr42_draw_subtitle(char far *text, byte line)
+/* Render a subtitle line into the bottom bar (line 0 clears bar with backdrop) */
+void ovr42_draw_subtitle(char *text, u8 line)
 {
-    RectSeg bar_rect = { 0, 152, 319, 199, 0xA000U };
-    void far *font;
+    RectBuf bar_rect = { 0, 152, 319, 199, g_screen_fb };
+    void *font;
 
     if (line == 0) {
         ovr06_blit_clipped(g_backdrop_sprite, 0, 0, &bar_rect, 0);
     }
-    g_text_y = (word)line * 13U + 158U;
+    g_text_y = (u16)((u16)line * 13U + 158U);
     g_text_x = 11;
     font = ovr17_load_res(g_res_937c[0]);
-    g_vga_seg = 0xA000U;
+    g_vga_fb = g_screen_fb;
     ovr02_draw_clipped(text, font, 319, 0xE0);
-    g_msg_start_tick = *g_bios_ticks;
+    plat_video_present();
+    g_msg_start_tick = plat_ticks();
 }
 
-/* 0x0850: Render a subtitle line using alternate font mode 1 */
-void far ovr42_draw_subtitle_alt(char far *text, byte line)
+/* Render a subtitle line using alternate font mode 1 */
+void ovr42_draw_subtitle_alt(char *text, u8 line)
 {
-    void far *font;
+    void *font;
 
     g_font_mode = 1;
-    g_text_y = (word)line * 13U + 156U;
+    g_text_y = (u16)((u16)line * 13U + 156U);
     g_text_x = 11;
     font = ovr17_load_res(g_res_937c[0]);
+    g_vga_fb = g_screen_fb;
     ovr02_draw_clipped(text, font, 319, 0xE0);
-    g_msg_start_tick = *g_bios_ticks;
+    plat_video_present();
+    g_msg_start_tick = plat_ticks();
     g_font_mode = 0;
 }
 
-/* 0x08df: Run full Stronghold intro movie, self-playing demo showcase & credits */
-byte far ovr42_title_screen(void)
+/* Run full Stronghold intro movie, self-playing demo showcase & credits */
+u8 ovr42_title_screen(void)
 {
-    byte pal[768];
-    void far *raw_pal;
-    byte reg_final;
-    byte reg_kaunas;
-    byte reg_fordor;
-    byte reg_nasher;
-    byte reg_mindark;
-    int x, y;
+    u8 pal[768];
+    void *raw_pal;
+    u8 reg_final;
+    u8 reg_kaunas;
+    u8 reg_fordor;
+    u8 reg_nasher;
+    u8 reg_mindark;
+    i16 x, y;
 
     rng_seed(100UL);
     g_party_mode = 0;
@@ -299,54 +323,55 @@ byte far ovr42_title_screen(void)
     reg_nasher = ovr30_create_lord(10, 1, 2, 100);
     g_map_seed_y = g_spawn_y;
     g_map_seed_x = g_spawn_x;
-    strcpy((char far *)g_temp_allocs[reg_nasher], "Nasher");
+    strcpy((char *)g_temp_allocs[reg_nasher], "Nasher");
 
     reg_fordor = ovr30_create_lord(10, 1, 2, 100);
-    strcpy((char far *)g_temp_allocs[reg_fordor], "Fordor");
+    strcpy((char *)g_temp_allocs[reg_fordor], "Fordor");
 
     reg_kaunas = ovr30_create_lord(10, 1, 2, 100);
-    strcpy((char far *)g_temp_allocs[reg_kaunas], "Kaunas");
+    strcpy((char *)g_temp_allocs[reg_kaunas], "Kaunas");
 
     ovr42_populate_demo_city(reg_nasher);
 
     for (y = -2; y < 3; y++) {
         for (x = -1; x < 1; x++) {
-            ovr18_place_bldg(y + 0x48, x + 0x24, 0, 0xFF);
+            ovr18_place_bldg((i16)(y + 0x48), (i16)(x + 0x24), 0, 0xFF);
         }
     }
     ovr18_place_bldg(0x49, 0x24, 0x40, 0xFF);
     ovr18_place_bldg(0x47, 0x23, 0x3E, 0xFF);
     ovr18_place_bldg(0x46, 0x23, 0x26, 0xFF);
     ovr18_place_bldg(g_map_seed_y, g_map_seed_x, 0, 0xFF);
-    ovr18_place_bldg(g_map_seed_y - 1, g_map_seed_x, 0x8C, 0xFF);
+    ovr18_place_bldg((i16)(g_map_seed_y - 1), g_map_seed_x, 0x8C, 0xFF);
 
     ovr30_create_lord(4, 1, 1, 100);
     reg_mindark = ovr30_create_lord(0x1A, 1, 1, 100);
-    strcpy((char far *)g_temp_allocs[reg_mindark], "Mindark");
+    strcpy((char *)g_temp_allocs[reg_mindark], "Mindark");
 
     ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 1, 1, 1);
     ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
     ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
     ovr15_spawn_unit(0x48, 0x24, 0x48, 0x24, 11, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 1, g_map_seed_x, g_map_seed_y - 1, g_map_seed_x, 10, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 1, g_map_seed_x, g_map_seed_y - 1, g_map_seed_x, 8, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 1, g_map_seed_x, g_map_seed_y - 1, g_map_seed_x, 3, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 5, g_map_seed_x, g_map_seed_y - 1, g_map_seed_x, 10, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 5, g_map_seed_x, g_map_seed_y - 1, g_map_seed_x, 1, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 5, g_map_seed_x, g_map_seed_y - 1, g_map_seed_x, 0, 1, 1);
-    g_map_seed_y -= 16;
+    ovr15_spawn_unit((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 10, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 8, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 1), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 3, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 10, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 1, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 5), g_map_seed_x, (i16)(g_map_seed_y - 1), g_map_seed_x, 0, 1, 1);
+    g_map_seed_y = (i16)(g_map_seed_y - 16);
 
     memset(pal, 0, sizeof(pal));
-    ovr00_set_palette(pal);
-    ovr00_fill_rect(0, 0, 319, 199, 0, 0xA000U);
+    plat_video_set_palette(pal);
+    ovr00_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
+    plat_video_present();
     ovr17_evict_all();
     ovr11_play_music(0x89, 0);
 
-    if (ovr43_play_fli(g_res_937c[1], pal, 2) >= 2) {
+    if (ovr43_play_fli(g_res_937c[1], pal, 2) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
-    if (ovr42_wait_abort(0x48UL) >= 2) {
+    if (ovr42_wait_abort(0x48UL) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
@@ -354,10 +379,11 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     raw_pal = ovr17_load_res(g_res_9358[0]);
     memcpy(pal, raw_pal, sizeof(pal));
-    ovr00_fill_rect(0, 0, 319, 199, 0, 0xA000U);
-    ovr06_blit_rle(g_res_9374, 0, 0xA000U);
+    ovr00_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
+    ovr06_blit_rle(g_res_9374, 0, g_screen_fb);
+    plat_video_present();
     ovr40_fade_in(pal);
-    if (ovr42_wait_abort(0x48UL) >= 2) {
+    if (ovr42_wait_abort(0x48UL) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
@@ -370,12 +396,13 @@ byte far ovr42_title_screen(void)
     raw_pal = ovr17_load_res(g_pal_entry);
     ovr37_unpack_palette(raw_pal, pal);
     ovr42_remap_intro_pal(pal);
-    ovr00_fill_rect(0, 0, 319, 199, 0, 0xA000U);
-    if (ovr43_play_intro_anim(0x184, pal) >= 2) {
+    ovr00_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
+    plat_video_present();
+    if (ovr43_play_intro_anim(0x184, pal) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
-    if (ovr42_wait_abort(0x10UL) >= 2) {
+    if (ovr42_wait_abort(0x10UL) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
@@ -390,50 +417,50 @@ byte far ovr42_title_screen(void)
     ovr42_draw_subtitle("where you settle.", 1);
     ovr40_fade_game(1);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(50) >= 2) {
+    if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
 
     ovr08_hide_cursor(&g_screen_rect);
-    g_map_seed_y += 4;
+    g_map_seed_y = (i16)(g_map_seed_y + 4);
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(50) >= 2) {
+    if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
 
     ovr08_hide_cursor(&g_screen_rect);
-    g_map_seed_y += 4;
+    g_map_seed_y = (i16)(g_map_seed_y + 4);
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(50) >= 2) {
+    if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
 
     ovr08_hide_cursor(&g_screen_rect);
-    g_map_seed_y += 4;
+    g_map_seed_y = (i16)(g_map_seed_y + 4);
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr42_draw_subtitle("Your goal: Create a thriving community.", 0);
     ovr42_draw_subtitle("Balance building, money, and food production", 1);
     ovr42_draw_subtitle("to keep your people happy.", 2);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(50) >= 2) {
+    if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
 
     ovr08_hide_cursor(&g_screen_rect);
-    g_map_seed_y += 4;
+    g_map_seed_y = (i16)(g_map_seed_y + 4);
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(75) >= 2) {
+    if (ovr42_demo_wait(75) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
@@ -445,8 +472,8 @@ byte far ovr42_title_screen(void)
     ovr42_show_unit_card(0, reg_nasher, 0, pal, 0);
     ovr08_show_cursor(&g_screen_rect);
     g_cursor_enabled = 0;
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(60UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(60UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
@@ -455,8 +482,8 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     ovr42_show_unit_card(3, reg_fordor, 1, pal, 0);
     ovr08_show_cursor(&g_screen_rect);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(50UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(50UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
@@ -465,8 +492,8 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     ovr42_show_unit_card(8, reg_kaunas, 1, pal, 0);
     ovr08_show_cursor(&g_screen_rect);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(50UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(50UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
@@ -475,8 +502,8 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     ovr42_show_unit_card(1, reg_kaunas, 0, pal, 12);
     ovr08_show_cursor(&g_screen_rect);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(50UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(50UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
@@ -488,8 +515,8 @@ byte far ovr42_title_screen(void)
     ovr42_draw_subtitle("destroy your city.", 2);
     ovr42_show_unit_card(0x15, reg_mindark, 1, pal, 0);
     ovr08_show_cursor(&g_screen_rect);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(50UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(50UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
@@ -498,8 +525,8 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     ovr42_show_unit_card(0x24, reg_mindark, 1, pal, 0);
     ovr08_show_cursor(&g_screen_rect);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(50UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(50UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
@@ -508,8 +535,8 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     ovr42_show_unit_card(0x0E, reg_mindark, 1, pal, 0);
     ovr08_show_cursor(&g_screen_rect);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(50UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(50UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
@@ -520,23 +547,23 @@ byte far ovr42_title_screen(void)
     g_map_seed_y = 0x68;
     g_map_seed_x = 0x10;
     ovr18_place_bldg(0x68, 0x10, 0, 0xFF);
-    ovr18_place_bldg(g_map_seed_y - 1, g_map_seed_x, 0x86, 0xFF);
-    ovr15_spawn_unit(g_map_seed_y - 2, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x0D, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 2, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x21, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 2, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x16, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y - 2, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x07, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y + 1, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y + 1, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y + 1, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y + 1, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y + 1, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x03, 1, 1);
-    ovr15_spawn_unit(g_map_seed_y + 1, g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x05, 1, 1);
+    ovr18_place_bldg((i16)(g_map_seed_y - 1), g_map_seed_x, 0x86, 0xFF);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x0D, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x21, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x16, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y - 2), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x07, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x01, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x00, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x03, 1, 1);
+    ovr15_spawn_unit((i16)(g_map_seed_y + 1), g_map_seed_x, g_map_seed_y, g_map_seed_x, 0x05, 1, 1);
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr42_draw_subtitle("Force and fury meet magic spells as battles", 0);
     ovr42_draw_subtitle("play out in the courtyards of mighty castles.", 1);
     ovr40_fade_game(1);
-    if (ovr42_demo_wait(160) >= 2) {
+    if (ovr42_demo_wait(160) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
@@ -552,7 +579,7 @@ byte far ovr42_title_screen(void)
     ovr42_draw_subtitle("hard. Your city will grow...", 1);
     ovr40_fade_game(1);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(50) >= 2) {
+    if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
@@ -563,7 +590,7 @@ byte far ovr42_title_screen(void)
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(50) >= 2) {
+    if (ovr42_demo_wait(50) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
@@ -574,7 +601,7 @@ byte far ovr42_title_screen(void)
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(100) >= 2) {
+    if (ovr42_demo_wait(100) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
@@ -586,14 +613,14 @@ byte far ovr42_title_screen(void)
     ovr42_show_unit_card(0x29, reg_mindark, 1, pal, 0);
     ovr08_show_cursor(&g_screen_rect);
     g_cursor_enabled = 0;
-    if (ovr02_wait_ticks(120UL) >= 2) {
+    if (ovr02_wait_ticks(120UL) >= 2U) {
         ovr42_end_demo(1, pal);
         return 1;
     }
 
     ovr08_hide_cursor(&g_screen_rect);
     ovr40_fade_out(pal);
-    if (ovr40_show_promotion(4, "", "", 2) >= 2) {
+    if (ovr40_show_promotion(4, "", "", 2) >= 2U) {
         ovr42_end_demo(2, NULL);
         return 1;
     }
@@ -603,18 +630,18 @@ byte far ovr42_title_screen(void)
     g_spawn_x = 0x1E;
     reg_final = ovr30_create_lord(11, 1, 2, 100);
     g_map_seed_y = g_spawn_y;
-    g_map_seed_x = g_spawn_x + 2;
+    g_map_seed_x = (i16)(g_spawn_x + 2);
     ovr42_populate_demo_city(reg_nasher);
-    ovr18_place_bldg(g_map_seed_y - 1, g_map_seed_x - 2, 0, reg_final);
-    ovr18_place_bldg(g_map_seed_y,     g_map_seed_x - 2, 0, reg_final);
-    ovr18_place_bldg(g_map_seed_y + 1, g_map_seed_x - 2, 0, reg_final);
-    ovr18_place_bldg(g_map_seed_y - 2, g_map_seed_x - 2, 0x8B, reg_final);
+    ovr18_place_bldg((i16)(g_map_seed_y - 1), (i16)(g_map_seed_x - 2), 0, reg_final);
+    ovr18_place_bldg(g_map_seed_y,            (i16)(g_map_seed_x - 2), 0, reg_final);
+    ovr18_place_bldg((i16)(g_map_seed_y + 1), (i16)(g_map_seed_x - 2), 0, reg_final);
+    ovr18_place_bldg((i16)(g_map_seed_y - 2), (i16)(g_map_seed_x - 2), 0x8B, reg_final);
     g_world_flag_9096 = 0;
     ovr41_draw_sky(0);
     ovr40_fade_game(1);
     ovr42_draw_subtitle("If you lead with wisdom and cunning...", 0);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(60) >= 2) {
+    if (ovr42_demo_wait(60) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
@@ -625,7 +652,7 @@ byte far ovr42_title_screen(void)
     ovr08_hide_cursor(&g_screen_rect);
     ovr42_draw_subtitle("If you fight with valor and guile...", 1);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(60) >= 2) {
+    if (ovr42_demo_wait(60) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
@@ -636,21 +663,22 @@ byte far ovr42_title_screen(void)
     ovr08_hide_cursor(&g_screen_rect);
     ovr42_draw_subtitle("You will truly be master of your...", 2);
     ovr08_show_cursor(&g_screen_rect);
-    if (ovr42_demo_wait(60) >= 2) {
+    if (ovr42_demo_wait(60) >= 2U) {
         ovr42_end_demo(1, NULL);
         return 1;
     }
 
     ovr08_hide_cursor(&g_screen_rect);
     ovr40_fade_game(0);
-    ovr00_fill_rect(0, 0, 319, 199, 0, 0xA000U);
+    ovr00_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
+    plat_video_present();
     ovr09_free_temp_buffers();
-    if (ovr43_play_fli(g_res_937c[2], pal, 4) >= 2) {
+    if (ovr43_play_fli(g_res_937c[2], pal, 4) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr42_wait_abort(0x30UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr42_wait_abort(0x30UL) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
@@ -659,11 +687,12 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     raw_pal = ovr17_load_res(g_scene_sprites[28]);
     memcpy(pal, raw_pal, sizeof(pal));
-    ovr00_fill_rect(0, 0, 319, 199, 0, 0xA000U);
-    ovr06_blit_rle(g_res_9358[2], 0, 0xA000U);
+    ovr00_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
+    ovr06_blit_rle(g_res_9358[2], 0, g_screen_fb);
+    plat_video_present();
     ovr40_fade_in(pal);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(180UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(180UL) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
@@ -672,11 +701,12 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     raw_pal = ovr17_load_res(g_scene_sprites[29]);
     memcpy(pal, raw_pal, sizeof(pal));
-    ovr00_fill_rect(0, 0, 319, 199, 0, 0xA000U);
-    ovr06_blit_rle(g_res_9358[3], 0, 0xA000U);
+    ovr00_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
+    ovr06_blit_rle(g_res_9358[3], 0, g_screen_fb);
+    plat_video_present();
     ovr40_fade_in(pal);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(180UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(180UL) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
@@ -685,11 +715,12 @@ byte far ovr42_title_screen(void)
     ovr40_fade_out(pal);
     raw_pal = ovr17_load_res(g_scene_sprites[30]);
     memcpy(pal, raw_pal, sizeof(pal));
-    ovr00_fill_rect(0, 0, 319, 199, 0, 0xA000U);
-    ovr06_blit_rle(g_res_9358[4], 0, 0xA000U);
+    ovr00_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
+    ovr06_blit_rle(g_res_9358[4], 0, g_screen_fb);
+    plat_video_present();
     ovr40_fade_in(pal);
-    g_msg_start_tick = *g_bios_ticks;
-    if (ovr02_wait_ticks(180UL) >= 2) {
+    g_msg_start_tick = plat_ticks();
+    if (ovr02_wait_ticks(180UL) >= 2U) {
         ovr42_end_demo(3, pal);
         return 1;
     }
@@ -701,33 +732,31 @@ byte far ovr42_title_screen(void)
     return 0;
 }
 
-/* 0x1f25: Position initial demo display entities & advance 4 animation frames */
-void far ovr42_position_demo_entities(void)
+/* Position initial demo display entities & advance 4 animation frames */
+void ovr42_position_demo_entities(void)
 {
-    int i;
-    byte seen_type2;
-    byte far *ent;
-    byte far *desc;
+    i16 i;
+    u8 seen_type2;
 
     seen_type2 = 0;
-    for (i = 0; i < (int)g_entity_count; i++) {
-        ent = (byte far *)&g_entities[i];
-        desc = *(byte far **)(ent + 0x1d);
-        if (desc[1] == 2) {
+    for (i = 0; i < (i16)g_entity_count; i++) {
+        DisplayEntity *ent = &g_entities[i];
+        UnitDef *desc = ent->unit_def;
+        if (desc->stats[1] == 2) {
             if (!seen_type2) {
-                *(word far *)(ent + 0) = 0x2B;
-                *(word far *)(ent + 2) = 2;
+                ent->x = 0x2B;
+                ent->y = 2;
             } else {
-                *(word far *)(ent + 0) = 0x6E;
-                *(word far *)(ent + 2) = 11;
+                ent->x = 0x6E;
+                ent->y = 11;
             }
             seen_type2 = 1;
-        } else if (desc[1] == 1) {
-            *(word far *)(ent + 0) = 0x3D;
-            *(word far *)(ent + 2) = 18;
-        } else if (desc[1] == 11) {
-            *(word far *)(ent + 0) = 0x56;
-            *(word far *)(ent + 2) = 20;
+        } else if (desc->stats[1] == 1) {
+            ent->x = 0x3D;
+            ent->y = 18;
+        } else if (desc->stats[1] == 11) {
+            ent->x = 0x56;
+            ent->y = 20;
         }
     }
     ovr12_step_entities();
