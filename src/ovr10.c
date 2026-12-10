@@ -1,94 +1,91 @@
 /*
  * Stronghold (1993, Stormfront Studios / SSI)
  * OVR_10 - 3D Isometric Terrain, Building & Minimap Renderer + Slope Queries
- *
- * Reconstructed C source for Borland C++ 3.1 (-ml -2 -Y -G).
- * Original overlay size: 13282 bytes (20 functions, 20 thunks).
  */
 
-#include <dos.h>
 #include <stdio.h>
 #include <string.h>
+#include "plat_input.h"
+#include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
 
 #define BLDG_WALL_FLAGS(b)    (g_bldg_defs[(b)].props[2])
-#define BLDG_RENDER_FLAGS(b)  (*(word far *)&g_bldg_defs[(b)].props[5])
+
+static u16 bldg_render_flags(i16 b)
+{
+    return (u16)((u16)g_bldg_defs[b].props[5] | ((u16)g_bldg_defs[b].props[6] << 8));
+}
 
 /*
  * Return signed terrain elevation at relative offset (dx, dy) from camera.
- * Original address: OVR_10:0000 (thunk 01)
  */
-int far ovr10_rel_elev(int dx, int dy)
+i16 ovr10_rel_elev(i16 dx, i16 dy)
 {
-    int mx = dx + g_map_seed_y;
-    int my = g_map_seed_x - dy;
+    i16 mx = (i16)(dx + g_map_seed_y);
+    i16 my = (i16)(g_map_seed_x - dy);
 
     if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        return (int)g_map_elev[my * 148 + mx];
+        return (i16)g_map_elev[(i32)my * 148 + (i32)mx];
     }
     return 0;
 }
 
 /*
  * Return low terrain flag byte at relative offset (dx, dy) from camera (3 = OOB/water).
- * Original address: OVR_10:0080 (thunk 15)
  */
-byte far ovr10_rel_flags(int dx, int dy)
+u8 ovr10_rel_flags(i16 dx, i16 dy)
 {
-    int mx = dx + g_map_seed_y;
-    int my = g_map_seed_x - dy;
+    i16 mx = (i16)(dx + g_map_seed_y);
+    i16 my = (i16)(g_map_seed_x - dy);
 
     if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        return (byte)(g_map_flags[my * 148 + mx] & 0xFFU);
+        return (u8)(g_map_flags[(i32)my * 148 + (i32)mx] & 0xFFU);
     }
     return 3;
 }
 
 /*
  * Project relative elevation at (dx, dy) into perspective Y offset and store raw height.
- * Original address: OVR_10:0101 (thunk 16)
  */
-int far ovr10_proj_elev(int dx, int dy, int far *raw_elev)
+i16 ovr10_proj_elev(i16 dx, i16 dy, i16 *raw_elev)
 {
-    int h;
+    i16 h;
 
     *raw_elev = ovr10_rel_elev(dx, dy);
-    h = (*raw_elev - g_cam_base_elev) * 3;
+    h = (i16)((*raw_elev - g_cam_base_elev) * 3);
     if (h < 0) {
-        return (h * (int)g_elev_scale[dy + 1]) / 16;
+        return (i16)(((i32)h * (i32)g_elev_scale[dy + 1]) / 16);
     }
-    return (h * (int)g_elev_scale[dy + 1]) >> 4;
+    return (i16)(((i32)h * (i32)g_elev_scale[dy + 1]) >> 4);
 }
 
 /*
  * Return building ID at relative offset (dx, dy) and stash construction stage.
- * Original address: OVR_10:0159 (thunk 17)
  */
-byte far ovr10_rel_bldg(int dx, int dy)
+u8 ovr10_rel_bldg(i16 dx, i16 dy)
 {
-    int mx = dx + g_map_seed_y;
-    int my = g_map_seed_x - dy;
-    word tile_idx;
+    i16 mx = (i16)(dx + g_map_seed_y);
+    i16 my = (i16)(g_map_seed_x - dy);
+    u16 tile_idx;
 
     if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        tile_idx = g_map_objs[mx * 60 + my];
-        g_tile_bldg_stage = (word)g_tile_defs[tile_idx * 9U + 1U];
-        return g_tile_defs[tile_idx * 9U];
+        tile_idx = g_map_objs[(i32)mx * 60 + (i32)my];
+        g_tile_bldg_stage = (u16)g_tile_defs[(u32)tile_idx * 9U + 1U];
+        return g_tile_defs[(u32)tile_idx * 9U];
     }
     return 0;
 }
 
 /*
  * Compute baseline camera elevation from the foreground row so terrain stays in frame.
- * Original address: OVR_10:023c (thunk 18)
  */
-void far ovr10_calc_cam_elev(void)
+void ovr10_calc_cam_elev(void)
 {
-    int raw;
-    int min_h;
-    int max_h;
-    int h;
+    i16 raw;
+    i16 min_h;
+    i16 max_h;
+    i16 h;
 
     g_cam_base_elev = 0;
     min_h = ovr10_proj_elev(-1, -1, &raw);
@@ -109,16 +106,15 @@ void far ovr10_calc_cam_elev(void)
     if (h < min_h) min_h = h;
 
     if (max_h - min_h > 90) {
-        min_h = max_h - 90;
+        min_h = (i16)(max_h - 90);
     }
-    g_cam_base_elev = min_h / 3;
+    g_cam_base_elev = (i16)(min_h / 3);
 }
 
 /*
  * Redraw whichever 2D map panel is currently active plus the bottom status bar.
- * Original address: OVR_10:02f0 (thunk 03)
  */
-void far ovr10_draw_2d_views(void)
+void ovr10_draw_2d_views(void)
 {
     if (!g_map_overlay_mode) {
         ovr13_draw_minimap_2d();
@@ -129,70 +125,65 @@ void far ovr10_draw_2d_views(void)
 }
 
 /*
- * Copy an offscreen rectangle rect to VGA Mode 13h (0xA000).
- * Original address: OVR_10:0313 (thunk 06)
+ * Copy an offscreen rectangle rect to g_screen_fb and present it.
  */
-void far ovr10_copy_rect(RectSeg far *rect)
+void ovr10_copy_rect(RectBuf *rect)
 {
-    ovr00_vga_blit_rect(rect->x1, rect->y1, rect->x2, rect->y2, rect->seg, VGA_SEG);
+    ovr00_vga_blit_rect(rect->x1, rect->y1, rect->x2, rect->y2, rect->fb, g_screen_fb);
+    plat_video_present_rect(rect->x1, rect->y1, rect->x2, rect->y2);
 }
 
 /*
- * Capture a rectangle from VGA Mode 13h into rect->seg while protecting cursor.
- * Original address: OVR_10:0345 (thunk 07)
+ * Capture a rectangle from g_screen_fb into rect->fb while protecting cursor.
  */
-void far ovr10_capture_rect(RectSeg far *rect)
+void ovr10_capture_rect(RectBuf *rect)
 {
-    word dst_seg = rect->seg;
+    u8 *dst_fb = rect->fb;
 
-    rect->seg = VGA_SEG;
+    rect->fb = g_screen_fb;
     ovr08_hide_cursor(rect);
-    ovr00_vga_blit_rect(rect->x1, rect->y1, rect->x2, rect->y2, VGA_SEG, dst_seg);
+    ovr00_vga_blit_rect(rect->x1, rect->y1, rect->x2, rect->y2, g_screen_fb, dst_fb);
     ovr08_show_cursor(rect);
-    rect->seg = dst_seg;
+    rect->fb = dst_fb;
 }
 
 /*
  * Offscreen-render and sync the 2D overview and/or minimap panels.
- * Original address: OVR_10:03a6 (thunk 04)
  */
-void far ovr10_refresh_2d_views(void)
+void ovr10_refresh_2d_views(void)
 {
-    void far *buf;
-    word seg;
+    u8 *fb;
 
-    buf = ovr17_alloc(0xFA0FUL);
-    seg = FP_SEG(ovr03_align_seg(buf));
+    fb = (u8 *)ovr17_alloc(0xFA0FUL);
 
     if (g_map_overlay_mode) {
-        g_view_rect.seg = seg;
+        g_view_rect.fb = fb;
         ovr08_hide_cursor(&g_view_rect);
         ovr13_draw_overview_map();
         ovr08_show_cursor(&g_view_rect);
         ovr10_copy_rect(&g_view_rect);
         ovr08_flush_cursor();
-        g_view_rect.seg = VGA_SEG;
+        g_view_rect.fb = g_screen_fb;
     }
 
     if (!g_map_overlay_mode || !ovr01_can_toggle_view()) {
-        g_mini_rect.seg = seg;
+        g_mini_rect.fb = fb;
         ovr08_hide_cursor(&g_mini_rect);
         ovr13_draw_minimap_2d();
         ovr08_show_cursor(&g_mini_rect);
         ovr10_copy_rect(&g_mini_rect);
         ovr08_flush_cursor();
-        g_mini_rect.seg = VGA_SEG;
+        g_mini_rect.fb = g_screen_fb;
     }
 
-    ovr17_free(buf);
+    ovr17_free(fb);
     ovr14_refresh_bottom_bar();
 }
 
 /*
  * Return terrain triangle color (water 0xE2 if masked, else slope shader A).
- * Original address: OVR_10:049f (thunk 11)
  */
-byte far ovr10_shade_tri(byte e1, byte e2, byte e3, byte flags, byte mask)
+u8 ovr10_shade_tri(u8 e1, u8 e2, u8 e3, u8 flags, u8 mask)
 {
     if (flags & mask) {
         return 0xE2;
@@ -202,9 +193,8 @@ byte far ovr10_shade_tri(byte e1, byte e2, byte e3, byte flags, byte mask)
 
 /*
  * Return foreground cliff triangle color (water 0xE2 if masked, else slope shader B).
- * Original address: OVR_10:04c4 (thunk 19)
  */
-byte far ovr10_shade_cliff(byte e1, byte e2, byte e3, byte flags, byte mask)
+u8 ovr10_shade_cliff(u8 e1, u8 e2, u8 e3, u8 flags, u8 mask)
 {
     if (flags & mask) {
         return 0xE2;
@@ -214,74 +204,73 @@ byte far ovr10_shade_cliff(byte e1, byte e2, byte e3, byte flags, byte mask)
 
 /*
  * Render the foreground cutaway skirt, buildable ridge edge highlight, and front posts.
- * Original address: OVR_10:04e9 (thunk 09)
  */
-void far ovr10_draw_foreground(RectSeg far *clip)
+void ovr10_draw_foreground(RectBuf *clip)
 {
-    int sq;
-    int col;
-    int raw_l;
-    int raw_r;
-    int elev_fl;
-    int elev_fr;
-    int py_l;
-    int py_r;
-    byte flags;
-    byte col1;
-    byte col2;
-    int bldg;
+    i16 sq;
+    i16 col;
+    i16 raw_l;
+    i16 raw_r;
+    i16 elev_fl;
+    i16 elev_fr;
+    i16 py_l;
+    i16 py_r;
+    u8 flags;
+    u8 col1;
+    u8 col2;
+    i16 bldg;
 
-    for (sq = (int)g_proj_row_start[0]; sq < (int)g_proj_row_end[0]; sq++) {
+    for (sq = (i16)g_proj_row_start[0]; sq < (i16)g_proj_row_end[0]; sq++) {
         if (g_proj_sq_x2[sq] > 11 && g_proj_sq_x1[sq] < 223) {
             col = g_proj_sq_col[sq];
             elev_fl = ovr10_rel_elev(col, -2);
-            elev_fr = ovr10_rel_elev(col + 1, -2);
+            elev_fr = ovr10_rel_elev((i16)(col + 1), -2);
             py_l = ovr10_proj_elev(col, -1, &raw_l);
-            py_r = ovr10_proj_elev(col + 1, -1, &raw_r);
+            py_r = ovr10_proj_elev((i16)(col + 1), -1, &raw_r);
             flags = ovr10_rel_flags(col, -1);
 
-            if ((flags & 4) == 0) {
-                col1 = ovr10_shade_cliff((byte)raw_l, (byte)raw_r, (byte)elev_fr, flags, 2);
-                ovr07_fill_triangle(g_proj_sq_x1[sq], g_proj_y_top[0] - py_l,
-                                    g_proj_sq_x2[sq], g_proj_y_top[0] - py_r,
+            if ((flags & 4U) == 0) {
+                col1 = ovr10_shade_cliff((u8)raw_l, (u8)raw_r, (u8)elev_fr, flags, 2);
+                ovr07_fill_triangle(g_proj_sq_x1[sq], (i16)(g_proj_y_top[0] - py_l),
+                                    g_proj_sq_x2[sq], (i16)(g_proj_y_top[0] - py_r),
                                     g_proj_sq_x2[sq], 150, col1, clip);
-                col2 = ovr10_shade_cliff((byte)elev_fl, (byte)elev_fr, (byte)raw_l, flags, 1);
-                ovr07_fill_triangle(g_proj_sq_x1[sq], g_proj_y_top[0] - py_l,
+                col2 = ovr10_shade_cliff((u8)elev_fl, (u8)elev_fr, (u8)raw_l, flags, 1);
+                ovr07_fill_triangle(g_proj_sq_x1[sq], (i16)(g_proj_y_top[0] - py_l),
                                     g_proj_sq_x1[sq], 150,
                                     g_proj_sq_x2[sq], 150, col2, clip);
             } else {
-                col1 = ovr10_shade_cliff((byte)raw_l, (byte)raw_r, (byte)elev_fl, flags, 1);
-                ovr07_fill_triangle(g_proj_sq_x1[sq], g_proj_y_top[0] - py_l,
-                                    g_proj_sq_x2[sq], g_proj_y_top[0] - py_r,
+                col1 = ovr10_shade_cliff((u8)raw_l, (u8)raw_r, (u8)elev_fl, flags, 1);
+                ovr07_fill_triangle(g_proj_sq_x1[sq], (i16)(g_proj_y_top[0] - py_l),
+                                    g_proj_sq_x2[sq], (i16)(g_proj_y_top[0] - py_r),
                                     g_proj_sq_x1[sq], 150, col1, clip);
-                col2 = ovr10_shade_cliff((byte)elev_fl, (byte)elev_fr, (byte)raw_r, flags, 2);
-                ovr07_fill_triangle(g_proj_sq_x2[sq], g_proj_y_top[0] - py_r,
+                col2 = ovr10_shade_cliff((u8)elev_fl, (u8)elev_fr, (u8)raw_r, flags, 2);
+                ovr07_fill_triangle(g_proj_sq_x2[sq], (i16)(g_proj_y_top[0] - py_r),
                                     g_proj_sq_x1[sq], 150,
                                     g_proj_sq_x2[sq], 150, col2, clip);
             }
 
-            if (ovr10_tile_flat(col + g_map_seed_y, g_map_seed_x)) {
-                ovr07_draw_line(g_proj_sq_x1[sq], g_proj_y_top[0] - py_l,
-                                g_proj_sq_x2[sq], g_proj_y_top[0] - py_r,
-                                (byte)(col1 - 2), clip);
-                ovr07_draw_line(g_proj_sq_x1[sq], g_proj_y_top[0] - py_l + 1,
-                                g_proj_sq_x2[sq], g_proj_y_top[0] - py_r + 1,
-                                (byte)(col1 - 1), clip);
+            if (ovr10_tile_flat((i16)(col + g_map_seed_y), g_map_seed_x)) {
+                ovr07_draw_line(g_proj_sq_x1[sq], (i16)(g_proj_y_top[0] - py_l),
+                                g_proj_sq_x2[sq], (i16)(g_proj_y_top[0] - py_r),
+                                (u8)(col1 - 2), clip);
+                ovr07_draw_line(g_proj_sq_x1[sq], (i16)(g_proj_y_top[0] - py_l + 1),
+                                g_proj_sq_x2[sq], (i16)(g_proj_y_top[0] - py_r + 1),
+                                (u8)(col1 - 1), clip);
             }
         }
     }
 
-    for (sq = (int)g_proj_row_start[0]; sq < (int)g_proj_row_end[0]; sq++) {
+    for (sq = (i16)g_proj_row_start[0]; sq < (i16)g_proj_row_end[0]; sq++) {
         col = g_proj_sq_col[sq];
-        bldg = (int)ovr10_rel_bldg(col, 0);
+        bldg = (i16)ovr10_rel_bldg(col, 0);
         if (bldg != 0) {
             py_l = ovr10_proj_elev(col, -1, &raw_l);
-            if (BLDG_WALL_FLAGS(bldg) & 2) {
+            if (BLDG_WALL_FLAGS(bldg) & 2U) {
                 ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                   g_proj_sq_x1[sq],
-                                  (int)g_proj_y_tbl[0] - py_l, 16,
+                                  (i16)((i16)g_proj_y_tbl[0] - py_l), 16,
                                   99, 16, clip);
-                ovr15_block_ent_col(g_proj_sq_x1[sq] - 12);
+                ovr15_block_ent_col((u16)(g_proj_sq_x1[sq] - 12));
             }
         }
     }
@@ -289,19 +278,18 @@ void far ovr10_draw_foreground(RectSeg far *clip)
 
 /*
  * Draw foreground row front-facing wall facades on top of entities.
- * Original address: OVR_10:08ee (thunk 12)
  */
-void far ovr10_draw_front_walls(RectSeg far *clip)
+void ovr10_draw_front_walls(RectBuf *clip)
 {
-    int sq;
-    int col;
-    int bldg;
+    i16 sq;
+    i16 col;
+    i16 bldg;
 
-    for (sq = (int)g_proj_row_start[0]; sq < (int)g_proj_row_end[0]; sq++) {
+    for (sq = (i16)g_proj_row_start[0]; sq < (i16)g_proj_row_end[0]; sq++) {
         col = g_proj_sq_col[sq];
         if (col + 47 > 11 && col < 223) {
-            bldg = (int)ovr10_rel_bldg(col, 0);
-            if (BLDG_WALL_FLAGS(bldg) & 5) {
+            bldg = (i16)ovr10_rel_bldg(col, 0);
+            if (BLDG_WALL_FLAGS(bldg) & 5U) {
                 ovr06_blit(g_bldg_sprites_a[bldg][2],
                            g_proj_sq_x1[sq], 144, clip, 16, 0);
             }
@@ -312,35 +300,33 @@ void far ovr10_draw_front_walls(RectSeg far *clip)
 /*
  * Full 3D isometric scene renderer: sky, 9 terrain rows, buildings, walls,
  * foliage, foreground cliff, g_terrain_y[] horizon table, coords, and entities.
- * Original address: OVR_10:0995 (thunk 00)
  */
-void far ovr10_render_scene(void)
+void ovr10_render_scene(void)
 {
     char coord_buf[81];
-    byte pass;
-    int span_w;
-    int dy_slope;
-    int base_y;
-    int sx;
-    word tri_col;
-    int avg_y;
-    int col;
-    int raw_br, raw_bl, raw_tr, raw_tl;
-    int py_br, py_bl, py_tr, py_tl;
-    int py_r, py_l;
-    byte scales[6];
-    int sky_off;
-    word bias;
-    int bldg;
-    byte flags;
-    int water_cnt, land_cnt;
-    int k;
-    word saved_seg;
-    int row;
-    int sq;
-    int min_b;
-    int sky_idx;
-    word side;
+    u8 pass;
+    i16 span_w;
+    i16 dy_slope;
+    i16 base_y;
+    i16 sx;
+    u16 tri_col;
+    i16 avg_y;
+    i16 col;
+    i16 raw_br, raw_bl, raw_tr, raw_tl;
+    i16 py_br, py_bl, py_tr, py_tl;
+    i16 py_r, py_l;
+    u8 scales[6];
+    i16 sky_off;
+    u16 bias;
+    i16 bldg;
+    u8 flags;
+    i16 k;
+    u8 *saved_fb;
+    i16 row;
+    i16 sq;
+    i16 min_b;
+    i16 sky_idx;
+    u16 side;
 
     memcpy(scales, g_row_scales, 6);
 
@@ -361,15 +347,15 @@ void far ovr10_render_scene(void)
     }
 
     /* Parallax sky banner */
-    sky_off = g_map_seed_y >> 2;
-    sky_idx = ((int)g_season_idx + (int)g_cur_season) * 2;
+    sky_off = (i16)(g_map_seed_y >> 2);
+    sky_idx = (i16)(((i16)g_season_idx + (i16)g_cur_season) * 2);
     if (0x14B - sky_off > 11) {
-        ovr06_blit(g_sky_banners[sky_idx], 12 - sky_off, 7, &g_view_rect, 16, 0);
+        ovr06_blit(g_sky_banners[sky_idx], (i16)(12 - sky_off), 7, &g_view_rect, 16, 0);
     }
     if (0x14C - sky_off < 223) {
-        ovr06_blit(g_sky_banners[sky_idx + 1], 0x14C - sky_off, 7, &g_view_rect, 16, 0);
+        ovr06_blit(g_sky_banners[sky_idx + 1], (i16)(0x14C - sky_off), 7, &g_view_rect, 16, 0);
     }
-    ovr00_fill_rect(12, 67, 222, 86, 0xF0, g_view_rect.seg);
+    ovr00_fill_rect(12, 67, 222, 86, 0xF0, g_view_rect.fb);
 
     g_sub_err = 0x53;
     if (g_debug_flag) {
@@ -378,60 +364,60 @@ void far ovr10_render_scene(void)
 
     /* Back-to-front painter's loop across 9 perspective rows (8..0) */
     for (row = 8; row >= 0; row--) {
-        for (sq = (int)g_proj_row_start[row]; sq < (int)g_proj_row_end[row]; sq++) {
+        for (sq = (i16)g_proj_row_start[row]; sq < (i16)g_proj_row_end[row]; sq++) {
             col = g_proj_sq_col[sq];
-            py_tl = ovr10_proj_elev(col, row - 1, &raw_tl);
-            py_tr = ovr10_proj_elev(col + 1, row - 1, &raw_tr);
+            py_tl = ovr10_proj_elev(col, (i16)(row - 1), &raw_tl);
+            py_tr = ovr10_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr);
             py_bl = ovr10_proj_elev(col, row, &raw_bl);
-            py_br = ovr10_proj_elev(col + 1, row, &raw_br);
+            py_br = ovr10_proj_elev((i16)(col + 1), row, &raw_br);
             flags = ovr10_rel_flags(col, row);
 
-            if ((flags & 4) == 0) {
+            if ((flags & 4U) == 0) {
                 if (col < 0) {
-                    tri_col = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_bl, flags, 1);
-                    ovr07_fill_triangle(g_proj_sq_y1[sq], g_proj_y_bot[row] - py_bl,
-                                        g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
-                                        g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                    tri_col = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_bl, flags, 1);
+                    ovr07_fill_triangle(g_proj_sq_y1[sq], (i16)(g_proj_y_bot[row] - py_bl),
+                                        g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
+                                        g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                         tri_col, &g_view_rect);
-                    tri_col = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tr, flags, 2);
-                    ovr07_fill_triangle(g_proj_sq_y1[sq], g_proj_y_bot[row] - py_bl,
-                                        g_proj_sq_y2[sq], g_proj_y_bot[row] - py_br,
-                                        g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                    tri_col = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tr, flags, 2);
+                    ovr07_fill_triangle(g_proj_sq_y1[sq], (i16)(g_proj_y_bot[row] - py_bl),
+                                        g_proj_sq_y2[sq], (i16)(g_proj_y_bot[row] - py_br),
+                                        g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                         tri_col, &g_view_rect);
                 } else {
-                    tri_col = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tr, flags, 2);
-                    ovr07_fill_triangle(g_proj_sq_y1[sq], g_proj_y_bot[row] - py_bl,
-                                        g_proj_sq_y2[sq], g_proj_y_bot[row] - py_br,
-                                        g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                    tri_col = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tr, flags, 2);
+                    ovr07_fill_triangle(g_proj_sq_y1[sq], (i16)(g_proj_y_bot[row] - py_bl),
+                                        g_proj_sq_y2[sq], (i16)(g_proj_y_bot[row] - py_br),
+                                        g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                         tri_col, &g_view_rect);
-                    tri_col = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_bl, flags, 1);
-                    ovr07_fill_triangle(g_proj_sq_y1[sq], g_proj_y_bot[row] - py_bl,
-                                        g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
-                                        g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                    tri_col = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_bl, flags, 1);
+                    ovr07_fill_triangle(g_proj_sq_y1[sq], (i16)(g_proj_y_bot[row] - py_bl),
+                                        g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
+                                        g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                         tri_col, &g_view_rect);
                 }
             } else {
                 if (col < 0) {
-                    tri_col = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tl, flags, 1);
-                    ovr07_fill_triangle(g_proj_sq_y1[sq], g_proj_y_bot[row] - py_bl,
-                                        g_proj_sq_y2[sq], g_proj_y_bot[row] - py_br,
-                                        g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
+                    tri_col = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tl, flags, 1);
+                    ovr07_fill_triangle(g_proj_sq_y1[sq], (i16)(g_proj_y_bot[row] - py_bl),
+                                        g_proj_sq_y2[sq], (i16)(g_proj_y_bot[row] - py_br),
+                                        g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
                                         tri_col, &g_view_rect);
-                    tri_col = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_br, flags, 2);
-                    ovr07_fill_triangle(g_proj_sq_y2[sq], g_proj_y_bot[row] - py_br,
-                                        g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
-                                        g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                    tri_col = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_br, flags, 2);
+                    ovr07_fill_triangle(g_proj_sq_y2[sq], (i16)(g_proj_y_bot[row] - py_br),
+                                        g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
+                                        g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                         tri_col, &g_view_rect);
                 } else {
-                    tri_col = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_br, flags, 2);
-                    ovr07_fill_triangle(g_proj_sq_y2[sq], g_proj_y_bot[row] - py_br,
-                                        g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
-                                        g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                    tri_col = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_br, flags, 2);
+                    ovr07_fill_triangle(g_proj_sq_y2[sq], (i16)(g_proj_y_bot[row] - py_br),
+                                        g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
+                                        g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                         tri_col, &g_view_rect);
-                    tri_col = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tl, flags, 1);
-                    ovr07_fill_triangle(g_proj_sq_y1[sq], g_proj_y_bot[row] - py_bl,
-                                        g_proj_sq_y2[sq], g_proj_y_bot[row] - py_br,
-                                        g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
+                    tri_col = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tl, flags, 1);
+                    ovr07_fill_triangle(g_proj_sq_y1[sq], (i16)(g_proj_y_bot[row] - py_bl),
+                                        g_proj_sq_y2[sq], (i16)(g_proj_y_bot[row] - py_br),
+                                        g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
                                         tri_col, &g_view_rect);
                 }
             }
@@ -440,134 +426,134 @@ void far ovr10_render_scene(void)
         /* Buildings, walls & foliage on rows 5..0 (2 passes: ground layer then structures) */
         if (row < 6) {
             for (pass = 0; pass < 2; pass++) {
-                for (sq = (int)g_proj_row_start[row]; sq < (int)g_proj_row_end[row]; sq++) {
+                for (sq = (i16)g_proj_row_start[row]; sq < (i16)g_proj_row_end[row]; sq++) {
                     col = g_proj_sq_col[sq];
-                    bldg = (int)ovr10_rel_bldg(col, row);
+                    bldg = (i16)ovr10_rel_bldg(col, row);
                     g_sub_err = 0x37;
                     if (g_debug_flag) {
                         printf("%d \r", 0x37);
                     }
                     if (bldg >= 248) {
-                        printf("Bad House # %d \r", bldg);
-                        ovr00_wait_key();
+                        printf("Bad House # %d \r", (int)bldg);
+                        (void)plat_getkey();
                         continue;
                     }
                     if (bldg == 0) {
                         continue;
                     }
-                    if (!((pass == 0 && (BLDG_RENDER_FLAGS(bldg) & 0x800U)) ||
-                          (pass != 0 && !(BLDG_RENDER_FLAGS(bldg) & 0x800U)))) {
+                    if (!((pass == 0 && (bldg_render_flags(bldg) & 0x800U)) ||
+                          (pass != 0 && !(bldg_render_flags(bldg) & 0x800U)))) {
                         continue;
                     }
 
                     if (g_bldg_defs[bldg].tile_class < 2) {
-                        py_tl = ovr10_proj_elev(col, row - 1, &raw_tl);
+                        py_tl = ovr10_proj_elev(col, (i16)(row - 1), &raw_tl);
                         py_bl = ovr10_proj_elev(col, row, &raw_bl);
-                        py_tr = ovr10_proj_elev(col + 1, row - 1, &raw_tr);
-                        py_br = ovr10_proj_elev(col + 1, row, &raw_br);
+                        py_tr = ovr10_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr);
+                        py_br = ovr10_proj_elev((i16)(col + 1), row, &raw_br);
                     } else if (g_bldg_defs[bldg].tile_class < 3) {
-                        py_tl = ovr10_proj_elev(col, row - 1, &raw_tl);
+                        py_tl = ovr10_proj_elev(col, (i16)(row - 1), &raw_tl);
                         py_bl = ovr10_proj_elev(col, row, &raw_bl);
-                        py_tr = ovr10_proj_elev(col + 2, row - 1, &raw_tr);
-                        py_br = ovr10_proj_elev(col + 2, row, &raw_br);
+                        py_tr = ovr10_proj_elev((i16)(col + 2), (i16)(row - 1), &raw_tr);
+                        py_br = ovr10_proj_elev((i16)(col + 2), row, &raw_br);
                     } else {
-                        py_tl = ovr10_proj_elev(col + 1, row - 1, &raw_tl);
-                        py_bl = ovr10_proj_elev(col + 1, row, &raw_bl);
-                        py_tr = ovr10_proj_elev(col + 2, row - 1, &raw_tr);
-                        py_br = ovr10_proj_elev(col + 2, row, &raw_br);
+                        py_tl = ovr10_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tl);
+                        py_bl = ovr10_proj_elev((i16)(col + 1), row, &raw_bl);
+                        py_tr = ovr10_proj_elev((i16)(col + 2), (i16)(row - 1), &raw_tr);
+                        py_br = ovr10_proj_elev((i16)(col + 2), row, &raw_br);
                     }
 
-                    bias = (word)g_bldg_y_bias[row];
-                    avg_y = (py_bl + py_tl + py_tr + py_br) >> 2;
-                    min_b = (py_tl - (int)bias < py_tr - (int)bias)
-                                ? (py_tl - (int)bias) : (py_tr - (int)bias);
+                    bias = (u16)g_bldg_y_bias[row];
+                    avg_y = (i16)((py_bl + py_tl + py_tr + py_br) >> 2);
+                    min_b = (i16)((py_tl - (i16)bias < py_tr - (i16)bias)
+                                ? (py_tl - (i16)bias) : (py_tr - (i16)bias));
                     if (avg_y < min_b) {
                         avg_y = min_b;
                     }
 
                     if (BLDG_WALL_FLAGS(bldg) == 0) {
-                        if ((BLDG_RENDER_FLAGS(bldg) & 0x20U) == 0) {
+                        if ((bldg_render_flags(bldg) & 0x20U) == 0) {
                             side = g_proj_sq_side[sq];
                             if (g_bldg_sprites_b[bldg][side] == NULL ||
                                 row > 2 || g_tile_bldg_stage > 7) {
                                 ovr06_blit(g_bldg_sprites_a[bldg][side],
                                            g_proj_sq_x1[sq],
-                                           (int)g_proj_y_tbl[row] - avg_y,
+                                           (i16)((i16)g_proj_y_tbl[row] - avg_y),
                                            &g_view_rect, scales[row], 0);
                             } else {
                                 ovr06_blit(g_bldg_sprites_b[bldg][side],
                                            g_proj_sq_x1[sq],
-                                           (int)g_proj_y_tbl[row] - avg_y,
+                                           (i16)((i16)g_proj_y_tbl[row] - avg_y),
                                            &g_view_rect, scales[row], 0);
                                 if (g_tile_bldg_stage > 1) {
                                     ovr06_blit_tinted(g_bldg_sprites_a[bldg][side],
                                                       g_proj_sq_x1[sq],
-                                                      (int)g_proj_y_tbl[row] - avg_y,
+                                                      (i16)((i16)g_proj_y_tbl[row] - avg_y),
                                                       &g_view_rect, scales[row], 0, 0,
-                                                      (byte)((g_tile_bldg_stage * 255U) >> 3), 0);
+                                                      (u8)((g_tile_bldg_stage * 255U) >> 3), 0);
                                 }
                             }
                         } else {
                             ovr06_blit(g_bldg_sprites_a[bldg][g_cur_season],
                                        g_proj_sq_x1[sq],
-                                       (int)g_proj_y_tbl[row] - avg_y,
+                                       (i16)((i16)g_proj_y_tbl[row] - avg_y),
                                        &g_view_rect, scales[row], 0);
                         }
                     } else {
-                        if (BLDG_WALL_FLAGS(bldg) & 0x10) {
+                        if (BLDG_WALL_FLAGS(bldg) & 0x10U) {
                             for (k = 0; k < 6; k++) {
                                 ovr06_blit_foliage_line(
                                     g_bldg_sprites_a[bldg][1],
                                     g_bldg_sprites_b[bldg][1],
-                                    (g_proj_sq_x1[sq] * (5 - k)) / 5 + (g_proj_sq_x2[sq] * k) / 5,
-                                    (((int)g_proj_y_tbl[row] - py_tl) * (5 - k)) / 5 +
-                                        (((int)g_proj_y_tbl[row] - py_tr) * k) / 5,
+                                    (i16)((g_proj_sq_x1[sq] * (5 - k)) / 5 + (g_proj_sq_x2[sq] * k) / 5),
+                                    (i16)((((i16)g_proj_y_tbl[row] - py_tl) * (5 - k)) / 5 +
+                                        (((i16)g_proj_y_tbl[row] - py_tr) * k) / 5),
                                     scales[row],
-                                    (g_proj_sq_y1[sq] * (5 - k)) / 5 + (g_proj_sq_y2[sq] * k) / 5,
-                                    (((int)g_proj_y_tbl[row + 1] - py_bl) * (5 - k)) / 5 +
-                                        (((int)g_proj_y_tbl[row + 1] - py_br) * k) / 5,
+                                    (i16)((g_proj_sq_y1[sq] * (5 - k)) / 5 + (g_proj_sq_y2[sq] * k) / 5),
+                                    (i16)((((i16)g_proj_y_tbl[row + 1] - py_bl) * (5 - k)) / 5 +
+                                        (((i16)g_proj_y_tbl[row + 1] - py_br) * k) / 5),
                                     scales[row + 1],
-                                    &g_view_rect, (byte)g_tile_bldg_stage);
+                                    &g_view_rect, (u8)g_tile_bldg_stage);
                             }
                         }
-                        if (BLDG_WALL_FLAGS(bldg) & 0x0A) {
+                        if (BLDG_WALL_FLAGS(bldg) & 0x0AU) {
                             if (g_proj_sq_x1[sq] == g_proj_sq_y1[sq]) {
                                 ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                                   g_proj_sq_x1[sq],
-                                                  (int)g_proj_y_tbl[row] - py_tl, scales[row],
-                                                  (int)g_proj_y_tbl[row + 1] - py_bl, scales[row + 1],
+                                                  (i16)((i16)g_proj_y_tbl[row] - py_tl), scales[row],
+                                                  (i16)((i16)g_proj_y_tbl[row + 1] - py_bl), scales[row + 1],
                                                   &g_view_rect);
                             } else {
                                 ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
-                                                   g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
+                                                   g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
                                                    scales[row],
-                                                   g_proj_sq_y1[sq], g_proj_y_bot[row] - py_bl,
+                                                   g_proj_sq_y1[sq], (i16)(g_proj_y_bot[row] - py_bl),
                                                    scales[row + 1],
                                                    &g_view_rect, 0);
                             }
                         }
-                        if (BLDG_WALL_FLAGS(bldg) & 0x08) {
+                        if (BLDG_WALL_FLAGS(bldg) & 0x08U) {
                             if (g_proj_sq_y2[sq] == g_proj_sq_x2[sq]) {
                                 ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                                   g_proj_sq_x2[sq],
-                                                  (int)g_proj_y_tbl[row] - py_tr, scales[row],
-                                                  (int)g_proj_y_tbl[row + 1] - py_br, scales[row + 1],
+                                                  (i16)((i16)g_proj_y_tbl[row] - py_tr), scales[row],
+                                                  (i16)((i16)g_proj_y_tbl[row + 1] - py_br), scales[row + 1],
                                                   &g_view_rect);
                             } else {
                                 ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
-                                                   g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                                                   g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                                    scales[row],
-                                                   g_proj_sq_y2[sq], g_proj_y_bot[row] - py_br,
+                                                   g_proj_sq_y2[sq], (i16)(g_proj_y_bot[row] - py_br),
                                                    scales[row + 1],
                                                    &g_view_rect, 0);
                             }
                         }
-                        if ((BLDG_WALL_FLAGS(bldg) & 0x04) ||
-                            ((BLDG_WALL_FLAGS(bldg) & 0x01) && row != 0)) {
+                        if ((BLDG_WALL_FLAGS(bldg) & 0x04U) ||
+                            ((BLDG_WALL_FLAGS(bldg) & 0x01U) && row != 0)) {
                             ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
-                                               g_proj_sq_x1[sq], g_proj_y_top[row] - py_tl,
+                                               g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
                                                scales[row],
-                                               g_proj_sq_x2[sq], g_proj_y_top[row] - py_tr,
+                                               g_proj_sq_x2[sq], (i16)(g_proj_y_top[row] - py_tr),
                                                scales[row],
                                                &g_view_rect, 0);
                         }
@@ -584,31 +570,25 @@ void far ovr10_render_scene(void)
 
     ovr10_draw_foreground(&g_view_rect);
 
-    /* Populate per-column ground horizon arrays in seg[8] */
-    land_cnt = 0;
-    water_cnt = 0;
-    for (sq = (int)g_proj_row_start[0]; sq < (int)g_proj_row_end[0]; sq++) {
+    /* Populate per-column ground horizon arrays */
+    for (sq = (i16)g_proj_row_start[0]; sq < (i16)g_proj_row_end[0]; sq++) {
         if (g_proj_sq_x2[sq] > 11 && g_proj_sq_x1[sq] < 223) {
             col = g_proj_sq_col[sq];
             py_l = ovr10_proj_elev(col, -1, &raw_bl);
-            py_r = ovr10_proj_elev(col + 1, -1, &raw_br);
+            py_r = ovr10_proj_elev((i16)(col + 1), -1, &raw_br);
             flags = ovr10_rel_flags(col, -1);
-            base_y = g_proj_y_top[0] - py_l;
-            dy_slope = py_l - py_r;
-            span_w = g_proj_sq_x2[sq] - g_proj_sq_x1[sq];
+            base_y = (i16)(g_proj_y_top[0] - py_l);
+            dy_slope = (i16)(py_l - py_r);
+            span_w = (i16)(g_proj_sq_x2[sq] - g_proj_sq_x1[sq]);
 
             for (sx = g_proj_sq_x1[sq]; sx <= g_proj_sq_x2[sq]; sx++) {
                 if (sx > 11 && sx < 223) {
-                    g_terrain_y[sx - 12] = (word)(base_y + (dy_slope * (sx - g_proj_sq_x1[sq])) / span_w);
-                    g_terrain_slope[sx - 12] = -dy_slope;
-                    if ((flags & 3) == 0) {
+                    g_terrain_y[sx - 12] = (u16)(base_y + ((i32)dy_slope * (i32)(sx - g_proj_sq_x1[sq])) / span_w);
+                    g_terrain_slope[sx - 12] = (i16)(-dy_slope);
+                    if ((flags & 3U) == 0) {
                         g_terrain_land[sx - 12] = 1;
                     } else {
                         g_terrain_land[sx - 12] = 0;
-                        if (flags & 3) {
-                            water_cnt++;
-                        }
-                        land_cnt++;
                     }
                 }
             }
@@ -626,32 +606,32 @@ void far ovr10_render_scene(void)
         printf("%d \r", 0x26);
     }
 
-    saved_seg = g_vga_seg;
-    g_vga_seg = g_view_rect.seg;
+    saved_fb = g_vga_fb;
+    g_vga_fb = g_view_rect.fb;
     g_text_x = 0xB6;
     g_text_y = 10;
     if (!g_suppress_msgs) {
         ovr02_draw_line(
             ovr17_vsprintf_ret(coord_buf, "(%d, %d)",
-                               ovr24_tile_to_map_x(g_map_seed_y), g_map_seed_x),
+                               (int)ovr24_tile_to_map_x(g_map_seed_y), (int)g_map_seed_x),
             g_font_2, 0x13F, 0xE0);
     }
-    g_vga_seg = saved_seg;
+    g_vga_fb = saved_fb;
 
     ovr12_draw_entities();
 
     g_sub_err = 0x27;
     if (g_debug_flag) {
         printf("x:%d y:%d  %x %x %x %x   %x %x %x %x    \r",
-               g_map_seed_y, g_map_seed_x,
-               (g_map_flags[g_map_seed_x * 148 + g_map_seed_y - 2] >> 4) & 0xF,
-               (g_map_flags[g_map_seed_x * 148 + g_map_seed_y - 1] >> 4) & 0xF,
-               (g_map_flags[g_map_seed_x * 148 + g_map_seed_y + 0] >> 4) & 0xF,
-               (g_map_flags[g_map_seed_x * 148 + g_map_seed_y + 1] >> 4) & 0xF,
-               g_map_flags[(g_map_seed_x + 1) * 148 + g_map_seed_y - 2] & 3,
-               g_map_flags[(g_map_seed_x + 1) * 148 + g_map_seed_y - 1] & 3,
-               g_map_flags[(g_map_seed_x + 1) * 148 + g_map_seed_y + 0] & 3,
-               g_map_flags[(g_map_seed_x + 1) * 148 + g_map_seed_y + 1] & 3);
+               (int)g_map_seed_y, (int)g_map_seed_x,
+               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y - 2] >> 4) & 0xFU),
+               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y - 1] >> 4) & 0xFU),
+               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y + 0] >> 4) & 0xFU),
+               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y + 1] >> 4) & 0xFU),
+               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y - 2] & 3U),
+               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y - 1] & 3U),
+               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y + 0] & 3U),
+               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y + 1] & 3U));
     }
 
     ovr14_refresh_bottom_bar();
@@ -659,17 +639,14 @@ void far ovr10_render_scene(void)
 
 /*
  * Offscreen-render and sync both main viewport and minimap with cursor safety.
- * Original address: OVR_10:1db4 (thunk 05)
  */
-void far ovr10_redraw_minimap(void)
+void ovr10_redraw_minimap(void)
 {
-    void far *buf;
-    word seg;
+    u8 *fb;
 
-    buf = ovr17_alloc(0xFA0FUL);
-    seg = FP_SEG(ovr03_align_seg(buf));
-    g_view_rect.seg = seg;
-    g_mini_rect.seg = seg;
+    fb = (u8 *)ovr17_alloc(0xFA0FUL);
+    g_view_rect.fb = fb;
+    g_mini_rect.fb = fb;
 
     ovr08_hide_cursor(&g_view_rect);
     ovr08_hide_cursor(&g_mini_rect);
@@ -680,23 +657,20 @@ void far ovr10_redraw_minimap(void)
     ovr08_show_cursor(&g_mini_rect);
     ovr10_copy_rect(&g_mini_rect);
 
-    g_mini_rect.seg = VGA_SEG;
-    g_view_rect.seg = VGA_SEG;
-    ovr17_free(buf);
+    g_mini_rect.fb = g_screen_fb;
+    g_view_rect.fb = g_screen_fb;
+    ovr17_free(fb);
 }
 
 /*
  * Offscreen-render and sync only the 3D minimap preview box.
- * Original address: OVR_10:1e76 (thunk 10)
  */
-void far ovr10_redraw_mini_3d(void)
+void ovr10_redraw_mini_3d(void)
 {
-    void far *buf;
-    word seg;
+    u8 *fb;
 
-    buf = ovr17_alloc(0xFA0FUL);
-    seg = FP_SEG(ovr03_align_seg(buf));
-    g_mini_rect.seg = seg;
+    fb = (u8 *)ovr17_alloc(0xFA0FUL);
+    g_mini_rect.fb = fb;
 
     ovr08_hide_cursor(&g_mini_rect);
     ovr10_render_mini_3d();
@@ -704,23 +678,20 @@ void far ovr10_redraw_mini_3d(void)
     ovr10_copy_rect(&g_mini_rect);
     ovr08_flush_cursor();
 
-    g_mini_rect.seg = VGA_SEG;
-    ovr17_free(buf);
+    g_mini_rect.fb = g_screen_fb;
+    ovr17_free(fb);
 }
 
 /*
  * Offscreen-render and blit both viewports without cursor hide/show wrapper.
- * Original address: OVR_10:1efc (thunk 08)
  */
-void far ovr10_redraw_scene_raw(void)
+void ovr10_redraw_scene_raw(void)
 {
-    void far *buf;
-    word seg;
+    u8 *fb;
 
-    buf = ovr17_alloc(0xFA0FUL);
-    seg = FP_SEG(ovr03_align_seg(buf));
-    g_view_rect.seg = seg;
-    g_mini_rect.seg = seg;
+    fb = (u8 *)ovr17_alloc(0xFA0FUL);
+    g_view_rect.fb = fb;
+    g_mini_rect.fb = fb;
 
     g_sub_err = 0x22;
     ovr10_render_scene();
@@ -729,34 +700,33 @@ void far ovr10_redraw_scene_raw(void)
     ovr10_copy_rect(&g_view_rect);
     ovr10_copy_rect(&g_mini_rect);
 
-    g_mini_rect.seg = VGA_SEG;
-    g_view_rect.seg = VGA_SEG;
-    ovr17_free(buf);
+    g_mini_rect.fb = g_screen_fb;
+    g_view_rect.fb = g_screen_fb;
+    ovr17_free(fb);
 }
 
 /*
  * Render the 3-row 3D miniature preview in the top-right minimap box (while in 2D map mode).
- * Original address: OVR_10:1f99 (thunk 14)
  */
-void far ovr10_render_mini_3d(void)
+void ovr10_render_mini_3d(void)
 {
-    byte scales[6];
-    int avg_y;
-    int raw_br, raw_bl;
-    int raw_tr, raw_tl;
-    int py_br, py_bl, py_tr, py_tl;
-    int py_r, py_l;
-    int bldg;
-    int sky_off;
-    word bias;
-    int row;
-    int sq;
-    int col;
-    int sky_idx;
-    int min_b;
-    byte flags;
-    byte col1, col2;
-    word side;
+    u8 scales[6];
+    i16 avg_y;
+    i16 raw_br, raw_bl;
+    i16 raw_tr, raw_tl;
+    i16 py_br, py_bl, py_tr, py_tl;
+    i16 py_r, py_l;
+    i16 bldg;
+    i16 sky_off;
+    u16 bias;
+    i16 row;
+    i16 sq;
+    i16 col;
+    i16 sky_idx;
+    i16 min_b;
+    u8 flags;
+    u8 col1, col2;
+    u16 side;
 
     memcpy(scales, &g_mini_y_tbl[4], 6);
 
@@ -765,172 +735,172 @@ void far ovr10_render_mini_3d(void)
         return;
     }
 
-    sky_off = (g_map_seed_y * 6) >> 6;
-    sky_idx = ((int)g_season_idx + (int)g_cur_season) * 2;
+    sky_off = (i16)((g_map_seed_y * 6) >> 6);
+    sky_idx = (i16)(((i16)g_season_idx + (i16)g_cur_season) * 2);
     if (0x166 - sky_off > 0xEE) {
-        ovr06_blit(g_sky_banners[sky_idx], 0xEF - sky_off, 7, &g_mini_rect, 6, 0);
+        ovr06_blit(g_sky_banners[sky_idx], (i16)(0xEF - sky_off), 7, &g_mini_rect, 6, 0);
     }
     if (0x167 - sky_off < 0x135) {
-        ovr06_blit(g_sky_banners[sky_idx + 1], 0x22F - sky_off, 7, &g_mini_rect, 6, 0);
+        ovr06_blit(g_sky_banners[sky_idx + 1], (i16)(0x22F - sky_off), 7, &g_mini_rect, 6, 0);
     }
-    ovr00_fill_rect(0xEF, 0x1D, 0x134, 0x24, 0xF0, g_mini_rect.seg);
+    ovr00_fill_rect(0xEF, 0x1D, 0x134, 0x24, 0xF0, g_mini_rect.fb);
 
     ovr10_calc_cam_elev();
 
     for (row = 2; row >= 0; row--) {
-        for (sq = (int)g_mini_row_start[row]; sq < (int)g_mini_row_end[row]; sq++) {
+        for (sq = (i16)g_mini_row_start[row]; sq < (i16)g_mini_row_end[row]; sq++) {
             col = g_mini_sq_col[sq];
-            py_tl = ovr10_proj_elev(col, row - 1, &raw_tl) / 3;
-            py_tr = ovr10_proj_elev(col + 1, row - 1, &raw_tr) / 3;
-            py_bl = ovr10_proj_elev(col, row, &raw_bl) / 3;
-            py_br = ovr10_proj_elev(col + 1, row, &raw_br) / 3;
+            py_tl = (i16)(ovr10_proj_elev(col, (i16)(row - 1), &raw_tl) / 3);
+            py_tr = (i16)(ovr10_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr) / 3);
+            py_bl = (i16)(ovr10_proj_elev(col, row, &raw_bl) / 3);
+            py_br = (i16)(ovr10_proj_elev((i16)(col + 1), row, &raw_br) / 3);
             flags = ovr10_rel_flags(col, row);
 
-            if ((flags & 4) == 0) {
+            if ((flags & 4U) == 0) {
                 if (col < 0) {
-                    col1 = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_bl, flags, 1);
-                    ovr07_fill_triangle(g_mini_sq_y1[sq], g_mini_y_bot[row] - py_bl,
-                                        g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
-                                        g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                    col1 = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_bl, flags, 1);
+                    ovr07_fill_triangle(g_mini_sq_y1[sq], (i16)(g_mini_y_bot[row] - py_bl),
+                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
+                                        g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                         col1, &g_mini_rect);
-                    col2 = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tr, flags, 2);
-                    ovr07_fill_triangle(g_mini_sq_y1[sq], g_mini_y_bot[row] - py_bl,
-                                        g_mini_sq_y2[sq], g_mini_y_bot[row] - py_br,
-                                        g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                    col2 = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tr, flags, 2);
+                    ovr07_fill_triangle(g_mini_sq_y1[sq], (i16)(g_mini_y_bot[row] - py_bl),
+                                        g_mini_sq_y2[sq], (i16)(g_mini_y_bot[row] - py_br),
+                                        g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                         col2, &g_mini_rect);
                 } else {
-                    col1 = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tr, flags, 2);
-                    ovr07_fill_triangle(g_mini_sq_y1[sq], g_mini_y_bot[row] - py_bl,
-                                        g_mini_sq_y2[sq], g_mini_y_bot[row] - py_br,
-                                        g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                    col1 = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tr, flags, 2);
+                    ovr07_fill_triangle(g_mini_sq_y1[sq], (i16)(g_mini_y_bot[row] - py_bl),
+                                        g_mini_sq_y2[sq], (i16)(g_mini_y_bot[row] - py_br),
+                                        g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                         col1, &g_mini_rect);
-                    col2 = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_bl, flags, 1);
-                    ovr07_fill_triangle(g_mini_sq_y1[sq], g_mini_y_bot[row] - py_bl,
-                                        g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
-                                        g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                    col2 = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_bl, flags, 1);
+                    ovr07_fill_triangle(g_mini_sq_y1[sq], (i16)(g_mini_y_bot[row] - py_bl),
+                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
+                                        g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                         col2, &g_mini_rect);
                 }
             } else {
                 if (col < 0) {
-                    col1 = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tl, flags, 1);
-                    ovr07_fill_triangle(g_mini_sq_y1[sq], g_mini_y_bot[row] - py_bl,
-                                        g_mini_sq_y2[sq], g_mini_y_bot[row] - py_br,
-                                        g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
+                    col1 = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tl, flags, 1);
+                    ovr07_fill_triangle(g_mini_sq_y1[sq], (i16)(g_mini_y_bot[row] - py_bl),
+                                        g_mini_sq_y2[sq], (i16)(g_mini_y_bot[row] - py_br),
+                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
                                         col1, &g_mini_rect);
-                    col2 = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_br, flags, 2);
-                    ovr07_fill_triangle(g_mini_sq_y2[sq], g_mini_y_bot[row] - py_br,
-                                        g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
-                                        g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                    col2 = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_br, flags, 2);
+                    ovr07_fill_triangle(g_mini_sq_y2[sq], (i16)(g_mini_y_bot[row] - py_br),
+                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
+                                        g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                         col2, &g_mini_rect);
                 } else {
-                    col1 = ovr10_shade_tri((byte)raw_tl, (byte)raw_tr, (byte)raw_br, flags, 2);
-                    ovr07_fill_triangle(g_mini_sq_y2[sq], g_mini_y_bot[row] - py_br,
-                                        g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
-                                        g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                    col1 = ovr10_shade_tri((u8)raw_tl, (u8)raw_tr, (u8)raw_br, flags, 2);
+                    ovr07_fill_triangle(g_mini_sq_y2[sq], (i16)(g_mini_y_bot[row] - py_br),
+                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
+                                        g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                         col1, &g_mini_rect);
-                    col2 = ovr10_shade_tri((byte)raw_bl, (byte)raw_br, (byte)raw_tl, flags, 1);
-                    ovr07_fill_triangle(g_mini_sq_y1[sq], g_mini_y_bot[row] - py_bl,
-                                        g_mini_sq_y2[sq], g_mini_y_bot[row] - py_br,
-                                        g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
+                    col2 = ovr10_shade_tri((u8)raw_bl, (u8)raw_br, (u8)raw_tl, flags, 1);
+                    ovr07_fill_triangle(g_mini_sq_y1[sq], (i16)(g_mini_y_bot[row] - py_bl),
+                                        g_mini_sq_y2[sq], (i16)(g_mini_y_bot[row] - py_br),
+                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
                                         col2, &g_mini_rect);
                 }
             }
         }
 
-        for (sq = (int)g_mini_row_start[row]; sq < (int)g_mini_row_end[row]; sq++) {
+        for (sq = (i16)g_mini_row_start[row]; sq < (i16)g_mini_row_end[row]; sq++) {
             col = g_mini_sq_col[sq];
-            bldg = (int)ovr10_rel_bldg(col, row);
+            bldg = (i16)ovr10_rel_bldg(col, row);
             if (bldg == 0) {
                 continue;
             }
-            py_tl = ovr10_proj_elev(col, row - 1, &raw_tl) / 3;
-            py_bl = ovr10_proj_elev(col, row, &raw_bl) / 3;
+            py_tl = (i16)(ovr10_proj_elev(col, (i16)(row - 1), &raw_tl) / 3);
+            py_bl = (i16)(ovr10_proj_elev(col, row, &raw_bl) / 3);
             if (g_bldg_defs[bldg].tile_class < 2) {
-                py_tr = ovr10_proj_elev(col + 1, row - 1, &raw_tr) / 3;
-                py_br = ovr10_proj_elev(col + 1, row, &raw_br) / 3;
+                py_tr = (i16)(ovr10_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr) / 3);
+                py_br = (i16)(ovr10_proj_elev((i16)(col + 1), row, &raw_br) / 3);
             } else if (g_bldg_defs[bldg].tile_class < 3) {
-                py_tr = ovr10_proj_elev(col + 2, row - 1, &raw_tr) / 3;
-                py_br = ovr10_proj_elev(col + 2, row, &raw_br) / 3;
+                py_tr = (i16)(ovr10_proj_elev((i16)(col + 2), (i16)(row - 1), &raw_tr) / 3);
+                py_br = (i16)(ovr10_proj_elev((i16)(col + 2), row, &raw_br) / 3);
             } else {
-                py_tr = ovr10_proj_elev(col + 4, row - 1, &raw_tr) / 3;
-                py_br = ovr10_proj_elev(col + 4, row, &raw_br) / 3;
+                py_tr = (i16)(ovr10_proj_elev((i16)(col + 4), (i16)(row - 1), &raw_tr) / 3);
+                py_br = (i16)(ovr10_proj_elev((i16)(col + 4), row, &raw_br) / 3);
             }
 
-            avg_y = (py_bl + py_tl + py_tr + py_br) >> 2;
-            bias = (word)g_bldg_y_bias[row + 2];
-            min_b = (py_tl - (int)bias < py_tr - (int)bias)
-                        ? (py_tl - (int)bias) : (py_tr - (int)bias);
+            avg_y = (i16)((py_bl + py_tl + py_tr + py_br) >> 2);
+            bias = (u16)g_bldg_y_bias[row + 2];
+            min_b = (i16)((py_tl - (i16)bias < py_tr - (i16)bias)
+                        ? (py_tl - (i16)bias) : (py_tr - (i16)bias));
             if (avg_y < min_b) {
                 avg_y = min_b;
             }
 
             if (BLDG_WALL_FLAGS(bldg) == 0) {
-                if ((BLDG_RENDER_FLAGS(bldg) & 0x20U) == 0) {
+                if ((bldg_render_flags(bldg) & 0x20U) == 0) {
                     side = g_mini_sq_side[sq];
                     if (g_bldg_sprites_b[bldg][side] == NULL ||
                         row > 1 || g_tile_bldg_stage > 7) {
                         ovr06_blit(g_bldg_sprites_a[bldg][side],
                                    g_mini_sq_x1[sq],
-                                   (int)g_mini_y_tbl[row] - avg_y,
+                                   (i16)((i16)g_mini_y_tbl[row] - avg_y),
                                    &g_mini_rect, scales[row + 2], 0);
                     } else {
                         ovr06_blit(g_bldg_sprites_b[bldg][side],
                                    g_mini_sq_x1[sq],
-                                   (int)g_mini_y_tbl[row] - avg_y,
+                                   (i16)((i16)g_mini_y_tbl[row] - avg_y),
                                    &g_mini_rect, scales[row + 2], 0);
                         if (g_tile_bldg_stage > 1) {
                             ovr06_blit_tinted(g_bldg_sprites_a[bldg][side],
                                               g_mini_sq_x1[sq],
-                                              (int)g_mini_y_tbl[row] - avg_y,
+                                              (i16)((i16)g_mini_y_tbl[row] - avg_y),
                                               &g_mini_rect, scales[row + 2], 0, 0,
-                                              (byte)((g_tile_bldg_stage * 255U) >> 3), 0);
+                                              (u8)((g_tile_bldg_stage * 255U) >> 3), 0);
                         }
                     }
                 } else {
                     ovr06_blit(g_bldg_sprites_a[bldg][g_cur_season],
                                g_mini_sq_x1[sq],
-                               (int)g_mini_y_tbl[row] - avg_y,
+                               (i16)((i16)g_mini_y_tbl[row] - avg_y),
                                &g_mini_rect, scales[row + 2], 0);
                 }
             } else {
-                if (BLDG_WALL_FLAGS(bldg) & 0x0A) {
+                if (BLDG_WALL_FLAGS(bldg) & 0x0AU) {
                     if (g_mini_sq_x1[sq] == g_mini_sq_y1[sq]) {
                         ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                           g_mini_sq_x1[sq],
-                                          (int)g_mini_y_tbl[row] - py_tl, scales[row + 2],
-                                          (int)g_mini_y_tbl[row + 1] - py_bl, scales[row + 3],
+                                          (i16)((i16)g_mini_y_tbl[row] - py_tl), scales[row + 2],
+                                          (i16)((i16)g_mini_y_tbl[row + 1] - py_bl), scales[row + 3],
                                           &g_mini_rect);
                     } else {
                         ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
-                                           g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
+                                           g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
                                            scales[row + 2],
-                                           g_mini_sq_y1[sq], g_mini_y_bot[row] - py_bl,
+                                           g_mini_sq_y1[sq], (i16)(g_mini_y_bot[row] - py_bl),
                                            scales[row + 3],
                                            &g_mini_rect, 0);
                     }
                 }
-                if (BLDG_WALL_FLAGS(bldg) & 0x08) {
+                if (BLDG_WALL_FLAGS(bldg) & 0x08U) {
                     if (g_mini_sq_y2[sq] == g_mini_sq_x2[sq]) {
                         ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                                           g_mini_sq_x2[sq],
-                                          (int)g_mini_y_tbl[row] - py_tr, scales[row + 2],
-                                          (int)g_mini_y_tbl[row + 1] - py_br, scales[row + 3],
+                                          (i16)((i16)g_mini_y_tbl[row] - py_tr), scales[row + 2],
+                                          (i16)((i16)g_mini_y_tbl[row + 1] - py_br), scales[row + 3],
                                           &g_mini_rect);
                     } else {
                         ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
-                                           g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                                           g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                            scales[row + 2],
-                                           g_mini_sq_y2[sq], g_mini_y_bot[row] - py_br,
+                                           g_mini_sq_y2[sq], (i16)(g_mini_y_bot[row] - py_br),
                                            scales[row + 3],
                                            &g_mini_rect, 0);
                     }
                 }
-                if ((BLDG_WALL_FLAGS(bldg) & 0x04) ||
-                    ((BLDG_WALL_FLAGS(bldg) & 0x01) && row != 0)) {
+                if ((BLDG_WALL_FLAGS(bldg) & 0x04U) ||
+                    ((BLDG_WALL_FLAGS(bldg) & 0x01U) && row != 0)) {
                     ovr06_blit_slanted(g_bldg_sprites_a[bldg][0],
-                                       g_mini_sq_x1[sq], g_mini_y_top[row] - py_tl,
+                                       g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
                                        scales[row + 2],
-                                       g_mini_sq_x2[sq], g_mini_y_top[row] - py_tr,
+                                       g_mini_sq_x2[sq], (i16)(g_mini_y_top[row] - py_tr),
                                        scales[row + 2],
                                        &g_mini_rect, 0);
                 }
@@ -939,54 +909,54 @@ void far ovr10_render_mini_3d(void)
     }
 
     /* Minimap foreground cliff skirt */
-    for (sq = (int)g_mini_row_start[0]; sq < (int)g_mini_row_end[0]; sq++) {
+    for (sq = (i16)g_mini_row_start[0]; sq < (i16)g_mini_row_end[0]; sq++) {
         if (g_mini_sq_x2[sq] > 0xEE && g_mini_sq_x1[sq] < 0x135) {
             col = g_mini_sq_col[sq];
             raw_tl = ovr10_rel_elev(col, -2);
-            raw_tr = ovr10_rel_elev(col + 1, -2);
-            py_l = ovr10_proj_elev(col, -1, &raw_bl) / 3;
-            py_r = ovr10_proj_elev(col + 1, -1, &raw_br) / 3;
+            raw_tr = ovr10_rel_elev((i16)(col + 1), -2);
+            py_l = (i16)(ovr10_proj_elev(col, -1, &raw_bl) / 3);
+            py_r = (i16)(ovr10_proj_elev((i16)(col + 1), -1, &raw_br) / 3);
             flags = ovr10_rel_flags(col, -1);
 
-            if ((flags & 4) == 0) {
-                col1 = ovr10_shade_cliff((byte)raw_bl, (byte)raw_br, (byte)raw_tr, flags, 2);
-                ovr07_fill_triangle(g_mini_sq_x1[sq], g_mini_y_top[0] - py_l,
-                                    g_mini_sq_x2[sq], g_mini_y_top[0] - py_r,
+            if ((flags & 4U) == 0) {
+                col1 = ovr10_shade_cliff((u8)raw_bl, (u8)raw_br, (u8)raw_tr, flags, 2);
+                ovr07_fill_triangle(g_mini_sq_x1[sq], (i16)(g_mini_y_top[0] - py_l),
+                                    g_mini_sq_x2[sq], (i16)(g_mini_y_top[0] - py_r),
                                     g_mini_sq_x2[sq], 0x36, col1, &g_mini_rect);
-                col2 = ovr10_shade_cliff((byte)raw_tl, (byte)raw_tr, (byte)raw_bl, flags, 1);
-                ovr07_fill_triangle(g_mini_sq_x1[sq], g_mini_y_top[0] - py_l,
+                col2 = ovr10_shade_cliff((u8)raw_tl, (u8)raw_tr, (u8)raw_bl, flags, 1);
+                ovr07_fill_triangle(g_mini_sq_x1[sq], (i16)(g_mini_y_top[0] - py_l),
                                     g_mini_sq_x1[sq], 0x36,
                                     g_mini_sq_x2[sq], 0x36, col2, &g_mini_rect);
             } else {
-                col1 = ovr10_shade_cliff((byte)raw_bl, (byte)raw_br, (byte)raw_tl, flags, 1);
-                ovr07_fill_triangle(g_mini_sq_x1[sq], g_mini_y_top[0] - py_l,
-                                    g_mini_sq_x2[sq], g_mini_y_top[0] - py_r,
+                col1 = ovr10_shade_cliff((u8)raw_bl, (u8)raw_br, (u8)raw_tl, flags, 1);
+                ovr07_fill_triangle(g_mini_sq_x1[sq], (i16)(g_mini_y_top[0] - py_l),
+                                    g_mini_sq_x2[sq], (i16)(g_mini_y_top[0] - py_r),
                                     g_mini_sq_x1[sq], 0x36, col1, &g_mini_rect);
-                col2 = ovr10_shade_cliff((byte)raw_tl, (byte)raw_tr, (byte)raw_br, flags, 2);
-                ovr07_fill_triangle(g_mini_sq_x2[sq], g_mini_y_top[0] - py_r,
+                col2 = ovr10_shade_cliff((u8)raw_tl, (u8)raw_tr, (u8)raw_br, flags, 2);
+                ovr07_fill_triangle(g_mini_sq_x2[sq], (i16)(g_mini_y_top[0] - py_r),
                                     g_mini_sq_x1[sq], 0x36,
                                     g_mini_sq_x2[sq], 0x36, col2, &g_mini_rect);
             }
 
-            if (ovr10_tile_flat(col + g_map_seed_y, g_map_seed_x)) {
-                ovr07_draw_line(g_mini_sq_x1[sq], g_mini_y_top[0] - py_l,
-                                g_mini_sq_x2[sq], g_mini_y_top[0] - py_r,
-                                (byte)(col1 - 1), &g_mini_rect);
+            if (ovr10_tile_flat((i16)(col + g_map_seed_y), g_map_seed_x)) {
+                ovr07_draw_line(g_mini_sq_x1[sq], (i16)(g_mini_y_top[0] - py_l),
+                                g_mini_sq_x2[sq], (i16)(g_mini_y_top[0] - py_r),
+                                (u8)(col1 - 1), &g_mini_rect);
             }
         }
     }
 
-    for (sq = (int)g_mini_row_start[0]; sq < (int)g_mini_row_end[0]; sq++) {
+    for (sq = (i16)g_mini_row_start[0]; sq < (i16)g_mini_row_end[0]; sq++) {
         col = g_mini_sq_col[sq];
-        bldg = (int)ovr10_rel_bldg(col, 0);
-        if (BLDG_WALL_FLAGS(bldg) & 2) {
-            py_l = ovr10_proj_elev(col, -1, &raw_bl) / 3;
+        bldg = (i16)ovr10_rel_bldg(col, 0);
+        if (BLDG_WALL_FLAGS(bldg) & 2U) {
+            py_l = (i16)(ovr10_proj_elev(col, -1, &raw_bl) / 3);
             ovr06_blit_column(g_bldg_sprites_a[bldg][1],
                               g_mini_sq_x1[sq],
-                              (int)g_mini_y_tbl[0] - py_l, 6,
+                              (i16)((i16)g_mini_y_tbl[0] - py_l), 6,
                               0x27, 6, &g_mini_rect);
         }
-        if (BLDG_WALL_FLAGS(bldg) & 1) {
+        if (BLDG_WALL_FLAGS(bldg) & 1U) {
             ovr06_blit(g_bldg_sprites_a[bldg][2],
                        g_mini_sq_x1[sq], 0x33, &g_mini_rect, scales[2], 0);
         }
@@ -995,22 +965,21 @@ void far ovr10_render_mini_3d(void)
 
 /*
  * Return 1 if tile (x, y) is dry land with front-edge elevation difference < 9.
- * Original address: OVR_10:306b (thunk 02)
  */
-byte far ovr10_tile_flat(int x, int y)
+u8 ovr10_tile_flat(i16 x, i16 y)
 {
-    int e1, e2;
-    int lo, hi;
+    i16 e1, e2;
+    i16 lo, hi;
 
     if (x < 0 || y < 0 || x + 1 > 147 || y + 1 > 59) {
         g_flat_fail_reason = 2;
         return 0;
     }
 
-    if ((g_map_flags[y * 148 + x] & 3) == 0 &&
-        (g_map_flags[(y + 1) * 148 + x] & 3) == 0) {
-        e1 = (int)g_map_elev[(y + 1) * 148 + x];
-        e2 = (int)g_map_elev[(y + 1) * 148 + x + 1];
+    if ((g_map_flags[(i32)y * 148 + (i32)x] & 3U) == 0 &&
+        (g_map_flags[(i32)(y + 1) * 148 + (i32)x] & 3U) == 0) {
+        e1 = (i16)g_map_elev[(i32)(y + 1) * 148 + (i32)x];
+        e2 = (i16)g_map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
         lo = (e2 < e1) ? e2 : e1;
         hi = (e2 > e1) ? e2 : e1;
         if (hi - lo < 9) {
@@ -1027,35 +996,34 @@ byte far ovr10_tile_flat(int x, int y)
 /*
  * Classify tile (x, y) terrain slope/water type:
  * 0 = water, 1 = shoreline (adjacent to water), 2 = mountain/steep, 3 = hill, 4 = flat plains.
- * Original address: OVR_10:3172 (thunk 13)
  */
-byte far ovr10_tile_slope_class(int x, int y)
+u8 ovr10_tile_slope_class(i16 x, i16 y)
 {
-    word f = g_map_flags[y * 148 + x];
-    byte e_bl, e_br, e_tl, e_tr;
-    byte s1, s2;
+    u16 f = g_map_flags[(i32)y * 148 + (i32)x];
+    u8 e_bl, e_br, e_tl, e_tr;
+    u8 s1, s2;
 
-    if (f & 3) {
+    if (f & 3U) {
         return 0;
     }
 
-    if ((g_map_flags[(y - 1) * 148 + x - 1] |
-         g_map_flags[(y - 1) * 148 + x    ] |
-         g_map_flags[(y - 1) * 148 + x + 1] |
-         g_map_flags[ y      * 148 + x - 1] |
-         g_map_flags[ y      * 148 + x + 1] |
-         g_map_flags[(y + 1) * 148 + x - 1] |
-         g_map_flags[(y + 1) * 148 + x    ] |
-         g_map_flags[(y + 1) * 148 + x + 1]) & 3) {
+    if ((g_map_flags[(i32)(y - 1) * 148 + (i32)x - 1] |
+         g_map_flags[(i32)(y - 1) * 148 + (i32)x    ] |
+         g_map_flags[(i32)(y - 1) * 148 + (i32)x + 1] |
+         g_map_flags[(i32) y      * 148 + (i32)x - 1] |
+         g_map_flags[(i32) y      * 148 + (i32)x + 1] |
+         g_map_flags[(i32)(y + 1) * 148 + (i32)x - 1] |
+         g_map_flags[(i32)(y + 1) * 148 + (i32)x    ] |
+         g_map_flags[(i32)(y + 1) * 148 + (i32)x + 1]) & 3U) {
         return 1;
     }
 
-    e_bl = (byte)g_map_elev[(y + 1) * 148 + x];
-    e_br = (byte)g_map_elev[(y + 1) * 148 + x + 1];
-    e_tl = (byte)g_map_elev[ y      * 148 + x];
-    e_tr = (byte)g_map_elev[ y      * 148 + x + 1];
+    e_bl = (u8)g_map_elev[(i32)(y + 1) * 148 + (i32)x];
+    e_br = (u8)g_map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
+    e_tl = (u8)g_map_elev[(i32) y      * 148 + (i32)x];
+    e_tr = (u8)g_map_elev[(i32) y      * 148 + (i32)x + 1];
 
-    if ((f & 4) == 0) {
+    if ((f & 4U) == 0) {
         s1 = ovr00_fn_014b(e_tl, e_tr, e_br);
         s2 = ovr00_fn_014b(e_bl, e_br, e_tl);
     } else {

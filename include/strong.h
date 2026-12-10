@@ -183,6 +183,9 @@ typedef struct PACKED {
 } BuildQueueEntry;
 STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
 
+/* Main entry point (src/main.c; host_driver.c calls stronghold_main directly) */
+int stronghold_main(int argc, char **argv);
+
 /* -------------------------------------------------------------------------
  * Resident Software mouse cursor & hit testing (src/res03.c)
  * ------------------------------------------------------------------------- */
@@ -342,8 +345,6 @@ u8    ovr11_sound_playing(void);
 void  ovr11_play_sound_pan(u8 snd_id, i16 mode, u16 pan);
 void  ovr11_play_music(u8 track, i16 loop_flag);
 void  ovr11_play_midi(u8 snd_id, i16 mode);
-void *ovr11_align_copy(void *ptr, u32 size);
-void  ovr11_patch_irq(u8 *drv, char irq_hex);
 void  ovr11_init_digpak(void);
 void  ovr11_init_midpak(void);
 i16   ovr11_screen_x_to_pan(i16 *screen_x);
@@ -454,8 +455,8 @@ char      *ovr15_capitalize_temp(char *src);
 char      *ovr15_format_lord_name(char *dst, void *lord);
 void       ovr15_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count);
 u8         ovr15_ent_grid_valid(u8 ent_idx);
-i16        ovr15_calc_ent_y(u8 *ent);
-u8         ovr15_place_entity(u8 *ent, i16 dir, u8 keep_pos, u8 random_y);
+i16        ovr15_calc_ent_y(DisplayEntity *ent);
+u8         ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y);
 u8         ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y);
 u8         ovr15_roll_level_hp(u8 *unit);
 u32        ovr15_apply_prime_req_xp(u8 *unit, u32 xp);
