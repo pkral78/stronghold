@@ -62,6 +62,8 @@ static size_t    s_cmd_idx = 0;
 static u32  s_wait_rem = 0;
 static u32  s_total_ticks = 0;
 static u32  s_max_ticks = 100000U;
+static u32  s_subtick = 0;
+static u32  s_anim_tick_polls = 0;
 static int  s_click_phase = 0; /* 0 = idle, 1 = pressed, 2 = release pending */
 static bool s_key_delivered_this_tick = true; /* suppress kbhit() flush before first tick */
 static bool s_has_script = false;
@@ -372,6 +374,25 @@ static void drain_immediate_cmds(void)
 static void host_script_hook(PlatHostEvent evt)
 {
     if (evt == PLAT_HOST_EVT_TICKS) {
+        /* Model real 18.2 Hz BIOS tick pacing:
+         * - Normal non-blocking checks inside ovr01_step_anim_tick() read the
+         *   same tick value (unless a modal wait spins > 16 polls).
+         * - Outside ovr01_step_anim_tick(), advance 1 tick every 8 polls so
+         *   bursts of timestamp snapshots (e.g. during ovr41_redraw_all) stay
+         *   within a single tick while poll/fade loops advance smoothly. */
+        if (g_in_tick_anim != 0) {
+            s_anim_tick_polls++;
+            if (s_anim_tick_polls <= 16U) {
+                return;
+            }
+        } else {
+            s_anim_tick_polls = 0;
+        }
+        s_subtick++;
+        if (s_subtick < 8U) {
+            return;
+        }
+        s_subtick = 0;
         plat_host_advance_ticks(1U);
         s_total_ticks++;
         s_key_delivered_this_tick = false;
@@ -501,6 +522,10 @@ int main(int argc, char **argv)
     }
 
     plat_fs_set_root(data_dir);
+
+    /* Start virtual BIOS tick counter well past 0 (like real DOS time-of-day)
+     * so ovr02_reset_msg_timer() (g_msg_start_tick = 0) behaves as expired. */
+    plat_host_advance_ticks(10000U);
 
     if (script_path != NULL) {
         if (!load_script(script_path)) {
