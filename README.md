@@ -10,10 +10,30 @@ Reverse engineering and clean C source reconstruction of *Dungeons & Dragons: St
 ## Directory Layout
 
 - `original/` *(gitignored)* — Your legal copy of the original game files.
-- `tools/` — Reverse-engineering, FBOV overlay inspection, asset inspection, and verification scripts.
+- `include/` — Portable C11 public headers organized by subsystem.
+- `src/` — Portable flat C11 game sources and platform backends (`src/plat/dos/`, `src/plat/host/`).
+- `tests/` — Host C unit tests and Python end-to-end verification suite.
+- `tools/` — Reverse-engineering, FBOV overlay inspection, asset inspection, and DOSBox-X verification scripts.
 - `docs/` — Binary format notes, segment maps, and reverse-engineering findings.
 - `dosbox/` — DOSBox-X reference/debugging configuration.
-- `src/` — Portable flat C11 game sources and platform backends (`src/plat/dos/`, `src/plat/host/`).
+
+### Codebase Structure
+
+- **Headers (`include/`)**:
+  - `types.h` / `endian.h` — Fixed-width integer aliases (`u8`..`i32`), `PACKED`/`STATIC_ASSERT`, and explicit little-endian readers/writers.
+  - `game_types.h` — Screen geometry constants, binary-exact save/archive structs (`Unit`, `Region`, `TileDef`, `TileOrderRec`, `BuildQueueEntry`, `FontData`, `SoundHdr`), and runtime structs (`DisplayEntity`, `BldgDef`, `UnitDef`, `AnimSpec`, `SpellDef`).
+  - `gfx.h`, `audio.h`, `io.h`, `sim.h`, `ui.h` — Subsystem prototype headers (included together via umbrella header `strong.h`).
+  - `globals.h` — Shared global state grouped by subsystem (video/projection, input/cursor, world/map, units/entities/battle, economy/construction, audio/assets, UI/dialogs).
+- **Platform Layer (`src/plat/`)**:
+  - `plat_{video,input,audio,fs}.h` — Minimal backend contracts for 320x200x256 video, keyboard/mouse/timer input, PCM/XMIDI audio, and POSIX-like file I/O.
+  - `src/plat/dos/` — 32-bit DJGPP DOS backend (VGA Mode 13h, BIOS/INT 33h input, Miles AIL/32 Sound Blaster/AdLib audio, DOS filesystem).
+  - `src/plat/host/` — Headless host test backend (`host_driver.c`, offscreen framebuffer, scripted input, null audio, case-insensitive filesystem shim).
+- **Domain Modules (`src/`)**:
+  - *Rendering & Media*: `gfx_prim.c`, `gfx_rle.c`, `gfx_geom.c`, `gfx_fli.c`, `sprite_blit.c`, `font_msg.c`, `mouse_cursor.c`, `lbm_loader.c`, `render_3d.c`, `render_2d.c`, `cutscene_fade.c`, `video_fli.c`.
+  - *World, Simulation & Combat*: `main.c`, `world_gen.c`, `sim_orders.c`, `pathfind.c`, `unit_mgr.c`, `entity_anim.c`, `battle_ai.c`, `battle_offscreen.c`, `spells.c`, `ai_strategy.c`, `enemy_spawn.c`, `seasons_victory.c`, `visibility_cmd.c`.
+  - *Economy & Construction*: `economy.c`, `construction.c`, `stronghold_place.c`, `build_menu.c`, `build_select.c`.
+  - *UI, Menus & Progression*: `hud_input.c`, `combat_hud.c`, `ui_dialog.c`, `ui_menu.c`, `ui_kingdom.c`, `ui_unit_card.c`, `ui_inspector.c`, `advisor_help.c`, `highscores.c`, `title_demo.c`.
+  - *Assets, Persistence & Data*: `resource.c`, `asset_packer.c`, `manifest_{core,bldg,ui}.c`, `save_load.c`, `config.c`, `audio.c`, `rng.c`, `globals.c`, `data_{defs,files,rules}.c`.
 
 ## `dos32` Build, Verification & Play
 

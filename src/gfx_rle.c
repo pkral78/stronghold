@@ -119,27 +119,27 @@ static void map_flags_rect_op(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 ma
     }
 }
 
-i16 ovr00_fn_0203(const u8 *rle, u8 *row_buf, i16 width)
+i16 rle_decode_row(const u8 *rle, u8 *row_buf, i16 width)
 {
     return rle_decode_row_impl(rle, row_buf, width, false, false);
 }
 
-i16 ovr00_fn_0241(const u8 *rle, u8 *dst, i16 width)
+i16 rle_decode_row_transparent(const u8 *rle, u8 *dst, i16 width)
 {
     return rle_decode_row_impl(rle, dst, width, true, false);
 }
 
-i16 ovr00_fn_03b6(const u8 *rle, u8 *row_buf, i16 width)
+i16 rle_decode_row_flipped(const u8 *rle, u8 *row_buf, i16 width)
 {
     return rle_decode_row_impl(rle, row_buf, width, false, true);
 }
 
-i16 ovr00_fn_03fc(const u8 *rle, u8 *dst, i16 width)
+i16 rle_decode_row_flipped_transparent(const u8 *rle, u8 *dst, i16 width)
 {
     return rle_decode_row_impl(rle, dst, width, true, true);
 }
 
-void ovr00_replace_color(u8 *fb, u8 from_col, u8 to_col)
+void gfx_replace_color(u8 *fb, u8 from_col, u8 to_col)
 {
     u32 i;
 
@@ -153,7 +153,7 @@ void ovr00_replace_color(u8 *fb, u8 from_col, u8 to_col)
     }
 }
 
-void ovr00_fn_02b5(u8 *dst, const u8 *row, i16 skip, i16 w, i16 draw_w, u16 scale_mask)
+void gfx_blit_scaled_row(u8 *dst, const u8 *row, i16 skip, i16 w, i16 draw_w, u16 scale_mask)
 {
     i16 row_i = 0;
     i16 dst_i = 0;
@@ -179,7 +179,7 @@ void ovr00_fn_02b5(u8 *dst, const u8 *row, i16 skip, i16 w, i16 draw_w, u16 scal
     }
 }
 
-i16 ovr00_fn_02fe(const u8 *src, u16 max1, u16 max2)
+i16 rle_count_run(const u8 *src, u16 max1, u16 max2)
 {
     u16 limit = (max1 < max2) ? max1 : max2;
     u16 len = 1U;
@@ -195,7 +195,7 @@ i16 ovr00_fn_02fe(const u8 *src, u16 max1, u16 max2)
     return (i16)len;
 }
 
-i16 ovr00_fn_032d(const u8 *src, u8 *rle_dst, i16 width)
+i16 rle_encode_row(const u8 *src, u8 *rle_dst, i16 width)
 {
     const u8 *cur;
     const u8 *lit_start;
@@ -252,7 +252,7 @@ i16 ovr00_fn_032d(const u8 *src, u8 *rle_dst, i16 width)
     return (i16)(out - rle_dst);
 }
 
-void ovr00_fn_044e(u8 *row_buf, i16 width, i16 color, i16 thresh, const u8 *noise, i16 seed)
+void gfx_dither_row(u8 *row_buf, i16 width, i16 color, i16 thresh, const u8 *noise, i16 seed)
 {
     u8 col = (u8)color;
     u8 thr = (u8)thresh;
@@ -283,27 +283,27 @@ void ovr00_fn_044e(u8 *row_buf, i16 width, i16 color, i16 thresh, const u8 *nois
     }
 }
 
-void ovr00_fn_0652(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb)
+void gfx_draw_map_slash(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb)
 {
     draw_tile_marker_2x3(x, y, c1, c2, dst_fb, true);
 }
 
-void ovr00_fn_0687(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb)
+void gfx_draw_map_backslash(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb)
 {
     draw_tile_marker_2x3(x, y, c1, c2, dst_fb, false);
 }
 
-void ovr00_fn_0a24(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask)
+void gfx_map_flags_or_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask)
 {
     map_flags_rect_op(flags, x1, y1, x2, y2, mask, true);
 }
 
-void ovr00_fn_0a67(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask)
+void gfx_map_flags_and_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask)
 {
     map_flags_rect_op(flags, x1, y1, x2, y2, mask, false);
 }
 
-void ovr00_fn_01bf(const u8 *pal, i16 start, i16 count)
+void gfx_set_palette_range(const u8 *pal, i16 start, i16 count)
 {
     if (pal == NULL || count <= 0) {
         return;

@@ -56,7 +56,7 @@ static void put_pixel_clipped(u8 *dst_fb, i32 x, i32 y, u8 color)
 
 static u8 slope_base_shade(u8 e1, u8 e2, u8 e3, u8 base_offset)
 {
-    /* Match 8-bit add dl, bh; add dl, bl; adc dh, 0 in ovr00.asm. */
+    /* Wrap (e3 + e1) to 8 bits before adding e2 so the shade band matches original arithmetic. */
     u8 sum_lo = (u8)(e3 + e1);
     u16 sum = (u16)sum_lo + (u16)e2;
     u8 band = (u8)(sum >> 7);
@@ -114,7 +114,7 @@ static void tri_draw_span(u8 *dst_fb, i32 y, i32 x_a, i32 x_b, u8 color)
     memset(dst_fb + y * FB_W + left, color, (size_t)(right - left + 1));
 }
 
-void ovr00_vga_blit_rect(i16 x1, i16 y1, i16 x2, i16 y2, const u8 *src_fb, u8 *dst_fb)
+void gfx_blit_rect(i16 x1, i16 y1, i16 x2, i16 y2, const u8 *src_fb, u8 *dst_fb)
 {
     i32 row;
     i32 w;
@@ -134,7 +134,7 @@ void ovr00_vga_blit_rect(i16 x1, i16 y1, i16 x2, i16 y2, const u8 *src_fb, u8 *d
     }
 }
 
-void ovr00_fill_rect(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, u8 *dst_fb)
+void gfx_fill_rect(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, u8 *dst_fb)
 {
     i32 row;
     i32 w;
@@ -154,7 +154,7 @@ void ovr00_fill_rect(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, u8 *dst_fb)
     }
 }
 
-void ovr00_hline_clip(i16 x1, i16 x2, i16 y, u16 color, const RectBuf *clip)
+void gfx_hline_clip(i16 x1, i16 x2, i16 y, u16 color, const RectBuf *clip)
 {
     i32 off;
 
@@ -183,7 +183,7 @@ void ovr00_hline_clip(i16 x1, i16 x2, i16 y, u16 color, const RectBuf *clip)
     memset(clip->fb + off, (u8)color, (size_t)((i32)x2 - (i32)x1 + 1));
 }
 
-void ovr00_fn_05a9(i16 x1, i16 x2, i16 y, u8 color, u8 *dst_fb)
+void gfx_hline(i16 x1, i16 x2, i16 y, u8 color, u8 *dst_fb)
 {
     if (dst_fb == NULL || y < 0 || y >= FB_H) {
         return;
@@ -203,7 +203,7 @@ void ovr00_fn_05a9(i16 x1, i16 x2, i16 y, u8 color, u8 *dst_fb)
     memset(dst_fb + (i32)y * FB_W + (i32)x1, color, (size_t)((i32)x2 - (i32)x1 + 1));
 }
 
-void ovr00_draw_line_raw(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, u8 *dst_fb)
+void gfx_draw_line_raw(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, u8 *dst_fb)
 {
     i32 dx;
     i32 dy;
@@ -238,7 +238,7 @@ void ovr00_draw_line_raw(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, u8 *dst_fb)
 
     dy = (i32)y2 - (i32)y1;
     if (dy == 0) {
-        ovr00_fn_05a9(x1, x2, y1, color, dst_fb);
+        gfx_hline(x1, x2, y1, color, dst_fb);
         return;
     }
     y_step = 1;
@@ -282,7 +282,7 @@ void ovr00_draw_line_raw(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, u8 *dst_fb)
     }
 }
 
-void ovr00_fill_tri_fast(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u8 color, u8 *dst_fb)
+void gfx_fill_tri_fast(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u8 color, u8 *dst_fb)
 {
     TriEdge long_edge;
     TriEdge short_edge;
@@ -325,7 +325,7 @@ void ovr00_fill_tri_fast(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u8 colo
     }
 }
 
-void ovr00_planar_to_chunky(const u8 *src, u8 *dst, u16 count, u8 nplanes, u16 row_bytes)
+void gfx_planar_to_chunky(const u8 *src, u8 *dst, u16 count, u8 nplanes, u16 row_bytes)
 {
     u8 bit_mask = 0x80U;
     const u8 *base = src;
@@ -357,12 +357,12 @@ void ovr00_planar_to_chunky(const u8 *src, u8 *dst, u16 count, u8 nplanes, u16 r
     }
 }
 
-u16 ovr00_bswap16(u16 val)
+u16 gfx_bswap16(u16 val)
 {
     return (u16)(((val & 0x00FFU) << 8) | ((val & 0xFF00U) >> 8));
 }
 
-u32 ovr00_bswap32(u32 val)
+u32 gfx_bswap32(u32 val)
 {
     return ((val & 0x000000FFUL) << 24) |
            ((val & 0x0000FF00UL) << 8) |
@@ -370,7 +370,7 @@ u32 ovr00_bswap32(u32 val)
            ((val & 0xFF000000UL) >> 24);
 }
 
-u8 ovr00_fn_0107(u8 e1, u8 e2, u8 e3)
+u8 gfx_slope_shade_a(u8 e1, u8 e2, u8 e3)
 {
     u8 base = slope_base_shade(e1, e2, e3, 0xF4U);
     u8 diff = (u8)(e2 - e1);
@@ -386,12 +386,12 @@ u8 ovr00_fn_0107(u8 e1, u8 e2, u8 e3)
     return (u8)(base - (u8)adj);
 }
 
-u8 ovr00_fn_014b(u8 e1, u8 e2, u8 e3)
+u8 gfx_slope_shade_b(u8 e1, u8 e2, u8 e3)
 {
     return slope_base_shade(e1, e2, e3, 0xF2U);
 }
 
-void blit_transparent_row(u8 *dst, const u8 *src, u16 count)
+void gfx_blit_transparent_row(u8 *dst, const u8 *src, u16 count)
 {
     u16 i;
 
