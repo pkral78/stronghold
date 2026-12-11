@@ -1,59 +1,66 @@
 /*
  * OVR_18: Stronghold placement, building-slot allocator, wave unit spawner,
  *         and overview/action prompt button bar.
- * Original overlay 18 (seg 0x4796, 4,889 bytes, 9 functions).
  */
 #include <stdlib.h>
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
 
-/* ------------------------------------------------------------------ *
- * 0000: ovr18_draw_action_btn  (thunk 06)                            *
- * Draws the action bullet at bottom-left and unlocks overview click. *
- * ------------------------------------------------------------------ */
-void far ovr18_draw_action_btn(void)
+static u16 read_u16_le(const u8 *p)
 {
-    ovr06_blit_rle(g_res_89a9[7], 0xC306U, VGA_SEG);
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
+
+static i16 read_i16_le(const u8 *p)
+{
+    return (i16)read_u16_le(p);
+}
+
+static void write_i16_le(u8 *p, i16 v)
+{
+    u16 u = (u16)v;
+    p[0] = (u8)(u & 0xFFU);
+    p[1] = (u8)(u >> 8);
+}
+
+/* Draws the action bullet at bottom-left and unlocks overview click. */
+void ovr18_draw_action_btn(void)
+{
+    ovr06_blit_rle(g_res_89a9[7], 0xC306U, g_screen_fb);
     g_overview_unlocked = 1;
 }
 
-/* ------------------------------------------------------------------ *
- * 0027: ovr18_draw_msg_frame  (thunk 07)                             *
- * Draws the empty/inactive bottom-left message frame icon.           *
- * ------------------------------------------------------------------ */
-void far ovr18_draw_msg_frame(void)
+/* Draws the empty/inactive bottom-left message frame icon. */
+void ovr18_draw_msg_frame(void)
 {
     if (!g_suppress_msgs) {
-        ovr06_blit_rle(g_res_90a8, 0xC306U, VGA_SEG);
+        ovr06_blit_rle(g_res_90a8, 0xC306U, g_screen_fb);
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 0051: ovr18_update_nav_nodes  (thunk 00)                           *
- * Updates the bottom message/action prompt based on cursor position  *
- * (View lord, Place pending lord, or Create baron/party member).     *
- * ------------------------------------------------------------------ */
-void far ovr18_update_nav_nodes(void)
+/* Updates the bottom message/action prompt based on cursor position
+ * (View lord, Place pending lord, or Create baron/party member). */
+void ovr18_update_nav_nodes(void)
 {
     char counts[2];
-    char far *name;
-    int i;
-    byte far *reg;
+    char *name;
+    i16 i;
+    u8 *reg;
 
     g_overview_unlocked = 0;
     if (!g_suppress_nav_msg && !g_suppress_msgs) {
         memset(counts, 0, sizeof(counts));
-        for (i = 0; i < (int)g_temp_alloc_count; i++) {
-            reg = (byte far *)g_temp_allocs[i];
+        for (i = 0; i < (i16)g_temp_alloc_count; i++) {
+            reg = (u8 *)g_temp_allocs[i];
             if (reg[0x3D] != 0) {
                 counts[reg[0x3F]]++;
-                if (*(int far *)(reg + 0x39) == g_map_seed_y &&
-                    *(int far *)(reg + 0x3B) == g_map_seed_x) {
+                if (read_i16_le(reg + 0x39) == g_map_seed_y &&
+                    read_i16_le(reg + 0x3B) == g_map_seed_x) {
                     if (!ovr01_can_toggle_view()) {
                         return;
                     }
-                    name = (char far *)reg;
+                    name = (char *)reg;
                     if (!g_suppress_msgs) {
                         ovr02_show_msg_vga(ovr17_fmt_temp("View %s.", name));
                     }
@@ -64,7 +71,7 @@ void far ovr18_update_nav_nodes(void)
         }
 
         if (g_world_flag_90e4 != 0) {
-            name = (char far *)g_temp_allocs[g_world_flag_90e4 - 1];
+            name = (char *)g_temp_allocs[g_world_flag_90e4 - 1];
             if (ovr18_can_place_stronghold()) {
                 ovr02_show_msg_vga(ovr17_fmt_temp("Place %s.", name));
             } else {
@@ -94,31 +101,29 @@ void far ovr18_update_nav_nodes(void)
     ovr18_draw_msg_frame();
 }
 
-/* ------------------------------------------------------------------ *
- * 0251: ovr18_spawn_undead_minion  (thunk 08)                        *
- * Spawns undead/minion reinforcements for summoner or boss lords.    *
- * ------------------------------------------------------------------ */
-void far ovr18_spawn_undead_minion(
-    int sx, int sy, int tx, int ty, byte level, byte reg_idx, byte mode)
+/* Spawns undead/minion reinforcements for summoner or boss lords. */
+void ovr18_spawn_undead_minion(
+    i16 sx, i16 sy, i16 tx, i16 ty, u8 level, u8 reg_idx, u8 mode)
 {
-    byte lord_type;
-    byte unit_type;
+    u8 lord_type;
+    u8 unit_type = 0x1A;
 
-    lord_type = ((byte far *)g_temp_allocs[reg_idx])[0x3E];
-    if ((*(word far *)(&g_unit_defs[lord_type].extra[0x14]) & 0x0800) != 0) {
+    lord_type = ((u8 *)g_temp_allocs[reg_idx])[0x3E];
+    if ((read_u16_le(&g_unit_defs[lord_type].extra[0x14]) & 0x0800U) != 0) {
         switch (ovr17_rand_range(5)) {
         case 0: unit_type = 0x13; break;
         case 1: unit_type = 0x19; break;
         case 2: unit_type = 0x06; break;
         case 3:
         case 4: unit_type = 0x1A; break;
+        default: break;
         }
         if (mode == 2) {
             ovr15_spawn_unit(sx, sy, tx, ty, unit_type, 10, reg_idx);
         } else {
             ovr15_spawn_unit(
                 sx, sy, tx, ty, unit_type,
-                ((byte far *)g_temp_allocs[reg_idx])[0xA4],
+                ((u8 *)g_temp_allocs[reg_idx])[0xA4],
                 reg_idx
             );
         }
@@ -132,26 +137,23 @@ void far ovr18_spawn_undead_minion(
         }
         ovr15_spawn_unit(
             sx, sy, tx, ty, unit_type,
-            ((byte far *)g_temp_allocs[reg_idx])[0xA4],
+            ((u8 *)g_temp_allocs[reg_idx])[0xA4],
             reg_idx
         );
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 0382: ovr18_spawn_wave_unit  (thunk 02)                            *
- * Spawns an initial or garrison unit for `reg_idx` by lord class.    *
- * ------------------------------------------------------------------ */
-void far ovr18_spawn_wave_unit(byte reg_idx, int tx, int ty, int mode)
+/* Spawns an initial or garrison unit for `reg_idx` by lord class. */
+void ovr18_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
 {
-    byte far *reg;
-    int sx;
-    int sy;
-    byte lord_type;
+    u8 *reg;
+    i16 sx;
+    i16 sy;
+    u8 lord_type;
 
-    reg = (byte far *)g_temp_allocs[reg_idx];
-    sx = *(int far *)(reg + 0x39);
-    sy = *(int far *)(reg + 0x3B);
+    reg = (u8 *)g_temp_allocs[reg_idx];
+    sx = read_i16_le(reg + 0x39);
+    sy = read_i16_le(reg + 0x3B);
 
     switch (reg[0x2F]) {
     case 0: /* Fighter */
@@ -187,8 +189,8 @@ void far ovr18_spawn_wave_unit(byte reg_idx, int tx, int ty, int mode)
         break;
     case 0xFF: /* Monster lord */
         lord_type = reg[0x3E];
-        if ((*(word far *)(&g_unit_defs[lord_type].extra[0x14]) & 0x0800) == 0) {
-            if ((byte)mode != 0) {
+        if ((read_u16_le(&g_unit_defs[lord_type].extra[0x14]) & 0x0800U) == 0) {
+            if ((u8)mode != 0) {
                 ovr15_spawn_unit(sx, sy, tx, ty, reg[0x3E], 1, reg_idx);
             } else {
                 ovr15_spawn_unit(sx, sy, tx, ty, reg[0x3E], 1, reg_idx);
@@ -197,37 +199,34 @@ void far ovr18_spawn_wave_unit(byte reg_idx, int tx, int ty, int mode)
         break;
     }
 
-    if ((*(word far *)(&g_unit_defs[reg[0x3E]].extra[0x12]) & 0x8000U) != 0) {
-        ovr18_spawn_undead_minion(sx, sy, tx, ty, 1, reg_idx, (byte)mode);
+    if ((read_u16_le(&g_unit_defs[reg[0x3E]].extra[0x12]) & 0x8000U) != 0) {
+        ovr18_spawn_undead_minion(sx, sy, tx, ty, 1, reg_idx, (u8)mode);
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 05f2: ovr18_place_stronghold  (thunk 01)                           *
- * Validates terrain/enemies/distance and places the pending lord's   *
- * stronghold (`mode == 2` for main castle, else outpost).            *
- * ------------------------------------------------------------------ */
-void far ovr18_place_stronghold(char mode)
+/* Validates terrain/enemies/distance and places the pending lord's
+ * stronghold (`mode == 2` for main castle, else outpost). */
+void ovr18_place_stronghold(char mode)
 {
-    char far *reasons[3] = {
+    static const char *const reasons[3] = {
         "Strongholds cannot be placed on rivers.",
         "Strongholds cannot be placed over seas.",
         "The ground is too steep.."
     };
-    word i;
-    int r;
-    word min_dist;
-    word dist;
-    byte flag;
-    byte reg_idx;
-    byte far *u;
-    byte far *reg;
+    u16 i;
+    i16 r;
+    u16 min_dist;
+    u16 dist;
+    u8 flag = 0;
+    u8 reg_idx;
+    u8 *u;
+    u8 *reg;
 
     for (i = 0; i < g_unit_count; i++) {
-        u = (byte far *)g_units + i * 0x37;
+        u = (u8 *)g_units + (u32)i * 0x37U;
         if (g_unit_defs[u[0x0D]].stats[0] != 0 &&
-            ovr24_tile_to_map_x(*(int far *)(u + 0)) == ovr24_tile_to_map_x(g_map_seed_y) &&
-            *(int far *)(u + 2) == g_map_seed_x) {
+            ovr24_tile_to_map_x(read_i16_le(u + 0)) == ovr24_tile_to_map_x(g_map_seed_y) &&
+            read_i16_le(u + 2) == g_map_seed_x) {
             ovr33_close_card();
             ovr02_show_msg_vga("A fortress cannot be placed among enemy units.");
             g_suppress_nav_msg = 1;
@@ -235,11 +234,11 @@ void far ovr18_place_stronghold(char mode)
         }
     }
 
-    for (r = 0; r < (int)g_temp_alloc_count; r++) {
-        reg = (byte far *)g_temp_allocs[r];
+    for (r = 0; r < (i16)g_temp_alloc_count; r++) {
+        reg = (u8 *)g_temp_allocs[r];
         if (reg[0x3D] != 0 &&
-            *(int far *)(reg + 0x39) == g_map_seed_y &&
-            *(int far *)(reg + 0x3B) == g_map_seed_x) {
+            read_i16_le(reg + 0x39) == g_map_seed_y &&
+            read_i16_le(reg + 0x3B) == g_map_seed_x) {
             ovr33_close_card();
             ovr02_show_msg_vga("Cannot place another fortress here.");
             g_suppress_nav_msg = 1;
@@ -248,10 +247,10 @@ void far ovr18_place_stronghold(char mode)
     }
 
     if (mode == 2) {
-        if (!ovr10_tile_flat(g_map_seed_y - 2, g_map_seed_x) ||
-            !ovr10_tile_flat(g_map_seed_y - 1, g_map_seed_x) ||
-            !ovr10_tile_flat(g_map_seed_y,     g_map_seed_x) ||
-            !ovr10_tile_flat(g_map_seed_y + 1, g_map_seed_x)) {
+        if (!ovr10_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
+            !ovr10_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
+            !ovr10_tile_flat(g_map_seed_y,           g_map_seed_x) ||
+            !ovr10_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x)) {
             ovr33_close_card();
             ovr02_show_msg_vga(
                 ovr17_fmt_temp(
@@ -263,8 +262,8 @@ void far ovr18_place_stronghold(char mode)
             return;
         }
     } else {
-        if (!ovr10_tile_flat(g_map_seed_y - 1, g_map_seed_x) ||
-            !ovr10_tile_flat(g_map_seed_y,     g_map_seed_x)) {
+        if (!ovr10_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
+            !ovr10_tile_flat(g_map_seed_y,           g_map_seed_x)) {
             ovr33_close_card();
             ovr02_show_msg_vga(
                 ovr17_fmt_temp(
@@ -286,11 +285,11 @@ void far ovr18_place_stronghold(char mode)
 
     if (g_world_flag_90e5 > 1) {
         min_dist = 0xFFFFU;
-        for (r = 0; r < (int)g_temp_alloc_count; r++) {
-            reg = (byte far *)g_temp_allocs[r];
+        for (r = 0; r < (i16)g_temp_alloc_count; r++) {
+            reg = (u8 *)g_temp_allocs[r];
             if (reg[0x3D] != 0 && reg[0x3F] == 0) {
-                dist = (word)(abs(*(int far *)(reg + 0x39) - g_map_seed_y) +
-                              abs(*(int far *)(reg + 0x3B) - g_map_seed_x));
+                dist = (u16)(abs((int)read_i16_le(reg + 0x39) - (int)g_map_seed_y) +
+                             abs((int)read_i16_le(reg + 0x3B) - (int)g_map_seed_x));
                 if (dist < min_dist) {
                     min_dist = dist;
                 }
@@ -304,23 +303,23 @@ void far ovr18_place_stronghold(char mode)
         }
     }
 
-    reg_idx = (byte)(g_world_flag_90e4 - 1);
-    reg = (byte far *)g_temp_allocs[reg_idx];
-    *(int far *)(reg + 0x39) = g_map_seed_y;
-    *(int far *)(reg + 0x3B) = g_map_seed_x;
+    reg_idx = (u8)(g_world_flag_90e4 - 1);
+    reg = (u8 *)g_temp_allocs[reg_idx];
+    write_i16_le(reg + 0x39, g_map_seed_y);
+    write_i16_le(reg + 0x3B, g_map_seed_x);
     reg[0x3D] = 1;
-    reg[0x89] = (byte)(g_world_flag_90e5 - 1);
+    reg[0x89] = (u8)(g_world_flag_90e5 - 1);
 
     if (mode == 2) {
         reg[0x5A] = 1;
-        ovr23_queue_build(0x89, g_map_seed_y - 2, g_map_seed_x, &flag, reg_idx);
+        ovr23_queue_build(0x89, (i16)(g_map_seed_y - 2), g_map_seed_x, &flag, reg_idx);
         ovr18_spawn_wave_unit(reg_idx, g_map_seed_y, g_map_seed_x, 0);
         ovr22_expand_border(reg_idx, &flag);
     } else {
-        reg[0x5A] = (byte)mode;
+        reg[0x5A] = (u8)mode;
         ovr23_queue_build(
             g_unit_defs[reg[0x3E]].extra[0x21],
-            g_map_seed_y - 1,
+            (i16)(g_map_seed_y - 1),
             g_map_seed_x,
             &flag,
             reg_idx
@@ -342,169 +341,163 @@ void far ovr18_place_stronghold(char mode)
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 0bf4: ovr18_place_bldg  (thunk 04)                                 *
- * Places or clears a building instance in `g_tile_defs` & map grids. *
- * ------------------------------------------------------------------ */
-word far ovr18_place_bldg(int x, int y, byte bldg_id, byte region_idx)
+/* Places or clears a building instance in `g_tile_defs` & map grids. */
+u16 ovr18_place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
 {
-    word slot;
-    word start;
-    word mx;
-    word my;
-    byte far *td;
-    byte terrain;
+    u16 slot = 0;
+    u16 start;
+    u16 mx;
+    u16 my;
+    u8 *td;
+    u8 terrain;
 
     if (bldg_id == 0) {
-        if (g_map_objs[x * 60 + y] < 0xF8) {
-            g_map_objs[x * 60 + y] = 0;
+        if (g_map_objs[(i32)x * 60 + y] < 0xF8U) {
+            g_map_objs[(i32)x * 60 + y] = 0;
         } else {
-            slot = g_map_objs[x * 60 + y];
-            td = g_tile_defs + slot * 9;
+            slot = g_map_objs[(i32)x * 60 + y];
+            td = g_tile_defs + (u32)slot * 9U;
             td[0] = 0;
             td[1] = 8;
             td[2] = 0xFF;
-            g_map_objs[x * 60 + y] = 0;
+            g_map_objs[(i32)x * 60 + y] = 0;
         }
-        g_map_flags[y * 148 + x] &= 0x3FFFU;
+        g_map_flags[(i32)y * 148 + x] &= 0x3FFFU;
         return slot;
     }
 
-    if (g_map_objs[x * 60 + y] < 0xF8) {
-        slot = 0xF8;
-        while (slot < g_tile_def_count && g_tile_defs[slot * 9] != 0) {
+    if (g_map_objs[(i32)x * 60 + y] < 0xF8U) {
+        slot = 0xF8U;
+        while (slot < g_tile_def_count && g_tile_defs[(u32)slot * 9U] != 0) {
             slot++;
         }
         if (slot >= g_tile_def_count) {
-            if (g_tile_def_count + 1 < 0x4B0) {
+            if ((u32)g_tile_def_count + 1U < 0x4B0U) {
                 g_tile_def_count++;
             } else {
-                start = (word)ovr17_rand_range(0x3B8) + 0xF8;
+                start = (u16)(ovr17_rand_range(0x3B8) + 0xF8U);
                 slot = start;
                 do {
-                    if ((*(word far *)(&g_bldg_defs[slot].props[5]) & 0xA0) != 0 ||
-                        g_bldg_defs[slot].props[23] == 0 ||
-                        g_bldg_defs[slot].props[23] == 7) {
+                    u8 cur_bldg = g_tile_defs[(u32)slot * 9U];
+                    if (cur_bldg < 248U &&
+                        ((read_u16_le(&g_bldg_defs[cur_bldg].props[5]) & 0xA0U) != 0 ||
+                         g_bldg_defs[cur_bldg].props[23] == 0 ||
+                         g_bldg_defs[cur_bldg].props[23] == 7)) {
                         break;
                     }
                     slot++;
-                    if (slot > 0x4AF) {
-                        slot = 0xF8;
+                    if (slot > 0x4AFU) {
+                        slot = 0xF8U;
                     }
                 } while (slot != start);
 
-                for (mx = 0; mx < 0x94; mx++) {
-                    for (my = 0; my < 0x3C; my++) {
-                        if (g_map_objs[mx * 60 + my] == slot) {
-                            g_map_objs[mx * 60 + my] = 0;
+                for (mx = 0; mx < 0x94U; mx++) {
+                    for (my = 0; my < 0x3CU; my++) {
+                        if (g_map_objs[(u32)mx * 60U + my] == slot) {
+                            g_map_objs[(u32)mx * 60U + my] = 0;
                         }
                     }
                 }
             }
         }
     } else {
-        slot = g_map_objs[x * 60 + y];
+        slot = g_map_objs[(i32)x * 60 + y];
     }
 
-    td = g_tile_defs + slot * 9;
+    td = g_tile_defs + (u32)slot * 9U;
     td[0] = bldg_id;
     td[1] = 8;
     td[2] = region_idx;
-    *(int far *)(td + 4) = x;
-    *(int far *)(td + 6) = y;
-    g_map_objs[x * 60 + y] = slot;
-    g_map_flags[y * 148 + x] =
-        (g_map_flags[y * 148 + x] & 0x3FFFU) | ((word)g_bldg_defs[bldg_id].props[2] << 14);
+    write_i16_le(td + 4, x);
+    write_i16_le(td + 6, y);
+    g_map_objs[(i32)x * 60 + y] = slot;
+    g_map_flags[(i32)y * 148 + x] =
+        (u16)((g_map_flags[(i32)y * 148 + x] & 0x3FFFU) |
+              ((u16)g_bldg_defs[bldg_id].props[2] << 14));
 
-    if ((*(word far *)(&g_bldg_defs[bldg_id].props[5]) & 0x40) == 0) {
+    if ((read_u16_le(&g_bldg_defs[bldg_id].props[5]) & 0x40U) == 0) {
         td[8] = 0;
     } else {
         terrain = ovr10_tile_slope_class(x, y);
         if (terrain == 3) {
-            td[8] = (byte)(ovr17_rand_range(40) + 30);
+            td[8] = (u8)(ovr17_rand_range(40) + 30U);
         } else if (terrain == 4) {
-            td[8] = (byte)(ovr17_rand_range(80) + 60);
+            td[8] = (u8)(ovr17_rand_range(80) + 60U);
         } else {
-            td[8] = (byte)(ovr17_rand_range(20) + 15);
+            td[8] = (u8)(ovr17_rand_range(20) + 15U);
         }
     }
     return slot;
 }
 
-/* ------------------------------------------------------------------ *
- * 1022: ovr18_tile_occupied  (thunk 03)                              *
- * Returns 1 if any unit stands on wrapped tile `(x, y)`.             *
- * ------------------------------------------------------------------ */
-byte far ovr18_tile_occupied(int x, int y)
+/* Returns 1 if any unit stands on wrapped tile `(x, y)`. */
+u8 ovr18_tile_occupied(i16 x, i16 y)
 {
-    int mx;
-    word i;
-    byte far *u;
+    i16 mx;
+    u16 i;
+    u8 *u;
 
     mx = ovr24_tile_to_map_x(x);
     for (i = 0; i < g_unit_count; i++) {
-        u = (byte far *)g_units + i * 0x37;
-        if (ovr24_tile_to_map_x(*(int far *)(u + 0)) == mx &&
-            *(int far *)(u + 2) == y) {
+        u = (u8 *)g_units + (u32)i * 0x37U;
+        if (ovr24_tile_to_map_x(read_i16_le(u + 0)) == mx &&
+            read_i16_le(u + 2) == y) {
             return 1;
         }
     }
     return 0;
 }
 
-/* ------------------------------------------------------------------ *
- * 1092: ovr18_can_place_stronghold  (thunk 05)                       *
- * Silently tests whether the current cursor tile can host a fortress.*
- * ------------------------------------------------------------------ */
-byte far ovr18_can_place_stronghold(void)
+/* Silently tests whether the current cursor tile can host a fortress. */
+u8 ovr18_can_place_stronghold(void)
 {
-    word i;
-    int r;
-    word min_dist;
-    word dist;
-    byte far *u;
-    byte far *reg;
+    u16 i;
+    i16 r;
+    u16 min_dist;
+    u16 dist;
+    u8 *u;
+    u8 *reg;
 
     if (!ovr01_can_toggle_view()) {
         return 0;
     }
 
     for (i = 0; i < g_unit_count; i++) {
-        u = (byte far *)g_units + i * 0x37;
+        u = (u8 *)g_units + (u32)i * 0x37U;
         if (g_unit_defs[u[0x0D]].stats[0] != 0 &&
-            ovr24_tile_to_map_x(*(int far *)(u + 0)) == ovr24_tile_to_map_x(g_map_seed_y) &&
-            *(int far *)(u + 2) == g_map_seed_x) {
+            ovr24_tile_to_map_x(read_i16_le(u + 0)) == ovr24_tile_to_map_x(g_map_seed_y) &&
+            read_i16_le(u + 2) == g_map_seed_x) {
             return 0;
         }
     }
 
-    for (r = 0; r < (int)g_temp_alloc_count; r++) {
-        reg = (byte far *)g_temp_allocs[r];
+    for (r = 0; r < (i16)g_temp_alloc_count; r++) {
+        reg = (u8 *)g_temp_allocs[r];
         if (reg[0x3D] != 0 &&
-            *(int far *)(reg + 0x39) == g_map_seed_y &&
-            *(int far *)(reg + 0x3B) == g_map_seed_x) {
+            read_i16_le(reg + 0x39) == g_map_seed_y &&
+            read_i16_le(reg + 0x3B) == g_map_seed_x) {
             return 0;
         }
     }
 
-    if (!ovr10_tile_flat(g_map_seed_y - 1, g_map_seed_x) ||
-        !ovr10_tile_flat(g_map_seed_y,     g_map_seed_x)) {
+    if (!ovr10_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
+        !ovr10_tile_flat(g_map_seed_y,           g_map_seed_x)) {
         return 0;
     }
 
     if (g_world_flag_90e5 == 1 &&
-        (!ovr10_tile_flat(g_map_seed_y - 2, g_map_seed_x) ||
-         !ovr10_tile_flat(g_map_seed_y + 1, g_map_seed_x))) {
+        (!ovr10_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
+         !ovr10_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x))) {
         return 0;
     }
 
     if (g_world_flag_90e5 > 1) {
         min_dist = 0xFFFFU;
-        for (r = 0; r < (int)g_temp_alloc_count; r++) {
-            reg = (byte far *)g_temp_allocs[r];
+        for (r = 0; r < (i16)g_temp_alloc_count; r++) {
+            reg = (u8 *)g_temp_allocs[r];
             if (reg[0x3D] != 0 && reg[0x3F] == 0) {
-                dist = (word)(abs(*(int far *)(reg + 0x39) - g_map_seed_y) +
-                              abs(*(int far *)(reg + 0x3B) - g_map_seed_x));
+                dist = (u16)(abs((int)read_i16_le(reg + 0x39) - (int)g_map_seed_y) +
+                             abs((int)read_i16_le(reg + 0x3B) - (int)g_map_seed_x));
                 if (dist < min_dist) {
                     min_dist = dist;
                 }

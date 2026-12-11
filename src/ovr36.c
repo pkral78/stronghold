@@ -1,38 +1,45 @@
 /*
  * OVR_36: Region morale calculation.
- * Original overlay 36 (seg 0x649f, 311 bytes, 1 function).
  */
 #include "strong.h"
 #include "globals.h"
 
-/* ------------------------------------------------------------------ *
- * 0000: ovr36_calc_region_morale  (thunk 00)                         *
- * Computes region morale (0..100) from housing, jobs, and food       *
- * ratios relative to population, each capped at 200 and averaged /6. *
- * ------------------------------------------------------------------ */
-byte far ovr36_calc_region_morale(byte reg_idx)
+static u16 read_u16_le(const u8 *p)
 {
-    word pop;
-    word housing_pct;
-    word jobs_pct;
-    int  food_pct;
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
 
-    pop = *(word far *)((byte far *)g_temp_allocs[reg_idx] + 0x4D);
+static i16 read_i16_le(const u8 *p)
+{
+    return (i16)read_u16_le(p);
+}
+
+/* Computes region morale (0..100) from housing, jobs, and food
+ * ratios relative to population, each capped at 200 and averaged /6. */
+u8 ovr36_calc_region_morale(u8 reg_idx)
+{
+    const u8 *reg = (const u8 *)g_temp_allocs[reg_idx];
+    u16 pop;
+    u16 housing_pct;
+    u16 jobs_pct;
+    i16 food_pct;
+
+    pop = read_u16_le(reg + 0x4D);
     if (pop == 0) {
         return 0;
     }
 
-    housing_pct = (word)((dword)(*(word far *)((byte far *)g_temp_allocs[reg_idx] + 0x4F)) * 100UL / pop);
+    housing_pct = (u16)((u32)read_u16_le(reg + 0x4F) * 100UL / (u32)pop);
     if (housing_pct > 200) {
         housing_pct = 200;
     }
 
-    jobs_pct = (word)((dword)(*(word far *)((byte far *)g_temp_allocs[reg_idx] + 0x5B)) * 100UL / pop);
+    jobs_pct = (u16)((u32)read_u16_le(reg + 0x5B) * 100UL / (u32)pop);
     if (jobs_pct > 200) {
         jobs_pct = 200;
     }
 
-    food_pct = (int)((long)(*(int far *)((byte far *)g_temp_allocs[reg_idx] + 0x54)) * 100L / (long)pop);
+    food_pct = (i16)((i32)read_i16_le(reg + 0x54) * 100L / (i32)pop);
     if (food_pct < 0) {
         food_pct = 0;
     }
@@ -40,5 +47,5 @@ byte far ovr36_calc_region_morale(byte reg_idx)
         food_pct = 200;
     }
 
-    return (byte)((housing_pct + jobs_pct + (word)food_pct) / 6);
+    return (u8)((housing_pct + jobs_pct + (u16)food_pct) / 6U);
 }

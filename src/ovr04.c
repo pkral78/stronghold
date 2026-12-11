@@ -1,37 +1,31 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <dos.h>
+#include "plat_audio.h"
+#include "plat_input.h"
+#include "plat_video.h"
+#include "strong.h"
 #include "globals.h"
 
-void far fatal_error(int err)
+void fatal_error(int err)
 {
     if (err && err < 0x80) {
         printf("\n\rError %d\n", err);
-        ovr00_wait_key();
+        (void)plat_getkey();
     }
-    ovr00_set_video_mode(3);
+    plat_video_set_mode(0x03);
     if (err >= 0x80) {
         printf("%s\n", err_msgs[err - 0x80]);
     } else if (err) {
-        printf("Error %d %d.  (Give Cathryn BOTH numbers.)\n", g_sub_err, err);
+        printf("Error %d %d.  (Give Cathryn BOTH numbers.)\n", (int)g_sub_err, err);
     }
     if (g_mouse_active) {
-        ovr00_mouse_shutdown();
+        plat_mouse_shutdown();
     }
-    if (g_sound_active) {
-        ovr00_sound_shutdown();
-    }
-    if (g_buf1) {
-        snd_drv_free(FP_SEG(g_buf1));
-    }
-    if (g_buf2) {
-        snd_drv_free(FP_SEG(g_buf2));
-    }
+    plat_audio_shutdown();
     if (g_dat_fd >= 0) {
-        ovr17_close_file(g_dat_fd);
+        ovr17_close_file((i16)g_dat_fd);
     }
-    xms_free();
-    ems_free();
+    ovr17_shutdown();
     ovr09_cleanup(g_sav_path);
     if (err) {
         exit(0x80);

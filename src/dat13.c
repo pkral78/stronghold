@@ -5,7 +5,7 @@
 #include "strong.h"
 #include "globals.h"
 
-char far * far g_file_names[544] = {
+char *g_file_names[544] = {
     "strong.dat", /* 0x000 (  0) */
     "bigcomp.lbm", /* 0x001 (  1) */
     "bighous1.lbm", /* 0x002 (  2) */
@@ -552,8 +552,8 @@ char far * far g_file_names[544] = {
     "button2.lbm" /* 0x21f (543) */
 };
 
-byte  far g_file_flags[544];
-dword far g_file_sizes[544];
-dword far g_file_pos[544];
-dword far g_file_aux[544];
-int   far g_file_handles[544];
+u8  g_file_flags[544];
+u32 g_file_sizes[544];
+u32 g_file_pos[544];
+u32 g_file_aux[544];
+int g_file_handles[544];

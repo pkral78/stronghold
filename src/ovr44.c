@@ -1,37 +1,42 @@
 /*
- * OVR_44: STRONG.DAT sequential directory cursor, master asset manifest (part 1)
- *         & initial LRU doubly-linked list builder.
- * Original STRONG.EXE overlay 44 (seg[73], 30,021 bytes, 5 functions).
+ * OVR_44: STRONG.DAT sequential directory cursor & master asset manifest (part 1)
  */
-#include <io.h>
-#include <mem.h>
 #include <stdio.h>
+#include <string.h>
+#include "plat_fs.h"
+#include "plat_input.h"
 #include "strong.h"
 #include "globals.h"
 
-#define MAX_DAT_ENTRIES 0x0d93U /* 3,475 directory slots */
+#define MAX_DAT_ENTRIES DAT_MAX_ENTRIES
 
-/* 0x0000: Return next DatEntry slot from preloaded STRONG.DAT directory */
-DatEntry far * far ovr44_next_dat_entry(void)
+static void write_u32_le(u8 *p, u32 v)
 {
-    DatEntry far *entry;
+    p[0] = (u8)(v & 0xFFU);
+    p[1] = (u8)((v >> 8) & 0xFFU);
+    p[2] = (u8)((v >> 16) & 0xFFU);
+    p[3] = (u8)((v >> 24) & 0xFFU);
+}
+
+/* Return next DatEntry slot from preloaded STRONG.DAT directory */
+DatEntry *ovr44_next_dat_entry(void)
+{
+    DatEntry *entry;
 
     if (g_dat_count < MAX_DAT_ENTRIES) {
         entry = g_dat_cursor;
     } else {
         fatal_error(0x24);
+        return NULL;
     }
 
     g_dat_count++;
-    g_dat_cursor = (DatEntry far *)ovr00_norm_ptr((byte far *)g_dat_cursor + sizeof(DatEntry));
-    entry->data = NULL;
-    entry->prev = NULL;
-    entry->next = NULL;
+    g_dat_cursor++;
     return entry;
 }
 
-/* 0x009b: Bind 3x3 building sprite entries into g_bldg_sprites_a[base_row..+2] */
-void far ovr44_load_bldg_a(int base_row)
+/* Bind 3x3 building sprite entries into g_bldg_sprites_a[base_row..+2] */
+void ovr44_load_bldg_a(i16 base_row)
 {
     g_bldg_sprites_a[base_row][0]     = ovr44_next_dat_entry();
     g_bldg_sprites_a[base_row][1]     = ovr44_next_dat_entry();
@@ -44,8 +49,8 @@ void far ovr44_load_bldg_a(int base_row)
     g_bldg_sprites_a[base_row + 2][2] = ovr44_next_dat_entry();
 }
 
-/* 0x01c5: Bind 3x3 building sprite entries into both _a and _b tables */
-void far ovr44_load_bldg_ab(int base_row)
+/* Bind 3x3 building sprite entries into both _a and _b tables */
+void ovr44_load_bldg_ab(i16 base_row)
 {
     ovr44_load_bldg_a(base_row);
     g_bldg_sprites_b[base_row][0]     = ovr44_next_dat_entry();
@@ -59,39 +64,32 @@ void far ovr44_load_bldg_ab(int base_row)
     g_bldg_sprites_b[base_row + 2][2] = ovr44_next_dat_entry();
 }
 
-/* 0x02f7: Master STRONG.DAT resource initializer (load or grab/pack mode) */
-void far ovr44_init_dat(char pack_mode)
+/* Master STRONG.DAT resource initializer (load or grab/pack mode) */
+void ovr44_init_dat(char pack_mode)
 {
-    LbmImage far *lbm;
-    int row, j, i, x, y;
-    int k;
+    LbmImage *lbm = NULL;
+    i16 row, j, i, x, y;
+    i16 k;
 
     ovr29_init();
-    g_dat_entries = (DatEntry far *)ovr17_alloc((dword)MAX_DAT_ENTRIES * (dword)sizeof(DatEntry));
-    g_dat_cursor  = g_dat_entries;
-    g_dat_count   = 0;
-
     ovr15_alloc_anim_tables();
     ovr17_reset_file_sizes();
 
-    setmem(g_bldg_sprites_a, 0x0ba0, 0);
-    setmem(g_bldg_sprites_b, 0x0ba0, 0);
-    setmem(g_bldg_anim_flags, 0x02e8, 0);
+    memset(g_bldg_sprites_a, 0, sizeof(g_bldg_sprites_a));
+    memset(g_bldg_sprites_b, 0, sizeof(g_bldg_sprites_b));
+    memset(g_bldg_anim_flags, 0, sizeof(g_bldg_anim_flags));
 
     g_dat_write_pos = 0UL;
     if (pack_mode) {
-        g_dat_out_fd = ovr17_dos_creat("strong.dat");
-    } else {
-        g_dat_out_fd = ovr17_dos_open("strong.dat");
-        _read(g_dat_out_fd, &g_dat_write_pos, 4);
-        lseek(g_dat_out_fd, (long)g_dat_write_pos, SEEK_SET);
-        ovr20_read_large(g_dat_out_fd, g_dat_entries, (dword)MAX_DAT_ENTRIES * (dword)sizeof(DatEntry));
-        _close(g_dat_out_fd);
-    }
-
-    if (pack_mode) {
-        _write(g_dat_out_fd, "\0\0\0\0", 4);
+        g_dat_entries = (DatEntry *)ovr17_alloc((u32)MAX_DAT_ENTRIES * (u32)sizeof(DatEntry));
+        memset(g_dat_entries, 0, (size_t)MAX_DAT_ENTRIES * sizeof(DatEntry));
+        g_dat_cursor = g_dat_entries;
+        g_dat_count  = 0;
+        g_dat_out_fd = plat_fs_open_write("strong.dat");
+        (void)plat_fs_write(g_dat_out_fd, "\0\0\0\0", 4U);
         g_dat_write_pos += 4UL;
+    } else {
+        (void)ovr17_load_dat_directory();
     }
 
     /* 4 mouse cursor sprites */
@@ -910,43 +908,26 @@ void far ovr44_init_dat(char pack_mode)
     ovr48_load_assets(pack_mode);
 
     if (pack_mode) {
-        ovr20_write_large(g_dat_out_fd, g_dat_entries, (dword)g_dat_count * (dword)sizeof(DatEntry));
-        lseek(g_dat_out_fd, 0L, SEEK_SET);
-        _write(g_dat_out_fd, &g_dat_write_pos, 4);
-        _close(g_dat_out_fd);
+        u16 di;
+        u8 rec[DAT_DISK_RECORD_SIZE];
+        u8 pos_buf[4];
+
+        for (di = 0; di < g_dat_count; di++) {
+            memset(rec, 0, sizeof(rec));
+            rec[0] = g_dat_entries[di].flag;
+            write_u32_le(rec + 1, g_dat_entries[di].offset);
+            write_u32_le(rec + 5, g_dat_entries[di].size);
+            (void)plat_fs_write(g_dat_out_fd, rec, DAT_DISK_RECORD_SIZE);
+        }
+        (void)plat_fs_seek(g_dat_out_fd, 0, SEEK_SET);
+        write_u32_le(pos_buf, g_dat_write_pos);
+        (void)plat_fs_write(g_dat_out_fd, pos_buf, 4U);
+        plat_fs_close(g_dat_out_fd);
+        g_dat_out_fd = -1;
     }
 
     if (pack_mode && g_dat_count != MAX_DAT_ENTRIES) {
-        printf("getcache %d  SIZESTASH %d  \r", g_dat_count, MAX_DAT_ENTRIES);
-        ovr00_wait_key();
+        printf("getcache %u  SIZESTASH %u  \r", (unsigned)g_dat_count, (unsigned)MAX_DAT_ENTRIES);
+        (void)plat_getkey();
     }
-
-    ovr44_init_lru_list();
-}
-
-/* 0x733c: Link all g_dat_entries into initial doubly-linked LRU cache list */
-void far ovr44_init_lru_list(void)
-{
-    word i;
-    DatEntry far *prev_e;
-    DatEntry far *cur_e;
-    DatEntry far *next_e;
-
-    g_lru_tail = (DatEntry far *)ovr00_norm_ptr(g_dat_entries);
-    g_lru_tail->next = NULL;
-    cur_e = (DatEntry far *)ovr00_norm_ptr((byte far *)g_lru_tail + sizeof(DatEntry));
-    g_lru_tail->prev = cur_e;
-
-    prev_e = g_lru_tail;
-    for (i = 1; i < g_dat_count - 1; i++) {
-        next_e = (DatEntry far *)ovr00_norm_ptr((byte far *)cur_e + sizeof(DatEntry));
-        cur_e->prev = next_e;
-        cur_e->next = prev_e;
-        prev_e = cur_e;
-        cur_e = next_e;
-    }
-
-    g_lru_head = cur_e;
-    g_lru_head->prev = NULL;
-    g_lru_head->next = prev_e;
 }

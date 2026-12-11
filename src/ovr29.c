@@ -1,17 +1,20 @@
+/*
+ * OVR_29: Animation frame helper
+ */
 #include "globals.h"
 
-void far ovr29_init(void)
+void ovr29_init(void)
 {
-    int i;
+    i16 i;
 
     for (i = 0; i < 3; i++) {
-        g_anim_ptrs[i] = (void far * far *)ovr17_alloc((dword)((word)g_anim_counts[i] * 4));
+        g_anim_ptrs[i] = (void **)ovr17_alloc((u32)g_anim_counts[i] * (u32)sizeof(void *));
     }
 }
 
-void far ovr29_draw(int slot, byte anim_type, int x, int y, RectSeg far *clip)
+void ovr29_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
 {
-    byte frame;
+    u8 frame;
 
     frame = g_slot_frame[slot + 2];
     if (frame >= g_anim_counts[anim_type - 1]) {

@@ -1,43 +1,51 @@
 /*
  * OVR_37: Castle promotion, victory condition checks, seasonal palette unpacker
  *         & seasonal time/repair transitions.
- * Original STRONG.EXE overlay 37 (seg[66], 2,919 bytes, 11 functions).
  */
-#include <mem.h>
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
 
-/* 0x0000: Return 1 if no enemy stronghold/region remains active, else 0 */
-byte far ovr37_all_enemies_defeated(void)
+static u16 read_u16_le(const u8 *p)
 {
-    int i;
-    byte far *reg;
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
 
-    for (i = 0; i < (int)g_temp_alloc_count; i++) {
-        reg = (byte far *)g_temp_allocs[i];
-        if (reg[0x3d] != 0 && reg[0x3f] != 0) {
+static i16 read_i16_le(const u8 *p)
+{
+    return (i16)read_u16_le(p);
+}
+
+/* Return 1 if no enemy stronghold/region remains active, else 0 */
+u8 ovr37_all_enemies_defeated(void)
+{
+    i16 i;
+    u8 *reg;
+
+    for (i = 0; i < (i16)g_temp_alloc_count; i++) {
+        reg = (u8 *)g_temp_allocs[i];
+        if (reg[0x3D] != 0 && reg[0x3F] != 0) {
             return 0;
         }
     }
     return 1;
 }
 
-/* 0x004d: Promote player's castle rank (1..9) and check victory condition */
-byte far ovr37_promote_castle(byte is_growth)
+/* Promote player's castle rank (1..9) and check victory condition */
+u8 ovr37_promote_castle(u8 is_growth)
 {
     char title_buf[80];
     char name_buf[80];
-    byte far *reg;
-    byte won;
-    byte reg_idx;
+    u8 *reg;
+    u8 won;
+    u8 reg_idx;
 
     reg_idx = ovr21_find_player_region();
-    if (reg_idx == 0xFF) {
+    if (reg_idx == 0xFFU) {
         return 0;
     }
 
-    reg = (byte far *)g_temp_allocs[reg_idx];
+    reg = (u8 *)g_temp_allocs[reg_idx];
     if (reg[0x86] >= 9) {
         return 0;
     }
@@ -46,13 +54,13 @@ byte far ovr37_promote_castle(byte is_growth)
     strcpy(title_buf, g_castle_titles[reg[0x86]][reg[0x34]]);
     title_buf[strlen(title_buf) - 1] = '\0';
 
-    if ((byte)g_state_6a88 == 0 &&
+    if ((u8)g_state_6a88 == 0 &&
         ((g_world_flag_9210 > 1 &&
-          ((byte far *)g_temp_allocs[reg_idx])[0x33] == 2 &&
+          ((u8 *)g_temp_allocs[reg_idx])[0x33] == 2 &&
           ovr37_all_enemies_defeated()) ||
-         (((byte far *)g_temp_allocs[reg_idx])[0x86] > 8 &&
-          (((byte far *)g_temp_allocs[reg_idx])[0x33] == 0 ||
-           (((byte far *)g_temp_allocs[reg_idx])[0x33] == 1 &&
+         (((u8 *)g_temp_allocs[reg_idx])[0x86] > 8 &&
+          (((u8 *)g_temp_allocs[reg_idx])[0x33] == 0 ||
+           (((u8 *)g_temp_allocs[reg_idx])[0x33] == 1 &&
             ovr37_all_enemies_defeated()))))) {
         won = 1;
     } else {
@@ -84,18 +92,18 @@ byte far ovr37_promote_castle(byte is_growth)
     return 1;
 }
 
-/* 0x026a: Trigger castle promotion when an enemy region is defeated */
-byte far ovr37_on_enemy_defeated(byte region_idx)
+/* Trigger castle promotion when an enemy region is defeated */
+u8 ovr37_on_enemy_defeated(u8 region_idx)
 {
-    byte far *reg;
-    byte slot;
+    u8 *reg;
+    u8 slot;
 
-    reg = (byte far *)g_temp_allocs[region_idx];
-    if (reg[0x3f] == 0) {
+    reg = (u8 *)g_temp_allocs[region_idx];
+    if (reg[0x3F] == 0) {
         return 0;
     }
 
-    slot = ovr30_get_enemy_slot(g_unit_defs[reg[0x3e]].extra[0x27]);
+    slot = ovr30_get_enemy_slot(g_unit_defs[reg[0x3E]].extra[0x27]);
     if (slot < 2) {
         if (g_world_arr_92cd[slot] != 0) {
             return 0;
@@ -106,27 +114,28 @@ byte far ovr37_on_enemy_defeated(byte region_idx)
     return ovr37_promote_castle(0);
 }
 
-/* 0x030a: Count player-controlled functional buildings into g_world_state_92ca */
-void far ovr37_count_player_buildings(void)
+/* Count player-controlled functional buildings into g_world_state_92ca */
+void ovr37_count_player_buildings(void)
 {
-    word i;
-    int mx, j;
-    word flags;
-    byte far *td;
-    byte owner;
-    word bldg_flags;
+    u16 i;
+    i16 mx, j;
+    u16 flags;
+    u8 *td;
+    u8 owner;
+    u16 bldg_flags;
 
     g_world_state_92ca = 0;
-    for (i = 0xF8; i < g_tile_def_count; i++) {
-        td = g_tile_defs + i * 9;
+    for (i = 0xF8U; i < g_tile_def_count; i++) {
+        td = g_tile_defs + (u32)i * 9U;
         owner = td[2];
-        bldg_flags = *(word far *)(&g_bldg_defs[td[0]].props[5]);
-        if ((bldg_flags & 0x60U) == 0 && owner != 0xFF &&
-            ((byte far *)g_temp_allocs[owner])[0x3f] == 0) {
-            mx = ovr24_tile_to_map_x(*(int far *)(td + 4));
+        bldg_flags = read_u16_le(&g_bldg_defs[td[0]].props[5]);
+        if ((bldg_flags & 0x60U) == 0 && owner != 0xFFU &&
+            ((u8 *)g_temp_allocs[owner])[0x3F] == 0) {
+            i16 ty = read_i16_le(td + 6);
+            mx = ovr24_tile_to_map_x(read_i16_le(td + 4));
             flags = 0;
             for (j = 0; j < 4; j++) {
-                flags |= g_map_flags[*(int far *)(g_tile_defs + i * 9 + 6) * 0x94 + (mx + j) - 2] & 0x3000U;
+                flags |= g_map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
             }
             if (flags == 0x1000U) {
                 g_world_state_92ca++;
@@ -135,15 +144,15 @@ void far ovr37_count_player_buildings(void)
     }
 }
 
-/* 0x042b: Evaluate building count & popularity thresholds for castle promotion */
-void far ovr37_check_castle_growth(void)
+/* Evaluate building count & popularity thresholds for castle promotion */
+void ovr37_check_castle_growth(void)
 {
-    byte reg_idx;
+    u8 reg_idx;
 
     ovr37_count_player_buildings();
     reg_idx = ovr21_find_player_region();
-    if (reg_idx != 0xFF && ((byte far *)g_temp_allocs[reg_idx])[0x86] < 9) {
-        if ((word)ovr37_needed_popularity() <= ovr21_get_popularity()) {
+    if (reg_idx != 0xFFU && ((u8 *)g_temp_allocs[reg_idx])[0x86] < 9) {
+        if ((u16)ovr37_needed_popularity() <= ovr21_get_popularity()) {
             if (ovr37_needed_buildings() <= g_world_state_92ca) {
                 if (ovr37_promote_castle(1)) {
                     g_world_state_92cc++;
@@ -153,53 +162,53 @@ void far ovr37_check_castle_growth(void)
     }
 }
 
-/* 0x048f: Required building count for next castle rank */
-word far ovr37_needed_buildings(void)
+/* Required building count for next castle rank */
+u16 ovr37_needed_buildings(void)
 {
-    byte reg_idx;
+    u8 reg_idx;
 
     reg_idx = ovr21_find_player_region();
-    if (reg_idx == 0xFF) {
+    if (reg_idx == 0xFFU) {
         return 0;
     }
-    if (((byte far *)g_temp_allocs[reg_idx])[0x86] < 9) {
-        return (word)g_world_state_92cc * 50U + 50U;
+    if (((u8 *)g_temp_allocs[reg_idx])[0x86] < 9) {
+        return (u16)((u16)g_world_state_92cc * 50U + 50U);
     }
     return g_world_state_92ca;
 }
 
-/* 0x04e5: Required popularity percentage for next castle rank */
-byte far ovr37_needed_popularity(void)
+/* Required popularity percentage for next castle rank */
+u8 ovr37_needed_popularity(void)
 {
-    byte reg_idx;
-    byte far *reg;
-    byte lvl;
+    u8 reg_idx;
+    u8 *reg;
+    u8 lvl;
 
     reg_idx = ovr21_find_player_region();
-    if (reg_idx == 0xFF) {
+    if (reg_idx == 0xFFU) {
         return 100;
     }
-    reg = (byte far *)g_temp_allocs[reg_idx];
+    reg = (u8 *)g_temp_allocs[reg_idx];
     lvl = reg[0x86];
     if (lvl < 9) {
-        if ((byte)g_difficulty == 1) {
+        if (g_difficulty == 1) {
             if (lvl < 5) {
-                return (byte)(lvl * 2 + 53);
+                return (u8)(lvl * 2 + 53);
             }
-            return (byte)(lvl + 57);
+            return (u8)(lvl + 57);
         }
-        if ((byte)g_difficulty == 2) {
-            return (byte)(lvl * 2 + 53);
+        if (g_difficulty == 2) {
+            return (u8)(lvl * 2 + 53);
         }
-        return (byte)(lvl * 3 + 52);
+        return (u8)(lvl * 3 + 52);
     }
     return 100;
 }
 
-/* 0x058d: Composite base 768-byte palette with seasonal sky & terrain tints */
-DatEntry far * far ovr37_unpack_palette(void far *src, byte far *pal_out)
+/* Composite base 768-byte palette with seasonal sky & terrain tints */
+DatEntry *ovr37_unpack_palette(void *src, u8 *pal_out)
 {
-    byte tints[3][45] = {
+    static const u8 tints[3][45] = {
         {
              67, 139,  39,  63, 127,  47,  67, 115,  55,  67, 103,  59,  67,  95,  63,
             223, 163, 111, 207, 155, 111, 195, 151, 107, 179, 147, 103, 167, 139, 103,
@@ -216,66 +225,64 @@ DatEntry far * far ovr37_unpack_palette(void far *src, byte far *pal_out)
             195, 127,  99, 175, 107,  79, 155,  95,  59, 135,  79,  43, 115,  67,  31
         }
     };
-    DatEntry far *pal_entry;
-    byte i;
-    byte col_a[3] = { 34, 36, 63 };
-    byte col_b[3] = { 41, 44, 63 };
-    byte col_c[3] = { 63,  0,  0 };
-    void far *season_pal;
+    static const u8 col_a[3] = { 34, 36, 63 };
+    static const u8 col_b[3] = { 41, 44, 63 };
+    static const u8 col_c[3] = { 63,  0,  0 };
+    DatEntry *pal_entry;
+    u8 i;
+    void *season_pal;
 
     memmove(pal_out, src, 0x300);
-    pal_entry = g_season_pals[(word)g_season_idx + (word)g_cur_season];
+    pal_entry = g_season_pals[(u16)g_season_idx + (u16)g_cur_season];
     season_pal = ovr17_load_res(pal_entry);
-    memmove(pal_out + 0x1e0, season_pal, 0x90);
-    memmove(pal_out + 0x2d0, tints[g_cur_season], 0x2d);
+    memmove(pal_out + 0x1E0, season_pal, 0x90);
+    memmove(pal_out + 0x2D0, tints[g_cur_season], 0x2D);
     if (!g_suppress_msgs) {
-        memmove(pal_out + 0x2ac, col_a, 3);
-        memmove(pal_out + 0x2af, col_a, 3);
-        memmove(pal_out + 0x2b2, col_b, 3);
-        memmove(pal_out + 0x2b5, col_b, 3);
-        memmove(pal_out + 0x2be, col_c, 3);
+        memmove(pal_out + 0x2AC, col_a, 3);
+        memmove(pal_out + 0x2AF, col_a, 3);
+        memmove(pal_out + 0x2B2, col_b, 3);
+        memmove(pal_out + 0x2B5, col_b, 3);
+        memmove(pal_out + 0x2BE, col_c, 3);
     }
-    for (i = 0; i < 0x2d; i++) {
-        pal_out[0x2d0 + i] = (byte)((int)pal_out[0x2d0 + i] >> 2);
+    for (i = 0; i < 0x2DU; i++) {
+        pal_out[0x2D0 + i] = (u8)(pal_out[0x2D0 + i] >> 2);
     }
     return pal_entry;
 }
 
-/* 0x073e: Advance season counter, cross-fade palette & trigger seasonal repairs */
-void far ovr37_advance_season(void)
+/* Advance season counter, cross-fade palette & trigger seasonal repairs */
+void ovr37_advance_season(void)
 {
-    byte pal[768];
-    char *season_names[3] = { "spring", "fall", "winter" };
+    static const char *const season_names[3] = { "spring", "fall", "winter" };
+    u8 pal[768];
     char msg_buf[80];
-    byte old_season;
-    void far *raw_pal;
-    byte season_4;
-    byte new_season;
+    void *raw_pal;
+    u8 season_4;
+    u8 new_season;
 
-    old_season = g_cur_season;
     new_season = g_cur_season;
     g_world_state_92c8++;
 
-    if (g_force_season_flag != 0 && g_cur_season == 0 && g_world_state_92c8 < 15) {
+    if (g_force_season_flag != 0 && g_cur_season == 0 && g_world_state_92c8 < 15U) {
         g_world_state_92c8 = 15;
         g_force_season_flag = 0;
     }
 
     if (g_cur_season == 0) {
-        if (g_force_season_flag != 0 || g_world_state_92c8 > 29) {
+        if (g_force_season_flag != 0 || g_world_state_92c8 > 29U) {
             new_season = 1;
             g_world_state_92c8 = 0;
         }
-    } else if (g_force_season_flag != 0 || g_world_state_92c8 > 14) {
-        new_season = (byte)(g_cur_season + 1);
+    } else if (g_force_season_flag != 0 || g_world_state_92c8 > 14U) {
+        new_season = (u8)(g_cur_season + 1U);
         g_world_state_92c8 = 0;
     }
 
-    if (new_season > 2) {
+    if (new_season > 2U) {
         new_season = 0;
     }
 
-    if (g_cur_season != new_season || (new_season == 0 && g_world_state_92c8 == 15)) {
+    if (g_cur_season != new_season || (new_season == 0 && g_world_state_92c8 == 15U)) {
         if (new_season == 0 && g_world_state_92c8 == 0) {
             g_world_state_91e4++;
         }
@@ -289,12 +296,12 @@ void far ovr37_advance_season(void)
         ovr41_draw_sky(0);
         ovr08_show_cursor(&g_screen_rect);
 
-        if (new_season == 0 && g_world_state_92c8 == 15) {
-            ovr02_show_msg_modal("The season has changed to summer.", 0xA000U);
+        if (new_season == 0 && g_world_state_92c8 == 15U) {
+            ovr02_show_msg_modal("The season has changed to summer.", g_screen_fb);
         } else {
             ovr02_show_msg_modal(
                 ovr17_vsprintf_ret(msg_buf, "The season has changed to %s.", season_names[new_season]),
-                0xA000U);
+                g_screen_fb);
         }
 
         raw_pal = ovr17_load_res(g_pal_entry);
@@ -302,70 +309,72 @@ void far ovr37_advance_season(void)
         ovr40_fade_in(pal);
         g_force_season_flag = 0;
 
-        if (new_season == 0 && g_world_state_92c8 == 15) {
+        if (new_season == 0 && g_world_state_92c8 == 15U) {
             season_4 = 1;
         } else if (new_season == 0) {
             season_4 = 0;
         } else {
-            season_4 = (byte)(new_season + 1);
+            season_4 = (u8)(new_season + 1U);
         }
 
         ovr37_repair_buildings(season_4);
 
-        if ((byte)g_world_state_91e6 < 100) {
-            switch ((byte)g_difficulty) {
+        if ((u8)g_world_state_91e6 < 100U) {
+            switch (g_difficulty) {
             case 1:
                 if (season_4 == 0) {
-                    (*(byte far *)&g_world_state_91e6)++;
+                    g_world_state_91e6++;
                 }
                 break;
             case 3:
-                (*(byte far *)&g_world_state_91e6)++;
+                g_world_state_91e6++;
                 break;
             default:
-                if (season_4 & 1) {
-                    (*(byte far *)&g_world_state_91e6)++;
+                if (season_4 & 1U) {
+                    g_world_state_91e6++;
                 }
                 break;
             }
         }
     }
-    (void)old_season;
 }
 
-/* 0x09b9: Return 1 if all 4 map corners of tile_idx belong to region_idx's side */
-byte far ovr37_tile_owned_by(int tile_idx, byte region_idx)
+/* Return 1 if all 4 map corners of tile_idx belong to region_idx's side */
+u8 ovr37_tile_owned_by(i16 tile_idx, u8 region_idx)
 {
-    int mx, j;
-    word flags;
-    word want;
+    i16 mx, ty, j;
+    u16 flags;
+    u16 want;
+    u8 *td = g_tile_defs + (u32)(u16)tile_idx * 9U;
 
-    mx = ovr24_tile_to_map_x(*(int far *)(g_tile_defs + tile_idx * 9 + 4));
+    mx = ovr24_tile_to_map_x(read_i16_le(td + 4));
+    ty = read_i16_le(td + 6);
     flags = 0;
     for (j = 0; j < 4; j++) {
-        flags |= g_map_flags[*(int far *)(g_tile_defs + tile_idx * 9 + 6) * 0x94 + (mx + j) - 2] & 0x3000U;
+        flags |= g_map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
     }
-    want = (word)(0x1000U << ((byte far *)g_temp_allocs[region_idx])[0x3f]);
+    want = (u16)(0x1000U << ((u8 *)g_temp_allocs[region_idx])[0x3F]);
     return (flags == want) ? 1 : 0;
 }
 
-/* 0x0a5c: Repair damaged buildings in eligible regions at season change */
-void far ovr37_repair_buildings(byte season_4)
+/* Repair damaged buildings in eligible regions at season change */
+void ovr37_repair_buildings(u8 season_4)
 {
+    static const u8 thresh[4] = { 1, 3, 2, 4 };
     char msg_buf[120];
-    byte reg_idx;
-    byte thresh[4] = { 1, 3, 2, 4 };
-    word i;
-    int repaired;
+    u8 reg_idx;
+    u16 i;
+    i16 repaired;
 
     repaired = 0;
     for (reg_idx = 0; reg_idx < g_temp_alloc_count; reg_idx++) {
-        if (((byte far *)g_temp_allocs[reg_idx])[0xa5] >= thresh[season_4]) {
-            for (i = 0xF8; i < g_tile_def_count; i++) {
-                if (g_tile_defs[i * 9 + 2] == reg_idx &&
-                    g_tile_defs[i * 9 + 1] < 8 &&
-                    ovr37_tile_owned_by((int)i, reg_idx)) {
-                    g_tile_defs[i * 9 + 1] = 8;
+        if (((u8 *)g_temp_allocs[reg_idx])[0xA5] >= thresh[season_4]) {
+            for (i = 0xF8U; i < g_tile_def_count; i++) {
+                u8 *td = g_tile_defs + (u32)i * 9U;
+                if (td[2] == reg_idx &&
+                    td[1] < 8 &&
+                    ovr37_tile_owned_by((i16)i, reg_idx)) {
+                    td[1] = 8;
                     repaired++;
                 }
             }
@@ -375,7 +384,7 @@ void far ovr37_repair_buildings(byte season_4)
     if (repaired > 0) {
         ovr02_wait_ticks(36UL);
         ovr02_show_msg_modal(
-            ovr17_vsprintf_ret(msg_buf, "%d building%s repaired.", repaired, ovr41_plural_s(repaired)),
-            0xA000U);
+            ovr17_vsprintf_ret(msg_buf, "%d building%s repaired.", (int)repaired, ovr41_plural_s(repaired)),
+            g_screen_fb);
     }
 }

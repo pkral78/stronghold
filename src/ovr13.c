@@ -1,8 +1,8 @@
 /*
  * OVR_13: 2D overview/minimap renderer, palette cycling & map click handlers
- * Original segment: 3cb9:0000..1d33 (7,476 bytes, 20 functions)
  */
-#include <dos.h>
+#include "plat_input.h"
+#include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
 
@@ -10,39 +10,43 @@
 #define MAP_H         60
 #define UNIT_STRIDE   55
 
-#define REG_PTR(i)   ((byte far *)g_temp_allocs[(i)])
-#define UNIT_PTR(i)  ((byte far *)g_units + (word)(i) * UNIT_STRIDE)
+#define REG_PTR(i)   ((u8 *)g_temp_allocs[(i)])
+#define UNIT_PTR(i)  ((u8 *)g_units + (u32)(i) * UNIT_STRIDE)
 
-/* -------------------------------------------------------------------------
- * ovr13_step_sun_anim @ 3cb9:0000 (thunk 05)
- * Advances the 6-frame sun/clock animation on the bottom bar.
- * ------------------------------------------------------------------------- */
-void far ovr13_step_sun_anim(void)
+static u16 read_u16_le(const u8 *p)
+{
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
+
+static i16 read_i16_le(const u8 *p)
+{
+    return (i16)read_u16_le(p);
+}
+
+/* Advances the 6-frame sun/clock animation on the bottom bar. */
+void ovr13_step_sun_anim(void)
 {
     if (g_in_menu == 0) {
-        g_sun_anim_tick = *g_bios_ticks;
+        g_sun_anim_tick = plat_ticks();
         if (g_sun_anim_frame > 5) {
             g_sun_anim_frame = 0;
         }
-        ovr06_blit_rle(g_ui_sprites_901b[g_sun_anim_frame], 0xDB93U, VGA_SEG);
+        ovr06_blit_rle(g_ui_sprites_901b[g_sun_anim_frame], 0xDB93U, g_screen_fb);
         g_sun_anim_frame++;
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_tick_fx @ 3cb9:005b (thunk 09)
- * Cycles alert palette entries (0xEF, 0xEE, 0xEB) and animates the sun icon.
- * ------------------------------------------------------------------------- */
-void far ovr13_tick_fx(void)
+/* Cycles alert palette entries (0xEF, 0xEE, 0xEB) and animates the sun icon. */
+void ovr13_tick_fx(void)
 {
-    byte pal_ef[2][3] = { { 0x3F, 0x00, 0x00 }, { 0x3F, 0x3F, 0x3F } };
-    byte pal_ee[2][3] = { { 0x20, 0x20, 0x20 }, { 0x3F, 0x3F, 0x3F } };
-    byte pal_eb[2][3] = { { 0x3F, 0x28, 0x00 }, { 0x3F, 0x30, 0x00 } };
-    RectSeg sun_rect  = { 0x00D3, 0x00AF, 0x00DF, 0x00B2, VGA_SEG };
+    u8 pal_ef[2][3] = { { 0x3F, 0x00, 0x00 }, { 0x3F, 0x3F, 0x3F } };
+    u8 pal_ee[2][3] = { { 0x20, 0x20, 0x20 }, { 0x3F, 0x3F, 0x3F } };
+    u8 pal_eb[2][3] = { { 0x3F, 0x28, 0x00 }, { 0x3F, 0x30, 0x00 } };
+    RectBuf sun_rect = { 0x00D3, 0x00AF, 0x00DF, 0x00B2, g_screen_fb };
 
     if (ovr14_elapsed_ticks(g_pal_cycle_tick) >= 9UL) {
-        g_pal_cycle_tick = *g_bios_ticks;
-        g_pal_cycle_toggle = (byte)(!g_pal_cycle_toggle);
+        g_pal_cycle_tick = plat_ticks();
+        g_pal_cycle_toggle = (u8)(!g_pal_cycle_toggle);
         ovr00_fn_01bf(pal_ef[g_pal_cycle_toggle], 0xEF, 1);
         ovr00_fn_01bf(pal_ee[g_pal_cycle_toggle], 0xEE, 1);
         ovr00_fn_01bf(pal_eb[g_pal_cycle_toggle], 0xEB, 1);
@@ -56,78 +60,63 @@ void far ovr13_tick_fx(void)
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_get_pixel @ 3cb9:0186 (thunk 10)
- * ------------------------------------------------------------------------- */
-byte far ovr13_get_pixel(int x, int y, RectSeg far *rect)
+u8 ovr13_get_pixel(i16 x, i16 y, RectBuf *rect)
 {
-    return *((byte far *)MK_FP(rect->seg, (word)(y * 320 + x)));
+    return rect->fb[(i32)y * 320 + (i32)x];
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_get_2d_elev @ 3cb9:01a4 (thunk 11)
- * ------------------------------------------------------------------------- */
-int far ovr13_get_2d_elev(int dx, int dy)
+i16 ovr13_get_2d_elev(i16 dx, i16 dy)
 {
-    int mx = g_view_2d_x + dx;
-    int my = g_view_2d_y + dy;
+    i16 mx = (i16)(g_view_2d_x + dx);
+    i16 my = (i16)(g_view_2d_y + dy);
 
     if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H) {
-        return (int)g_map_elev[my * MAP_W + mx];
+        return (i16)g_map_elev[(i32)my * MAP_W + mx];
     }
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_get_2d_flags @ 3cb9:01fb (thunk 12)
- * ------------------------------------------------------------------------- */
-word far ovr13_get_2d_flags(int dx, int dy)
+u16 ovr13_get_2d_flags(i16 dx, i16 dy)
 {
-    int mx = g_view_2d_x + dx;
-    int my = g_view_2d_y + dy;
+    i16 mx = (i16)(g_view_2d_x + dx);
+    i16 my = (i16)(g_view_2d_y + dy);
 
     if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H) {
-        return g_map_flags[my * MAP_W + mx];
+        return g_map_flags[(i32)my * MAP_W + mx];
     }
     return 0;
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_minimap_units_filt @ 3cb9:0255 (thunk 13)
- * Note: original binary omitted initializing unit_type before the visibility
- * check (copy-paste quirk from ovr13_draw_minimap_units); initialized here
- * to avoid undefined stack reads.
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_minimap_units_filt(void)
+void ovr13_draw_minimap_units_filt(void)
 {
-    word i;
-    int ux, uy;
-    int sx, sy;
-    int unit_type;
-    byte col;
-    byte far *u;
+    u16 i;
+    i16 ux, uy;
+    i16 sx, sy;
+    i16 unit_type;
+    u8 col;
+    u8 *u;
 
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
-        ux = *(int far *)(u + 0x00);
-        uy = *(int far *)(u + 0x02) + 1;
-        unit_type = (int)u[0x0D];
+        ux = read_i16_le(u + 0x00);
+        uy = (i16)(read_i16_le(u + 0x02) + 1);
+        unit_type = (i16)u[0x0D];
 
         if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
              g_debug_flag != 0 ||
-             (g_map_flags[(uy - 1) * MAP_W + ux] & 8U) != 0) &&
-            ovr13_unit_matches_filter((int)i) != 0 &&
+             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+            ovr13_unit_matches_filter((i16)i) != 0 &&
             ux >= g_mini_2d_x && ux <= g_mini_2d_x + 34 &&
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
-            sy = (uy - g_mini_2d_y) * 3 + 7;
-            sx = (ux - g_mini_2d_x) * 2 + 0xEF;
+            sy = (i16)((uy - g_mini_2d_y) * 3 + 7);
+            sx = (i16)((ux - g_mini_2d_x) * 2 + 0xEF);
             col = ovr13_get_pixel(sx, sy, &g_mini_rect);
 
             if (u[0x18] != 0) {
                 col = 0xEF;
-            } else if ((*(word far *)(u + 0x14) & 1U) != 0) {
+            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1) != 0) {
+            } else if ((u[0x33] & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u[0x0D]].stats[0] != 0) {
@@ -137,22 +126,19 @@ void far ovr13_draw_minimap_units_filt(void)
                 }
             }
             ovr00_hline_clip(sx, sx, sy, col, &g_mini_rect);
-            ovr00_hline_clip(sx + 1, sx + 1, sy, 0xEC, &g_mini_rect);
+            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_mini_rect);
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_minimap_units @ 3cb9:0472 (thunk 14)
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_minimap_units(void)
+void ovr13_draw_minimap_units(void)
 {
-    word i;
-    int ux, uy;
-    int sx, sy;
-    int unit_type;
-    byte col;
-    byte far *u;
+    u16 i;
+    i16 ux, uy;
+    i16 sx, sy;
+    i16 unit_type;
+    u8 col;
+    u8 *u;
 
     if (g_unit_filter_mode != -1) {
         ovr13_draw_minimap_units_filt();
@@ -161,23 +147,23 @@ void far ovr13_draw_minimap_units(void)
 
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
-        ux = *(int far *)(u + 0x00);
-        uy = *(int far *)(u + 0x02) + 1;
-        unit_type = (int)u[0x0D];
+        ux = read_i16_le(u + 0x00);
+        uy = (i16)(read_i16_le(u + 0x02) + 1);
+        unit_type = (i16)u[0x0D];
 
         if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
-             (g_map_flags[(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_mini_2d_x && ux <= g_mini_2d_x + 34 &&
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
-            sy = (uy - g_mini_2d_y) * 3 + 7;
-            sx = (ux - g_mini_2d_x) * 2 + 0xEF;
+            sy = (i16)((uy - g_mini_2d_y) * 3 + 7);
+            sx = (i16)((ux - g_mini_2d_x) * 2 + 0xEF);
             col = ovr13_get_pixel(sx, sy, &g_mini_rect);
 
             if (u[0x18] != 0) {
                 col = 0xEF;
-            } else if ((*(word far *)(u + 0x14) & 1U) != 0) {
+            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1) != 0) {
+            } else if ((u[0x33] & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u[0x0D]].stats[0] != 0) {
@@ -187,92 +173,83 @@ void far ovr13_draw_minimap_units(void)
                 }
             }
             ovr00_hline_clip(sx, sx, sy, col, &g_mini_rect);
-            ovr00_hline_clip(sx + 1, sx + 1, sy, 0xEC, &g_mini_rect);
+            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_mini_rect);
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_minimap_castles @ 3cb9:06a2 (thunk 15)
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_minimap_castles(void)
+void ovr13_draw_minimap_castles(void)
 {
-    byte player_reg;
-    byte i;
-    int cx, cy;
-    int sx, sy;
-    byte far *reg;
+    u8 player_reg;
+    u8 i;
+    i16 cx, cy;
+    i16 sx, sy;
+    u8 *reg;
 
     player_reg = ovr21_find_player_region();
     for (i = 0; i < g_temp_alloc_count; i++) {
         reg = REG_PTR(i);
         if (reg[0x3D] != 0) {
-            cx = *(int far *)(reg + 0x39);
-            cy = *(int far *)(reg + 0x3B);
+            cx = read_i16_le(reg + 0x39);
+            cy = read_i16_le(reg + 0x3B);
             if ((reg[0x3F] == 0 || g_debug_flag != 0 ||
-                 (g_map_flags[cy * MAP_W + cx] & 8U) != 0) &&
+                 (g_map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= g_mini_2d_x && cx <= g_mini_2d_x + 34 &&
                 cy + 1 >= g_mini_2d_y && cy <= g_mini_2d_y + 15) {
-                sy = (cy - g_mini_2d_y) * 3;
-                sx = (cx - g_mini_2d_x) * 2;
+                sy = (i16)((cy - g_mini_2d_y) * 3);
+                sx = (i16)((cx - g_mini_2d_x) * 2);
                 if (player_reg == i) {
-                    ovr00_hline_clip(sx + 0xEB, sx + 0xF2, sy + 9,  0x75, &g_mini_rect);
-                    ovr00_hline_clip(sx + 0xEB, sx + 0xF2, sy + 10, 0x75, &g_mini_rect);
-                    ovr00_hline_clip(sx + 0xEB, sx + 0xF2, sy + 11, 0x75, &g_mini_rect);
+                    ovr00_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 9),  0x75, &g_mini_rect);
+                    ovr00_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 10), 0x75, &g_mini_rect);
+                    ovr00_hline_clip((i16)(sx + 0xEB), (i16)(sx + 0xF2), (i16)(sy + 11), 0x75, &g_mini_rect);
                 } else {
-                    ovr00_hline_clip(sx + 0xED, sx + 0xF0, sy + 9,  0x75, &g_mini_rect);
-                    ovr00_hline_clip(sx + 0xED, sx + 0xF0, sy + 10, 0x75, &g_mini_rect);
-                    ovr00_hline_clip(sx + 0xED, sx + 0xF0, sy + 11, 0x75, &g_mini_rect);
+                    ovr00_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 9),  0x75, &g_mini_rect);
+                    ovr00_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 10), 0x75, &g_mini_rect);
+                    ovr00_hline_clip((i16)(sx + 0xED), (i16)(sx + 0xF0), (i16)(sy + 11), 0x75, &g_mini_rect);
                 }
             }
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_2d_wall @ 3cb9:0883 (thunk 16)
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_2d_wall(int x, int y, byte f_above, byte f_here, word seg)
+void ovr13_draw_2d_wall(i16 x, i16 y, u8 f_above, u8 f_here, u8 *fb)
 {
-    byte far *p = (byte far *)MK_FP(seg, (word)(y * 320 + x));
+    u8 *p = fb + (i32)y * 320 + (i32)x;
 
-    if ((f_above & 1) != 0) {
+    if ((f_above & 1U) != 0) {
         p[320] = 0xFD;
         p[321] = 0xFD;
     }
-    if ((f_above & 2) != 0) {
+    if ((f_above & 2U) != 0) {
         p[0]   = 0xFD;
         p[320] = 0xFD;
     }
-    if ((f_here & 2) != 0) {
+    if ((f_here & 2U) != 0) {
         p[640] = 0xFD;
-        if ((f_here & 1) != 0) {
+        if ((f_here & 1U) != 0) {
             p[641] = 0xFD;
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_minimap_2d @ 3cb9:08ee (thunk 01)
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_minimap_2d(void)
+void ovr13_draw_minimap_2d(void)
 {
-    word dst_seg;
-    int row, col;
-    int px, py;
-    signed char far *elev_bot;
-    signed char far *elev_top;
-    word far *fl_cur;
-    word far *fl_above;
-    int e_bl, e_br, e_tl, e_tr;
-    word f_cur, f_above;
-    byte c1, c2;
-    int bx, by;
+    u8 *dst_fb;
+    i16 row, col;
+    i16 px, py;
+    i8 *elev_bot;
+    i8 *elev_top;
+    u16 *fl_cur;
+    u16 *fl_above;
+    i16 e_bl, e_br, e_tl, e_tr;
+    u16 f_cur, f_above;
+    u8 c1, c2;
+    i16 bx, by;
 
-    dst_seg = g_mini_rect.seg;
+    dst_fb = g_mini_rect.fb;
 
-    g_mini_2d_x = g_map_seed_y - 17;
-    g_mini_2d_y = g_map_seed_x - 8;
+    g_mini_2d_x = (i16)(g_map_seed_y - 17);
+    g_mini_2d_y = (i16)(g_map_seed_x - 8);
     if (g_mini_2d_x < 0) {
         g_mini_2d_x = 0;
     }
@@ -288,11 +265,11 @@ void far ovr13_draw_minimap_2d(void)
 
     py = 7;
     for (row = 0; row < 16; row++) {
-        int my = g_mini_2d_y + row;
+        i16 my = (i16)(g_mini_2d_y + row);
         px = 0xEF;
-        elev_top = g_map_elev + my * MAP_W + g_mini_2d_x;
+        elev_top = g_map_elev + (i32)my * MAP_W + g_mini_2d_x;
         elev_bot = elev_top + MAP_W;
-        fl_cur   = g_map_flags + my * MAP_W + g_mini_2d_x;
+        fl_cur   = g_map_flags + (i32)my * MAP_W + g_mini_2d_x;
         fl_above = (my > 0) ? (fl_cur - MAP_W) : fl_cur;
 
         e_br = *elev_bot++;
@@ -307,80 +284,73 @@ void far ovr13_draw_minimap_2d(void)
             f_above = *fl_above++;
 
             if ((f_cur & 4U) != 0) {
-                c2 = ovr10_shade_tri((byte)e_bl, (byte)e_br, (byte)e_tr, (byte)f_cur, 2);
-                c1 = ovr10_shade_tri((byte)e_tl, (byte)e_tr, (byte)e_bl, (byte)f_cur, 1);
-                ovr00_fn_0652(px, (byte)py, c1, c2, dst_seg);
+                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)f_cur, 2);
+                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)f_cur, 1);
+                ovr00_fn_0652(px, (u8)py, c1, c2, dst_fb);
             } else {
-                c2 = ovr10_shade_tri((byte)e_bl, (byte)e_br, (byte)e_tl, (byte)f_cur, 1);
-                c1 = ovr10_shade_tri((byte)e_tl, (byte)e_tr, (byte)e_br, (byte)f_cur, 2);
-                ovr00_fn_0687(px, (byte)py, c1, c2, dst_seg);
+                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)f_cur, 1);
+                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)f_cur, 2);
+                ovr00_fn_0687(px, (u8)py, c1, c2, dst_fb);
             }
 
             if (((f_cur | f_above) & 0xC000U) != 0) {
-                ovr13_draw_2d_wall(px, py, (byte)(f_above >> 14), (byte)(f_cur >> 14), dst_seg);
+                ovr13_draw_2d_wall(px, py, (u8)(f_above >> 14), (u8)(f_cur >> 14), dst_fb);
             }
-            px += 2;
+            px = (i16)(px + 2);
         }
-        py += 3;
+        py = (i16)(py + 3);
     }
 
     ovr13_draw_minimap_castles();
 
-    bx = (g_map_seed_y - g_mini_2d_x) * 2 + 0xEA;
-    by = (g_map_seed_x - g_mini_2d_y) * 3 + 8;
-    ovr00_hline_clip(bx, bx + 9, by,     0xE0, &g_mini_rect);
-    ovr00_hline_clip(bx, bx + 9, by + 4, 0xE0, &g_mini_rect);
-    ovr07_fill_rect(bx,     by, bx,     by + 4, 0xE0, &g_mini_rect);
-    ovr07_fill_rect(bx + 9, by, bx + 9, by + 4, 0xE0, &g_mini_rect);
+    bx = (i16)((g_map_seed_y - g_mini_2d_x) * 2 + 0xEA);
+    by = (i16)((g_map_seed_x - g_mini_2d_y) * 3 + 8);
+    ovr00_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_mini_rect);
+    ovr00_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_mini_rect);
+    ovr07_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_mini_rect);
+    ovr07_fill_rect((i16)(bx + 9), by, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_mini_rect);
 
     ovr13_draw_minimap_units();
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_overview_tile @ 3cb9:0c22 (thunk 17)
- * Draws a single 2x3 clipped terrain tile on the 2D overview map.
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_overview_tile(int dx, int dy)
+void ovr13_draw_overview_tile(i16 dx, i16 dy)
 {
-    int px = dx * 2 + 12;
-    int py = dy * 3 + 7;
-    int e_bl = ovr13_get_2d_elev(dx, dy + 1);
-    int e_tl = ovr13_get_2d_elev(dx, dy);
-    int e_br = ovr13_get_2d_elev(dx + 1, dy + 1);
-    int e_tr = ovr13_get_2d_elev(dx + 1, dy);
-    word fl  = ovr13_get_2d_flags(dx, dy);
-    byte c;
+    i16 px = (i16)(dx * 2 + 12);
+    i16 py = (i16)(dy * 3 + 7);
+    i16 e_bl = ovr13_get_2d_elev(dx, (i16)(dy + 1));
+    i16 e_tl = ovr13_get_2d_elev(dx, dy);
+    i16 e_br = ovr13_get_2d_elev((i16)(dx + 1), (i16)(dy + 1));
+    i16 e_tr = ovr13_get_2d_elev((i16)(dx + 1), dy);
+    u16 fl   = ovr13_get_2d_flags(dx, dy);
+    u8 c;
 
     if ((fl & 4U) != 0) {
-        c = ovr10_shade_tri((byte)e_tl, (byte)e_tr, (byte)e_bl, (byte)fl, 1);
-        ovr00_hline_clip(px, px + 1, py,     c, &g_view_rect);
-        ovr00_hline_clip(px, px,     py + 1, c, &g_view_rect);
+        c = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)fl, 1);
+        ovr00_hline_clip(px, (i16)(px + 1), py,     c, &g_view_rect);
+        ovr00_hline_clip(px, px,            (i16)(py + 1), c, &g_view_rect);
 
-        c = ovr10_shade_tri((byte)e_bl, (byte)e_br, (byte)e_tr, (byte)fl, 2);
-        ovr00_hline_clip(px + 1, px + 1, py + 1, c, &g_view_rect);
-        ovr00_hline_clip(px,     px + 1, py + 2, c, &g_view_rect);
+        c = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)fl, 2);
+        ovr00_hline_clip((i16)(px + 1), (i16)(px + 1), (i16)(py + 1), c, &g_view_rect);
+        ovr00_hline_clip(px,            (i16)(px + 1), (i16)(py + 2), c, &g_view_rect);
     } else {
-        c = ovr10_shade_tri((byte)e_tl, (byte)e_tr, (byte)e_br, (byte)fl, 2);
-        ovr00_hline_clip(px,     px + 1, py,     c, &g_view_rect);
-        ovr00_hline_clip(px + 1, px + 1, py + 1, c, &g_view_rect);
+        c = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)fl, 2);
+        ovr00_hline_clip(px,            (i16)(px + 1), py,     c, &g_view_rect);
+        ovr00_hline_clip((i16)(px + 1), (i16)(px + 1), (i16)(py + 1), c, &g_view_rect);
 
-        c = ovr10_shade_tri((byte)e_bl, (byte)e_br, (byte)e_tl, (byte)fl, 1);
-        ovr00_hline_clip(px, px,     py + 1, c, &g_view_rect);
-        ovr00_hline_clip(px, px + 1, py + 2, c, &g_view_rect);
+        c = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)fl, 1);
+        ovr00_hline_clip(px, px,            (i16)(py + 1), c, &g_view_rect);
+        ovr00_hline_clip(px, (i16)(px + 1), (i16)(py + 2), c, &g_view_rect);
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_overview_units @ 3cb9:0e03 (thunk 18)
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_overview_units(void)
+void ovr13_draw_overview_units(void)
 {
-    word i;
-    int ux, uy;
-    int sx, sy;
-    int unit_type;
-    byte col;
-    byte far *u;
+    u16 i;
+    i16 ux, uy;
+    i16 sx, sy;
+    i16 unit_type;
+    u8 col;
+    u8 *u;
 
     if (g_unit_filter_mode != -1) {
         ovr13_draw_overview_units_filt();
@@ -389,24 +359,24 @@ void far ovr13_draw_overview_units(void)
 
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
-        ux = *(int far *)(u + 0x00);
-        uy = *(int far *)(u + 0x02) + 1;
-        unit_type = (int)u[0x0D];
+        ux = read_i16_le(u + 0x00);
+        uy = (i16)(read_i16_le(u + 0x02) + 1);
+        unit_type = (i16)u[0x0D];
 
         if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
              g_debug_flag != 0 ||
-             (g_map_flags[(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_view_2d_x && ux <= g_view_2d_x + 105 &&
             uy >= g_view_2d_y && uy <= g_view_2d_y + 47) {
-            sy = (uy - g_view_2d_y) * 3 + 7;
-            sx = (ux - g_view_2d_x) * 2 + 12;
+            sy = (i16)((uy - g_view_2d_y) * 3 + 7);
+            sx = (i16)((ux - g_view_2d_x) * 2 + 12);
             col = ovr13_get_pixel(sx, sy, &g_view_rect);
 
             if (u[0x18] != 0) {
                 col = 0xEF;
-            } else if ((*(word far *)(u + 0x14) & 1U) != 0) {
+            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1) != 0) {
+            } else if ((u[0x33] & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u[0x0D]].stats[0] != 0) {
@@ -416,65 +386,58 @@ void far ovr13_draw_overview_units(void)
                 }
             }
             ovr00_hline_clip(sx, sx, sy, col, &g_view_rect);
-            ovr00_hline_clip(sx + 1, sx + 1, sy, 0xEC, &g_view_rect);
+            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_view_rect);
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_unit_matches_filter @ 3cb9:1045 (thunk 06)
- * ------------------------------------------------------------------------- */
-byte far ovr13_unit_matches_filter(int unit_idx)
+u8 ovr13_unit_matches_filter(i16 unit_idx)
 {
-    byte far *u = UNIT_PTR(unit_idx);
+    u8 *u = UNIT_PTR(unit_idx);
 
     if (g_unit_filter_mode != -2) {
-        if (u[0x0F] < g_unit_lvl_min[(byte)g_unit_filter_mode] ||
-            u[0x0F] > g_unit_lvl_max[(byte)g_unit_filter_mode]) {
+        if (u[0x0F] < g_unit_lvl_min[(u8)g_unit_filter_mode] ||
+            u[0x0F] > g_unit_lvl_max[(u8)g_unit_filter_mode]) {
             return 0;
         }
     }
 
     if (g_unit_filter_reg == -1) {
-        return (byte)(g_unit_defs[u[0x0D]].stats[0] == 0);
+        return (u8)(g_unit_defs[u[0x0D]].stats[0] == 0);
     }
-    return (byte)((signed char)u[0x1A] == g_unit_filter_reg);
+    return (u8)((i8)u[0x1A] == g_unit_filter_reg);
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_overview_units_filt @ 3cb9:113d (thunk 08)
- * Note: same original uninitialized unit_type quirk as 0255; initialized here.
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_overview_units_filt(void)
+void ovr13_draw_overview_units_filt(void)
 {
-    word i;
-    int ux, uy;
-    int sx, sy;
-    int unit_type;
-    byte col;
-    byte far *u;
+    u16 i;
+    i16 ux, uy;
+    i16 sx, sy;
+    i16 unit_type;
+    u8 col;
+    u8 *u;
 
     for (i = 0; i < g_unit_count; i++) {
         u = UNIT_PTR(i);
-        ux = *(int far *)(u + 0x00);
-        uy = *(int far *)(u + 0x02) + 1;
-        unit_type = (int)u[0x0D];
+        ux = read_i16_le(u + 0x00);
+        uy = (i16)(read_i16_le(u + 0x02) + 1);
+        unit_type = (i16)u[0x0D];
 
         if ((u[0x18] != 0 || g_unit_defs[unit_type].stats[0] == 0 ||
              g_debug_flag != 0 ||
-             (g_map_flags[(uy - 1) * MAP_W + ux] & 8U) != 0) &&
-            ovr13_unit_matches_filter((int)i) != 0 &&
+             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+            ovr13_unit_matches_filter((i16)i) != 0 &&
             ux >= g_view_2d_x && ux <= g_view_2d_x + 105 &&
             uy >= g_view_2d_y && uy <= g_view_2d_y + 47) {
-            sy = (uy - g_view_2d_y) * 3 + 7;
-            sx = (ux - g_view_2d_x) * 2 + 12;
+            sy = (i16)((uy - g_view_2d_y) * 3 + 7);
+            sx = (i16)((ux - g_view_2d_x) * 2 + 12);
             col = ovr13_get_pixel(sx, sy, &g_view_rect);
 
             if (u[0x18] != 0) {
                 col = 0xEF;
-            } else if ((*(word far *)(u + 0x14) & 1U) != 0) {
+            } else if ((read_u16_le(u + 0x14) & 1U) != 0) {
                 col = 0xEB;
-            } else if ((u[0x33] & 1) != 0) {
+            } else if ((u[0x33] & 1U) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u[0x0D]].stats[0] != 0) {
@@ -484,21 +447,18 @@ void far ovr13_draw_overview_units_filt(void)
                 }
             }
             ovr00_hline_clip(sx, sx, sy, col, &g_view_rect);
-            ovr00_hline_clip(sx + 1, sx + 1, sy, 0xEC, &g_view_rect);
+            ovr00_hline_clip((i16)(sx + 1), (i16)(sx + 1), sy, 0xEC, &g_view_rect);
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_overview_castles @ 3cb9:135d (thunk 19)
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_overview_castles(void)
+void ovr13_draw_overview_castles(void)
 {
-    byte player_reg;
-    byte i;
-    int cx, cy;
-    int sx, sy;
-    byte far *reg;
+    u8 player_reg;
+    u8 i;
+    i16 cx, cy;
+    i16 sx, sy;
+    u8 *reg;
 
     if (g_bldg_filter_type != -1) {
         return;
@@ -508,50 +468,46 @@ void far ovr13_draw_overview_castles(void)
     for (i = 0; i < g_temp_alloc_count; i++) {
         reg = REG_PTR(i);
         if (reg[0x3D] != 0) {
-            cx = *(int far *)(reg + 0x39);
-            cy = *(int far *)(reg + 0x3B);
+            cx = read_i16_le(reg + 0x39);
+            cy = read_i16_le(reg + 0x3B);
             if ((reg[0x3F] == 0 || g_debug_flag != 0 ||
-                 (g_map_flags[cy * MAP_W + cx] & 8U) != 0) &&
+                 (g_map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= g_view_2d_x && cx <= g_view_2d_x + 105 &&
                 cy >= g_view_2d_y && cy <= g_view_2d_y + 47) {
-                sy = (cy - g_view_2d_y) * 3;
-                sx = (cx - g_view_2d_x) * 2;
+                sy = (i16)((cy - g_view_2d_y) * 3);
+                sx = (i16)((cx - g_view_2d_x) * 2);
                 if (player_reg == i) {
-                    ovr00_hline_clip(sx + 8,  sx + 15, sy + 9,  0x75, &g_view_rect);
-                    ovr00_hline_clip(sx + 8,  sx + 15, sy + 10, 0x75, &g_view_rect);
-                    ovr00_hline_clip(sx + 8,  sx + 15, sy + 11, 0x75, &g_view_rect);
+                    ovr00_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 9),  0x75, &g_view_rect);
+                    ovr00_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 10), 0x75, &g_view_rect);
+                    ovr00_hline_clip((i16)(sx + 8),  (i16)(sx + 15), (i16)(sy + 11), 0x75, &g_view_rect);
                 } else {
-                    ovr00_hline_clip(sx + 10, sx + 13, sy + 9,  0x75, &g_view_rect);
-                    ovr00_hline_clip(sx + 10, sx + 13, sy + 10, 0x75, &g_view_rect);
-                    ovr00_hline_clip(sx + 10, sx + 13, sy + 11, 0x75, &g_view_rect);
+                    ovr00_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 9),  0x75, &g_view_rect);
+                    ovr00_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 10), 0x75, &g_view_rect);
+                    ovr00_hline_clip((i16)(sx + 10), (i16)(sx + 13), (i16)(sy + 11), 0x75, &g_view_rect);
                 }
             }
         }
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_overview_map @ 3cb9:1558 (thunk 00)
- * Renders the full 2D overview map in the main viewport (105x48 tiles).
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_overview_map(void)
+void ovr13_draw_overview_map(void)
 {
-    word dst_seg;
-    word saved_seg;
-    int row, col;
-    int px, py;
-    signed char far *elev_bot;
-    signed char far *elev_top;
-    word far *fl_cur;
-    word far *fl_above;
-    int e_bl, e_br, e_tl, e_tr;
-    word f_cur, f_above;
-    byte c1, c2;
-    int bx, by;
+    u8 *dst_fb;
+    u8 *saved_fb;
+    i16 row, col;
+    i16 px, py;
+    i8 *elev_bot;
+    i8 *elev_top;
+    u16 *fl_cur;
+    u16 *fl_above;
+    i16 e_bl, e_br, e_tl, e_tr;
+    u16 f_cur, f_above;
+    u8 c1, c2;
+    i16 bx, by;
     char coord_buf[80];
 
-    g_view_2d_x = g_map_seed_y - 53;
-    g_view_2d_y = g_map_seed_x - 24;
+    g_view_2d_x = (i16)(g_map_seed_y - 53);
+    g_view_2d_y = (i16)(g_map_seed_x - 24);
     if (g_view_2d_x < 0) {
         g_view_2d_x = 0;
     }
@@ -565,14 +521,14 @@ void far ovr13_draw_overview_map(void)
         g_view_2d_y = 11;
     }
 
-    dst_seg = g_view_rect.seg;
+    dst_fb = g_view_rect.fb;
     py = 7;
     for (row = 0; row < 48; row++) {
-        int my = g_view_2d_y + row;
+        i16 my = (i16)(g_view_2d_y + row);
         px = 12;
-        elev_top = g_map_elev + my * MAP_W + g_view_2d_x;
+        elev_top = g_map_elev + (i32)my * MAP_W + g_view_2d_x;
         elev_bot = elev_top + MAP_W;
-        fl_cur   = g_map_flags + my * MAP_W + g_view_2d_x;
+        fl_cur   = g_map_flags + (i32)my * MAP_W + g_view_2d_x;
         fl_above = (my > 0) ? (fl_cur - MAP_W) : fl_cur;
 
         e_br = *elev_bot++;
@@ -587,57 +543,54 @@ void far ovr13_draw_overview_map(void)
             f_above = *fl_above++;
 
             if ((f_cur & 4U) != 0) {
-                c2 = ovr10_shade_tri((byte)e_bl, (byte)e_br, (byte)e_tr, (byte)f_cur, 2);
-                c1 = ovr10_shade_tri((byte)e_tl, (byte)e_tr, (byte)e_bl, (byte)f_cur, 1);
-                ovr00_fn_0652(px, (byte)py, c1, c2, dst_seg);
+                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tr, (u8)f_cur, 2);
+                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_bl, (u8)f_cur, 1);
+                ovr00_fn_0652(px, (u8)py, c1, c2, dst_fb);
             } else {
-                c2 = ovr10_shade_tri((byte)e_bl, (byte)e_br, (byte)e_tl, (byte)f_cur, 1);
-                c1 = ovr10_shade_tri((byte)e_tl, (byte)e_tr, (byte)e_br, (byte)f_cur, 2);
-                ovr00_fn_0687(px, (byte)py, c1, c2, dst_seg);
+                c2 = ovr10_shade_tri((u8)e_bl, (u8)e_br, (u8)e_tl, (u8)f_cur, 1);
+                c1 = ovr10_shade_tri((u8)e_tl, (u8)e_tr, (u8)e_br, (u8)f_cur, 2);
+                ovr00_fn_0687(px, (u8)py, c1, c2, dst_fb);
             }
 
             if (((f_cur | f_above) & 0xC000U) != 0) {
-                ovr13_draw_2d_wall(px, py, (byte)(f_above >> 14), (byte)(f_cur >> 14), dst_seg);
+                ovr13_draw_2d_wall(px, py, (u8)(f_above >> 14), (u8)(f_cur >> 14), dst_fb);
             }
-            px += 2;
+            px = (i16)(px + 2);
         }
         ovr13_draw_overview_tile(105, row);
-        py += 3;
+        py = (i16)(py + 3);
     }
 
     ovr13_draw_overview_castles();
     ovr13_draw_overview_bldgs();
 
-    bx = (g_map_seed_y - g_view_2d_x) * 2 + 7;
-    by = (g_map_seed_x - g_view_2d_y) * 3 + 8;
-    ovr00_hline_clip(bx, bx + 9, by,     0xE0, &g_view_rect);
-    ovr00_hline_clip(bx, bx + 9, by + 4, 0xE0, &g_view_rect);
-    ovr07_fill_rect(bx,     by, bx,     by + 4, 0xE0, &g_view_rect);
-    ovr07_fill_rect(bx + 9, by, bx + 9, by + 4, 0xE0, &g_view_rect);
+    bx = (i16)((g_map_seed_y - g_view_2d_x) * 2 + 7);
+    by = (i16)((g_map_seed_x - g_view_2d_y) * 3 + 8);
+    ovr00_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_view_rect);
+    ovr00_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_view_rect);
+    ovr07_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_view_rect);
+    ovr07_fill_rect((i16)(bx + 9), by, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_view_rect);
 
     ovr13_draw_overview_units();
 
-    saved_seg = g_vga_seg;
-    g_vga_seg = g_view_rect.seg;
-    g_text_x  = 0x00B6;
-    g_text_y  = 10;
+    saved_fb = g_vga_fb;
+    g_vga_fb = g_view_rect.fb;
+    g_text_x = 0x00B6;
+    g_text_y = 10;
     if (g_suppress_msgs == 0) {
         ovr02_draw_line(
             ovr17_vsprintf_ret(coord_buf, "(%d, %d)",
-                               ovr24_tile_to_map_x(g_map_seed_y),
-                               g_map_seed_x),
+                               (int)ovr24_tile_to_map_x(g_map_seed_y),
+                               (int)g_map_seed_x),
             g_font_2, 0x13F, 0xE0);
     }
-    g_vga_seg = saved_seg;
+    g_vga_fb = saved_fb;
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_click_overview @ 3cb9:1945 (thunk 02)
- * ------------------------------------------------------------------------- */
-void far ovr13_click_overview(int x, int y, int btn)
+void ovr13_click_overview(i16 x, i16 y, i16 btn)
 {
-    int nx = (g_view_2d_x + x + 2) & ~3;
-    int ny = (y - 2) / 3 + g_view_2d_y;
+    i16 nx = (i16)((g_view_2d_x + x + 2) & ~3);
+    i16 ny = (i16)((y - 2) / 3 + g_view_2d_y);
 
     if (ny < 0) {
         ny = 0;
@@ -653,7 +606,8 @@ void far ovr13_click_overview(int x, int y, int btn)
     }
 
     if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
-        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, VGA_SEG);
+        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+        plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
         ovr14_main_menu();
         g_world_flag_9096 = 0;
         g_map_seed_x = ny;
@@ -662,13 +616,10 @@ void far ovr13_click_overview(int x, int y, int btn)
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_click_minimap @ 3cb9:1a01 (thunk 03)
- * ------------------------------------------------------------------------- */
-void far ovr13_click_minimap(int x, int y, int btn)
+void ovr13_click_minimap(i16 x, i16 y, i16 btn)
 {
-    int nx = (g_mini_2d_x + x + 2) & ~3;
-    int ny = (y - 2) / 3 + g_mini_2d_y;
+    i16 nx = (i16)((g_mini_2d_x + x + 2) & ~3);
+    i16 ny = (i16)((y - 2) / 3 + g_mini_2d_y);
 
     if (ny < 0) {
         ny = 0;
@@ -684,7 +635,8 @@ void far ovr13_click_minimap(int x, int y, int btn)
     }
 
     if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
-        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, VGA_SEG);
+        ovr06_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+        plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
         ovr14_main_menu();
         g_world_flag_9096 = 0;
         g_map_seed_x = ny;
@@ -693,14 +645,11 @@ void far ovr13_click_minimap(int x, int y, int btn)
     }
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_refresh_minimap_2d @ 3cb9:1abd (thunk 04)
- * ------------------------------------------------------------------------- */
-void far ovr13_refresh_minimap_2d(void)
+void ovr13_refresh_minimap_2d(void)
 {
-    byte cursor_free = (byte)(g_cursor_busy == 0);
+    u8 cursor_free = (u8)(g_cursor_busy == 0);
 
-    g_mini_rect.seg = g_combat_msg_seg;
+    g_mini_rect.fb = g_combat_msg_fb;
     if (cursor_free) {
         ovr08_hide_cursor(&g_mini_rect);
     }
@@ -712,45 +661,41 @@ void far ovr13_refresh_minimap_2d(void)
     if (cursor_free) {
         ovr08_flush_cursor();
     }
-    g_mini_rect.seg = VGA_SEG;
+    g_mini_rect.fb = g_screen_fb;
 }
 
-/* -------------------------------------------------------------------------
- * ovr13_draw_overview_bldgs @ 3cb9:1b3b (thunk 07)
- * Highlights player buildings matching the active building/region filter.
- * ------------------------------------------------------------------------- */
-void far ovr13_draw_overview_bldgs(void)
+void ovr13_draw_overview_bldgs(void)
 {
-    word i;
-    byte reg_idx;
-    byte bldg_id;
-    int bx, by;
-    int sx, sy, w;
-    byte far *td;
+    u16 i;
+    u8 reg_idx;
+    u8 bldg_id;
+    i16 bx, by;
+    i16 sx, sy, w;
+    u8 *td;
 
     if (g_bldg_filter_type == -1) {
         return;
     }
 
     for (i = 0xF8; i < g_tile_def_count; i++) {
-        td = g_tile_defs + i * 9;
+        td = g_tile_defs + (u32)i * 9U;
         reg_idx = td[2];
         if (reg_idx != 0xFF &&
             REG_PTR(reg_idx)[0x3F] == 0 &&
-            ((signed char)reg_idx == g_bldg_filter_reg || g_bldg_filter_reg == -1)) {
-            bx = *(int far *)(td + 4);
-            by = *(int far *)(td + 6);
+            ((i8)reg_idx == g_bldg_filter_reg || g_bldg_filter_reg == -1)) {
+            bx = read_i16_le(td + 4);
+            by = read_i16_le(td + 6);
             bldg_id = td[0];
             if (((g_bldg_filter_type == -2 && td[1] < 8) ||
-                 (signed char)g_bldg_defs[bldg_id].props[23] == g_bldg_filter_type) &&
+                 (i8)g_bldg_defs[bldg_id].props[23] == g_bldg_filter_type) &&
                 bx >= g_view_2d_x && bx <= g_view_2d_x + 105 &&
                 by >= g_view_2d_y && by <= g_view_2d_y + 47) {
-                sy = (by - g_view_2d_y) * 3;
-                sx = (bx - g_view_2d_x) * 2 + 12;
-                w  = (int)g_bldg_defs[bldg_id].tile_class * 2 - 1;
-                ovr00_hline_clip(sx, sx + w, sy + 9,  0x75, &g_view_rect);
-                ovr00_hline_clip(sx, sx + w, sy + 10, 0x75, &g_view_rect);
-                ovr00_hline_clip(sx, sx + w, sy + 11, 0x75, &g_view_rect);
+                sy = (i16)((by - g_view_2d_y) * 3);
+                sx = (i16)((bx - g_view_2d_x) * 2 + 12);
+                w  = (i16)((i16)g_bldg_defs[bldg_id].tile_class * 2 - 1);
+                ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 9),  0x75, &g_view_rect);
+                ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 10), 0x75, &g_view_rect);
+                ovr00_hline_clip(sx, (i16)(sx + w), (i16)(sy + 11), 0x75, &g_view_rect);
             }
         }
     }

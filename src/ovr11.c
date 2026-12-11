@@ -1,111 +1,130 @@
 /*
- * OVR_11: DIGPAK / MIDPAK sound effect & MIDI music driver manager
- * Original STRONG.EXE overlay 11 (seg[40], 2,859 bytes, 13 functions).
+ * OVR_11: Portable audio & music manager backed by plat_audio.h
  */
-#include <ctype.h>
-#include <dos.h>
-#include <mem.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include "plat_audio.h"
+#include "plat_input.h"
 #include "strong.h"
 #include "globals.h"
 
-/* 0x0000: Poll looping music & ambient sound effects */
-void far ovr11_poll_sound(void)
+static bool s_audio_inited = false;
+
+static void ensure_audio_init(void)
 {
-    byte snd_id;
+    PlatAudioConfig cfg;
+
+    if (s_audio_inited) {
+        return;
+    }
+    cfg.enable_dig  = (g_cfg_dig_char != '3' && g_cfg_dig_char != 'B' && g_cfg_dig_char != 'b');
+    cfg.enable_midi = (g_cfg_midi_char != '1' && g_cfg_midi_char != '3' && g_cfg_midi_char != '4');
+    (void)plat_audio_init(&cfg);
+    s_audio_inited = true;
+}
+
+/* Poll looping music & ambient sound effects */
+void ovr11_poll_sound(void)
+{
+    u8 snd_id;
 
     if (g_suppress_msgs != 0) {
         if (!ovr11_any_playing()) {
             g_suppress_msgs = 0;
-            ovr11_play_music(0x2e, 0);
+            ovr11_play_music(0x2E, 0);
             g_suppress_msgs = 1;
         }
         return;
     }
 
     if (g_sound_active != 0 && g_midi_loop_track != -1 && !ovr11_any_playing()) {
-        ovr11_play_music((byte)g_midi_loop_track, 0);
+        ovr11_play_music((u8)g_midi_loop_track, 0);
     }
 
-    if (g_dig_active != 0 && g_dig_loop_track != -1 && !ovr00_dig_status()) {
-        snd_id = (byte)g_dig_loop_track;
+    if (g_dig_active != 0 && g_dig_loop_track != -1 && !plat_audio_dig_playing()) {
+        snd_id = (u8)g_dig_loop_track;
 
         if (snd_id == 0x80) {
-            snd_id = (byte)(0x80 + ovr17_rand_range(3));
+            snd_id = (u8)(0x80 + ovr17_rand_range(3));
         } else if (snd_id == 0x83) {
-            snd_id = (byte)(0x83 + ovr17_rand_range(3));
+            snd_id = (u8)(0x83 + ovr17_rand_range(3));
         } else if (snd_id == 0x76) {
-            if (ovr14_elapsed_ticks(g_ambient_tick) < (dword)g_ambient_delay) {
+            if (ovr14_elapsed_ticks(g_ambient_tick) < (u32)g_ambient_delay) {
                 return;
             }
-            snd_id = (byte)(0x76 + ovr17_rand_range(4));
-            if (((long)rand() * 2L) / 32768L == 0L) {
+            snd_id = (u8)(0x76 + ovr17_rand_range(4));
+            if (rand() <= (RAND_MAX / 2)) {
                 g_ambient_delay = 0;
             } else {
-                g_ambient_delay = (word)(0x80 + ovr17_rand_range(0x48));
+                g_ambient_delay = (u16)(0x80 + ovr17_rand_range(0x48));
             }
-            g_ambient_tick = *g_bios_ticks;
+            g_ambient_tick = plat_ticks();
         } else if (snd_id == 0x70) {
-            snd_id = (byte)(0x70 + ovr17_rand_range(3));
+            snd_id = (u8)(0x70 + ovr17_rand_range(3));
         } else if (snd_id == 0x86) {
-            snd_id = (byte)(0x86 + ovr17_rand_range(3));
-        } else if (snd_id == 0x7a) {
-            snd_id = (byte)(0x7a + ovr17_rand_range(3));
-        } else if (snd_id == 0x7d) {
-            snd_id = (byte)(0x7d + ovr17_rand_range(3));
-        } else if (snd_id == 0x6a) {
-            snd_id = (byte)(0x6a + ovr17_rand_range(3));
+            snd_id = (u8)(0x86 + ovr17_rand_range(3));
+        } else if (snd_id == 0x7A) {
+            snd_id = (u8)(0x7A + ovr17_rand_range(3));
+        } else if (snd_id == 0x7D) {
+            snd_id = (u8)(0x7D + ovr17_rand_range(3));
+        } else if (snd_id == 0x6A) {
+            snd_id = (u8)(0x6A + ovr17_rand_range(3));
         } else if (snd_id == 0x64) {
-            snd_id = (byte)(0x64 + ovr17_rand_range(3));
+            snd_id = (u8)(0x64 + ovr17_rand_range(3));
         } else if (snd_id == 0x67) {
-            snd_id = (byte)(0x67 + ovr17_rand_range(3));
-        } else if (snd_id == 0x5e) {
-            snd_id = (byte)(0x5e + ovr17_rand_range(3));
+            snd_id = (u8)(0x67 + ovr17_rand_range(3));
+        } else if (snd_id == 0x5E) {
+            snd_id = (u8)(0x5E + ovr17_rand_range(3));
         } else if (snd_id == 0x61) {
-            snd_id = (byte)(0x5e + ovr17_rand_range(6));
+            snd_id = (u8)(0x5E + ovr17_rand_range(6));
         } else if (snd_id == 0x73) {
-            snd_id = (byte)(0x73 + ovr17_rand_range(6));
-        } else if (snd_id == 0x6f) {
-            snd_id = (byte)(0x6d + ovr17_rand_range(3));
+            snd_id = (u8)(0x73 + ovr17_rand_range(6));
+        } else if (snd_id == 0x6F) {
+            snd_id = (u8)(0x6D + ovr17_rand_range(3));
         }
 
         ovr11_play_music(snd_id, 4);
     }
 }
 
-/* 0x026f: Free idle (or forced-stopped) DIGPAK & MIDPAK playback buffers */
-byte far ovr11_purge_sound(char force)
+/* Stop active audio playback (when forced or idle) */
+u8 ovr11_purge_sound(char force)
 {
-    byte freed = 0;
+    u8 freed = 0;
 
-    if (g_dig_active != 0 && g_snd_buf_1 != NULL &&
-        (force != 0 || !ovr00_dig_status()) && g_dig_busy_lock == 0) {
-        if (ovr00_dig_status()) {
-            ovr00_dig_stop();
+    if (g_dig_active != 0 && (force != 0 || !plat_audio_dig_playing()) && g_dig_busy_lock == 0) {
+        if (plat_audio_dig_playing()) {
+            plat_audio_stop_dig();
+            freed = 1;
         }
-        ovr17_free(g_snd_buf_1);
-        g_snd_buf_1 = NULL;
-        freed = 1;
+        if (g_snd_buf_1 != NULL) {
+            ovr17_free(g_snd_buf_1);
+            g_snd_buf_1 = NULL;
+            freed = 1;
+        }
     }
 
-    if (g_sound_active != 0 && g_snd_buf_2 != NULL && g_midi_busy_lock == 0) {
-        if (force == 0 && ovr00_midi_status() == 1) {
+    if (g_sound_active != 0 && g_midi_busy_lock == 0) {
+        if (force == 0 && plat_audio_midi_playing()) {
             return freed;
         }
-        if (ovr00_midi_status() == 1) {
-            ovr00_sound_shutdown();
+        if (plat_audio_midi_playing()) {
+            plat_audio_stop_midi();
+            freed = 1;
         }
-        ovr17_free(g_snd_buf_2);
-        g_snd_buf_2 = NULL;
-        freed = 1;
+        if (g_snd_buf_2 != NULL) {
+            ovr17_free(g_snd_buf_2);
+            g_snd_buf_2 = NULL;
+            freed = 1;
+        }
     }
 
     return freed;
 }
 
-/* 0x032e: Stop all playing audio and clear ambient loop */
-void far ovr11_stop_all(void)
+/* Stop all playing audio and clear ambient loop */
+void ovr11_stop_all(void)
 {
     if (g_suppress_msgs == 0) {
         ovr11_purge_sound(1);
@@ -113,34 +132,35 @@ void far ovr11_stop_all(void)
     }
 }
 
-/* 0x034e: Return 1 if either DIGPAK or MIDPAK is currently playing */
-int far ovr11_any_playing(void)
+/* Return 1 if either digital PCM or MIDI sequence is currently playing */
+i16 ovr11_any_playing(void)
 {
-    if (g_dig_active != 0 && ovr00_dig_status() != 0) {
+    if (g_dig_active != 0 && plat_audio_dig_playing()) {
         return 1;
     }
-    if (g_sound_active != 0 && ovr00_midi_status() == 1) {
-        return 1;
-    }
-    return 0;
-}
-
-/* 0x037e: Return 1 if MIDPAK is currently playing a sequence */
-byte far ovr11_sound_playing(void)
-{
-    if (g_sound_active != 0 && ovr00_midi_status() == 1) {
+    if (g_sound_active != 0 && plat_audio_midi_playing()) {
         return 1;
     }
     return 0;
 }
 
-/* 0x039a: Play a .VOC sound effect (or dispatch .XMI) with stereo pan */
-void far ovr11_play_sound_pan(byte snd_id, int mode, word pan)
+/* Return 1 if MIDI sequence is currently playing */
+u8 ovr11_sound_playing(void)
 {
-    SoundHdr far *hdr;
-    dword len;
+    if (g_sound_active != 0 && plat_audio_midi_playing()) {
+        return 1;
+    }
+    return 0;
+}
 
-    if (g_suppress_msgs != 0 || snd_id == 0xff) {
+/* Play a .VOC digital PCM sound effect (or dispatch .XMI) with stereo pan */
+void ovr11_play_sound_pan(u8 snd_id, i16 mode, u16 pan)
+{
+    const u8 *blob;
+    SoundHdr hdr;
+    u32 len;
+
+    if (g_suppress_msgs != 0 || snd_id == 0xFF) {
         return;
     }
 
@@ -156,221 +176,100 @@ void far ovr11_play_sound_pan(byte snd_id, int mode, word pan)
     if (g_snd_flag_1 == 0 || g_dig_active == 0) {
         return;
     }
-    if (g_last_dig_id != snd_id && mode == 1 && ovr00_dig_status() != 0) {
-        return;
-    }
-    if ((g_cfg_dig_char == '1' || g_cfg_dig_char == '4' || g_cfg_dig_char == '9') &&
-        (mode == 3 || mode == 4)) {
+    if (g_last_dig_id != snd_id && mode == 1 && plat_audio_dig_playing()) {
         return;
     }
 
-    while (mode == 2 && ovr00_dig_status() != 0) {
+    while (mode == 2 && plat_audio_dig_playing()) {
         /* wait for previous sound to finish */
     }
-    if (ovr00_dig_status() != 0) {
-        ovr00_dig_stop();
+    if (plat_audio_dig_playing()) {
+        plat_audio_stop_dig();
     }
 
-    g_dig_busy_lock  = 1;
-    g_allow_oom_null = 1;
-    if (g_snd_buf_1 != NULL) {
-        ovr17_free(g_snd_buf_1);
-    }
-    g_snd_buf_1 = NULL;
-    g_snd_buf_1 = ovr17_load_res_copy((DatEntry far *)g_snd_entries[snd_id]);
-    g_allow_oom_null = 0;
-
-    if (g_snd_buf_1 == NULL) {
-        g_dig_busy_lock = 0;
+    blob = (const u8 *)ovr17_load_res((DatEntry *)g_snd_entries[snd_id]);
+    if (blob == NULL) {
         return;
     }
 
-    hdr = (SoundHdr far *)g_snd_buf_1;
-    if (g_cfg_dig_char == '1' || g_cfg_dig_char == '4' || g_cfg_dig_char == '9') {
-        len = (dword)hdr->sndlen;
-        if (len > 30000UL) {
-            len = 30000UL;
-        }
-    } else {
-        len = (dword)hdr->sndlen;
-    }
+    memcpy(&hdr, blob, sizeof(SoundHdr));
+    len = (u32)hdr.sndlen;
 
-    g_snd_buf_1 = ovr17_realloc(g_snd_buf_1, len + (dword)sizeof(SoundHdr));
-    g_dig_busy_lock = 0;
-
-    hdr = (SoundHdr far *)g_snd_buf_1;
-    hdr->sound     = (byte far *)g_snd_buf_1 + sizeof(SoundHdr);
-    hdr->isplaying = &g_dig_playing;
-    hdr->sndlen    = (word)len;
-
-    ovr00_dig_post_audio((byte far *)g_snd_buf_1 + 1);
-    ovr00_dig_play((byte far *)g_snd_buf_1 + 1);
-
-    if (pan >= 0x3d && pan <= 0x3f) {
-        pan = 0x3c;
+    if (pan >= 0x3D && pan <= 0x3F) {
+        pan = 0x3C;
     } else if (pan >= 0x40 && pan <= 0x42) {
         pan = 0x43;
     }
-    ovr00_dig_set_pan(pan);
+    if (pan > 0x7FU) {
+        pan = 0x7FU;
+    }
+
+    plat_audio_play_pcm(blob + sizeof(SoundHdr), len, hdr.frequency, (u8)pan);
+    plat_audio_set_pan((u8)pan);
 
     if (mode == 3) {
-        g_dig_loop_track = (signed char)snd_id;
+        g_dig_loop_track = (i8)snd_id;
     }
     g_last_dig_id = snd_id;
 }
 
-/* 0x0633: Play sound/music centered (pan = 0x40) */
-void far ovr11_play_music(byte track, int loop_flag)
+/* Play sound/music centered (pan = 0x40) */
+void ovr11_play_music(u8 track, i16 loop_flag)
 {
     ovr11_play_sound_pan(track, loop_flag, 0x40);
 }
 
-/* 0x0648: Play a .XMI MIDI sequence via MIDPAK */
-void far ovr11_play_midi(byte snd_id, int mode)
+/* Play a .XMI MIDI sequence via plat_audio */
+void ovr11_play_midi(u8 snd_id, i16 mode)
 {
-    SoundHdr far *hdr;
+    const u8 *blob;
+    SoundHdr hdr;
 
     if (g_sound_active == 0 || g_snd_flag_2 == 0) {
         return;
     }
-    if (g_last_midi_id != snd_id && mode == 1 && ovr00_midi_status() == 1) {
+    if (g_last_midi_id != snd_id && mode == 1 && plat_audio_midi_playing()) {
         return;
     }
 
-    while (mode == 2 && ovr00_midi_status() == 1) {
+    while (mode == 2 && plat_audio_midi_playing()) {
         /* wait for previous sequence */
     }
-    ovr00_sound_shutdown();
+    plat_audio_stop_midi();
 
-    g_allow_oom_null = 1;
-    g_midi_busy_lock = 1;
-    if (g_snd_buf_2 != NULL) {
-        ovr17_free(g_snd_buf_2);
-    }
-    g_snd_buf_2 = NULL;
-    g_snd_buf_2 = ovr17_load_res_copy((DatEntry far *)g_snd_entries[snd_id]);
-    g_allow_oom_null = 0;
-
-    if (g_snd_buf_2 == NULL) {
-        g_midi_busy_lock = 0;
+    blob = (const u8 *)ovr17_load_res((DatEntry *)g_snd_entries[snd_id]);
+    if (blob == NULL) {
         return;
     }
 
-    g_midi_busy_lock = 0;
-    hdr = (SoundHdr far *)g_snd_buf_2;
-    if (ovr00_midi_register_xmi((byte far *)g_snd_buf_2 + sizeof(SoundHdr), hdr->sndlen, 0) == 0) {
-        printf("Midi error\r");
-    } else {
-        ovr00_midi_set_vol(100, 0);
-        ovr00_midi_play_seq(0);
-    }
+    memcpy(&hdr, blob, sizeof(SoundHdr));
+    plat_audio_play_xmi(blob + sizeof(SoundHdr), (u32)hdr.sndlen, 100);
     g_last_midi_id = snd_id;
 }
 
-/* 0x0761: Shift a padded sound driver image up to a 16-byte paragraph boundary */
-void far * far ovr11_align_copy(void far *ptr, dword size)
+/* Initialize digital audio via plat_audio */
+void ovr11_init_digpak(void)
 {
-    void far *dst;
-
-    if ((FP_OFF(ptr) & 0x0f) == 0) {
-        return ovr03_align_seg(ptr);
-    }
-    dst = MK_FP(FP_SEG(ptr) + 1, FP_OFF(ptr) & 0xfff0U);
-    memmove(dst, ptr, (word)size - 15U);
-    return ovr03_align_seg(dst);
+    ensure_audio_init();
+    g_dig_active = plat_audio_has_dig() ? 1 : 0;
 }
 
-/* 0x07c2: Patch DIGPAK driver IRQ override byte at +0x108 from config hex char */
-void far ovr11_patch_irq(byte far *drv, char irq_hex)
+/* Initialize MIDI audio via plat_audio */
+void ovr11_init_midpak(void)
 {
-    if (irq_hex != '0' && (signed char)drv[0x108] != -1) {
-        if (isdigit(irq_hex)) {
-            drv[0x108] = (byte)(irq_hex - '0');
-        } else {
-            drv[0x108] = (byte)(irq_hex - 0x37);
-        }
-        drv[0x109] = 0;
-    }
+    ensure_audio_init();
+    g_sound_active = plat_audio_has_midi() ? 1 : 0;
 }
 
-/* 0x081e: Load and initialize the configured DIGPAK digital audio driver */
-void far ovr11_init_digpak(void)
+/* Map viewport X coordinate (0..210) to stereo pan (0x7f..0x00) */
+i16 ovr11_screen_x_to_pan(i16 *screen_x)
 {
-    int idx = 0;
-    DatEntry far *drv_ent;
-
-    if (ovr00_dig_installed() != 0) {
-        g_dig_active = 1;
-        return;
+    i32 p = ((i32)(*screen_x) * 127L) / 210L;
+    if (p < 0) {
+        p = 0;
     }
-
-    if (g_cfg_dig_char >= '1' && g_cfg_dig_char <= '9') {
-        idx = g_cfg_dig_char - '1';
-    } else if (g_cfg_dig_char >= 'A' && g_cfg_dig_char <= 'F') {
-        idx = g_cfg_dig_char - 0x38;
+    if (p > 127L) {
+        p = 127L;
     }
-
-    drv_ent = g_dig_drv_entries[idx];
-    if (drv_ent != NULL) {
-        g_dig_drv_raw = ovr17_load_res(drv_ent);
-        g_buf2 = ovr11_align_copy(g_dig_drv_raw, drv_ent->size);
-        ovr11_patch_irq((byte far *)g_buf2, g_cfg_irq_char);
-        ovr20_detach_entry(drv_ent);
-        if (snd_drv_init(FP_SEG(g_buf2)) == 0) {
-            g_buf2 = NULL;
-            fatal_error(0x81);
-        } else {
-            g_dig_active = 1;
-        }
-    }
-}
-
-/* 0x0956: Load and initialize CMIDPAK + configured .ADV MIDI driver + MIDPAK.AD */
-void far ovr11_init_midpak(void)
-{
-    int idx = 0;
-    DatEntry far *adv_ent;
-
-    if (ovr00_midi_installed() != 0) {
-        g_sound_active = 1;
-        return;
-    }
-
-    if (g_cfg_midi_char >= '1' && g_cfg_midi_char <= '9') {
-        idx = g_cfg_midi_char - '1';
-    } else if (g_cfg_midi_char >= 'A' && g_cfg_midi_char <= 'F') {
-        idx = g_cfg_midi_char - 0x38;
-    }
-
-    adv_ent = g_midi_drv_entries[idx];
-    if (adv_ent != NULL) {
-        g_cmidpak_raw = ovr17_load_res(g_drv_cmidpak);
-        g_buf1 = ovr11_align_copy(g_cmidpak_raw, g_drv_cmidpak->size);
-        ovr20_detach_entry(g_drv_cmidpak);
-
-        g_midi_adv_raw = ovr17_load_res(adv_ent);
-        g_midi_adv_aligned = ovr11_align_copy(g_midi_adv_raw, adv_ent->size);
-        ovr20_detach_entry(adv_ent);
-
-        g_midpak_ad_buf = ovr17_load_res(g_drv_midpak_ad);
-        ovr20_detach_entry(g_drv_midpak_ad);
-
-        if (snd_drv_init(FP_SEG(g_buf1)) == 0) {
-            g_buf1 = NULL;
-            fatal_error(0x82);
-        } else {
-            ovr00_midi_init_drv(g_midi_adv_aligned, g_midpak_ad_buf);
-            g_sound_active = 1;
-        }
-    }
-}
-
-/* 0x0afd: Map viewport X coordinate (0..210) to stereo pan (0x7f..0x00) */
-int far ovr11_screen_x_to_pan(int far *screen_x)
-{
-    word p = (word)(((long)(*screen_x) * 127L) / 210L);
-    if (p > 127U) {
-        p = 127U;
-    }
-    return 127 - (int)p;
+    return (i16)(127 - (i16)p);
 }

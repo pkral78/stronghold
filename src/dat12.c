@@ -150,7 +150,7 @@ static AnimSpec s_unit_anims[139] = {
     { 0x03, { 0x20, 0, 0x1b, 0, 0x3a, 0, 0x2e, 0, 0x17, 0x1b, 7, 0, 0x12, 0, 0, 0, 0, 0, 0x12, 0, 0xf4, 0xff, 5, 0, 2, 0xff }, 4, { 0, 0xff } }
 };
 
-byte far g_bldg_hdr[270] = {
+u8 g_bldg_hdr[270] = {
     9, 0x2a, 0, 0, 0, 0x36, 0, 0x13, 0, 0x16, 0x1b, 0, 0, 7, 0, 0x0f,
     0, 0x0f, 0, 0, 0, 0, 0, 5, 0, 0xff, 4, 5, 2, 0xff, 0x0a, 4,
     0, 0, 0, 0x22, 0, 0x13, 0, 0, 0x1b, 0x0f, 0, 7, 0, 0, 0, 0,
@@ -170,7 +170,7 @@ byte far g_bldg_hdr[270] = {
     0, 0x0d, 0, 0, 0, 0, 0, 0, 0, 0xff, 0, 1, 2, 0xff
 };
 
-BldgDef far g_bldg_defs[248] = {
+BldgDef g_bldg_defs[248] = {
     { "undeveloped land", NULL, NULL, 0x00, 0x01, { 0, 0, 0, 0, 1, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x64, 0, 0, 0xff, 1 } }, /* 0 */
     { "plot", "%s: creates food and income.", NULL, 0x01, 0x01, { 1, 0, 0x10, 0xff, 1, 0x80, 8, 1, 0, 0x0a, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0x0a, 1, 0x86, 3, 1 } }, /* 1 */
     { "farm", "%s: creates food and income.", NULL, 0x01, 0x01, { 1, 0, 0x10, 0xff, 2, 0x80, 8, 5, 0, 0xf4, 1, 0, 0x0f, 0, 0, 0, 1, 1, 0, 0, 0x14, 2, 0x86, 3, 1 } }, /* 2 */
@@ -421,7 +421,7 @@ BldgDef far g_bldg_defs[248] = {
     { "ruin", NULL, "Remove", 0x00, 0x01, { 1, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x64, 0, 0, 0xff, 1 } } /* 247 */
 };
 
-UnitDef far g_unit_defs[42] = {
+UnitDef g_unit_defs[42] = {
     { /*  0: fighter */
         { 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 4, 0, 0, 0, 0, 0, 0 },
         "fighter", &s_unit_anims[0],
@@ -676,6 +676,8 @@ UnitDef far g_unit_defs[42] = {
     }
 };
 
-byte far      g_bldg_anim_flags[248][3];
-void far * far g_bldg_sprites_b[248][3];
-void far * far g_bldg_sprites_a[248][3];
+UnitRuntime g_unit_rt[42];
+
+u8    g_bldg_anim_flags[248][3];
+void *g_bldg_sprites_b[248][3];
+void *g_bldg_sprites_a[248][3];
