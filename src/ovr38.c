@@ -1,25 +1,21 @@
 /*
  * OVR_38: Great Achievements / High Score board (`high.txt`).
- * Original overlay 38 (seg 0x656a, 1,423 bytes, 6 functions).
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
-#include <ctype.h>
-#include <io.h>
+#include "plat_fs.h"
 #include "strong.h"
 #include "globals.h"
 
-/* ------------------------------------------------------------------ *
- * 0000: ovr38_load_highscores  (thunk 02)                            *
- * Loads up to 6 achievement records from `<g_sav_dir>high.txt`.      *
- * ------------------------------------------------------------------ */
-void far ovr38_load_highscores(char far * far *list)
+/* Loads up to 6 achievement records from `<g_sav_dir>high.txt`. */
+void ovr38_load_highscores(char **list)
 {
     char path[80];
     int fd;
-    int i;
+    i16 i;
 
-    fd = ovr17_dos_open(ovr17_vsprintf_ret(path, "%shigh.txt", g_sav_dir));
+    fd = plat_fs_open_read(ovr17_vsprintf_ret(path, "%shigh.txt", g_sav_dir));
     if (fd < 0) {
         for (i = 0; i < 6; i++) {
             list[i] = NULL;
@@ -28,38 +24,32 @@ void far ovr38_load_highscores(char far * far *list)
         for (i = 0; i < 6; i++) {
             list[i] = ovr16_read_line(fd);
         }
-        _close(fd);
+        plat_fs_close(fd);
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 008a: ovr38_save_highscores  (thunk 03)                            *
- * Writes non-NULL achievement records to `<g_sav_dir>high.txt`.      *
- * ------------------------------------------------------------------ */
-void far ovr38_save_highscores(char far * far *list)
+/* Writes non-NULL achievement records to `<g_sav_dir>high.txt`. */
+void ovr38_save_highscores(char **list)
 {
     char path[80];
     int fd;
-    int i;
+    i16 i;
 
-    fd = ovr17_dos_creat(ovr17_vsprintf_ret(path, "%shigh.txt", g_sav_dir));
+    fd = plat_fs_open_write(ovr17_vsprintf_ret(path, "%shigh.txt", g_sav_dir));
     if (fd >= 0) {
         for (i = 0; i < 6; i++) {
             if (list[i] != NULL) {
                 ovr16_write_line(fd, list[i]);
             }
         }
-        _close(fd);
+        plat_fs_close(fd);
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 00fd: ovr38_free_highscores  (thunk 04)                            *
- * Frees each loaded achievement line and the pointer array itself.   *
- * ------------------------------------------------------------------ */
-void far ovr38_free_highscores(char far * far *list)
+/* Frees each loaded achievement line and the pointer array itself. */
+void ovr38_free_highscores(char **list)
 {
-    int i;
+    i16 i;
 
     for (i = 0; i < 6; i++) {
         if (list[i] != NULL) {
@@ -69,23 +59,21 @@ void far ovr38_free_highscores(char far * far *list)
     ovr17_free(list);
 }
 
-/* ------------------------------------------------------------------ *
- * 0148: ovr38_leave_victory  (thunk 01)                              *
- * Displays the "Great Achievements" leaderboard dialog.              *
- * ------------------------------------------------------------------ */
-void far ovr38_leave_victory(void)
+/* Displays the "Great Achievements" leaderboard dialog. */
+void ovr38_leave_victory(void)
 {
-    char far *done_menu[10];
+    char *done_menu[10];
     char name_buf[80];
-    char far * far *list;
-    char far *p;
-    int i;
-    int k;
+    char **list;
+    char *p;
+    i16 i;
+    i16 k;
 
-    list = (char far * far *)ovr17_alloc(24UL);
+    list = (char **)ovr17_alloc((u32)(6U * sizeof(char *)));
     ovr38_load_highscores(list);
 
     ovr16_clear_dialog();
+    g_vga_fb = g_screen_fb;
     g_text_x = 0x16;
     g_text_y = 0x0B;
     ovr02_draw_line("Great Achievements", g_font, 0xDE, 7);
@@ -99,7 +87,7 @@ void far ovr38_leave_victory(void)
 
     for (i = 0; i < 6; i++) {
         g_text_x = 0x16;
-        g_text_y = i * 15 + 0x2A;
+        g_text_y = (u16)(i * 15 + 0x2A);
         if (list[i] != NULL) {
             k = 0;
             p = list[i] + 1;
@@ -116,6 +104,7 @@ void far ovr38_leave_victory(void)
             ovr02_draw_line(p, g_font, 0xDE, 8);
         }
     }
+    plat_video_present();
 
     memset(done_menu, 0, sizeof(done_menu));
     done_menu[7] = "Done";
@@ -124,13 +113,10 @@ void far ovr38_leave_victory(void)
     ovr16_clear_dialog();
 }
 
-/* ------------------------------------------------------------------ *
- * 0339: ovr38_compare_score  (thunk 05)                              *
- * Returns 1 if entry `a` ranks strictly below `b`, else 0.           *
- * ------------------------------------------------------------------ */
-byte far ovr38_compare_score(byte far *a, byte far *b)
+/* Returns 1 if entry `a` ranks strictly below `b`, else 0. */
+u8 ovr38_compare_score(u8 *a, u8 *b)
 {
-    word enemies;
+    u16 enemies;
 
     if (b == NULL) {
         return 0;
@@ -149,11 +135,11 @@ byte far ovr38_compare_score(byte far *a, byte far *b)
         b++;
     }
     enemies = 0;
-    if (isdigit(*b)) {
-        enemies = (word)(*b - '0');
+    if (isdigit((unsigned char)*b)) {
+        enemies = (u16)(*b - '0');
         b++;
-        if (isdigit(*b)) {
-            enemies = enemies * 10 + (word)(*b - '0');
+        if (isdigit((unsigned char)*b)) {
+            enemies = (u16)(enemies * 10U + (u16)(*b - '0'));
         }
     }
     if (enemies > g_state_6a86) {
@@ -162,49 +148,47 @@ byte far ovr38_compare_score(byte far *a, byte far *b)
     return 0;
 }
 
-/* ------------------------------------------------------------------ *
- * 03fc: ovr38_enter_victory  (thunk 00)                              *
- * Inserts the current player's achievement into `high.txt` if not    *
- * already recorded (`g_state_6a88 == 0`).                            *
- * ------------------------------------------------------------------ */
-void far ovr38_enter_victory(void)
+/* Inserts the current player's achievement into `high.txt` if not
+ * already recorded (`g_state_6a88 == 0`). */
+void ovr38_enter_victory(void)
 {
     char entry_buf[200];
-    char far * far *list;
-    byte reg_idx;
-    int pos;
+    char **list;
+    u8 reg_idx;
+    i16 pos;
 
     if (g_state_6a88 != 0) {
         return;
     }
     reg_idx = ovr21_find_player_region();
-    if (reg_idx == 0xFF) {
+    if (reg_idx == 0xFFU) {
         return;
     }
 
-    list = (char far * far *)ovr17_alloc(24UL);
+    list = (char **)ovr17_alloc((u32)(6U * sizeof(char *)));
     ovr38_load_highscores(list);
 
     if (list[5] != NULL) {
         ovr17_free(list[5]);
     }
 
-    sprintf(
+    snprintf(
         entry_buf,
+        sizeof(entry_buf),
         "%c%s%s@%d",
-        (int)(((byte far *)g_temp_allocs[reg_idx])[0x86] + 0x2F),
+        (int)(((u8 *)g_temp_allocs[reg_idx])[0x86] + 0x2F),
         ovr21_get_lord_title(g_temp_allocs[reg_idx]),
-        (char far *)g_temp_allocs[reg_idx],
+        (char *)g_temp_allocs[reg_idx],
         (int)g_state_6a86
     );
 
     pos = 5;
-    while (pos > 0 && !ovr38_compare_score((byte far *)entry_buf, (byte far *)list[pos - 1])) {
+    while (pos > 0 && !ovr38_compare_score((u8 *)entry_buf, (u8 *)list[pos - 1])) {
         list[pos] = list[pos - 1];
         pos--;
     }
 
-    list[pos] = (char far *)ovr17_alloc((dword)strlen(entry_buf) + 1UL);
+    list[pos] = (char *)ovr17_alloc((u32)strlen(entry_buf) + 1UL);
     strcpy(list[pos], entry_buf);
 
     ovr38_save_highscores(list);

@@ -1,104 +1,107 @@
 /*
  * OVR_40: VGA palette cross-fades & 5-layer parallax scrolling promotion/cutscene
  *         banner engine.
- * Original STRONG.EXE overlay 40 (seg[69], 2,939 bytes, 8 functions).
  */
-#include <dos.h>
-#include <mem.h>
 #include <stdio.h>
+#include <string.h>
+#include "plat_input.h"
+#include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
 
-/* 0x0000: Draw centered banner text line (with optional shorter fallback string) */
-void far ovr40_draw_banner_line(char far *text, char far *short_text, byte line, byte color)
+/* Draw centered banner text line (with optional shorter fallback string) */
+void ovr40_draw_banner_line(char *text, char *short_text, u8 line, u8 color)
 {
-    int w;
+    i16 w;
 
     g_msg_active = 1;
-    g_vga_seg = 0xA000U;
+    g_vga_fb = g_screen_fb;
     if (!g_suppress_msgs) {
         g_text_x = 0;
-        g_text_y = (word)line * 11U + 152U;
-        w = ovr02_measure_str(text, g_font);
+        g_text_y = (u16)((u16)line * 11U + 152U);
+        w = ovr02_measure_str(text, (u8 *)g_font);
         if (short_text == NULL || w < 320) {
-            g_text_x += (word)(320 - w) >> 1;
+            g_text_x = (u16)(g_text_x + ((u16)(320 - w) >> 1));
         } else {
             text = short_text;
-            w = ovr02_measure_str(short_text, g_font);
+            w = ovr02_measure_str(short_text, (u8 *)g_font);
             if (w < 320) {
-                g_text_x += (word)(320 - w) >> 1;
+                g_text_x = (u16)(g_text_x + ((u16)(320 - w) >> 1));
             }
         }
         g_font_mode = 1;
         ovr02_draw_clipped(text, g_font, 319, color);
         g_font_mode = 0;
+        plat_video_present();
     } else {
         ovr42_draw_subtitle_alt(text, line);
     }
 }
 
-/* 0x011e: Fade VGA palette down from pal to black over 11 BIOS ticks */
-void far ovr40_fade_out(byte far *pal)
+/* Fade VGA palette down from pal to black over 11 timer ticks */
+void ovr40_fade_out(u8 *pal)
 {
-    byte tmp[768];
-    dword tick;
-    int step, i;
+    u8 tmp[768];
+    u32 tick;
+    i16 step, i;
 
-    tick = *g_bios_ticks;
+    tick = plat_ticks();
     for (step = 10; step >= 0; step--) {
         for (i = 0; i < 768; i++) {
-            tmp[i] = (byte)(((word)pal[i] * (word)step) / 10U);
+            tmp[i] = (u8)(((u16)pal[i] * (u16)step) / 10U);
         }
-        ovr00_set_palette(tmp);
-        while (*g_bios_ticks == tick) {
+        plat_video_set_palette(tmp);
+        plat_video_present();
+        while (plat_ticks() == tick) {
         }
-        tick = *g_bios_ticks;
+        tick = plat_ticks();
     }
 }
 
-/* 0x01ac: Fade VGA palette up from black to pal over 11 BIOS ticks */
-void far ovr40_fade_in(byte far *pal)
+/* Fade VGA palette up from black to pal over 11 timer ticks */
+void ovr40_fade_in(u8 *pal)
 {
-    byte tmp[768];
-    dword tick;
-    word step, i;
+    u8 tmp[768];
+    u32 tick;
+    u16 step, i;
 
-    tick = *g_bios_ticks;
-    for (step = 0; step <= 10; step++) {
-        for (i = 0; i < 768; i++) {
-            tmp[i] = (byte)(((word)pal[i] * step) / 10U);
+    tick = plat_ticks();
+    for (step = 0; step <= 10U; step++) {
+        for (i = 0; i < 768U; i++) {
+            tmp[i] = (u8)(((u16)pal[i] * step) / 10U);
         }
-        ovr00_set_palette(tmp);
-        while (*g_bios_ticks == tick) {
+        plat_video_set_palette(tmp);
+        plat_video_present();
+        while (plat_ticks() == tick) {
         }
-        tick = *g_bios_ticks;
+        tick = plat_ticks();
     }
 }
 
-/* 0x023a: Load cutscene palette and merge shared banner/button palette tail */
-byte far * far ovr40_load_scene_pal(byte scene)
+/* Load cutscene palette and merge shared banner/button palette tail */
+u8 *ovr40_load_scene_pal(u8 scene)
 {
-    byte tail[207];
-    byte far *p;
+    u8 tail[207];
+    u8 *p;
 
-    p = (byte far *)ovr17_load_res(g_scene_sprites[0]);
+    p = (u8 *)ovr17_load_res(g_scene_sprites[0]);
     memmove(tail, p + 0x231, 0xCF);
-    p = (byte far *)ovr17_load_res(g_pal_entry);
+    p = (u8 *)ovr17_load_res(g_pal_entry);
     memmove(tail + 0xAB, p + 0x2AC, 0x0C);
-    if (scene == 4) {
-        p = (byte far *)ovr17_load_res(g_scene_sprites[27]);
+    if (scene == 4U) {
+        p = (u8 *)ovr17_load_res(g_scene_sprites[27]);
     } else {
-        p = (byte far *)ovr17_load_res(g_scene_sprites[1 + scene]);
+        p = (u8 *)ovr17_load_res(g_scene_sprites[1 + scene]);
     }
     memmove(p + 0x231, tail, 0xCF);
     return p;
 }
 
-/* 0x0317: Fade the active seasonal game palette out (dir==0) or in (dir!=0) */
-void far ovr40_fade_game(int dir)
+/* Fade the active seasonal game palette out (dir==0) or in (dir!=0) */
+void ovr40_fade_game(i16 dir)
 {
-    byte pal[768];
-    void far *raw_pal;
+    u8 pal[768];
+    void *raw_pal;
 
     raw_pal = ovr17_load_res(g_pal_entry);
     ovr37_unpack_palette(raw_pal, pal);
@@ -109,34 +112,35 @@ void far ovr40_fade_game(int dir)
     }
 }
 
-/* 0x0373: Composite 5-layer parallax panorama into rect->seg and copy to VGA */
-void far ovr40_draw_parallax(byte scene, int scroll_x, RectSeg far *rect)
+/* Composite 5-layer parallax panorama into rect->fb and copy to screen */
+void ovr40_draw_parallax(u8 scene, i16 scroll_x, RectBuf *rect)
 {
-    ovr06_blit_rle(g_scene_sprites[7 + scene], 0, rect->seg);
-    ovr06_blit_clipped(g_scene_sprites[11 + scene], -(scroll_x >> 1), 0, rect, 0);
-    ovr06_blit_clipped(g_scene_sprites[15 + scene], 220 - (scroll_x >> 1), 0, rect, 0);
-    ovr06_blit_clipped(g_scene_sprites[19 + scene], -scroll_x, 0, rect, 0);
-    ovr06_blit_clipped(g_scene_sprites[23 + scene], 280 - scroll_x, 0, rect, 0);
+    ovr06_blit_rle(g_scene_sprites[7 + scene], 0, rect->fb);
+    ovr06_blit_clipped(g_scene_sprites[11 + scene], (i16)(-(scroll_x >> 1)), 0, rect, 0);
+    ovr06_blit_clipped(g_scene_sprites[15 + scene], (i16)(220 - (scroll_x >> 1)), 0, rect, 0);
+    ovr06_blit_clipped(g_scene_sprites[19 + scene], (i16)(-scroll_x), 0, rect, 0);
+    ovr06_blit_clipped(g_scene_sprites[23 + scene], (i16)(280 - scroll_x), 0, rect, 0);
     ovr10_copy_rect(rect);
+    plat_video_present();
 }
 
-/* 0x047f: Drain keyboard buffer and wait until all mouse buttons are released */
-void far ovr40_flush_input(void)
+/* Drain keyboard buffer and wait until all mouse buttons are released */
+void ovr40_flush_input(void)
 {
-    byte had_key;
+    u8 had_key;
 
     do {
-        had_key = (byte)ovr00_kbhit();
+        had_key = (u8)(plat_kbhit() ? 1 : 0);
         if (had_key) {
-            ovr01_wait_debug_key();
+            (void)ovr01_wait_debug_key();
         }
-    } while (ovr00_mouse_buttons() != 0 || had_key != 0);
+    } while (ovr08_read_mouse_buttons() != 0 || had_key != 0);
     g_wait_aborted = 0;
     g_mouse_mbtn_flag = 0;
 }
 
-/* 0x04c6: Run scrolling promotion/victory/defeat cutscene banner */
-byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *title, byte mode)
+/* Run scrolling promotion/victory/defeat cutscene banner */
+u8 ovr40_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
 {
     char *lines[15] = {
         "On this day it was declared to all the Realms",
@@ -161,21 +165,21 @@ byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *titl
         "%s, for valor in battle.",
         "%s, for city management."
     };
-    RectSeg view_rect = { 0, 0, 319, 143, 0xA000U };
+    RectBuf view_rect = { 0, 0, 319, 143, g_screen_fb };
     char buf2[256];
     char buf1[256];
-    byte scene;
-    signed char step;
-    byte frames_left;
-    byte aborted;
-    byte far *pal;
-    void far *off_raw;
-    dword tick;
-    int scroll_x;
-    int mx, my;
-    word key;
+    u8 scene;
+    i8 step;
+    u8 frames_left;
+    u8 aborted;
+    u8 *pal;
+    void *off_raw;
+    u32 tick;
+    i16 scroll_x;
+    i16 mx, my;
+    u16 key;
 
-    scene = (byte)scene_arg;
+    scene = (u8)scene_arg;
     aborted = 0;
     ovr11_stop_all();
     ovr40_flush_input();
@@ -183,18 +187,19 @@ byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *titl
     g_cursor_enabled = 0;
 
     off_raw = ovr17_alloc(0xFA0FUL);
-    view_rect.seg = FP_SEG(ovr03_align_seg(off_raw));
+    view_rect.fb = (u8 *)off_raw;
 
     if (!g_suppress_msgs) {
         ovr40_fade_game(0);
     }
     g_cursor_busy = 1;
-    ovr00_fill_rect(0, 0, 319, 199, 0xEC, 0xA000U);
-    ovr06_blit_rle(g_scene_sprites[6], 0xB400U, 0xA000U);
+    ovr00_fill_rect(0, 0, 319, 199, 0xEC, g_screen_fb);
+    ovr06_blit_rle(g_scene_sprites[6], 0xB400U, g_screen_fb);
 
-    step = (scene == 2) ? 2 : -2;
-    if (scene == 4) {
-        ovr06_blit_rle(g_res_9358[1], 0, 0xA000U);
+    step = (scene == 2U) ? 2 : -2;
+    if (scene == 4U) {
+        ovr06_blit_rle(g_res_9358[1], 0, g_screen_fb);
+        plat_video_present();
     } else if (step < 0) {
         ovr40_draw_parallax(scene, 0xEF, &view_rect);
     } else {
@@ -202,28 +207,28 @@ byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *titl
     }
 
     pal = ovr40_load_scene_pal(scene);
-    if (mode == 4) {
+    if (mode == 4U) {
         g_midi_loop_track = 0x44;
-    } else if (mode == 0 || mode == 6) {
+    } else if (mode == 0 || mode == 6U) {
         g_midi_loop_track = 0x21;
     } else {
         g_midi_loop_track = 0x2D;
     }
-    ovr11_play_music((byte)g_midi_loop_track, 0);
+    ovr11_play_music((u8)g_midi_loop_track, 0);
     ovr40_fade_in(pal);
 
-    if (mode == 2) {
+    if (mode == 2U) {
         ovr40_draw_banner_line(lines[4], lines[4], 0, 0xF2);
         ovr40_draw_banner_line(lines[5], lines[5], 1, 0xF2);
         ovr40_draw_banner_line(lines[14], lines[5], 2, 0xF2);
-    } else if (mode == 3) {
+    } else if (mode == 3U) {
         ovr40_draw_banner_line(lines[6], lines[6], 0, 0xF2);
         ovr40_draw_banner_line(lines[7], lines[7], 1, 0xF2);
         ovr40_draw_banner_line(lines[8], lines[8], 2, 0xF2);
-    } else if (mode == 4 || mode == 6) {
+    } else if (mode == 4U || mode == 6U) {
         ovr15_format_lord_name(buf2, lord_name);
         ovr40_draw_banner_line(ovr17_vsprintf_ret(buf1, lines[12], buf2), NULL, 1, 0xF2);
-    } else if (mode == 5) {
+    } else if (mode == 5U) {
         ovr15_format_lord_name(buf2, lord_name);
         ovr40_draw_banner_line(ovr17_vsprintf_ret(buf1, lines[12], buf2), NULL, 0, 0xF2);
         ovr40_draw_banner_line(lines[13], NULL, 1, 0xF2);
@@ -241,30 +246,30 @@ byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *titl
 
     ovr40_flush_input();
     ovr08_clear_mouse_buttons();
-    tick = *g_bios_ticks;
+    tick = plat_ticks();
 
-    if (scene == 4) {
-        if (ovr02_wait_ticks(180UL) > 1) {
+    if (scene == 4U) {
+        if (ovr02_wait_ticks(180UL) > 1U) {
             aborted = 2;
         }
     } else {
         scroll_x = (step < 0) ? 0xEE : 1;
         frames_left = 119;
         while (frames_left-- != 0) {
-            if (scroll_x == 100 && mode == 2) {
-                ovr06_blit_rle(g_scene_sprites[6], 0xB400U, 0xA000U);
+            if (scroll_x == 100 && mode == 2U) {
+                ovr06_blit_rle(g_scene_sprites[6], 0xB400U, g_screen_fb);
                 ovr40_draw_banner_line(lines[9], lines[9], 0, 0xF2);
                 ovr40_draw_banner_line(lines[10], lines[10], 1, 0xF2);
                 ovr40_draw_banner_line(lines[11], lines[11], 2, 0xF2);
             }
             ovr40_draw_parallax(scene, scroll_x, &view_rect);
-            if (ovr00_kbhit()) {
+            if (plat_kbhit()) {
                 key = ovr01_wait_debug_key();
-                if (key == 0x011B) {
+                if (key == 0x011BU) {
                     aborted = 2;
                     break;
                 }
-                if (key == 0x1C0D) {
+                if (key == 0x1C0DU) {
                     break;
                 }
             }
@@ -277,9 +282,9 @@ byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *titl
             }
             do {
                 ovr11_poll_sound();
-            } while (*g_bios_ticks == tick);
-            tick = *g_bios_ticks;
-            scroll_x += step;
+            } while (plat_ticks() == tick);
+            tick = plat_ticks();
+            scroll_x = (i16)(scroll_x + step);
         }
 
         if (step <= 0) {
@@ -290,15 +295,16 @@ byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *titl
         ovr40_flush_input();
         g_wait_aborted = 0;
 
-        if (mode == 2 || mode == 3) {
-            g_msg_start_tick = *g_bios_ticks;
+        if (mode == 2U || mode == 3U) {
+            g_msg_start_tick = plat_ticks();
             if (aborted == 0) {
                 aborted = ovr02_wait_ticks(72UL);
             }
         } else {
-            ovr06_blit_rle(g_scene_sprites[5], 0xE908U, 0xA000U);
+            ovr06_blit_rle(g_scene_sprites[5], 0xE908U, g_screen_fb);
             g_cursor_drawn = 0;
             ovr08_show_cursor(&g_screen_rect);
+            plat_video_present();
             for (;;) {
                 ovr11_poll_sound();
                 if (ovr08_poll_mouse(&mx, &my) != 0 &&
@@ -309,13 +315,13 @@ byte far ovr40_show_promotion(int scene_arg, char far *lord_name, char far *titl
                     aborted = 2;
                     break;
                 }
-                if (ovr00_kbhit()) {
+                if (plat_kbhit()) {
                     key = ovr01_wait_debug_key();
-                    if (key == 0x011B) {
+                    if (key == 0x011BU) {
                         aborted = 2;
                         break;
                     }
-                    if (key == 0x1C0D) {
+                    if (key == 0x1C0DU) {
                         break;
                     }
                 }

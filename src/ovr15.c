@@ -1,85 +1,124 @@
 /*
  * OVR_15: Unit animation table slicer/loader, unit/display-entity lifecycle,
  *         spatial occupancy grid, selection cycling & AD&D HP/XP rules.
- * Original STRONG.EXE overlay 15 (seg[44], 12,152 bytes, 29 functions).
  */
 #include <ctype.h>
-#include <mem.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "strong.h"
 #include "globals.h"
 
-/* 0x0000: Slice animation sprite frames from LBM pixels according to AnimSpec array */
-AnimTable far * far ovr15_slice_anim_table(byte far *pixels, AnimSpec far *specs, word count)
+#define UNIT_PTR(i) ((u8 *)g_units + (u32)(i) * 0x37U)
+
+typedef struct PackFrameNode {
+    u8 *buf;
+    struct PackFrameNode *next;
+} PackFrameNode;
+
+static u16 read_u16_le(const u8 *p)
 {
-    AnimTable far *tbl;
-    void far * far *link_ptr;
-    byte far *frame_buf;
-    word scan_x;
-    word mark_x2;
-    word mark_x1;
-    word frame_i;
-    byte far *first_step_ptr;
-    word y2;
-    int x2;
-    int y1;
-    word x1;
-    word spec_i;
-    int height;
-    word row_off;
-    word found;
-    byte far *sp;
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
+
+static i16 read_i16_le(const u8 *p)
+{
+    return (i16)read_u16_le(p);
+}
+
+static void write_u16_le(u8 *p, u16 v)
+{
+    p[0] = (u8)(v & 0xFFU);
+    p[1] = (u8)(v >> 8);
+}
+
+static void write_i16_le(u8 *p, i16 v)
+{
+    write_u16_le(p, (u16)v);
+}
+
+static void write_u32_le(u8 *p, u32 v)
+{
+    p[0] = (u8)(v & 0xFFU);
+    p[1] = (u8)((v >> 8) & 0xFFU);
+    p[2] = (u8)((v >> 16) & 0xFFU);
+    p[3] = (u8)((v >> 24) & 0xFFU);
+}
+
+/* Slice animation sprite frames from LBM pixels according to AnimSpec array */
+AnimTable *ovr15_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
+{
+    AnimTable *tbl;
+    PackFrameNode **link_ptr;
+    PackFrameNode *node;
+    u8 *frame_buf;
+    u16 scan_x;
+    u16 mark_x2 = 0;
+    u16 mark_x1 = 0;
+    u16 frame_i;
+    u8 *first_step_ptr;
+    u16 y2;
+    i16 x2;
+    i16 y1;
+    u16 x1;
+    u16 spec_i;
+    i16 height;
+    u32 row_off;
+    u16 found;
+    u8 *sp;
 
     if (g_anim_table_count < 0x4F) {
-        tbl = (AnimTable far *)ovr00_norm_ptr((byte far *)g_anim_tables + g_anim_table_count * sizeof(AnimTable));
+        tbl = &g_anim_tables[g_anim_table_count];
         g_anim_table_count++;
     } else {
         fatal_error(0x36);
         return NULL;
     }
 
-    setmem(tbl, sizeof(AnimTable), 0);
+    memset(tbl, 0, sizeof(AnimTable));
 
     for (spec_i = 0; spec_i < count; spec_i++) {
-        sp = (byte far *)&specs[spec_i];
-        if (sp[0x1b] == 0) {
+        sp = (u8 *)&specs[spec_i];
+        if (sp[0x1B] == 0) {
             break;
         }
-        link_ptr = (void far * far *)&tbl->frames[sp[0]];
+        link_ptr = (PackFrameNode **)&tbl->frames[sp[0]];
         tbl->specs[sp[0]] = &specs[spec_i];
 
-        x1 = *(word far *)(sp + 1);
-        y1 = *(int far *)(sp + 3);
-        x2 = *(int far *)(sp + 5);
-        y2 = *(word far *)(sp + 7);
-        height = (int)y2 - y1;
+        x1 = read_u16_le(sp + 1);
+        y1 = read_i16_le(sp + 3);
+        x2 = read_i16_le(sp + 5);
+        y2 = read_u16_le(sp + 7);
+        height = (i16)((i16)y2 - y1);
         if (height < 0) {
             fatal_error(0x33);
         }
 
         first_step_ptr = NULL;
-        for (frame_i = 0; frame_i < (word)sp[0x1b]; frame_i++) {
-            frame_buf = ovr06_compress_rect(pixels, (int)x1, y1, x2, (int)y2, 0x15);
+        for (frame_i = 0; frame_i < (u16)sp[0x1B]; frame_i++) {
+            frame_buf = ovr06_compress_rect(pixels, (i16)x1, y1, x2, (i16)y2, 0x15);
             frame_buf[6] = 2;
-            *(word far *)(frame_buf + 7) = *(word far *)(sp + 0x0b);
-            *(word far *)(frame_buf + 9) = *(word far *)(sp + 0x0d);
-            *link_ptr = frame_buf;
-            link_ptr = (void far * far *)(frame_buf + 1);
+            write_u16_le(frame_buf + 7, read_u16_le(sp + 0x0B));
+            write_u16_le(frame_buf + 9, read_u16_le(sp + 0x0D));
 
-            if ((sp[0x1c] & 1) == 0) {
-                frame_buf[5] = sp[0x0f];
+            node = (PackFrameNode *)ovr17_alloc((u32)sizeof(PackFrameNode));
+            node->buf = frame_buf;
+            node->next = NULL;
+            *link_ptr = node;
+            link_ptr = &node->next;
+
+            if ((sp[0x1C] & 1U) == 0) {
+                frame_buf[5] = sp[0x0F];
             } else {
-                row_off = y2 * 320U + 320U;
+                row_off = (u32)y2 * 320U + 320U;
                 if (frame_i == 0) {
                     found = 0;
                     scan_x = x1;
                     while (found < 2) {
-                        if (scan_x > (word)x2 + row_off) {
+                        if ((u32)scan_x > (u32)(u16)x2 + row_off) {
                             fatal_error(9);
                         }
-                        if (pixels[scan_x + row_off] == 0xFE) {
+                        if (pixels[row_off + scan_x] == 0xFE) {
                             if (found == 0) {
                                 mark_x1 = scan_x;
                             } else {
@@ -92,162 +131,159 @@ AnimTable far * far ovr15_slice_anim_table(byte far *pixels, AnimSpec far *specs
                     first_step_ptr = frame_buf + 5;
                 } else {
                     scan_x = x1;
-                    while (pixels[scan_x + row_off] != 0xFE) {
-                        if (scan_x > (word)x2 + row_off) {
+                    while (pixels[row_off + scan_x] != 0xFE) {
+                        if ((u32)scan_x > (u32)(u16)x2 + row_off) {
                             fatal_error(9);
                         }
                         scan_x++;
                     }
-                    frame_buf[5] = (byte)(mark_x2 - scan_x);
+                    frame_buf[5] = (u8)(mark_x2 - scan_x);
                     mark_x2 = scan_x;
                 }
             }
 
             frame_buf[0] = 4;
-            *(void far * far *)(frame_buf + 1) = NULL;
+            write_u32_le(frame_buf + 1, 0UL);
 
-            y1 += (int)sp[10];
-            y2 += (word)sp[10];
+            y1 = (i16)(y1 + (i16)sp[10]);
+            y2 = (u16)(y2 + (u16)sp[10]);
             if (y2 > 199U) {
-                y1 = *(int far *)(sp + 3) % (int)sp[10];
-                y2 = (word)(y1 + height);
-                x1 += (word)sp[9];
-                x2 += (int)sp[9];
-                mark_x1 += (word)sp[9];
-                mark_x2 += (word)sp[9];
+                y1 = (i16)(read_i16_le(sp + 3) % (i16)sp[10]);
+                y2 = (u16)(y1 + height);
+                x1 = (u16)(x1 + (u16)sp[9]);
+                x2 = (i16)(x2 + (i16)sp[9]);
+                mark_x1 = (u16)(mark_x1 + (u16)sp[9]);
+                mark_x2 = (u16)(mark_x2 + (u16)sp[9]);
             }
         }
 
         if (first_step_ptr != NULL) {
-            *first_step_ptr = (byte)(mark_x2 - mark_x1);
+            *first_step_ptr = (u8)(mark_x2 - mark_x1);
         }
     }
 
     return tbl;
 }
 
-/* 0x03ac: Load or pack one AnimTable from LBM resource or STRONG.DAT */
-AnimTable far * far ovr15_load_anim_table(int lbm_id, AnimSpec far *specs, byte count, char pack_mode)
+/* Load or pack one AnimTable from LBM resource or STRONG.DAT */
+AnimTable *ovr15_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pack_mode)
 {
-    LbmImage far *lbm;
-    AnimTable far *tbl;
+    LbmImage *lbm;
+    AnimTable *tbl;
 
     if (!pack_mode) {
         return ovr20_build_anim_table(specs, count);
     }
     lbm = ovr03_load_lbm(lbm_id, 0, 0);
     ovr00_replace_color(lbm->pixels, 0xFF, 0);
-    tbl = ovr15_slice_anim_table(lbm->pixels, specs, (word)count);
+    tbl = ovr15_slice_anim_table(lbm->pixels, specs, (u16)count);
     ovr17_free(lbm->alloc);
     ovr17_free(lbm);
-    ovr15_pack_anim_table(tbl, specs, (int)count);
+    ovr15_pack_anim_table(tbl, specs, (i16)count);
     return tbl;
 }
 
-/* 0x0462: Allocate 79-slot AnimTable pool (0x3650 = 13,904 bytes) */
-void far ovr15_alloc_anim_tables(void)
+/* Allocate 79-slot AnimTable pool sized natively for 32-bit DOS or 64-bit host */
+void ovr15_alloc_anim_tables(void)
 {
-    g_anim_tables = (AnimTable far *)ovr17_alloc(0x3650UL);
+    g_anim_tables = (AnimTable *)ovr17_alloc((u32)(79U * sizeof(AnimTable)));
 }
 
-/* 0x047b: Pack or bind spell FX animations & all 42 unit animation/portrait tables */
-void far ovr15_load_unit_anims(char pack_mode)
+/* Pack or bind spell FX animations & all 42 unit animation/portrait tables */
+void ovr15_load_unit_anims(char pack_mode)
 {
-    int i, j;
-    byte far *u;
-    AnimTable far * far *anim_base;
-    AnimTable far * far *anim_var;
-    int far *lbm_var;
-    int far *port_lbm;
-    DatEntry far * far *port_spr;
-    DatEntry far * far *port_pal;
-    LbmImage far *lbm;
+    i16 i, j;
+    UnitDef *def;
+    UnitRuntime *rt;
+    i16 lbm_id;
+    LbmImage *lbm;
 
     g_anim_table_count = 0;
-    g_fx_anim_table = ovr15_load_anim_table(0x25, (AnimSpec far *)g_bldg_hdr, 9, pack_mode);
+    g_fx_anim_table = ovr15_load_anim_table(0x25, (AnimSpec *)(void *)g_bldg_hdr, 9, pack_mode);
 
     for (i = 0; i < 42; i++) {
-        u = (byte far *)&g_unit_defs[i];
-        anim_base = (AnimTable far * far *)(u + 0x03);
-        anim_var  = (AnimTable far * far *)(u + 0x0f);
-        lbm_var   = (int far *)(u + 0x32);
-        port_lbm  = (int far *)(u + 0x54);
-        port_spr  = (DatEntry far * far *)(u + 0x60);
-        port_pal  = (DatEntry far * far *)(u + 0x78);
+        def = &g_unit_defs[i];
+        rt  = &g_unit_rt[i];
+        memset(rt, 0, sizeof(*rt));
 
-        anim_base[0] = ovr15_load_anim_table(*(int far *)(u + 0x2c), g_unit_defs[i].anims, u[2], pack_mode);
+        lbm_id = read_i16_le(def->extra + 0x00);
+        rt->anim_base[0] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
 
-        if (*(int far *)(u + 0x2e) == 0) {
-            anim_base[1] = anim_base[0];
+        lbm_id = read_i16_le(def->extra + 0x02);
+        if (lbm_id == 0) {
+            rt->anim_base[1] = rt->anim_base[0];
         } else {
-            anim_base[1] = ovr15_load_anim_table(*(int far *)(u + 0x2e), g_unit_defs[i].anims, u[2], pack_mode);
+            rt->anim_base[1] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
         }
 
-        if (*(int far *)(u + 0x30) == 0) {
-            anim_base[2] = anim_base[1];
+        lbm_id = read_i16_le(def->extra + 0x04);
+        if (lbm_id == 0) {
+            rt->anim_base[2] = rt->anim_base[1];
         } else {
-            anim_base[2] = ovr15_load_anim_table(*(int far *)(u + 0x30), g_unit_defs[i].anims, u[2], pack_mode);
+            rt->anim_base[2] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
         }
 
         for (j = 0; j < 3; j++) {
-            if (lbm_var[j] == 0) {
-                anim_var[j] = anim_base[j];
+            lbm_id = read_i16_le(def->extra + 0x06 + j * 2);
+            if (lbm_id == 0) {
+                rt->anim_var[j] = rt->anim_base[j];
             } else {
-                anim_var[j] = ovr15_load_anim_table(lbm_var[j], g_unit_defs[i].anims, u[2], pack_mode);
+                rt->anim_var[j] = ovr15_load_anim_table(lbm_id, def->anims, def->stats[2], pack_mode);
             }
         }
 
         for (j = 0; j < 6; j++) {
-            if (port_lbm[j] != 0) {
+            lbm_id = read_i16_le(def->extra + 0x28 + j * 2);
+            if (lbm_id != 0) {
                 if (!pack_mode) {
-                    port_spr[j] = ovr44_next_dat_entry();
-                    port_pal[j] = ovr44_next_dat_entry();
+                    rt->port_spr[j] = ovr44_next_dat_entry();
+                    rt->port_pal[j] = ovr44_next_dat_entry();
                 } else {
-                    lbm = ovr03_load_lbm(port_lbm[j], 0, 0);
+                    lbm = ovr03_load_lbm(lbm_id, 0, 0);
                     ovr20_remap_lbm_palette(lbm);
-                    port_spr[j] = ovr20_pack_typed(ovr06_capture_anchored(lbm->pixels, 0, 0, 0x72, 0x67, 0, 0));
-                    port_pal[j] = ovr20_write_dat_blob(lbm->palette, 0x300UL);
+                    rt->port_spr[j] = ovr20_pack_typed(ovr06_capture_anchored(lbm->pixels, 0, 0, 0x72, 0x67, 0, 0));
+                    rt->port_pal[j] = ovr20_write_dat_blob(lbm->palette, 0x300UL);
                     ovr20_free_lbm(lbm);
                 }
             }
         }
 
-        if (port_spr[1] == NULL && port_spr[0] != NULL) {
-            port_spr[1] = port_spr[0];
-            port_pal[1] = port_pal[0];
+        if (rt->port_spr[1] == NULL && rt->port_spr[0] != NULL) {
+            rt->port_spr[1] = rt->port_spr[0];
+            rt->port_pal[1] = rt->port_pal[0];
         }
 
-        for (j = 2; j < 6; j += 2) {
-            if (port_spr[j + 1] == NULL && port_spr[j - 1] != NULL) {
-                port_spr[j + 1] = port_spr[j - 1];
-                port_pal[j + 1] = port_pal[j - 1];
+        for (j = 2; j < 6; j = (i16)(j + 2)) {
+            if (rt->port_spr[j + 1] == NULL && rt->port_spr[j - 1] != NULL) {
+                rt->port_spr[j + 1] = rt->port_spr[j - 1];
+                rt->port_pal[j + 1] = rt->port_pal[j - 1];
             }
-            if (port_spr[j] == NULL && port_spr[j - 2] != NULL) {
-                port_spr[j] = port_spr[j - 2];
-                port_pal[j] = port_pal[j - 2];
+            if (rt->port_spr[j] == NULL && rt->port_spr[j - 2] != NULL) {
+                rt->port_spr[j] = rt->port_spr[j - 2];
+                rt->port_pal[j] = rt->port_pal[j - 2];
             }
         }
     }
 }
 
-/* 0x0b05: Clear active display entity list and occupancy grids if view uninitialized */
-void far ovr15_clear_entities(void)
+/* Clear active display entity list and occupancy grids if view uninitialized */
+void ovr15_clear_entities(void)
 {
     if (!g_world_flag_9096) {
         g_entity_count = 0;
-        setmem(g_ent_grid_gnd, sizeof(g_ent_grid_gnd), 0);
-        setmem(g_ent_grid_air, sizeof(g_ent_grid_air), 0);
+        memset(g_ent_grid_gnd, 0, sizeof(g_ent_grid_gnd));
+        memset(g_ent_grid_air, 0, sizeof(g_ent_grid_air));
     }
     g_entities_dirty = 1;
 }
 
-/* 0x0b55: Mark an entire ground occupancy column as blocked (0xFF) */
-void far ovr15_block_ent_col(word col2)
+/* Mark an entire ground occupancy column as blocked (0xFF) */
+void ovr15_block_ent_col(u16 col2)
 {
-    word row;
-    word col;
+    u16 row;
+    u16 col;
 
-    col = col2 >> 1;
+    col = (u16)(col2 >> 1);
     if (col < 105U) {
         for (row = 0; row < 10U; row++) {
             g_ent_grid_gnd[row][col] = 0xFF;
@@ -255,33 +291,33 @@ void far ovr15_block_ent_col(word col2)
     }
 }
 
-/* 0x0b88: Clear live-sync mark (+0x2d) on all display entities */
-void far ovr15_unmark_entities(void)
+/* Clear live-sync mark on all display entities */
+void ovr15_unmark_entities(void)
 {
-    int i;
+    i16 i;
 
-    for (i = 0; i < (int)g_entity_count; i++) {
-        ((byte far *)&g_entities[i])[0x2d] = 0;
+    for (i = 0; i < (i16)g_entity_count; i++) {
+        g_entities[i].sync_mark = 0;
     }
 }
 
-/* 0x0bb7: Synchronize visible display entities with active units in viewport */
-void far ovr15_sync_view_entities(void)
+/* Synchronize visible display entities with active units in viewport */
+void ovr15_sync_view_entities(void)
 {
-    word visible[600];
-    word cnt_b, cnt_a;
-    int vis_count;
-    word i;
-    int idx_a, idx_b;
-    byte far *u;
+    u16 visible[600];
+    u16 cnt_b, cnt_a;
+    i16 vis_count;
+    u16 i;
+    i16 idx_a, idx_b;
+    u8 *u;
 
     ovr15_unmark_entities();
     vis_count = 0;
     for (i = 0; i < g_unit_count; i++) {
-        u = (byte far *)g_units + i * 0x37;
-        if (*(word far *)(u + 0) >= (word)(g_map_seed_y - 2) &&
-            *(word far *)(u + 0) <= (word)(g_map_seed_y + 1) &&
-            *(int far *)(u + 2) == g_map_seed_x) {
+        u = UNIT_PTR(i);
+        if (read_u16_le(u + 0) >= (u16)(g_map_seed_y - 2) &&
+            read_u16_le(u + 0) <= (u16)(g_map_seed_y + 1) &&
+            read_i16_le(u + 2) == g_map_seed_x) {
             visible[vis_count++] = i;
         }
     }
@@ -290,40 +326,40 @@ void far ovr15_sync_view_entities(void)
     idx_b = 0;
     while (idx_b < vis_count || idx_a < vis_count) {
         while (idx_a < vis_count) {
-            u = (byte far *)g_units + visible[idx_a] * 0x37;
-            if (g_unit_defs[u[0x0d]].stats[0] == 1) {
+            u = UNIT_PTR(visible[idx_a]);
+            if (g_unit_defs[u[0x0D]].stats[0] == 1) {
                 break;
             }
             idx_a++;
         }
         while (idx_b < vis_count) {
-            u = (byte far *)g_units + visible[idx_b] * 0x37;
-            if (g_unit_defs[u[0x0d]].stats[0] == 0) {
+            u = UNIT_PTR(visible[idx_b]);
+            if (g_unit_defs[u[0x0D]].stats[0] == 0) {
                 break;
             }
             idx_b++;
         }
 
         if (idx_a < vis_count) {
-            u = (byte far *)g_units + visible[idx_a] * 0x37;
-            cnt_a = ((word)u[0x0e] + 15U) / 16U;
+            u = UNIT_PTR(visible[idx_a]);
+            cnt_a = (u16)(((u16)u[0x0E] + 15U) / 16U);
         } else {
             cnt_a = 0;
         }
         if (idx_b < vis_count) {
-            u = (byte far *)g_units + visible[idx_b] * 0x37;
-            cnt_b = ((word)u[0x0e] + 15U) / 16U;
+            u = UNIT_PTR(visible[idx_b]);
+            cnt_b = (u16)(((u16)u[0x0E] + 15U) / 16U);
         } else {
             cnt_b = 0;
         }
 
         while (cnt_a != 0 || cnt_b != 0) {
             if (cnt_a != 0) {
-                ovr15_add_display_entity((int)visible[idx_a], 0, (byte)(g_world_flag_9096 == 0));
+                ovr15_add_display_entity((i16)visible[idx_a], 0, (u8)(g_world_flag_9096 == 0));
                 cnt_a--;
             }
             if (cnt_b != 0) {
-                ovr15_add_display_entity((int)visible[idx_b], 0, (byte)(g_world_flag_9096 == 0));
+                ovr15_add_display_entity((i16)visible[idx_b], 0, (u8)(g_world_flag_9096 == 0));
                 cnt_b--;
             }
         }
@@ -336,9 +372,9 @@ void far ovr15_sync_view_entities(void)
         }
     }
 
-    for (i = 0; (int)i < (int)g_entity_count; i++) {
-        if (((byte far *)&g_entities[i])[0x2d] == 0) {
-            ovr41_remove_entity((int)i, 0);
+    for (i = 0; (i16)i < (i16)g_entity_count; i++) {
+        if (g_entities[i].sync_mark == 0) {
+            ovr41_remove_entity((i16)i, 0);
             i--;
         }
     }
@@ -346,45 +382,44 @@ void far ovr15_sync_view_entities(void)
     g_world_flag_9096 = 1;
 }
 
-/* 0x0e17: Remove a unit record from g_units and fix up display entity indices */
-void far ovr15_remove_unit(word unit_idx)
+/* Remove a unit record from g_units and fix up display entity indices */
+void ovr15_remove_unit(u16 unit_idx)
 {
-    word i;
-    byte far *ent;
-    byte far *u;
-    int tx, ty;
-    byte is_monster;
-    byte reg_idx;
+    u16 i;
+    DisplayEntity *ent;
+    u8 *u;
+    i16 tx, ty;
+    u8 is_monster;
+    u8 reg_idx;
 
     if (g_world_flag_9096) {
-        for (i = 0; i < (word)g_entity_count; i++) {
-            ent = (byte far *)&g_entities[i];
-            if (*(word far *)(ent + 0x1b) == unit_idx && ent[0x24] != 2) {
-                ent[0x24] = 2;
-                *(word far *)(ent + 6) = 0;
+        for (i = 0; i < (u16)g_entity_count; i++) {
+            ent = &g_entities[i];
+            if ((u16)ent->unit_idx == unit_idx && ent->state != 2) {
+                ent->state = 2;
+                ent->frame_num = 0;
             }
         }
     }
 
-    u = (byte far *)g_units + unit_idx * 0x37;
-    tx = *(int far *)(u + 8);
-    ty = *(int far *)(u + 10);
-    is_monster = g_unit_defs[u[0x0d]].stats[0];
-    reg_idx = u[0x1a];
+    u = UNIT_PTR(unit_idx);
+    tx = read_i16_le(u + 8);
+    ty = read_i16_le(u + 10);
+    is_monster = g_unit_defs[u[0x0D]].stats[0];
+    reg_idx = u[0x1A];
 
     if (unit_idx < g_unit_count - 1U) {
-        memmove((byte far *)g_units + unit_idx * 0x37,
-                (byte far *)g_units + (unit_idx + 1U) * 0x37,
-                (g_unit_count - 1U - unit_idx) * 0x37U);
+        memmove(UNIT_PTR(unit_idx),
+                UNIT_PTR(unit_idx + 1U),
+                (size_t)(g_unit_count - 1U - unit_idx) * 0x37U);
     }
 
     if (g_world_flag_9096) {
-        for (i = 0; i < (word)g_entity_count; i++) {
-            ent = (byte far *)&g_entities[i];
-            if (*(word far *)(ent + 0x1b) > unit_idx) {
-                (*(word far *)(ent + 0x1b))--;
-                *(byte far * far *)(ent + 0x17) =
-                    (byte far *)g_units + (*(word far *)(ent + 0x1b)) * 0x37;
+        for (i = 0; i < (u16)g_entity_count; i++) {
+            ent = &g_entities[i];
+            if ((u16)ent->unit_idx > unit_idx) {
+                ent->unit_idx--;
+                ent->unit = UNIT_PTR((u16)ent->unit_idx);
             }
         }
     }
@@ -396,36 +431,37 @@ void far ovr15_remove_unit(word unit_idx)
     ovr14_recount_units();
 }
 
-/* 0x0ff0: Return 1 if a friendly garrisoned guard unit already occupies (x, y) */
-byte far ovr15_has_friendly_guard(int x, int y)
+/* Return 1 if a friendly garrisoned guard unit already occupies (x, y) */
+u8 ovr15_has_friendly_guard(i16 x, i16 y)
 {
-    int mx;
-    word i;
-    byte far *u;
+    i16 mx;
+    u16 i;
+    u8 *u;
 
     mx = ovr24_tile_to_map_x(x);
     for (i = 0; i < g_unit_count; i++) {
-        u = (byte far *)g_units + i * 0x37;
-        if ((u[0x33] & 2) != 0 &&
-            *(int far *)(u + 6) == y &&
-            ovr24_tile_to_map_x(*(int far *)(u + 4)) == mx &&
-            (signed char)u[0x1a] != -1 &&
-            ((byte far *)g_temp_allocs[u[0x1a]])[0x3f] == 0) {
+        u = UNIT_PTR(i);
+        if ((u[0x33] & 2U) != 0 &&
+            read_i16_le(u + 6) == y &&
+            ovr24_tile_to_map_x(read_i16_le(u + 4)) == mx &&
+            (i8)u[0x1A] != -1 &&
+            ((u8 *)g_temp_allocs[u[0x1A]])[0x3F] == 0) {
             return 1;
         }
     }
     return 0;
 }
 
-/* 0x10a3: Spawn a new unit record in g_units and optionally create its display entity */
-byte far * far ovr15_spawn_unit(int x, int y, int tx, int ty, byte unit_type, byte count, byte region_idx)
+/* Spawn a new unit record in g_units and optionally create its display entity */
+u8 *ovr15_spawn_unit(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
 {
-    word idx;
-    byte far *u;
-    int hp;
-    byte hp_gain;
-    byte cls;
-    dword xp;
+    u16 idx;
+    u8 *u;
+    i16 hp;
+    u8 hp_gain;
+    u8 cls;
+    u32 xp;
+    u16 flags2;
 
     if (g_unit_count > 600U) {
         fatal_error(0x26);
@@ -442,36 +478,36 @@ byte far * far ovr15_spawn_unit(int x, int y, int tx, int ty, byte unit_type, by
         g_unit_count--;
     }
 
-    u = (byte far *)g_units + g_unit_count * 0x37;
-    setmem(u, 0x37, 0);
+    u = UNIT_PTR(g_unit_count);
+    memset(u, 0, 0x37);
 
-    *(int far *)(u + 4) = tx;
-    *(int far *)(u + 6) = ty;
+    write_i16_le(u + 4, tx);
+    write_i16_le(u + 6, ty);
     if (tx == x && ty == y) {
-        *(int far *)(u + 8) = 0;
-        *(int far *)(u + 10) = 0;
+        write_i16_le(u + 8, 0);
+        write_i16_le(u + 10, 0);
     } else {
-        *(int far *)(u + 8) = tx;
-        *(int far *)(u + 10) = ty;
+        write_i16_le(u + 8, tx);
+        write_i16_le(u + 10, ty);
     }
-    *(int far *)(u + 0) = x;
-    *(int far *)(u + 2) = y;
-    u[0x0c] = 0xFF;
-    u[0x0d] = unit_type;
-    *(dword far *)(u + 0x10) = 100UL;
-    *(word far *)(u + 0x14) = 0;
-    u[0x0e] = count;
-    u[0x1a] = region_idx;
-    u[0x31] = g_unit_defs[unit_type].extra[0x0f];
-    u[0x32] = g_unit_defs[unit_type].extra[0x0f];
+    write_i16_le(u + 0, x);
+    write_i16_le(u + 2, y);
+    u[0x0C] = 0xFF;
+    u[0x0D] = unit_type;
+    write_u32_le(u + 0x10, 100UL);
+    write_u16_le(u + 0x14, 0U);
+    u[0x0E] = count;
+    u[0x1A] = region_idx;
+    u[0x31] = g_unit_defs[unit_type].extra[0x0F];
+    u[0x32] = g_unit_defs[unit_type].extra[0x0F];
 
-    if ((signed char)((byte far *)g_temp_allocs[region_idx])[0x2f] != -1) {
-        hp = (int)g_unit_defs[unit_type].extra[0x0f] + (int)ovr12_get_stat_mod(region_idx, 4);
+    if ((i8)((u8 *)g_temp_allocs[region_idx])[0x2F] != -1) {
+        hp = (i16)((i16)g_unit_defs[unit_type].extra[0x0F] + (i16)ovr12_get_stat_mod(region_idx, 4));
         if (hp < 1) {
             hp = 1;
         }
-        u[0x31] = (byte)hp;
-        u[0x32] = (byte)hp;
+        u[0x31] = (u8)hp;
+        u[0x32] = (u8)hp;
     }
 
     if (g_unit_defs[unit_type].stats[0] == 0) {
@@ -482,132 +518,125 @@ byte far * far ovr15_spawn_unit(int x, int y, int tx, int ty, byte unit_type, by
         u[0x33] = 2;
     }
 
-    if ((*(word far *)(&g_unit_defs[unit_type].extra[0x12]) & 0x1000U) == 0) {
-        if ((*(word far *)(&g_unit_defs[unit_type].extra[0x12]) & 0x2000U) == 0) {
-            if (((long)rand() * 2L) / 0x8000L == 0L) {
-                *(word far *)(u + 0x16) |= 1U;
+    flags2 = read_u16_le(&g_unit_defs[unit_type].extra[0x12]);
+    if ((flags2 & 0x1000U) == 0) {
+        if ((flags2 & 0x2000U) == 0) {
+            if (rand() <= (RAND_MAX / 2)) {
+                write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
             }
         } else {
-            *(word far *)(u + 0x16) |= 1U;
+            write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
         }
     }
 
-    u[0x0f] = g_unit_defs[unit_type].extra[0x17];
-    if ((((byte far *)g_temp_allocs[region_idx])[0x5d] & 0x10) != 0 &&
+    u[0x0F] = g_unit_defs[unit_type].extra[0x17];
+    if ((((u8 *)g_temp_allocs[region_idx])[0x5D] & 0x10U) != 0 &&
         g_unit_defs[unit_type].extra[0x17] < 5 &&
-        (signed char)g_unit_defs[unit_type].extra[0x1a] != -1) {
-        while (u[0x0f] < 5) {
+        (i8)g_unit_defs[unit_type].extra[0x1A] != -1) {
+        while (u[0x0F] < 5) {
             hp_gain = ovr15_roll_level_hp(u);
-            u[0x31] = (byte)(u[0x31] + hp_gain);
-            u[0x32] = (byte)(u[0x32] + hp_gain);
-            u[0x0f]++;
+            u[0x31] = (u8)(u[0x31] + hp_gain);
+            u[0x32] = (u8)(u[0x32] + hp_gain);
+            u[0x0F]++;
         }
     }
 
-    cls = g_unit_defs[unit_type].extra[0x1a];
-    if ((signed char)cls == -1) {
-        xp = g_xp_tables[0][u[0x0f] - 1];
+    cls = g_unit_defs[unit_type].extra[0x1A];
+    if ((i8)cls == -1) {
+        xp = g_xp_tables[0][u[0x0F] - 1];
     } else {
-        xp = g_xp_tables[cls][u[0x0f] - 1];
+        xp = g_xp_tables[cls][u[0x0F] - 1];
     }
     if (xp == 0UL) {
         xp = 100UL;
     }
-    *(dword far *)(u + 0x10) = xp;
+    write_u32_le(u + 0x10, xp);
 
     idx = g_unit_count;
     g_unit_count++;
     ovr14_recount_units();
 
     if (g_world_flag_9096) {
-        if (*(word far *)(u + 0) >= (word)(g_map_seed_y - 2) &&
-            *(word far *)(u + 0) <= (word)(g_map_seed_y + 1) &&
-            *(int far *)(u + 2) == g_map_seed_x) {
-            ovr15_add_display_entity((int)idx, 0, 0);
+        if (read_u16_le(u + 0) >= (u16)(g_map_seed_y - 2) &&
+            read_u16_le(u + 0) <= (u16)(g_map_seed_y + 1) &&
+            read_i16_le(u + 2) == g_map_seed_x) {
+            ovr15_add_display_entity((i16)idx, 0, 0);
         }
     }
 
-    return (byte far *)g_units + idx * 0x37;
+    return UNIT_PTR(idx);
 }
 
-/* 0x16a5: Convert/promote an existing unit to a new unit type & region */
-void far ovr15_promote_unit(int unit_idx, byte new_type, char region_idx)
+/* Convert/promote an existing unit to a new unit type & region */
+void ovr15_promote_unit(i16 unit_idx, u8 new_type, char region_idx)
 {
-    byte far *u;
-    int i;
-    byte far *ent;
-    byte is_fem;
-    byte far *ud;
-    AnimTable far *atbl;
+    u8 *u;
+    i16 i;
+    DisplayEntity *ent;
+    u8 is_fem;
+    u8 tier;
+    AnimTable *atbl;
 
     if (region_idx == -1) {
         return;
     }
 
     g_units_dirty = 1;
-    u = (byte far *)g_units + unit_idx * 0x37;
-    u[0x0c] = 0xFF;
-    u[0x0d] = new_type;
-    u[0x0f] = g_unit_defs[new_type].extra[0x17];
-    *(dword far *)(u + 0x10) = 100UL;
-    *(word far *)(u + 0x14) = 0;
-    *(word far *)(u + 0x16) = 0;
-    u[0x1a] = (byte)region_idx;
-    u[0x31] = g_unit_defs[new_type].extra[0x0f];
-    u[0x32] = g_unit_defs[new_type].extra[0x0f];
+    u = UNIT_PTR(unit_idx);
+    u[0x0C] = 0xFF;
+    u[0x0D] = new_type;
+    u[0x0F] = g_unit_defs[new_type].extra[0x17];
+    write_u32_le(u + 0x10, 100UL);
+    write_u16_le(u + 0x14, 0U);
+    write_u16_le(u + 0x16, 0U);
+    u[0x1A] = (u8)region_idx;
+    u[0x31] = g_unit_defs[new_type].extra[0x0F];
+    u[0x32] = g_unit_defs[new_type].extra[0x0F];
 
-    if (((long)rand() * 2L) / 0x8000L == 0L) {
-        *(word far *)(u + 0x16) |= 1U;
+    if (rand() <= (RAND_MAX / 2)) {
+        write_u16_le(u + 0x16, (u16)(read_u16_le(u + 0x16) | 1U));
     }
 
     ovr14_recount_units();
 
     if (g_world_flag_9096 &&
-        *(word far *)(u + 0) >= (word)(g_map_seed_y - 2) &&
-        *(word far *)(u + 0) <= (word)(g_map_seed_y + 1) &&
-        *(int far *)(u + 2) == g_map_seed_x) {
-        for (i = 0; i < (int)g_entity_count; i++) {
-            ent = (byte far *)&g_entities[i];
-            if (*(int far *)(ent + 0x1b) == unit_idx) {
-                ent[0x0c] = 0xFF;
-                *(UnitDef far * far *)(ent + 0x1d) = &g_unit_defs[u[0x0d]];
-                ent[0x21] = u[0x31];
-                ent[0x22] = u[0x32];
-                is_fem = (byte)((*(word far *)(u + 0x16) & 1U) != 0);
-                ud = *(byte far * far *)(ent + 0x1d);
-                if (u[0x0f] < 10) {
-                    if (u[0x0f] < 4) {
-                        atbl = *(AnimTable far * far *)(ud + is_fem * 12 + 3);
-                    } else {
-                        atbl = *(AnimTable far * far *)(ud + is_fem * 12 + 7);
-                    }
-                } else {
-                    atbl = *(AnimTable far * far *)(ud + is_fem * 12 + 11);
-                }
-                *(AnimTable far * far *)(ent + 0x13) = atbl;
-                ent[0x0e] = 0xFF;
-                ent[0x2f] = ud[0];
+        read_u16_le(u + 0) >= (u16)(g_map_seed_y - 2) &&
+        read_u16_le(u + 0) <= (u16)(g_map_seed_y + 1) &&
+        read_i16_le(u + 2) == g_map_seed_x) {
+        for (i = 0; i < (i16)g_entity_count; i++) {
+            ent = &g_entities[i];
+            if (ent->unit_idx == unit_idx) {
+                ent->target_idx = 0xFF;
+                ent->unit_def = &g_unit_defs[u[0x0D]];
+                ent->cur_hp = u[0x31];
+                ent->max_hp = u[0x32];
+                is_fem = (u8)((read_u16_le(u + 0x16) & 1U) != 0);
+                tier = (u[0x0F] < 4) ? 0 : ((u[0x0F] < 10) ? 1 : 2);
+                atbl = is_fem ? g_unit_rt[u[0x0D]].anim_var[tier] : g_unit_rt[u[0x0D]].anim_base[tier];
+                ent->anim_tbl = atbl;
+                ent->proj_frame = 0xFF;
+                ent->side = ent->unit_def->stats[0];
                 if (atbl->frames[4] == NULL || atbl->frames[0] == NULL) {
-                    ent[0x11] = (atbl->frames[4] == NULL) ? 0 : 1;
+                    ent->is_flying = (atbl->frames[4] == NULL) ? 0 : 1;
                 } else {
-                    ent[0x11] = (byte)ovr17_rand_range(2);
+                    ent->is_flying = (u8)ovr17_rand_range(2);
                 }
-                ovr11_play_sound_pan(0x1B, 0, (word)ovr11_screen_x_to_pan((int far *)ent));
+                ovr11_play_sound_pan(0x1B, 0, (u16)ovr11_screen_x_to_pan(&ent->x));
             }
         }
     }
 }
 
-/* 0x1aae: Split a unit stack in half into a new g_units slot */
-void far ovr15_split_unit(int unit_idx)
+/* Split a unit stack in half into a new g_units slot */
+void ovr15_split_unit(i16 unit_idx)
 {
-    word new_idx;
-    word moved;
-    int i;
-    byte toggle;
-    byte far *src;
-    byte far *dst;
-    byte far *ent;
+    u16 new_idx;
+    u16 moved;
+    i16 i;
+    u8 toggle;
+    u8 *src;
+    u8 *dst;
+    DisplayEntity *ent;
 
     if (g_unit_count > 600U) {
         fatal_error(0x26);
@@ -616,72 +645,74 @@ void far ovr15_split_unit(int unit_idx)
         return;
     }
 
-    src = (byte far *)g_units + unit_idx * 0x37;
-    dst = (byte far *)g_units + g_unit_count * 0x37;
+    src = UNIT_PTR(unit_idx);
+    dst = UNIT_PTR(g_unit_count);
     memcpy(dst, src, 0x37);
-    dst[0x0e] = (byte)(src[0x0e] >> 1);
-    src[0x0e] = (byte)(src[0x0e] - dst[0x0e]);
+    dst[0x0E] = (u8)(src[0x0E] >> 1);
+    src[0x0E] = (u8)(src[0x0E] - dst[0x0E]);
 
     new_idx = g_unit_count;
-    moved = (word)dst[0x0e];
+    moved = (u16)dst[0x0E];
     g_unit_count++;
     ovr14_recount_units();
 
     if (g_world_flag_9096) {
         toggle = 0;
-        for (i = 0; i < (int)g_entity_count && moved != 0; i++) {
-            ent = (byte far *)&g_entities[i];
-            if (*(int far *)(ent + 0x1b) == unit_idx) {
+        for (i = 0; i < (i16)g_entity_count && moved != 0; i++) {
+            ent = &g_entities[i];
+            if (ent->unit_idx == unit_idx) {
                 if (!toggle) {
-                    *(word far *)(ent + 0x1b) = new_idx;
-                    *(byte far * far *)(ent + 0x17) = (byte far *)g_units + new_idx * 0x37;
+                    ent->unit_idx = (i16)new_idx;
+                    ent->unit = UNIT_PTR(new_idx);
                     moved--;
                 }
-                toggle = (byte)(!toggle);
+                toggle = (u8)(!toggle);
             }
         }
     }
 }
 
-/* 0x1c16: Copy string into g_temp_buf_1d05 and capitalize first letter */
-char far * far ovr15_capitalize_temp(char far *src)
+/* Copy string into g_temp_buf_1d05 and capitalize first letter */
+char *ovr15_capitalize_temp(char *src)
 {
-    g_temp_buf_1d05 = ovr17_realloc(g_temp_buf_1d05, (dword)(strlen(src) + 1));
-    strcpy((char far *)g_temp_buf_1d05, src);
-    ((char far *)g_temp_buf_1d05)[0] = (char)toupper(((char far *)g_temp_buf_1d05)[0]);
-    return (char far *)g_temp_buf_1d05;
+    g_temp_buf_1d05 = ovr17_realloc(g_temp_buf_1d05, (u32)(strlen(src) + 1U));
+    strcpy((char *)g_temp_buf_1d05, src);
+    ((char *)g_temp_buf_1d05)[0] = (char)toupper((unsigned char)((char *)g_temp_buf_1d05)[0]);
+    return (char *)g_temp_buf_1d05;
 }
 
-/* 0x1c79: Copy lord name into dst and capitalize first letter */
-char far * far ovr15_format_lord_name(char far *dst, void far *lord)
+/* Copy lord name into dst and capitalize first letter */
+char *ovr15_format_lord_name(char *dst, void *lord)
 {
-    strcpy(dst, (char far *)lord);
-    dst[0] = (char)toupper(dst[0]);
+    strcpy(dst, (char *)lord);
+    dst[0] = (char)toupper((unsigned char)dst[0]);
     return dst;
 }
 
-/* 0x1cae: Pack all linked animation frame chains in an AnimTable into STRONG.DAT */
-void far ovr15_pack_anim_table(AnimTable far *tbl, AnimSpec far *specs, int count)
+/* Pack all linked animation frame chains in an AnimTable into STRONG.DAT */
+void ovr15_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count)
 {
-    int i;
-    byte slot;
-    byte far *cur;
-    byte far *next;
-    byte first;
+    i16 i;
+    u8 slot;
+    PackFrameNode *cur;
+    PackFrameNode *next;
+    u8 first;
 
     for (i = 0; i < count; i++) {
         slot = specs[i].slot;
         if (tbl->frames[slot] != NULL) {
             first = 1;
-            cur = (byte far *)tbl->frames[slot];
+            cur = (PackFrameNode *)tbl->frames[slot];
+            tbl->frames[slot] = NULL;
             while (cur != NULL) {
-                next = *(byte far * far *)(cur + 1);
-                *(void far * far *)(cur + 1) = NULL;
+                next = cur->next;
+                write_u32_le(cur->buf + 1, 0UL);
                 if (first) {
-                    tbl->frames[slot] = ovr20_pack_typed(cur);
+                    tbl->frames[slot] = ovr20_pack_typed(cur->buf);
                 } else {
-                    ovr20_pack_typed(cur);
+                    (void)ovr20_pack_typed(cur->buf);
                 }
+                ovr17_free(cur);
                 first = 0;
                 cur = next;
             }
@@ -689,28 +720,26 @@ void far ovr15_pack_anim_table(AnimTable far *tbl, AnimSpec far *specs, int coun
     }
 }
 
-/* 0x1d87: Verify that a display entity's occupancy grid footprint matches its ID */
-byte far ovr15_ent_grid_valid(byte ent_idx)
+/* Verify that a display entity's occupancy grid footprint matches its ID */
+u8 ovr15_ent_grid_valid(u8 ent_idx)
 {
-    byte far *ent;
-    int ex, ey;
-    SpriteDesc far *spr;
-    int row, x1, x2, x;
+    DisplayEntity *ent = &g_entities[ent_idx];
+    i16 ex = ent->x;
+    i16 ey = ent->y;
+    SpriteDesc spr;
+    i16 row, x1, x2, x;
 
-    ent = (byte far *)&g_entities[ent_idx];
-    ex = *(int far *)(ent + 0);
-    ey = *(int far *)(ent + 2);
-    if ((ey < 20 || ent[0x25] == 1) && ex < 0xD3 && ex >= 0) {
-        spr = g_entities[ent_idx].frames[g_entities[ent_idx].frame_idx];
-        row = ey >> 1;
+    if ((ey < 20 || ent->flee_state == 1) && ex < 0xD3 && ex >= 0) {
+        memcpy(&spr, ent->anim_tbl->specs[ent->frame_idx], sizeof(spr));
+        row = (i16)(ey >> 1);
         if (row < 0) {
             row = 0;
         }
         if (row > 8) {
             row = 8;
         }
-        x1 = (ex - spr->half_width) >> 1;
-        x2 = (ex + spr->half_width) >> 1;
+        x1 = (i16)((ex - spr.half_width) >> 1);
+        x2 = (i16)((ex + spr.half_width) >> 1);
         if (x1 < 0) x1 = 0;
         if (x2 < 0) x2 = 0;
         if (x1 > 0x68) x1 = 0x68;
@@ -718,25 +747,25 @@ byte far ovr15_ent_grid_valid(byte ent_idx)
         if (x2 < x1) {
             fatal_error(0x25);
         }
-        if (ent[0x11] == 0) {
+        if (ent->is_flying == 0) {
             for (x = x1; x <= x2; x++) {
-                if (g_ent_grid_gnd[row][x] != (byte)(ent_idx + 1)) {
+                if (g_ent_grid_gnd[row][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
             for (x = x1; x <= x2; x++) {
-                if (g_ent_grid_gnd[row + 1][x] != (byte)(ent_idx + 1)) {
+                if (g_ent_grid_gnd[row + 1][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
         } else {
             for (x = x1; x <= x2; x++) {
-                if (g_ent_grid_air[row][x] != (byte)(ent_idx + 1)) {
+                if (g_ent_grid_air[row][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
             for (x = x1; x <= x2; x++) {
-                if (g_ent_grid_air[row + 1][x] != (byte)(ent_idx + 1)) {
+                if (g_ent_grid_air[row + 1][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
@@ -745,142 +774,140 @@ byte far ovr15_ent_grid_valid(byte ent_idx)
     return 1;
 }
 
-/* 0x1f5b: Compute default vertical screen Y coordinate for a display entity */
-int far ovr15_calc_ent_y(byte far *ent)
+/* Compute default vertical screen Y coordinate for a display entity */
+i16 ovr15_calc_ent_y(DisplayEntity *ent)
 {
-    AnimTable far *atbl;
-    SpriteDesc far *spr;
-    int col;
+    AnimTable *atbl = ent->anim_tbl;
+    SpriteDesc spr;
+    i16 col;
 
-    atbl = *(AnimTable far * far *)(ent + 0x13);
-    if (ent[0x11] == 0) {
-        spr = (SpriteDesc far *)atbl->specs[0];
-        col = ovr12_clamp_ent_x(*(int far *)ent);
-        return spr->height - (int)g_terrain_y[col] + 0x93;
+    if (ent->is_flying == 0) {
+        memcpy(&spr, atbl->specs[0], sizeof(spr));
+        col = ovr12_clamp_ent_x(ent->x);
+        return (i16)(spr.height - (i16)g_terrain_y[col] + 0x93);
     } else {
-        spr = (SpriteDesc far *)atbl->specs[4];
-        col = ovr12_clamp_ent_x(*(int far *)ent);
-        return spr->height - (int)g_terrain_y[col] + 0xAC;
+        memcpy(&spr, atbl->specs[4], sizeof(spr));
+        col = ovr12_clamp_ent_x(ent->x);
+        return (i16)(spr.height - (i16)g_terrain_y[col] + 0xAC);
     }
 }
 
-/* 0x1ffe: Find non-colliding X/Y slot and insert display entity sorted by Y into g_entities */
-byte far ovr15_place_entity(byte far *ent, int dir, byte keep_pos, byte random_y)
+/* Find non-colliding X/Y slot and insert display entity sorted by Y into g_entities */
+u8 ovr15_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
 {
-    int start_x_tbl[4] = { 33, 81, 129, 177 };
-    int step;
-    int ins_idx;
-    int init_x;
-    int slot;
-    int i;
-    byte far *other;
+    i16 start_x_tbl[4] = { 33, 81, 129, 177 };
+    i16 step;
+    i16 ins_idx;
+    i16 init_x;
+    i16 slot;
+    i16 i;
 
     if (!keep_pos) {
         if (dir < 0) {
-            *(int far *)(ent + 0) = 0;
-            *(int far *)(ent + 2) = (int)ovr17_rand_range(20);
+            ent->x = 0;
+            ent->y = (i16)ovr17_rand_range(20);
         } else if (dir == 0) {
-            slot = *(int far *)(*(byte far * far *)(ent + 0x17)) - g_map_seed_y + 2;
+            slot = (i16)(read_i16_le(ent->unit + 0) - g_map_seed_y + 2);
             if (slot < 0) slot = 0;
             if (slot > 3) slot = 3;
-            *(int far *)(ent + 0) = start_x_tbl[slot];
+            ent->x = start_x_tbl[slot];
             if (!random_y) {
-                *(int far *)(ent + 2) = 0x20;
+                ent->y = 0x20;
             } else {
-                *(int far *)(ent + 2) = (int)ovr17_rand_range(20);
+                ent->y = (i16)ovr17_rand_range(20);
             }
         } else {
-            *(int far *)(ent + 0) = 0xD2;
-            *(int far *)(ent + 2) = (int)ovr17_rand_range(20);
+            ent->x = 0xD2;
+            ent->y = (i16)ovr17_rand_range(20);
         }
     }
 
-    init_x = *(int far *)(ent + 0);
+    init_x = ent->x;
     step = (init_x < 0x6A) ? 1 : -1;
     ovr49_update_ent_screen(ent);
 
     for (;;) {
-        if ((ent[0x11] != 0 || !ovr49_col_blocked(*(int far *)(ent + 0))) &&
+        if ((ent->is_flying != 0 || !ovr49_col_blocked(ent->x)) &&
             !ovr49_ent_collides(ent)) {
-            if (*(int far *)(ent + 2) == 0x20) {
-                *(int far *)(ent + 2) = ovr15_calc_ent_y(ent);
+            if (ent->y == 0x20) {
+                ent->y = ovr15_calc_ent_y(ent);
             }
             ins_idx = 0;
-            while (ins_idx < (int)g_entity_count &&
-                   *(int far *)((byte far *)&g_entities[ins_idx] + 2) < *(int far *)(ent + 2)) {
+            while (ins_idx < (i16)g_entity_count &&
+                   g_entities[ins_idx].y < ent->y) {
                 ins_idx++;
             }
-            if (ins_idx < (int)g_entity_count) {
+            if (ins_idx < (i16)g_entity_count) {
                 memmove(&g_entities[ins_idx + 1], &g_entities[ins_idx],
-                        ((int)g_entity_count - ins_idx) * sizeof(DisplayEntity));
+                        (size_t)((i16)g_entity_count - ins_idx) * sizeof(DisplayEntity));
             }
-            ent[0x2d] = 1;
+            ent->sync_mark = 1;
             memcpy(&g_entities[ins_idx], ent, sizeof(DisplayEntity));
-            ovr12_shift_ent_grid(ins_idx + 1);
-            ovr49_mark_ent_grid((byte)(ins_idx + 1), &g_entities[ins_idx]);
+            ovr12_shift_ent_grid((i16)(ins_idx + 1));
+            ovr49_mark_ent_grid((u8)(ins_idx + 1), &g_entities[ins_idx]);
             g_entity_count++;
 
-            for (i = 0; i < (int)g_entity_count; i++) {
-                other = (byte far *)&g_entities[i];
-                if ((signed char)other[0x0c] != -1 && (int)other[0x0c] >= ins_idx) {
-                    other[0x0c]++;
+            for (i = 0; i < (i16)g_entity_count; i++) {
+                DisplayEntity *other = &g_entities[i];
+                if ((i8)other->target_idx != -1 && (i16)other->target_idx >= ins_idx) {
+                    other->target_idx++;
                 }
             }
             return 1;
         }
 
         if (step < 0) {
-            if (*(int far *)(ent + 0) == 0) {
-                *(int far *)(ent + 0) = 0xD2;
+            if (ent->x == 0) {
+                ent->x = 0xD2;
             } else {
-                (*(int far *)(ent + 0))--;
+                ent->x--;
             }
         } else {
-            if (*(int far *)(ent + 0) == 0xD2) {
-                *(int far *)(ent + 0) = 0;
+            if (ent->x == 0xD2) {
+                ent->x = 0;
             } else {
-                (*(int far *)(ent + 0))++;
+                ent->x++;
             }
         }
 
-        if (*(int far *)(ent + 0) == init_x) {
+        if (ent->x == init_x) {
             return 0;
         }
 
         if (dir == 0 && !random_y) {
-            *(int far *)(ent + 2) = 0x20;
+            ent->y = 0x20;
         } else {
-            *(int far *)(ent + 2) = (int)ovr17_rand_range(20);
+            ent->y = (i16)ovr17_rand_range(20);
         }
         ovr49_update_ent_screen(ent);
     }
 }
 
-/* 0x2301: Reuse or allocate a DisplayEntity for unit_idx in the current viewport */
-byte far ovr15_add_display_entity(int unit_idx, int dir, byte random_y)
+/* Reuse or allocate a DisplayEntity for unit_idx in the current viewport */
+u8 ovr15_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
 {
-    byte ent[0x34];
-    byte is_fem;
-    int i;
-    byte far *u;
-    byte far *cur;
-    byte far *ud;
-    AnimTable far *atbl;
-    signed char vel_x;
+    DisplayEntity ent;
+    u8 is_fem;
+    u8 tier;
+    i16 i;
+    u8 *u;
+    DisplayEntity *cur;
+    AnimTable *atbl;
+    i8 vel_x;
 
     if (g_world_flag_9096) {
-        for (i = 0; i < (int)g_entity_count; i++) {
-            cur = (byte far *)&g_entities[i];
-            if (cur[0x2d] == 0 &&
-                *(int far *)(cur + 0x1b) == unit_idx &&
-                (*(word far *)(cur + 0x2b) & 0x0AE4U) == 0) {
-                cur[0x2d] = 1;
-                if ((cur[0x11] == 0 && ovr49_col_blocked(*(int far *)cur)) ||
-                    !ovr15_ent_grid_valid((byte)i)) {
-                    memmove(ent, cur, sizeof(ent));
-                    ent[0x0c] = 0xFF;
+        for (i = 0; i < (i16)g_entity_count; i++) {
+            cur = &g_entities[i];
+            if (cur->sync_mark == 0 &&
+                cur->unit_idx == unit_idx &&
+                (cur->status_flags & 0x0AE4U) == 0) {
+                cur->sync_mark = 1;
+                if ((cur->is_flying == 0 && ovr49_col_blocked(cur->x)) ||
+                    !ovr15_ent_grid_valid((u8)i)) {
+                    memcpy(&ent, cur, sizeof(ent));
+                    ent.target_idx = 0xFF;
                     ovr41_remove_entity(i, 0);
-                    return ovr15_place_entity(ent, dir, 1, random_y);
+                    return ovr15_place_entity(&ent, dir, 1, random_y);
                 }
                 return 1;
             }
@@ -891,64 +918,56 @@ byte far ovr15_add_display_entity(int unit_idx, int dir, byte random_y)
         return 0;
     }
 
-    u = (byte far *)g_units + unit_idx * 0x37;
-    memset(ent, 0, sizeof(ent));
-    ent[0x0c] = 0xFF;
-    *(byte far * far *)(ent + 0x17) = u;
-    *(int far *)(ent + 0x1b) = unit_idx;
-    *(UnitDef far * far *)(ent + 0x1d) = &g_unit_defs[u[0x0d]];
+    u = UNIT_PTR(unit_idx);
+    memset(&ent, 0, sizeof(ent));
+    ent.target_idx = 0xFF;
+    ent.unit = u;
+    ent.unit_idx = unit_idx;
+    ent.unit_def = &g_unit_defs[u[0x0D]];
 
     if (!ovr15_battle_active()) {
         u[0x31] = u[0x32];
     }
-    ent[0x22] = u[0x32];
-    ent[0x21] = u[0x31];
+    ent.max_hp = u[0x32];
+    ent.cur_hp = u[0x31];
 
-    is_fem = (byte)((*(word far *)(u + 0x16) & 1U) != 0);
-    ud = *(byte far * far *)(ent + 0x1d);
-    if (u[0x0f] < 10) {
-        if (u[0x0f] < 4) {
-            atbl = *(AnimTable far * far *)(ud + is_fem * 12 + 3);
-        } else {
-            atbl = *(AnimTable far * far *)(ud + is_fem * 12 + 7);
-        }
-    } else {
-        atbl = *(AnimTable far * far *)(ud + is_fem * 12 + 11);
-    }
-    *(AnimTable far * far *)(ent + 0x13) = atbl;
-    ent[0x0e] = 0xFF;
-    ent[0x2f] = ud[0];
+    is_fem = (u8)((read_u16_le(u + 0x16) & 1U) != 0);
+    tier = (u[0x0F] < 4) ? 0 : ((u[0x0F] < 10) ? 1 : 2);
+    atbl = is_fem ? g_unit_rt[u[0x0D]].anim_var[tier] : g_unit_rt[u[0x0D]].anim_base[tier];
+    ent.anim_tbl = atbl;
+    ent.proj_frame = 0xFF;
+    ent.side = ent.unit_def->stats[0];
 
     if (atbl->frames[4] == NULL || atbl->frames[0] == NULL) {
         if (atbl->frames[4] != NULL) {
-            ent[0x11] = 1;
+            ent.is_flying = 1;
         }
     } else {
-        ent[0x11] = (byte)ovr17_rand_range(2);
+        ent.is_flying = (u8)ovr17_rand_range(2);
     }
 
-    vel_x = (signed char)((int)ovr17_rand_range(2) * 2 - 1);
-    ent[0x04] = (byte)vel_x;
+    vel_x = (i8)((i16)ovr17_rand_range(2) * 2 - 1);
+    ent.dx = vel_x;
     if (vel_x > 0) {
-        ent[0x0f] = 0;
+        ent.facing = 0;
     } else if (vel_x < 0) {
-        ent[0x0f] = 1;
+        ent.facing = 1;
     } else {
-        ent[0x0f] = (byte)ovr17_rand_range(2);
+        ent.facing = (u8)ovr17_rand_range(2);
     }
 
-    return ovr15_place_entity(ent, dir, 0, random_y);
+    return ovr15_place_entity(&ent, dir, 0, random_y);
 }
 
-/* 0x25dd: Roll AD&D hit-point gain on level-up (1d4/1d6/1d8 + CON mod, or post-9 flat) */
-byte far ovr15_roll_level_hp(byte far *unit)
+/* Roll AD&D hit-point gain on level-up (1d4/1d6/1d8 + CON mod, or post-9 flat) */
+u8 ovr15_roll_level_hp(u8 *unit)
 {
-    int hp;
-    byte cls;
-    byte post9;
-    byte die;
+    i16 hp;
+    u8 cls;
+    u8 post9;
+    u8 die;
 
-    cls = g_unit_defs[unit[0x0d]].extra[0x1a];
+    cls = g_unit_defs[unit[0x0D]].extra[0x1A];
     if (cls == 0xFF) {
         cls = 0;
     }
@@ -963,26 +982,26 @@ byte far ovr15_roll_level_hp(byte far *unit)
     default: die = 8; post9 = 2; break;
     }
 
-    if (unit[0x0f] <= 9) {
-        hp = (int)ovr21_roll_dice(1, (int)die) + (int)ovr12_get_stat_mod(unit[0x1a], 4);
+    if (unit[0x0F] <= 9) {
+        hp = (i16)((i16)ovr21_roll_dice(1, (i16)die) + (i16)ovr12_get_stat_mod(unit[0x1A], 4));
     } else {
-        hp = (int)post9;
+        hp = (i16)post9;
     }
     if (hp < 1) {
         hp = 1;
     }
-    return (byte)hp;
+    return (u8)hp;
 }
 
-/* 0x26bc: Apply AD&D Prime Requisite +5% / +10% experience point bonus */
-dword far ovr15_apply_prime_req_xp(byte far *unit, dword xp)
+/* Apply AD&D Prime Requisite +5% / +10% experience point bonus */
+u32 ovr15_apply_prime_req_xp(u8 *unit, u32 xp)
 {
-    byte far *reg;
-    byte cls;
-    int bonus;
+    u8 *reg;
+    u8 cls;
+    i16 bonus;
 
-    reg = (byte far *)g_temp_allocs[unit[0x1a]];
-    cls = g_unit_defs[unit[0x0d]].extra[0x1a];
+    reg = (u8 *)g_temp_allocs[unit[0x1A]];
+    cls = g_unit_defs[unit[0x0D]].extra[0x1A];
     if (cls == 0xFF) {
         cls = 0;
     }
@@ -994,131 +1013,131 @@ dword far ovr15_apply_prime_req_xp(byte far *unit, dword xp)
         else if (reg[0x29] >= 13) bonus = 5;
         break;
     case 1: /* Mage: INT */
-        if (reg[0x2a] >= 16)      bonus = 10;
-        else if (reg[0x2a] >= 13) bonus = 5;
+        if (reg[0x2A] >= 16)      bonus = 10;
+        else if (reg[0x2A] >= 13) bonus = 5;
         break;
     case 2: /* Cleric: WIS */
-        if (reg[0x2b] >= 16)      bonus = 10;
-        else if (reg[0x2b] >= 13) bonus = 5;
+        if (reg[0x2B] >= 16)      bonus = 10;
+        else if (reg[0x2B] >= 13) bonus = 5;
         break;
     case 3: /* Thief: DEX */
-        if (reg[0x2c] >= 16)      bonus = 10;
-        else if (reg[0x2c] >= 13) bonus = 5;
+        if (reg[0x2C] >= 16)      bonus = 10;
+        else if (reg[0x2C] >= 13) bonus = 5;
         break;
     case 4: /* Dwarf: STR */
         if (reg[0x29] >= 16)      bonus = 10;
         else if (reg[0x29] >= 13) bonus = 5;
         break;
     case 5: /* Elf: STR & INT */
-        if (reg[0x29] >= 13 && reg[0x2a] >= 16)      bonus = 10;
-        else if (reg[0x29] >= 13 && reg[0x2a] >= 13) bonus = 5;
+        if (reg[0x29] >= 13 && reg[0x2A] >= 16)      bonus = 10;
+        else if (reg[0x29] >= 13 && reg[0x2A] >= 13) bonus = 5;
         break;
     case 6: /* Halfling: STR & DEX */
-        if (reg[0x29] >= 13 && reg[0x2c] >= 13)      bonus = 10;
-        else if (reg[0x29] >= 13 || reg[0x2c] >= 13) bonus = 5;
+        if (reg[0x29] >= 13 && reg[0x2C] >= 13)      bonus = 10;
+        else if (reg[0x29] >= 13 || reg[0x2C] >= 13) bonus = 5;
         break;
     }
 
     if (xp != 0UL) {
-        xp = (xp * (dword)(bonus + 100)) / 100UL;
+        xp = (xp * (u32)(bonus + 100)) / 100UL;
     }
     return xp;
 }
 
-/* 0x288b: Return 1 if both friendly (0x1000) and enemy (0x2000) forces occupy current view */
-byte far ovr15_battle_active(void)
+/* Return 1 if both friendly (0x1000) and enemy (0x2000) forces occupy current view */
+u8 ovr15_battle_active(void)
 {
-    int mx;
-    word flags;
-    byte i;
+    i16 mx;
+    u16 flags;
+    u8 i;
 
     flags = 0;
     mx = ovr24_tile_to_map_x(g_map_seed_y);
     for (i = 0; i < 4; i++) {
-        flags |= g_map_flags[g_map_seed_x * 0x94 + (mx + (int)i) - 2] & 0x3000U;
+        flags |= g_map_flags[(i32)g_map_seed_x * 0x94 + (mx + (i16)i) - 2] & 0x3000U;
     }
     return (flags == 0x3000U) ? 1 : 0;
 }
 
-/* 0x28fa: Update cursor target coordinates from currently selected display entity */
-void far ovr15_update_sel_pos(void)
+/* Update cursor target coordinates from currently selected display entity */
+void ovr15_update_sel_pos(void)
 {
     if (g_sel_entity < g_entity_count) {
         g_sel_ent_x = g_entities[g_sel_entity].screen_x;
-        g_sel_ent_y = g_entities[g_sel_entity].screen_y - 16;
+        g_sel_ent_y = (i16)(g_entities[g_sel_entity].screen_y - 16);
     }
 }
 
-/* 0x2961: Select the leftmost (lowest screen_x, then screen_y) display entity */
-byte far ovr15_select_leftmost_ent(void)
+/* Select the leftmost (lowest screen_x, then screen_y) display entity */
+u8 ovr15_select_leftmost_ent(void)
 {
-    int i;
-    signed char best;
-    word best_x, best_y;
+    i16 i;
+    i8 best;
+    u16 best_x, best_y;
 
     best = -1;
     best_x = 0x7FFFU;
     best_y = 0x7FFFU;
-    for (i = 0; i < (int)g_entity_count; i++) {
-        if ((word)g_entities[i].screen_x < best_x ||
-            ((word)g_entities[i].screen_x == best_x && (word)g_entities[i].screen_y < best_y)) {
-            best = (signed char)i;
-            best_x = (word)g_entities[i].screen_x;
-            best_y = (word)g_entities[i].screen_y;
+    for (i = 0; i < (i16)g_entity_count; i++) {
+        if ((u16)g_entities[i].screen_x < best_x ||
+            ((u16)g_entities[i].screen_x == best_x && (u16)g_entities[i].screen_y < best_y)) {
+            best = (i8)i;
+            best_x = (u16)g_entities[i].screen_x;
+            best_y = (u16)g_entities[i].screen_y;
         }
     }
     if (best == -1) {
         return 0;
     }
-    g_sel_entity = (byte)best;
+    g_sel_entity = (u8)best;
     return 1;
 }
 
-/* 0x2a0e: Select the rightmost (highest screen_x, then screen_y) display entity */
-byte far ovr15_select_rightmost_ent(void)
+/* Select the rightmost (highest screen_x, then screen_y) display entity */
+u8 ovr15_select_rightmost_ent(void)
 {
-    int i;
-    signed char best;
-    word best_x, best_y;
+    i16 i;
+    i8 best;
+    u16 best_x, best_y;
 
     best = -1;
     best_x = 0;
     best_y = 0;
-    for (i = 0; i < (int)g_entity_count; i++) {
-        if ((word)g_entities[i].screen_x > best_x ||
-            ((word)g_entities[i].screen_x == best_x && (word)g_entities[i].screen_y > best_y)) {
-            best = (signed char)i;
-            best_x = (word)g_entities[i].screen_x;
-            best_y = (word)g_entities[i].screen_y;
+    for (i = 0; i < (i16)g_entity_count; i++) {
+        if ((u16)g_entities[i].screen_x > best_x ||
+            ((u16)g_entities[i].screen_x == best_x && (u16)g_entities[i].screen_y > best_y)) {
+            best = (i8)i;
+            best_x = (u16)g_entities[i].screen_x;
+            best_y = (u16)g_entities[i].screen_y;
         }
     }
     if (best == -1) {
         return 0;
     }
-    g_sel_entity = (byte)best;
+    g_sel_entity = (u8)best;
     return 1;
 }
 
-/* 0x2ab9: Advance selection to next display entity to the right */
-byte far ovr15_select_next_ent(void)
+/* Advance selection to next display entity to the right */
+u8 ovr15_select_next_ent(void)
 {
-    word i;
-    byte best;
-    word best_x, best_y;
+    u16 i;
+    u8 best;
+    u16 best_x, best_y;
 
     best = 0xFF;
     best_x = 0x7FFFU;
     best_y = 0x7FFFU;
-    for (i = 0; (int)i < (int)g_entity_count; i++) {
-        if (i != (word)g_sel_entity &&
-            ((word)g_entities[i].screen_x > (word)g_entities[g_sel_entity].screen_x ||
+    for (i = 0; (i16)i < (i16)g_entity_count; i++) {
+        if (i != (u16)g_sel_entity &&
+            ((u16)g_entities[i].screen_x > (u16)g_entities[g_sel_entity].screen_x ||
              (g_entities[i].screen_x == g_entities[g_sel_entity].screen_x &&
-              (word)g_entities[i].screen_y > (word)g_entities[g_sel_entity].screen_y)) &&
-            ((word)g_entities[i].screen_x < best_x ||
-             ((word)g_entities[i].screen_x == best_x && (word)g_entities[i].screen_y < best_y))) {
-            best = (byte)i;
-            best_x = (word)g_entities[i].screen_x;
-            best_y = (word)g_entities[i].screen_y;
+              (u16)g_entities[i].screen_y > (u16)g_entities[g_sel_entity].screen_y)) &&
+            ((u16)g_entities[i].screen_x < best_x ||
+             ((u16)g_entities[i].screen_x == best_x && (u16)g_entities[i].screen_y < best_y))) {
+            best = (u8)i;
+            best_x = (u16)g_entities[i].screen_x;
+            best_y = (u16)g_entities[i].screen_y;
         }
     }
     if (best == 0xFF) {
@@ -1128,26 +1147,26 @@ byte far ovr15_select_next_ent(void)
     return 1;
 }
 
-/* 0x2c18: Move selection to previous display entity to the left */
-byte far ovr15_select_prev_ent(void)
+/* Move selection to previous display entity to the left */
+u8 ovr15_select_prev_ent(void)
 {
-    word i;
-    byte best;
-    word best_x, best_y;
+    u16 i;
+    u8 best;
+    u16 best_x, best_y;
 
     best = 0xFF;
     best_x = 0;
     best_y = 0;
-    for (i = 0; (int)i < (int)g_entity_count; i++) {
-        if (i != (word)g_sel_entity &&
-            ((word)g_entities[i].screen_x < (word)g_entities[g_sel_entity].screen_x ||
+    for (i = 0; (i16)i < (i16)g_entity_count; i++) {
+        if (i != (u16)g_sel_entity &&
+            ((u16)g_entities[i].screen_x < (u16)g_entities[g_sel_entity].screen_x ||
              (g_entities[i].screen_x == g_entities[g_sel_entity].screen_x &&
-              (word)g_entities[i].screen_y < (word)g_entities[g_sel_entity].screen_y)) &&
-            ((word)g_entities[i].screen_x > best_x ||
-             ((word)g_entities[i].screen_x == best_x && (word)g_entities[i].screen_y > best_y))) {
-            best = (byte)i;
-            best_x = (word)g_entities[i].screen_x;
-            best_y = (word)g_entities[i].screen_y;
+              (u16)g_entities[i].screen_y < (u16)g_entities[g_sel_entity].screen_y)) &&
+            ((u16)g_entities[i].screen_x > best_x ||
+             ((u16)g_entities[i].screen_x == best_x && (u16)g_entities[i].screen_y > best_y))) {
+            best = (u8)i;
+            best_x = (u16)g_entities[i].screen_x;
+            best_y = (u16)g_entities[i].screen_y;
         }
     }
     if (best == 0xFF) {
@@ -1157,15 +1176,16 @@ byte far ovr15_select_prev_ent(void)
     return 1;
 }
 
-/* 0x2d75: Pick an off-screen unit to cull when g_units approaches the 600-unit cap */
-word far ovr15_pick_cull_unit(void)
+/* Pick an off-screen unit to cull when g_units approaches the 600-unit cap */
+u16 ovr15_pick_cull_unit(void)
 {
-    byte reg_idx;
-    byte max_enemy_reg, max_friend_reg;
-    word max_enemy_cnt, max_friend_cnt;
-    byte far *reg;
-    byte far *u;
-    word start_idx, i;
+    u8 reg_idx;
+    u8 max_enemy_reg, max_friend_reg;
+    u16 max_enemy_cnt, max_friend_cnt;
+    u8 *reg;
+    u8 *u;
+    u16 start_idx, i;
+    u16 cnt;
 
     max_friend_cnt = 0;
     max_friend_reg = 0xFF;
@@ -1173,24 +1193,25 @@ word far ovr15_pick_cull_unit(void)
     max_enemy_reg = 0xFF;
 
     for (reg_idx = 0; reg_idx < g_temp_alloc_count; reg_idx++) {
-        reg = (byte far *)g_temp_allocs[reg_idx];
-        if (reg[0x3f] == 0 && *(word far *)(reg + 0x45) > max_friend_cnt) {
+        reg = (u8 *)g_temp_allocs[reg_idx];
+        cnt = read_u16_le(reg + 0x45);
+        if (reg[0x3F] == 0 && cnt > max_friend_cnt) {
             max_friend_reg = reg_idx;
-            max_friend_cnt = *(word far *)(reg + 0x45);
+            max_friend_cnt = cnt;
         }
-        if (reg[0x3f] != 0 && *(word far *)(reg + 0x45) > max_enemy_cnt) {
+        if (reg[0x3F] != 0 && cnt > max_enemy_cnt) {
             max_enemy_reg = reg_idx;
-            max_enemy_cnt = *(word far *)(reg + 0x45);
+            max_enemy_cnt = cnt;
         }
     }
 
     if (max_enemy_reg != 0xFF && max_enemy_cnt > 14U) {
-        start_idx = ovr17_rand_range((int)g_unit_count);
+        start_idx = ovr17_rand_range((i16)g_unit_count);
         i = start_idx;
         do {
-            u = (byte far *)g_units + i * 0x37;
-            if (u[0x1a] == max_enemy_reg &&
-                !ovr23_tile_in_view(*(int far *)(u + 0), *(int far *)(u + 2))) {
+            u = UNIT_PTR(i);
+            if (u[0x1A] == max_enemy_reg &&
+                !ovr23_tile_in_view(read_i16_le(u + 0), read_i16_le(u + 2))) {
                 return i;
             }
             i++;
@@ -1201,13 +1222,13 @@ word far ovr15_pick_cull_unit(void)
     }
 
     if (max_friend_reg != 0xFF && max_friend_cnt > 29U) {
-        start_idx = ovr17_rand_range((int)g_unit_count);
+        start_idx = ovr17_rand_range((i16)g_unit_count);
         i = start_idx;
         do {
-            u = (byte far *)g_units + i * 0x37;
-            if (u[0x1a] == max_friend_reg &&
-                !ovr23_tile_in_view(*(int far *)(u + 0), *(int far *)(u + 2)) &&
-                (u[0x33] & 3) == 0) {
+            u = UNIT_PTR(i);
+            if (u[0x1A] == max_friend_reg &&
+                !ovr23_tile_in_view(read_i16_le(u + 0), read_i16_le(u + 2)) &&
+                (u[0x33] & 3U) == 0) {
                 return i;
             }
             i++;
@@ -1217,5 +1238,5 @@ word far ovr15_pick_cull_unit(void)
         } while (i != start_idx);
     }
 
-    return ovr17_rand_range((int)g_unit_count);
+    return ovr17_rand_range((i16)g_unit_count);
 }

@@ -1,62 +1,66 @@
 /*
  * OVR_35: Building type selector, buildability checks & group tables.
- * Original overlay 35 (seg 0x643f, 1,534 bytes, 7 functions).
  */
 #include "strong.h"
 #include "globals.h"
 
-/* Building variant lists (length-prefixed byte arrays, originally DGROUP 0x6592..0x6600) */
-static byte s_grp_inn[]         = { 1, 4 };
-static byte s_grp_house0[]      = { 1, 22 };
-static byte s_grp_house1[]      = { 1, 7 };
-static byte s_grp_house2[]      = { 1, 37 };
-static byte s_grp_house3[]      = { 1, 34 };
-static byte s_grp_house4[]      = { 1, 52 };
-static byte s_grp_house5[]      = { 1, 19 };
-static byte s_grp_house6[]      = { 1, 40 };
-static byte s_grp_farmland[]    = { 1, 1 };
-static byte s_grp_temple[]      = { 1, 10 };
-static byte s_grp_forge[]       = { 1, 55 };
-static byte s_grp_university[]  = { 1, 25 };
-static byte s_grp_thief_den[]   = { 1, 13 };
-static byte s_grp_social[]      = { 1, 58 };
-static byte s_grp_tower[]       = { 1, 28 };
-static byte s_grp_granary[]     = { 1, 31 };
-static byte s_grp_guard[]       = { 1, 43 };
-static byte s_grp_elf_garden[]  = { 1, 168 };
-static byte s_grp_tree[]        = { 9, 85, 86, 87, 88, 89, 90, 91, 92, 93 };
-static byte s_grp_ew_wall[]     = { 1, 151 };
-static byte s_grp_ns_wall[]     = { 1, 152 };
-static byte s_grp_ew_bridge[]   = { 1, 160 };
-static byte s_grp_ns_bridge[]   = { 1, 161 };
-static byte s_grp_market[]      = { 6, 46, 47, 48, 49, 50, 51 };
-static byte s_grp_ew_gate[]     = { 1, 162 };
-static byte s_grp_ns_gate[]     = { 1, 163 };
-static byte s_grp_fletcher[]    = { 1, 171 };
-static byte s_grp_bath[]        = { 1, 174 };
-static byte s_grp_mason[]       = { 1, 177 };
-static byte s_grp_jeweler[]     = { 1, 180 };
-static byte s_grp_glass[]       = { 1, 183 };
-static byte s_grp_outpost0[]    = { 1, 184 };
-static byte s_grp_outpost1[]    = { 1, 185 };
-static byte s_grp_outpost2[]    = { 1, 186 };
-static byte s_grp_outpost3[]    = { 1, 187 };
-static byte s_grp_outpost4[]    = { 1, 188 };
-static byte s_grp_outpost5[]    = { 1, 189 };
-static byte s_grp_outpost6[]    = { 1, 190 };
-static byte s_grp_vault[]       = { 1, 191 };
-static byte s_grp_forester[]    = { 1, 194 };
-static byte s_grp_builder[]     = { 1, 195 };
-static byte s_grp_bazaar[]      = { 1, 196 };
-static byte s_grp_arena[]       = { 1, 199 };
-static byte s_grp_toymaker[]    = { 1, 200 };
-static byte s_grp_bakery[]      = { 1, 203 };
-static byte s_grp_gaming[]      = { 1, 206 };
-static byte s_grp_scribery[]    = { 1, 209 };
-static byte s_grp_magic_mill[]  = { 1, 212 };
-static byte s_grp_armory[]      = { 1, 215 };
+static u16 read_u16_le(const u8 *p)
+{
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
+}
 
-static byte far *s_bldg_groups[49] = {
+/* Building variant lists (length-prefixed byte arrays) */
+static u8 s_grp_inn[]         = { 1, 4 };
+static u8 s_grp_house0[]      = { 1, 22 };
+static u8 s_grp_house1[]      = { 1, 7 };
+static u8 s_grp_house2[]      = { 1, 37 };
+static u8 s_grp_house3[]      = { 1, 34 };
+static u8 s_grp_house4[]      = { 1, 52 };
+static u8 s_grp_house5[]      = { 1, 19 };
+static u8 s_grp_house6[]      = { 1, 40 };
+static u8 s_grp_farmland[]    = { 1, 1 };
+static u8 s_grp_temple[]      = { 1, 10 };
+static u8 s_grp_forge[]       = { 1, 55 };
+static u8 s_grp_university[]  = { 1, 25 };
+static u8 s_grp_thief_den[]   = { 1, 13 };
+static u8 s_grp_social[]      = { 1, 58 };
+static u8 s_grp_tower[]       = { 1, 28 };
+static u8 s_grp_granary[]     = { 1, 31 };
+static u8 s_grp_guard[]       = { 1, 43 };
+static u8 s_grp_elf_garden[]  = { 1, 168 };
+static u8 s_grp_tree[]        = { 9, 85, 86, 87, 88, 89, 90, 91, 92, 93 };
+static u8 s_grp_ew_wall[]     = { 1, 151 };
+static u8 s_grp_ns_wall[]     = { 1, 152 };
+static u8 s_grp_ew_bridge[]   = { 1, 160 };
+static u8 s_grp_ns_bridge[]   = { 1, 161 };
+static u8 s_grp_market[]      = { 6, 46, 47, 48, 49, 50, 51 };
+static u8 s_grp_ew_gate[]     = { 1, 162 };
+static u8 s_grp_ns_gate[]     = { 1, 163 };
+static u8 s_grp_fletcher[]    = { 1, 171 };
+static u8 s_grp_bath[]        = { 1, 174 };
+static u8 s_grp_mason[]       = { 1, 177 };
+static u8 s_grp_jeweler[]     = { 1, 180 };
+static u8 s_grp_glass[]       = { 1, 183 };
+static u8 s_grp_outpost0[]    = { 1, 184 };
+static u8 s_grp_outpost1[]    = { 1, 185 };
+static u8 s_grp_outpost2[]    = { 1, 186 };
+static u8 s_grp_outpost3[]    = { 1, 187 };
+static u8 s_grp_outpost4[]    = { 1, 188 };
+static u8 s_grp_outpost5[]    = { 1, 189 };
+static u8 s_grp_outpost6[]    = { 1, 190 };
+static u8 s_grp_vault[]       = { 1, 191 };
+static u8 s_grp_forester[]    = { 1, 194 };
+static u8 s_grp_builder[]     = { 1, 195 };
+static u8 s_grp_bazaar[]      = { 1, 196 };
+static u8 s_grp_arena[]       = { 1, 199 };
+static u8 s_grp_toymaker[]    = { 1, 200 };
+static u8 s_grp_bakery[]      = { 1, 203 };
+static u8 s_grp_gaming[]      = { 1, 206 };
+static u8 s_grp_scribery[]    = { 1, 209 };
+static u8 s_grp_magic_mill[]  = { 1, 212 };
+static u8 s_grp_armory[]      = { 1, 215 };
+
+static u8 *s_bldg_groups[49] = {
     s_grp_house0, s_grp_house1, s_grp_house2, s_grp_house3,
     s_grp_house4, s_grp_house5, s_grp_house6, s_grp_farmland,
     s_grp_inn, s_grp_temple, s_grp_forge, s_grp_university,
@@ -111,7 +115,7 @@ static char s_lbl_scribery[]    = "@scribery";
 static char s_lbl_magic_mill[]  = "@magic mill";
 static char s_lbl_armory[]      = "@armory";
 
-static char far *s_group_names[49] = {
+static char *s_group_names[49] = {
     s_lbl_housing, s_lbl_housing, s_lbl_housing, s_lbl_housing,
     s_lbl_housing, s_lbl_housing, s_lbl_housing, s_lbl_farmland,
     s_lbl_inn, s_lbl_temple, s_lbl_forge, s_lbl_university,
@@ -127,42 +131,36 @@ static char far *s_group_names[49] = {
     s_lbl_armory
 };
 
-/* ------------------------------------------------------------------ *
- * 0000: ovr35_region_class  (thunk 03)                               *
- * Returns the lord's class index (0..6), or 0 if unassigned (-1).    *
- * ------------------------------------------------------------------ */
-byte far ovr35_region_class(byte reg_idx)
+/* Returns the lord's class index (0..6), or 0 if unassigned (-1). */
+u8 ovr35_region_class(u8 reg_idx)
 {
-    signed char cls;
+    i8 cls;
 
-    cls = (signed char)((byte far *)g_temp_allocs[reg_idx])[0x2F];
+    cls = (i8)((u8 *)g_temp_allocs[reg_idx])[0x2F];
     if (cls == -1) {
         return 0;
     }
-    return (byte)cls;
+    return (u8)cls;
 }
 
-/* ------------------------------------------------------------------ *
- * 003d: ovr35_can_build_type  (thunk 04)                             *
- * Checks whether `reg_idx` meets level/castle/guild-cap requirements *
- * to construct building `bldg_id`.                                   *
- * ------------------------------------------------------------------ */
-byte far ovr35_can_build_type(byte bldg_id, byte reg_idx)
+/* Checks whether `reg_idx` meets level/castle/guild-cap requirements
+ * to construct building `bldg_id`. */
+u8 ovr35_can_build_type(u8 bldg_id, u8 reg_idx)
 {
-    byte req;
-    byte player_reg;
-    byte guild_cnt;
-    word i;
-    byte far *u;
+    u8 req;
+    u8 player_reg;
+    u8 guild_cnt;
+    u16 i;
+    u8 *u;
 
     req = g_bldg_defs[bldg_id].props[24];
     if (req == 1) {
         return 1;
     }
-    req &= 0x7F;
-    if ((g_bldg_defs[bldg_id].props[24] & 0x80) == 0) {
+    req &= 0x7FU;
+    if ((g_bldg_defs[bldg_id].props[24] & 0x80U) == 0) {
         for (i = 0; i < g_unit_count; i++) {
-            u = (byte far *)g_units + i * 0x37;
+            u = (u8 *)g_units + (u32)i * 0x37U;
             if (u[0x1A] == reg_idx && u[0x0F] >= req) {
                 return 1;
             }
@@ -171,14 +169,14 @@ byte far ovr35_can_build_type(byte bldg_id, byte reg_idx)
     }
 
     player_reg = ovr21_find_player_region();
-    if (player_reg == 0xFF) {
+    if (player_reg == 0xFFU) {
         return 0;
     }
-    if (((byte far *)g_temp_allocs[player_reg])[0x86] < req) {
+    if (((u8 *)g_temp_allocs[player_reg])[0x86] < req) {
         return 0;
     }
     if (g_bldg_defs[bldg_id].props[23] == 0x12) {
-        guild_cnt = (byte)g_world_state_92c6;
+        guild_cnt = (u8)g_world_state_92c6;
         for (i = 0; i < g_world_flag_91df; i++) {
             if (g_bldg_defs[g_build_queue[i].bldg_id].props[23] == 0x12) {
                 guild_cnt++;
@@ -187,7 +185,7 @@ byte far ovr35_can_build_type(byte bldg_id, byte reg_idx)
         if (guild_cnt >= 5) {
             return 0;
         }
-        if (((byte far *)g_temp_allocs[player_reg])[0x86] < guild_cnt + 4) {
+        if (((u8 *)g_temp_allocs[player_reg])[0x86] < (u8)(guild_cnt + 4U)) {
             return 0;
         }
         return 1;
@@ -195,24 +193,21 @@ byte far ovr35_can_build_type(byte bldg_id, byte reg_idx)
     return 1;
 }
 
-/* ------------------------------------------------------------------ *
- * 01b0: ovr35_sort_build_menu  (thunk 05)                            *
- * Sorts building options by gold cost and prefixes each label with   *
- * '@' (available) or '%' (unaffordable or locked).                   *
- * ------------------------------------------------------------------ */
-void far ovr35_sort_build_menu(int far *ids, char far * far *labels, int count, byte reg_idx)
+/* Sorts building options by gold cost and prefixes each label with
+ * '@' (available) or '%' (unaffordable or locked). */
+void ovr35_sort_build_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
 {
-    int i;
-    int j;
-    word cost_i;
-    word cost_j;
-    int tmp_id;
-    char far *tmp_lbl;
+    i16 i;
+    i16 j;
+    u16 cost_i;
+    u16 cost_j;
+    i16 tmp_id;
+    char *tmp_lbl;
 
     for (i = 0; i < count - 1; i++) {
-        cost_i = *(word far *)(&g_bldg_defs[ovr35_group_first_bldg((byte)ids[i])].props[9]);
-        for (j = i + 1; j < count; j++) {
-            cost_j = *(word far *)(&g_bldg_defs[ovr35_group_first_bldg((byte)ids[j])].props[9]);
+        cost_i = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
+        for (j = (i16)(i + 1); j < count; j++) {
+            cost_j = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[j])].props[9]);
             if (cost_j < cost_i) {
                 tmp_id = ids[j];
                 ids[j] = ids[i];
@@ -222,17 +217,17 @@ void far ovr35_sort_build_menu(int far *ids, char far * far *labels, int count, 
                 labels[j] = labels[i];
                 labels[i] = tmp_lbl;
 
-                cost_i = *(word far *)(&g_bldg_defs[ovr35_group_first_bldg((byte)ids[i])].props[9]);
+                cost_i = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
             }
         }
     }
 
     for (i = 0; i < count; i++) {
-        cost_i = *(word far *)(&g_bldg_defs[ovr35_group_first_bldg((byte)ids[i])].props[9]);
+        cost_i = read_u16_le(&g_bldg_defs[ovr35_group_first_bldg((u8)ids[i])].props[9]);
         tmp_lbl = labels[i];
-        if ((long)cost_i > ovr45_get_avail_gold(reg_idx)) {
+        if ((i32)cost_i > ovr45_get_avail_gold(reg_idx)) {
             tmp_lbl[0] = '%';
-        } else if (ovr35_can_build_type(ovr35_group_first_bldg((byte)ids[i]), reg_idx)) {
+        } else if (ovr35_can_build_type(ovr35_group_first_bldg((u8)ids[i]), reg_idx)) {
             tmp_lbl[0] = '@';
         } else {
             tmp_lbl[0] = '%';
@@ -240,12 +235,9 @@ void far ovr35_sort_build_menu(int far *ids, char far * far *labels, int count, 
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 0393: ovr35_check_bldg_owner  (thunk 06)                           *
- * Returns 1 if building group is allowed in `reg_idx` (category 0x17 *
- * is restricted to the player's capital region).                     *
- * ------------------------------------------------------------------ */
-byte far ovr35_check_bldg_owner(byte group_id, byte reg_idx)
+/* Returns 1 if building group is allowed in `reg_idx` (category 0x17
+ * is restricted to the player's capital region). */
+u8 ovr35_check_bldg_owner(u8 group_id, u8 reg_idx)
 {
     if (g_bldg_defs[ovr35_group_first_bldg(group_id)].props[23] == 0x17) {
         if (ovr21_find_player_region() == reg_idx) {
@@ -256,34 +248,31 @@ byte far ovr35_check_bldg_owner(byte group_id, byte reg_idx)
     return 1;
 }
 
-/* ------------------------------------------------------------------ *
- * 03dd: ovr35_select_bldg_menu  (thunk 00)                           *
- * Populates, sorts, and displays the building-type menu for `reg_idx`.*
- * ------------------------------------------------------------------ */
-void far ovr35_select_bldg_menu(byte reg_idx)
+/* Populates, sorts, and displays the building-type menu for `reg_idx`. */
+void ovr35_select_bldg_menu(u8 reg_idx)
 {
-    int ids[49];
-    char far *labels[49];
+    i16 ids[49];
+    char *labels[49];
     char prompt[200];
-    int count;
-    int g;
-    byte sel;
-    byte class_bit;
-    byte unit_type;
-    byte bldg_id;
+    i16 count;
+    i16 g;
+    u8 sel;
+    u8 class_bit;
+    u8 unit_type;
+    u8 bldg_id;
 
-    unit_type = ((byte far *)g_temp_allocs[reg_idx])[0x3E];
-    class_bit = (byte)(1 << (g_unit_defs[unit_type].extra[0x1A] & 0x1F));
+    unit_type = ((u8 *)g_temp_allocs[reg_idx])[0x3E];
+    class_bit = (u8)(1U << (g_unit_defs[unit_type].extra[0x1A] & 0x1FU));
 
-    ids[0] = (int)ovr35_region_class(reg_idx);
+    ids[0] = (i16)ovr35_region_class(reg_idx);
     labels[0] = s_group_names[ids[0]];
     count = 1;
 
     for (g = 7; g <= 48; g++) {
-        bldg_id = ovr35_group_first_bldg((byte)g);
+        bldg_id = ovr35_group_first_bldg((u8)g);
         if ((g_bldg_defs[bldg_id].props[3] & class_bit) != 0 &&
-            g_bldg_defs[ovr35_group_first_bldg((byte)g)].props[17] == 0 &&
-            ovr35_check_bldg_owner((byte)g, reg_idx)) {
+            g_bldg_defs[bldg_id].props[17] == 0 &&
+            ovr35_check_bldg_owner((u8)g, reg_idx)) {
             ids[count] = g;
             labels[count] = s_group_names[g];
             count++;
@@ -292,7 +281,7 @@ void far ovr35_select_bldg_menu(byte reg_idx)
 
     ovr35_sort_build_menu(ids, labels, count, reg_idx);
 
-    bldg_id = ovr35_group_first_bldg(((byte far *)g_temp_allocs[reg_idx])[0x85]);
+    bldg_id = ovr35_group_first_bldg(((u8 *)g_temp_allocs[reg_idx])[0x85]);
     ovr17_vsprintf_ret(
         prompt,
         "Building is now %s.  Select type of building.",
@@ -301,27 +290,19 @@ void far ovr35_select_bldg_menu(byte reg_idx)
 
     sel = ovr28_run_paged_menu_0(labels, count, prompt);
     if (sel != 0) {
-        ((byte far *)g_temp_allocs[reg_idx])[0x85] = (byte)ids[sel - 1];
+        ((u8 *)g_temp_allocs[reg_idx])[0x85] = (u8)ids[sel - 1];
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 05ac: ovr35_group_first_bldg  (thunk 01)                           *
- * Returns the primary building ID for building group `group_id`.     *
- * ------------------------------------------------------------------ */
-byte far ovr35_group_first_bldg(byte group_id)
+/* Returns the primary building ID for building group `group_id`. */
+u8 ovr35_group_first_bldg(u8 group_id)
 {
     return s_bldg_groups[group_id][1];
 }
 
-/* ------------------------------------------------------------------ *
- * 05c3: ovr35_group_rand_bldg  (thunk 02)                            *
- * Returns a randomly selected variant building ID for `group_id`.    *
- * ------------------------------------------------------------------ */
-byte far ovr35_group_rand_bldg(byte group_id)
+/* Returns a randomly selected variant building ID for `group_id`. */
+u8 ovr35_group_rand_bldg(u8 group_id)
 {
-    byte far *grp;
-
-    grp = s_bldg_groups[group_id];
-    return grp[1 + (byte)ovr17_rand_range(grp[0])];
+    u8 *grp = s_bldg_groups[group_id];
+    return grp[1 + (u8)ovr17_rand_range((i16)grp[0])];
 }

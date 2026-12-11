@@ -1,13 +1,14 @@
 #include <stdio.h>
+#include "strong.h"
 #include "globals.h"
 
-void main(int argc, char **argv)
+int stronghold_main(int argc, char **argv)
 {
-    int key;
-    byte party;
+    i16 key;
+    u8 party;
 
-    g_argv0 = argv[0];
-    if (argc >= 2) {
+    g_argv0 = (argc >= 1 && argv[0] != NULL) ? argv[0] : "";
+    if (argc >= 2 && argv[1] != NULL) {
         g_argv1 = argv[1];
     } else {
         g_argv1 = "";
@@ -32,17 +33,17 @@ void main(int argc, char **argv)
     for (;;) {
         g_cursor_enabled = 1;
         key = ovr01_poll_event();
-        g_vga_seg = 0xA000U;
+        g_vga_fb = g_screen_fb;
         g_sub_err = 0x21;
         if (g_debug_flag) {
-            printf("%d \r", g_sub_err);
+            printf("%d \r", (int)g_sub_err);
         }
         if (key == -1) {
             ovr01_handle_click();
         }
         g_sub_err = 0x16;
         if (g_debug_flag) {
-            printf("%d \r", g_sub_err);
+            printf("%d \r", (int)g_sub_err);
         }
 
         switch (key) {
@@ -144,7 +145,7 @@ void main(int argc, char **argv)
         case 0x5133: /* Numpad 3 */
         case 0x4B34: /* Numpad 4 */
         case 0x4C35: /* Numpad 5 */
-            party = ((byte)key & 0x0F) - 1;
+            party = (u8)(((u8)key & 0x0FU) - 1U);
             if (g_party_exists[party] != -1) {
                 if (g_active_party == party && g_party_mode == 1) {
                     g_party_mode = 2;
@@ -226,7 +227,7 @@ void main(int argc, char **argv)
         case 0x4A2D: /* Numpad - */
             if (g_active_party < 5) {
                 g_party_mode = 2;
-                ovr01_set_priority(g_party_priority[g_active_party] - 1, 0xA000U);
+                ovr01_set_priority((i16)(g_party_priority[g_active_party] - 1), g_screen_fb);
                 ovr14_focus_party(g_active_party, 1);
                 ovr01_redraw_view();
             }
@@ -239,7 +240,7 @@ void main(int argc, char **argv)
         case 0x4E2B: /* Numpad + */
             if (g_active_party < 5) {
                 g_party_mode = 2;
-                ovr01_set_priority(g_party_priority[g_active_party] + 1, 0xA000U);
+                ovr01_set_priority((i16)(g_party_priority[g_active_party] + 1), g_screen_fb);
                 ovr14_focus_party(g_active_party, 1);
                 ovr01_redraw_view();
             }
@@ -247,10 +248,10 @@ void main(int argc, char **argv)
 
         case 0x3920: /* Space */
             if (!g_map_overlay_mode && ovr15_battle_active()) {
-                ovr02_show_msg("Sorry, you may not pass time during a battle.", 0xA000U);
+                ovr02_show_msg("Sorry, you may not pass time during a battle.", g_screen_fb);
             } else {
                 g_pass_time_flag = 1;
-                ovr02_show_msg("Time passes...", 0xA000U);
+                ovr02_show_msg("Time passes...", g_screen_fb);
                 if (g_paused) {
                     g_paused = 0;
                     ovr28_update_pause_btn();
@@ -267,7 +268,14 @@ void main(int argc, char **argv)
         }
         g_sub_err = 0x17;
         if (g_debug_flag) {
-            printf("%d \r", g_sub_err);
+            printf("%d \r", (int)g_sub_err);
         }
     }
 }
+
+#ifndef STRONGHOLD_HOST_DRIVER
+int main(int argc, char **argv)
+{
+    return stronghold_main(argc, argv);
+}
+#endif

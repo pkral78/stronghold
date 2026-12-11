@@ -1,90 +1,91 @@
 /*
- * Stronghold (1993, Stormfront Studios / SSI)
- * OVR_43 - Autodesk Animator (.FLI) Video Player
- *
- * Reconstructed C source for Borland C++ 3.1 (-ml -2 -Y -G).
- * Original overlay size: 938 bytes (5 functions, 2 thunks).
+ * OVR_43: Autodesk Animator (.FLI) Video Player
  */
-
-#include <dos.h>
 #include <string.h>
+#include "plat_input.h"
+#include "plat_video.h"
 #include "strong.h"
 #include "globals.h"
 
 /* FLI file header (128 bytes) */
-typedef struct {
-    dword size;
-    word  magic;      /* 0xAF11 */
-    word  frames;
-    word  width;
-    word  height;
-    word  depth;
-    word  flags;
-    word  speed;
-    byte  reserved[112];
+typedef struct PACKED {
+    u32 size;
+    u16 magic;      /* 0xAF11 */
+    u16 frames;
+    u16 width;
+    u16 height;
+    u16 depth;
+    u16 flags;
+    u16 speed;
+    u8  reserved[110];
 } FliHeader;
+STATIC_ASSERT(sizeof(FliHeader) == 128, "FliHeader must be 128 bytes");
 
 /* FLI frame header (16 bytes) */
-typedef struct {
-    dword size;
-    word  magic;      /* 0xF1FA */
-    word  chunks;
-    byte  reserved[8];
+typedef struct PACKED {
+    u32 size;
+    u16 magic;      /* 0xF1FA */
+    u16 chunks;
+    u8  reserved[8];
 } FliFrameHdr;
+STATIC_ASSERT(sizeof(FliFrameHdr) == 16, "FliFrameHdr must be 16 bytes");
 
-/* FLI sub-chunk header (6 bytes) */
-typedef struct {
-    dword size;
-    word  type;
-} FliChunkHdr;
-
-/*
- * Decode all sub-chunks in a single FLI frame directly into VGA Mode 13h
- * (0xA000:0000) and update pal_out on FLI_COLOR (11) chunks.
- *
- * Original address: OVR_43:0000
- */
-void far ovr43_decode_frame(void far *frame_hdr, byte far *chunk_ptr, byte far *pal_out)
+static u16 read_u16_le(const u8 *p)
 {
-    FliChunkHdr far *hdr;
-    byte far *data;
-    byte tmp_pal[768];
-    int i;
-
-    g_vga_seg = VGA_SEG;
-    for (i = 0; i < (int)((FliFrameHdr far *)frame_hdr)->chunks; i++) {
-        hdr = (FliChunkHdr far *)chunk_ptr;
-        data = chunk_ptr + 6;
-        switch (hdr->type) {
-            case 11: /* FLI_COLOR */
-                ovr00_fn_0bde(data, tmp_pal);
-                ovr00_vga_wait_vsync();
-                memcpy(pal_out, tmp_pal, 0x300);
-                ovr00_fn_01bf(pal_out, 0, 0x100);
-                break;
-            case 12: /* FLI_LC (line delta compression) */
-                ovr00_fn_0af7(data, MK_FP(g_vga_seg, 0));
-                break;
-            case 13: /* FLI_BLACK */
-                ovr00_fn_0bc8(MK_FP(g_vga_seg, 0), 0x7D00U);
-                break;
-            case 15: /* FLI_BRUN (byte-wise RLE full frame) */
-                ovr00_fn_0aac(data, MK_FP(g_vga_seg, 0), 200);
-                break;
-            case 16: /* FLI_COPY (uncompressed 64000-byte frame) */
-                ovr00_fn_0bad(data, MK_FP(g_vga_seg, 0), 0x7D00U);
-                break;
-        }
-        chunk_ptr = (byte far *)ovr00_fn_0b94(chunk_ptr + (word)hdr->size);
-    }
+    return (u16)((u16)p[0] | ((u16)p[1] << 8));
 }
 
-/*
- * Read one FLI frame header + chunk payload from file_id into buf and decode it.
- *
- * Original address: OVR_43:013a
- */
-void far ovr43_read_frame(byte far *pal_out, int file_id, byte far *buf)
+static u32 read_u32_le(const u8 *p)
+{
+    return (u32)p[0] |
+           ((u32)p[1] << 8) |
+           ((u32)p[2] << 16) |
+           ((u32)p[3] << 24);
+}
+
+/* Decode all sub-chunks in a single FLI frame into g_screen_fb and update pal_out. */
+void ovr43_decode_frame(void *frame_hdr, u8 *chunk_ptr, u8 *pal_out)
+{
+    FliFrameHdr fhdr;
+    u8 *data;
+    u8 tmp_pal[768];
+    i16 i;
+
+    memcpy(&fhdr, frame_hdr, sizeof(fhdr));
+    g_vga_fb = g_screen_fb;
+    for (i = 0; i < (i16)fhdr.chunks; i++) {
+        u32 chunk_size = read_u32_le(chunk_ptr);
+        u16 chunk_type = read_u16_le(chunk_ptr + 4);
+        data = chunk_ptr + 6;
+        switch (chunk_type) {
+        case 11: /* FLI_COLOR */
+            ovr00_fn_0bde(data, tmp_pal);
+            plat_video_wait_vsync();
+            memcpy(pal_out, tmp_pal, 0x300);
+            ovr00_fn_01bf(pal_out, 0, 0x100);
+            break;
+        case 12: /* FLI_LC (line delta compression) */
+            ovr00_fn_0af7(data, g_vga_fb);
+            break;
+        case 13: /* FLI_BLACK */
+            ovr00_fn_0bc8(g_vga_fb, 0x7D00U);
+            break;
+        case 15: /* FLI_BRUN (byte-wise RLE full frame) */
+            ovr00_fn_0aac(data, g_vga_fb, 200);
+            break;
+        case 16: /* FLI_COPY (uncompressed 64000-byte frame) */
+            ovr00_fn_0bad(data, g_vga_fb, 0x7D00U);
+            break;
+        default:
+            break;
+        }
+        chunk_ptr += chunk_size;
+    }
+    plat_video_present();
+}
+
+/* Read one FLI frame header + chunk payload from file_id into buf and decode it. */
+void ovr43_read_frame(u8 *pal_out, i16 file_id, u8 *buf)
 {
     FliFrameHdr frame_hdr;
 
@@ -99,34 +100,30 @@ void far ovr43_read_frame(byte far *pal_out, int file_id, byte far *buf)
     }
 }
 
-/*
- * Play a complete FLI stream from an open file handle at delay_ticks per frame.
- * Returns 0 if finished, 1 on Enter/mouse click, 2 on Esc or g_wait_aborted.
- *
- * Original address: OVR_43:01a9
- */
-byte far ovr43_play_stream(int file_id, byte far *pal_out, byte delay_ticks)
+/* Play a complete FLI stream from an open file handle at delay_ticks per frame.
+ * Returns 0 if finished, 1 on Enter/mouse click, 2 on Esc or g_wait_aborted. */
+u8 ovr43_play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
 {
-    dword start_tick;
-    byte aborted;
+    u32 start_tick;
+    u8 aborted;
     FliHeader hdr;
-    word key;
-    word frame;
+    u16 key;
+    u16 frame;
 
     ovr17_read_file(file_id, &hdr, 128UL);
     if (hdr.magic != 0xAF11U) {
         fatal_error(0x47);
     }
-    g_fli_buf = ovr17_alloc(0xFA0FUL);
-    ovr43_read_frame(pal_out, file_id, (byte far *)g_fli_buf);
+    g_fli_buf = ovr17_alloc(0x10400UL);
+    ovr43_read_frame(pal_out, file_id, (u8 *)g_fli_buf);
 
     ovr08_clear_mouse_buttons();
-    start_tick = *g_bios_ticks;
+    start_tick = plat_ticks();
     aborted = 0;
 
-    for (frame = 0; frame < (word)(hdr.frames - 1U); frame++) {
+    for (frame = 0; frame < (u16)(hdr.frames - 1U); frame++) {
         for (;;) {
-            if (ovr00_kbhit()) {
+            if (plat_kbhit()) {
                 key = ovr01_wait_debug_key();
                 if (key == 0x011BU) {
                     aborted = 2;
@@ -141,51 +138,44 @@ byte far ovr43_play_stream(int file_id, byte far *pal_out, byte delay_ticks)
                     aborted = 2;
                 }
             }
-            if (aborted >= 1) {
+            if (aborted >= 1U) {
                 break;
             }
-            if (ovr14_elapsed_ticks(start_tick) >= (dword)delay_ticks) {
-                start_tick = *g_bios_ticks;
+            if (ovr14_elapsed_ticks(start_tick) >= (u32)delay_ticks) {
+                start_tick = plat_ticks();
                 break;
             }
         }
-        if (aborted >= 1) {
+        if (aborted >= 1U) {
             break;
         }
-        ovr43_read_frame(pal_out, file_id, (byte far *)g_fli_buf);
+        ovr43_read_frame(pal_out, file_id, (u8 *)g_fli_buf);
     }
 
-    g_vga_seg = VGA_SEG;
+    g_vga_fb = g_screen_fb;
     ovr17_free(g_fli_buf);
+    g_fli_buf = NULL;
     return aborted;
 }
 
-/*
- * Seek into STRONG.DAT to an embedded FLI resource and play it.
- *
- * Original address: OVR_43:0322 (thunk 00)
- */
-byte far ovr43_play_fli(DatEntry far *entry, byte far *pal, int delay_ticks)
+/* Seek into STRONG.DAT to an embedded FLI resource and play it. */
+u8 ovr43_play_fli(DatEntry *entry, u8 *pal, i16 delay_ticks)
 {
-    ovr17_seek_file(g_dat_fd, entry->offset);
-    return ovr43_play_stream(g_dat_fd, pal, (byte)delay_ticks);
+    ovr17_seek_file((i16)g_dat_fd, entry->offset);
+    return ovr43_play_stream((i16)g_dat_fd, pal, (u8)delay_ticks);
 }
 
-/*
- * Open an external intro FLI file by resource ID and play it at 4 ticks/frame.
- *
- * Original address: OVR_43:035f (thunk 01)
- */
-byte far ovr43_play_intro_anim(int res_id, byte far *pal)
+/* Open an external intro FLI file by resource ID and play it at 4 ticks/frame. */
+u8 ovr43_play_intro_anim(i16 res_id, u8 *pal)
 {
     int fid;
-    byte ret;
+    u8 ret;
 
     fid = ovr17_open_file(res_id);
-    if (g_file_handles[fid] < 0) {
+    if (fid < 0 || g_file_handles[fid] < 0) {
         return 1;
     }
-    ret = ovr43_play_stream(fid, pal, 4);
-    ovr17_close_file(fid);
+    ret = ovr43_play_stream((i16)fid, pal, 4);
+    ovr17_close_file((i16)fid);
     return ret;
 }
