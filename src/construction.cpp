@@ -60,10 +60,10 @@ void build_refresh_sprites(void)
         }
     }
 
-    g_dig_loop_track = -1;
+    i8 dig_track = -1;
     if (g_map_overlay_mode == 0 && mask != 0x3000U) {
         if (g_scaffold_anim_active != 0) {
-            g_dig_loop_track = 'p';
+            dig_track = 'p';
         } else {
             u8 min_lvl = 0xFF;
             u8 cnt_86 = 0;
@@ -92,51 +92,52 @@ void build_refresh_sprites(void)
                     }
                 }
                 if (amb != 0) {
-                    if (g_dig_loop_track == -1) {
-                        g_dig_loop_track = amb;
+                    if (dig_track == -1) {
+                        dig_track = amb;
                     } else if (res_rand_range(2) == 0) {
-                        g_dig_loop_track = amb;
+                        dig_track = amb;
                     }
                 }
             }
 
-            if (mask == 0x1000U && g_dig_loop_track == -1 && min_lvl != 0xFFU) {
+            if (mask == 0x1000U && dig_track == -1 && min_lvl != 0xFFU) {
                 if (min_lvl < 5) {
-                    g_dig_loop_track = 'a';
+                    dig_track = 'a';
                 } else if (total_w >= 3) {
-                    g_dig_loop_track = '^';
+                    dig_track = '^';
                 }
             }
 
-            if (g_dig_loop_track == -1) {
+            if (dig_track == -1) {
                 switch (render3d_tile_slope_class(g_map_seed_y, (i16)(g_map_seed_x + 1))) {
                 case 0:
-                    g_dig_loop_track = (i8)0x80;
+                    dig_track = (i8)0x80;
                     break;
                 case 1:
-                    g_dig_loop_track = (i8)0x83;
+                    dig_track = (i8)0x83;
                     break;
                 case 2:
                     if (g_cur_season == 2) {
-                        g_dig_loop_track = 0x7A;
+                        dig_track = 0x7A;
                     } else {
-                        g_dig_loop_track = 0x76;
+                        dig_track = 0x76;
                     }
                     break;
                 case 3:
                     if (g_cur_season == 2) {
-                        g_dig_loop_track = 0x7A;
+                        dig_track = 0x7A;
                     } else {
-                        g_dig_loop_track = 0x7D;
+                        dig_track = 0x7D;
                     }
                     break;
                 case 4:
-                    g_dig_loop_track = 0x7A;
+                    dig_track = 0x7A;
                     break;
                 }
             }
         }
     }
+    engine_ctx().audio.set_dig_loop_track(dig_track);
 }
 
 u8 build_advance_at(i16 x, i16 y, u8 side)
@@ -240,9 +241,9 @@ void build_draw_3d_overlays(RectBuf *clip)
         col = g_proj_sq_col[i];
         if (col > -3 && col < 2) {
             bldg_id = (i16)render3d_rel_bldg(col, 0);
-            if (g_bldg_anim_flags[bldg_id][g_proj_sq_side[i]] != 0) {
+            if (engine_ctx().assets.bldg_anim_flags[bldg_id][g_proj_sq_side[i]] != 0) {
                 elev = build_bldg_base_elev(col, bldg_id);
-                sprite_anim_draw(col, g_bldg_anim_flags[bldg_id][g_proj_sq_side[i]],
+                sprite_anim_draw(col, engine_ctx().assets.bldg_anim_flags[bldg_id][g_proj_sq_side[i]],
                            g_proj_sq_x1[i], (i16)((i16)g_proj_y_tbl[0] - elev), clip);
                 drew = 1;
             }
@@ -675,26 +676,26 @@ static void build_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
         ny = (i16)(by + 0x26);
         if (state != 2 && timer <= 19U) {
             if ((i16)stories - 1 == floor_idx && timer < 15U) {
-                spr = g_res_csite_wide[timer];
+                spr = engine_ctx().assets.csite_wide[timer];
             } else {
-                spr = g_res_csite_wide[14];
+                spr = engine_ctx().assets.csite_wide[14];
             }
             sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else if (state >= 2) {
             if (timer < 9U) {
-                spr = g_res_csite_wide[timer + 14U];
+                spr = engine_ctx().assets.csite_wide[timer + 14U];
             } else {
-                spr = g_res_csite_wide[23];
+                spr = engine_ctx().assets.csite_wide[23];
             }
             sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else {
             if (floor_idx == 0 && ((timer - (u16)bx) & 0x3FU) < 0x20U) {
-                spr = g_res_csite_crane[(timer - (u16)bx) & 0x3FU];
+                spr = engine_ctx().assets.csite_crane[(timer - (u16)bx) & 0x3FU];
             } else {
-                spr = g_res_csite_wide[14];
+                spr = engine_ctx().assets.csite_wide[14];
             }
             if (floor_idx == 0) {
-                sprite_blit(g_res_worker_walk[(timer + (u16)g_map_seed_x) % 14U],
+                sprite_blit(engine_ctx().assets.worker_walk[(timer + (u16)g_map_seed_x) % 14U],
                            (i16)(sx + 0x0E), (i16)(by + 0x8B), clip, 0x10, 1);
             }
             sprite_blit(spr, bx, ny, clip, 0x10, 0);
@@ -703,7 +704,7 @@ static void build_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
             if (idx < 17U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx + (u16)g_map_seed_x + (u16)bx) >> 5) +
                                      (u16)floor_idx + (u16)g_map_seed_x) & 0xFFU)];
-                sprite_blit(g_res_worker_hammer[idx],
+                sprite_blit(engine_ctx().assets.worker_hammer[idx],
                            (i16)(bx + (i16)(((u16)n * 0x50U) / 0x100U)),
                            (i16)(by + 0x66), clip, 0x10, 0);
             }
@@ -711,17 +712,17 @@ static void build_draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
             if (idx < 7U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx - (u16)g_map_seed_x - (u16)bx) >> 4) +
                                      (u16)floor_idx - (u16)g_map_seed_x + 0x0EU) & 0xFFU)];
-                sprite_blit(g_res_worker_saw[idx],
+                sprite_blit(engine_ctx().assets.worker_saw[idx],
                            (i16)(bx + (i16)(((u16)n * 0x50U) / 0x100U)),
                            (i16)(by + 0x66), clip, 0x10, 0);
             }
-            sprite_blit(g_res_worker_climb[(timer + 5U) % 7U], (i16)(sx + 9),    (i16)(by + 0x62), clip, 0x10, 0);
-            sprite_blit(g_res_worker_climb[timer % 7U],        (i16)(sx + 0x0D), (i16)(by + 0x62), clip, 0x10, 0);
-            sprite_blit(g_res_worker_climb[(timer + 2U) % 7U], (i16)(sx + 0x31), (i16)(by + 0x62), clip, 0x10, 0);
-            sprite_blit(g_res_worker_carry[(timer + 3U) & 7U], (i16)(sx + 0x45), (i16)(by + 0x62), clip, 0x10, 0);
-            sprite_blit(g_res_worker_carry[timer & 7U],        (i16)(sx + 0x3B), (i16)(by + 0x62), clip, 0x10, 0);
-            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x27), (i16)(by + 0x62), clip, 0x10, 0);
-            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x3F), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_climb[(timer + 5U) % 7U], (i16)(sx + 9),    (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_climb[timer % 7U],        (i16)(sx + 0x0D), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_climb[(timer + 2U) % 7U], (i16)(sx + 0x31), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_carry[(timer + 3U) & 7U], (i16)(sx + 0x45), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_carry[timer & 7U],        (i16)(sx + 0x3B), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_dig[timer % 5U],        (i16)(sx + 0x27), (i16)(by + 0x62), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_dig[timer % 5U],        (i16)(sx + 0x3F), (i16)(by + 0x62), clip, 0x10, 0);
         }
         by = ny;
     }
@@ -758,30 +759,30 @@ static void build_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
         ny = (i16)(by + 0x13);
         if (state != 2 && timer <= 19U) {
             if ((i16)stories - 1 == floor_idx && timer < 13U) {
-                spr = g_res_csite_small[timer];
+                spr = engine_ctx().assets.csite_small[timer];
             } else {
-                spr = g_res_csite_small[12];
+                spr = engine_ctx().assets.csite_small[12];
             }
             sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else if (state >= 2) {
             if (timer < 10U) {
-                spr = g_res_csite_small[timer + 12U];
+                spr = engine_ctx().assets.csite_small[timer + 12U];
             } else {
-                spr = g_res_csite_small[22];
+                spr = engine_ctx().assets.csite_small[22];
             }
             sprite_blit(spr, bx, ny, clip, 0x10, 0);
         } else {
             if (floor_idx == 0) {
-                sprite_blit(g_res_worker_walk[(timer + (u16)g_map_seed_x) % 14U],
+                sprite_blit(engine_ctx().assets.worker_walk[(timer + (u16)g_map_seed_x) % 14U],
                            (i16)(sx + 0x0E), (i16)(by + 0x22), clip, 0x10, 1);
             }
-            sprite_blit(g_res_csite_small[12], bx, ny, clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.csite_small[12], bx, ny, clip, 0x10, 0);
 
             idx = (u16)((timer + (u16)floor_idx + (u16)g_map_seed_x + (u16)bx) & 0x1FU);
             if (idx < 17U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx + (u16)g_map_seed_x + (u16)bx) >> 5) +
                                      (u16)floor_idx + (u16)g_map_seed_x) & 0xFFU)];
-                sprite_blit(g_res_worker_hammer[idx],
+                sprite_blit(engine_ctx().assets.worker_hammer[idx],
                            (i16)(bx + (i16)(((u16)n * 0x25U) >> 8) + 3),
                            (i16)(by + 0x10), clip, 0x10, 0);
             }
@@ -789,17 +790,17 @@ static void build_draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
             if (idx < 7U) {
                 u8 n = g_noise_lut[((((u16)(timer + (u16)floor_idx - (u16)g_map_seed_x - (u16)bx) >> 4) +
                                      (u16)floor_idx - (u16)g_map_seed_x + 0x0EU) & 0xFFU)];
-                sprite_blit(g_res_worker_saw[idx],
+                sprite_blit(engine_ctx().assets.worker_saw[idx],
                            (i16)(bx + (i16)(((u16)n * 0x25U) >> 8) + 3),
                            (i16)(by + 0x10), clip, 0x10, 0);
             }
-            sprite_blit(g_res_worker_climb[(timer + 5U) % 7U], (i16)(sx + 4),    (i16)(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(g_res_worker_climb[timer % 7U],        (i16)(sx + 6),    (i16)(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(g_res_worker_climb[(timer + 2U) % 7U], (i16)(sx + 0x18), (i16)(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(g_res_worker_carry[(timer + 3U) & 7U], (i16)(sx + 0x22), (i16)(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(g_res_worker_carry[timer & 7U],        (i16)(sx + 0x1D), (i16)(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x13), (i16)(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(g_res_worker_dig[timer % 5U],        (i16)(sx + 0x1F), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_climb[(timer + 5U) % 7U], (i16)(sx + 4),    (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_climb[timer % 7U],        (i16)(sx + 6),    (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_climb[(timer + 2U) % 7U], (i16)(sx + 0x18), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_carry[(timer + 3U) & 7U], (i16)(sx + 0x22), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_carry[timer & 7U],        (i16)(sx + 0x1D), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_dig[timer % 5U],        (i16)(sx + 0x13), (i16)(by + 0x0D), clip, 0x10, 0);
+            sprite_blit(engine_ctx().assets.worker_dig[timer % 5U],        (i16)(sx + 0x1F), (i16)(by + 0x0D), clip, 0x10, 0);
         }
         by = ny;
     }

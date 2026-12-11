@@ -94,37 +94,10 @@ extern u8       g_sparkle_suppress;    /* suppress sparkle overlay while drawing
 extern void    *g_sparkle_save_buf;    /* saved background behind selection sparkle */
 
 /* =========================================================================
- * 2. Input & Cursor
+ * 2. Dialog / HUD Keyboard Focus & Modal Input
  * ========================================================================= */
 
-/* Mouse & input event state */
-extern i16      g_mouse_active;        /* non-zero when mouse driver is active */
-extern i16      g_mouse_x;             /* current mouse screen X (0..319) */
-extern i16      g_mouse_y;             /* current mouse screen Y (0..199) */
-extern u16      g_mouse_view_x;        /* hovered map tile X (0xFFFF = none) */
-extern u16      g_mouse_view_y;        /* hovered map tile Y (0xFFFF = none) */
-extern i16      g_mouse_drag;          /* non-zero while dragging slider/map */
-extern u8       g_mouse_pixel;         /* saved pixel under mouse probe */
-extern u8       g_mouse_clicked;       /* latched click event flag */
-extern u8       g_mouse_mbtn_flag;     /* middle/secondary button state */
-extern i16      g_click_x;             /* screen X of most recent click */
-extern i16      g_click_y;             /* screen Y of most recent click */
-extern u8       g_wait_aborted;        /* set if user skips timed wait/cutscene */
 extern u8       g_input_cancelled;     /* set when modal input is cancelled */
-
-/* Software cursor */
-extern i16      g_cursor_dirty;        /* non-zero when cursor needs repaint */
-extern u8       g_cursor_drawn;        /* non-zero while cursor sprite is on screen */
-extern u8       g_cursor_busy;         /* lock flag preventing nested cursor redraw */
-extern u8       g_cursor_enabled;      /* non-zero when cursor rendering is enabled */
-extern u16      g_cursor_shape;        /* active cursor index (0..3) */
-extern i16      g_cursor_w[4];         /* cursor widths in pixels */
-extern i16      g_cursor_h[4];         /* cursor heights in pixels */
-extern i16      g_cursor_hot_x[4];     /* cursor hot-spot X offsets */
-extern i16      g_cursor_hot_y[4];     /* cursor hot-spot Y offsets */
-extern u8      *g_cursor_sprites[4];   /* decoded cursor bitmap pointers */
-extern DatEntry *g_cursor_entries[4];  /* STRONG.DAT entries for cursor sprites */
-extern u8       g_cursor_save_buf[289];/* 17x17 saved pixels behind software cursor */
 
 /* Dialog / HUD keyboard focus links */
 extern u8       g_nav_up[12];          /* up-arrow button transition table */
@@ -245,16 +218,11 @@ extern u8       g_sel_entity;          /* selected entity index in g_entities */
 extern i16      g_sel_ent_x;           /* selected entity screen X */
 extern i16      g_sel_ent_y;           /* selected entity screen Y */
 
-/* Static unit/spell/XP definitions (data_defs.c & data_rules.c) */
-extern UnitDef     g_unit_defs[42];    /* static unit & monster stats (data_defs.c) */
-extern UnitRuntime g_unit_rt[42];      /* runtime animation/portrait ptrs (data_defs.c) */
-extern AnimSpec    g_fx_anims[9];      /* shared combat/spell FX specs (data_defs.c) */
-extern AnimTable  *g_anim_tables;      /* allocated unit animation tables */
-extern AnimTable  *g_fx_anim_table;    /* allocated shared FX animation table */
-extern u16         g_anim_table_count; /* count of entries in g_anim_tables */
-extern u8          g_anim_counts[44];  /* animation counts per unit/FX sheet */
-extern u32         g_xp_tables[7][37]; /* D&D XP thresholds [class][level] (data_rules.c) */
-extern SpellDef    g_spells[15];       /* static spell definitions (data_rules.c) */
+/* Static unit/spell/XP definitions (data_defs.cpp & data_rules.cpp) */
+extern UnitDef     g_unit_defs[42];    /* static unit & monster stats (data_defs.cpp) */
+extern AnimSpec    g_fx_anims[9];      /* shared combat/spell FX specs (data_defs.cpp) */
+extern u32         g_xp_tables[7][37]; /* D&D XP thresholds [class][level] (data_rules.cpp) */
+extern SpellDef    g_spells[15];       /* static spell definitions (data_rules.cpp) */
 
 /* =========================================================================
  * 5. Economy & Construction
@@ -280,118 +248,17 @@ extern i16      g_view_build_slots[4]; /* build-queue indices visible in viewpor
 extern u8       g_view_build_cont[4];  /* continuation flags for visible build slots */
 extern u8       g_slot_frame[4];       /* animation frame counters for 4 build slots */
 
-/* Static building definitions & sprite pointer tables (data_defs.c) */
-extern BldgDef  g_bldg_defs[248];         /* static building/tile defs (data_defs.c) */
-extern u8       g_bldg_anim_flags[248][3];/* per-building animation flags (data_defs.c) */
-extern void    *g_bldg_sprites_a[248][3]; /* primary building sprites (data_defs.c) */
-extern void    *g_bldg_sprites_b[248][3]; /* alternate/lit building sprites (data_defs.c) */
-extern void   **g_bldg_anim_frames[3];    /* active building animation frame lists */
+/* Static building definitions (data_defs.cpp) */
+extern BldgDef  g_bldg_defs[248];         /* static building/tile defs (data_defs.cpp) */
 
 /* =========================================================================
- * 6. Audio & Assets
+ * 6. Static Asset File Names & GAME.CFG Audio Selectors
  * ========================================================================= */
 
-/* Audio playback state, config & driver buffers */
-extern u8       g_sfx_enabled;         /* user sound-effects enable toggle */
-extern u8       g_music_enabled;       /* user music enable toggle */
-extern char     g_sound_active;        /* non-zero when MIDI/XMI backend initialized */
-extern char     g_dig_active;          /* non-zero when digital PCM backend initialized */
-extern i16      g_dig_playing;         /* non-zero while a PCM sample is playing */
-extern u8       g_dig_busy_lock;       /* re-entrancy guard for digital audio */
-extern u8       g_midi_busy_lock;      /* re-entrancy guard for MIDI audio */
-extern i8       g_midi_loop_track;     /* looping music track ID (-1 = none) */
-extern i8       g_dig_loop_track;      /* looping digital ambient ID (-1 = none) */
-extern u8       g_last_dig_id;         /* most recently played PCM sound ID */
-extern u8       g_last_midi_id;        /* most recently played XMI track ID */
-extern u32      g_ambient_tick;        /* timer tick of last ambient SFX trigger */
-extern u16      g_ambient_delay;       /* ticks until next ambient SFX trigger */
-extern void    *g_dig_pcm_buf;         /* active digital PCM playback buffer */
-extern void    *g_midi_xmi_buf;        /* active XMIDI sequence playback buffer */
-extern void    *g_dig_drv_raw;         /* raw digital driver buffer (legacy slot) */
-extern void    *g_digpak_drv_buf;      /* aligned digital driver buffer (legacy slot) */
-extern void    *g_cmidpak_raw;         /* raw MIDI driver buffer (legacy slot) */
-extern void    *g_midpak_drv_buf;      /* aligned MIDI driver buffer (legacy slot) */
-extern void    *g_midi_adv_raw;        /* raw MIDI ADV buffer (legacy slot) */
-extern void    *g_midi_adv_aligned;    /* aligned MIDI ADV buffer (legacy slot) */
-extern void    *g_midpak_ad_buf;       /* MIDI timbre buffer (legacy slot) */
-extern DatEntry *g_drv_cmidpak;        /* STRONG.DAT entry for MIDI driver */
-extern DatEntry *g_drv_midpak_ad;      /* STRONG.DAT entry for AdLib timbre bank */
-extern DatEntry *g_midi_drv_entries[11]; /* STRONG.DAT entries for MIDI drivers */
-extern DatEntry *g_dig_drv_entries[11];  /* STRONG.DAT entries for digital drivers */
-extern void    *g_snd_entries[138];    /* STRONG.DAT entries for all 138 sounds */
-extern i16      g_snd_file_ids[138];   /* manifest file IDs for sounds (audio.c) */
-extern i16      g_snd_is_voc[138];     /* 1 = PCM .VOC, 0 = XMIDI .XMI (audio.c) */
-extern char     g_cfg_irq_char;        /* GAME.CFG sound IRQ selector char */
-extern char     g_cfg_midi_char;       /* GAME.CFG music card selector char */
-extern char     g_cfg_dig_char;        /* GAME.CFG digital card selector char */
-
-/* STRONG.DAT archive & source file manifest (file arrays in data_files.c) */
-extern int       g_dat_fd;             /* open file handle for STRONG.DAT (read) */
-extern int       g_dat_out_fd;         /* open file handle for STRONG.DAT (packer write) */
-extern u32       g_dat_write_pos;      /* current write offset during asset packing */
-extern u8       *g_dat_image;          /* full in-RAM STRONG.DAT image */
-extern u32       g_dat_image_size;     /* size of STRONG.DAT image in bytes */
-extern u32       g_dat_entry_count;    /* number of parsed entries in STRONG.DAT */
-extern u16       g_dat_count;          /* directory slot count */
-extern DatEntry *g_dat_cursor;         /* next entry cursor during manifest registration */
-extern DatEntry *g_dat_entries;        /* in-RAM STRONG.DAT directory table */
-extern DatEntry *g_demo_save_entry;    /* STRONG.DAT entry for built-in demo save */
-extern u8        g_allow_oom_null;     /* allow res_alloc to return NULL on OOM */
-extern const char *g_file_names[544];    /* asset file names (data_files.cpp) */
-extern u8        g_file_flags[544];    /* asset file open/pack flags (data_files.c) */
-extern u32       g_file_sizes[544];    /* asset file sizes in bytes (data_files.c) */
-extern u32       g_file_pos[544];      /* asset file stream offsets (data_files.c) */
-extern u32       g_file_aux[544];      /* asset file auxiliary metadata (data_files.c) */
-extern int       g_file_handles[544];  /* open OS file descriptors (data_files.c) */
-
-/* Loaded fonts, palettes, UI & sprite resource handles */
-extern void     *g_font;               /* primary bitmap font */
-extern void     *g_font_2;             /* secondary bitmap font */
-extern void     *g_font_3;             /* small/compact bitmap font */
-extern void     *g_font_4;             /* alternate dialog bitmap font */
-extern DatEntry *g_font_entry_1;       /* STRONG.DAT handle for primary font */
-extern DatEntry *g_font_entry_2;       /* STRONG.DAT handle for secondary font */
-extern DatEntry *g_font_entry_3;       /* STRONG.DAT handle for compact font */
-extern u32       g_last_font_size;     /* byte size of most recently loaded font */
-extern void     *g_glyph_7f_sprite;    /* sprite for special ASCII 0x7F glyph */
-extern DatEntry *g_pal_hdr_entry;      /* STRONG.DAT handle for palette header */
-extern DatEntry *g_pal_entry;          /* STRONG.DAT handle for base 256-color palette */
-extern DatEntry *g_season_pals[9];     /* seasonal & climate palettes */
-extern DatEntry *g_sky_banners[18];    /* sky backdrop strips per season/time */
-extern void     *g_backdrop_sprite;    /* main screen wood/stone frame backdrop */
-extern void     *g_hud_frame_sprite;   /* main HUD border sprite */
-extern void     *g_hud_overlay_sprite; /* HUD panel overlay sprite */
-extern void     *g_bottom_bar_sprite;  /* bottom status bar background */
-extern void     *g_msg_box_sprite;     /* message ticker background */
-extern void     *g_portrait_sprites[8];/* lord & advisor portrait bitmaps */
-extern DatEntry *g_res_hud_buttons[9]; /* main HUD action button sprites */
-extern DatEntry *g_res_panel_bgs[3];   /* side-panel background textures */
-extern DatEntry *g_res_mini_tri_bg;    /* minimap stance triangle background */
-extern DatEntry *g_res_tri_corner;     /* stance triangle corner graphic */
-extern DatEntry *g_res_talkwin_bg;     /* advisor talk window background */
-extern DatEntry *g_res_talkwin_parts[3]; /* advisor talk window frame pieces */
-extern DatEntry *g_res_dialog_btns[7]; /* modal dialog button graphics */
-extern DatEntry *g_res_powerbar_bg;    /* combat power-bar background */
-extern DatEntry *g_res_msg_frame_icon; /* message frame decorative icon */
-extern void     *g_res_sun_anim_frames[6];    /* season sun animation frames */
-extern void     *g_res_hourglass_frames[12];  /* time hourglass animation frames */
-extern DatEntry *g_res_combat_stars[4];       /* combat hit star sprites */
-extern DatEntry *g_res_star_sparkle[4];       /* UI sparkle animation sprites */
-extern DatEntry *g_res_spell_bolts[4];        /* spell projectile bolt sprites */
-extern DatEntry *g_res_csite_crane[32];       /* tall crane construction site sprites */
-extern DatEntry *g_res_csite_wide[24];        /* wide construction site sprites */
-extern DatEntry *g_res_csite_small[23];       /* small construction site sprites */
-extern DatEntry *g_res_worker_dig[5];         /* construction worker digging frames */
-extern DatEntry *g_res_worker_carry[8];       /* construction worker carrying frames */
-extern DatEntry *g_res_worker_climb[7];       /* construction worker climbing frames */
-extern DatEntry *g_res_worker_saw[7];         /* construction worker sawing frames */
-extern DatEntry *g_res_worker_hammer[17];     /* construction worker hammering frames */
-extern DatEntry *g_res_worker_walk[14];       /* construction worker walking frames */
-extern DatEntry *g_scene_sprites[31];         /* cutscene & victory/defeat sprites */
-extern DatEntry *g_res_title_screens[5];      /* title sequence full-screen images */
-extern DatEntry *g_res_ssi_logo;              /* SSI publisher logo resource */
-extern DatEntry *g_res_intro_assets[3];       /* intro sequence assets */
-extern DatEntry *g_help_entries[34];          /* advisor & encyclopedia help texts */
+extern char        g_cfg_irq_char;        /* GAME.CFG sound IRQ selector char */
+extern char        g_cfg_midi_char;       /* GAME.CFG music card selector char */
+extern char        g_cfg_dig_char;        /* GAME.CFG digital card selector char */
+extern const char *g_file_names[544];     /* asset file names (data_files.cpp) */
 
 /* =========================================================================
  * 7. UI, Dialogs, Paths & Debug
@@ -423,8 +290,6 @@ extern i8       g_bldg_filter_reg;     /* building inspector region filter (-1=a
 extern i8       g_unit_filter_mode;    /* unit inspector class/level filter (-1=all) */
 extern i8       g_unit_filter_reg;     /* unit inspector region filter (-1=all) */
 extern void    *g_capitalize_buf;      /* scratch buffer for capitalized strings */
-extern char    *g_temp_strs[8];        /* ring buffer of temporary formatted strings */
-extern u8       g_temp_str_idx;        /* next slot in g_temp_strs[] */
 extern u16      g_crlf_word;           /* little-endian "\r\n" line terminator */
 extern const char *g_err_msgs[5];         /* startup/config error message strings */
 

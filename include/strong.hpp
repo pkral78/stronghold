@@ -10,6 +10,7 @@
 #include "plat_video.hpp"
 #include "platform_bridge.hpp"
 #include "game_types.hpp"
+#include "engine_context.hpp"
 #include "gfx.hpp"
 #include "audio.hpp"
 #include "io.hpp"

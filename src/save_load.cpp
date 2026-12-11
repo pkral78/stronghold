@@ -79,7 +79,7 @@ void save_post_load_fixup(void)
 
     sim_recount_units();
     victory_count_player_buildings();
-    pal_res = res_load(g_pal_entry);
+    pal_res = res_load(engine_ctx().assets.pal_entry);
     season_unpack_palette(pal_res, pal);
     plat_video_set_palette(pal);
     kingdom_reset_ui();
@@ -141,10 +141,10 @@ u8 save_load_from_fd(int fd)
                 save_read_exact(fd, &g_victory_msg_delay, 1) &&
                 save_read_exact(fd, &g_game_day, 2) &&
                 save_read_exact(fd, &g_difficulty, 1) &&
-                save_read_exact(fd, &g_anim_counts[7], 1) &&
-                save_read_exact(fd, &g_anim_counts[15], 1) &&
-                save_read_exact(fd, &g_anim_counts[23], 1) &&
-                save_read_exact(fd, &g_anim_counts[31], 1) &&
+                save_read_exact(fd, &engine_ctx().assets.anim_counts[7], 1) &&
+                save_read_exact(fd, &engine_ctx().assets.anim_counts[15], 1) &&
+                save_read_exact(fd, &engine_ctx().assets.anim_counts[23], 1) &&
+                save_read_exact(fd, &engine_ctx().assets.anim_counts[31], 1) &&
                 save_read_exact(fd, g_enemy_tier_defeated, 2) &&
                 save_read_exact(fd, &g_growth_promotions, 1) &&
                 save_read_exact(fd, &g_enemies_defeated, 2) &&
@@ -204,7 +204,7 @@ u8 save_load_demo_world(void)
     if (fd < 0) {
         return 0;
     }
-    if (plat_fs_seek(fd, (i32)g_demo_save_entry->offset, SEEK_SET) < 0) {
+    if (plat_fs_seek(fd, (i32)engine_ctx().assets.demo_save_entry->offset, SEEK_SET) < 0) {
         plat_fs_close(fd);
         return 0;
     }
@@ -272,10 +272,10 @@ u8 save_write_slot(u8 slot)
                 save_write_exact(fd, &g_victory_msg_delay, 1) &&
                 save_write_exact(fd, &g_game_day, 2) &&
                 save_write_exact(fd, &g_difficulty, 1) &&
-                save_write_exact(fd, &g_anim_counts[7], 1) &&
-                save_write_exact(fd, &g_anim_counts[15], 1) &&
-                save_write_exact(fd, &g_anim_counts[23], 1) &&
-                save_write_exact(fd, &g_anim_counts[31], 1) &&
+                save_write_exact(fd, &engine_ctx().assets.anim_counts[7], 1) &&
+                save_write_exact(fd, &engine_ctx().assets.anim_counts[15], 1) &&
+                save_write_exact(fd, &engine_ctx().assets.anim_counts[23], 1) &&
+                save_write_exact(fd, &engine_ctx().assets.anim_counts[31], 1) &&
                 save_write_exact(fd, g_enemy_tier_defeated, 2) &&
                 save_write_exact(fd, &g_growth_promotions, 1) &&
                 save_write_exact(fd, &g_enemies_defeated, 2) &&

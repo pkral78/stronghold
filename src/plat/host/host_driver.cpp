@@ -245,6 +245,8 @@ public:
         }
 
         ScopedPlatformBridge bridge(plat_);
+        auto ctx = std::make_unique<EngineContext>(plat_);
+        ScopedEngineContext ctx_scope(*ctx);
         try {
             return stronghold_main(game_argc, game_argv);
         } catch (const DriverExit &e) {
@@ -518,11 +520,12 @@ private:
     void cleanup_resources()
     {
         input_.set_hook(nullptr);
+        if (g_engine_ctx != nullptr) {
+            g_engine_ctx->audio.shutdown();
+            g_engine_ctx->assets.shutdown();
+        }
         audio_.shutdown();
         input_.mouse_shutdown();
-        if (g_dat_entries != nullptr || g_dat_image != nullptr) {
-            res_shutdown();
-        }
     }
 
     void do_dump(const std::string &name)

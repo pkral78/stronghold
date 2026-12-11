@@ -78,14 +78,14 @@ void highscores_show(void)
     g_vga_fb = g_screen_fb;
     g_text_x = 0x16;
     g_text_y = 0x0B;
-    font_draw_line("Great Achievements", g_font, 0xDE, 7);
+    font_draw_line("Great Achievements", engine_ctx().assets.font, 0xDE, 7);
 
     g_text_x = 0x16;
     g_text_y = 0x1A;
-    font_draw_line("Name", g_font, 0xDE, 7);
+    font_draw_line("Name", engine_ctx().assets.font, 0xDE, 7);
 
     g_text_x = 0xAE;
-    font_draw_line("Enemies", g_font, 0xDE, 7);
+    font_draw_line("Enemies", engine_ctx().assets.font, 0xDE, 7);
 
     for (i = 0; i < 6; i++) {
         g_text_x = 0x16;
@@ -97,13 +97,13 @@ void highscores_show(void)
                 name_buf[k++] = *p++;
             }
             name_buf[k] = '\0';
-            font_draw_line(name_buf, g_font, 0xDE, 8);
+            font_draw_line(name_buf, engine_ctx().assets.font, 0xDE, 8);
 
             g_text_x = 0xC2;
             if (*p == '@') {
                 p++;
             }
-            font_draw_line(p, g_font, 0xDE, 8);
+            font_draw_line(p, engine_ctx().assets.font, 0xDE, 8);
         }
     }
     plat_video_present();

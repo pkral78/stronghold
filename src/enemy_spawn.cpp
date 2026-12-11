@@ -14,7 +14,7 @@ u16 enemy_wave2_unit_count(void)
     u16 cnt;
     u8 div_val;
 
-    div_val = g_anim_counts[28 + g_difficulty];
+    div_val = engine_ctx().assets.anim_counts[28 + g_difficulty];
     if (div_val == 0) {
         return 10;
     }
@@ -40,25 +40,25 @@ void enemy_spawn_wave(u8 flags)
     g_enemy_wave++;
 
     if (g_enemy_wave == 1) {
-        n = (u8)(g_anim_counts[3 + g_difficulty] +
-                 (u8)res_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
+        n = (u8)(engine_ctx().assets.anim_counts[3 + g_difficulty] +
+                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[7 + g_difficulty] + 1)));
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(0), 1, 1, 25);
         }
 
-        n = (u8)(g_anim_counts[11 + g_difficulty] +
-                 (u8)res_rand_range((i16)(g_anim_counts[7 + g_difficulty] + 1)));
+        n = (u8)(engine_ctx().assets.anim_counts[11 + g_difficulty] +
+                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[7 + g_difficulty] + 1)));
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(1), 1, 1, 25);
         }
 
-        n = (u8)(g_anim_counts[19 + g_difficulty] +
-                 (u8)res_rand_range((i16)(g_anim_counts[23 + g_difficulty] + 1)));
+        n = (u8)(engine_ctx().assets.anim_counts[19 + g_difficulty] +
+                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[23 + g_difficulty] + 1)));
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(2), 1, 1, 0);
         }
     } else {
-        n = g_anim_counts[27 + g_difficulty];
+        n = engine_ctx().assets.anim_counts[27 + g_difficulty];
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(3), 1, 1, 0);
         }
@@ -88,14 +88,14 @@ u8 enemy_pick_monster_type(u8 tier)
     u8 max_hd[4];
     u8 m;
 
-    min_hd[0] = g_anim_counts[36];
-    min_hd[1] = g_anim_counts[37];
-    min_hd[2] = g_anim_counts[38];
-    min_hd[3] = g_anim_counts[39];
-    max_hd[0] = g_anim_counts[40];
-    max_hd[1] = g_anim_counts[41];
-    max_hd[2] = g_anim_counts[42];
-    max_hd[3] = g_anim_counts[43];
+    min_hd[0] = engine_ctx().assets.anim_counts[36];
+    min_hd[1] = engine_ctx().assets.anim_counts[37];
+    min_hd[2] = engine_ctx().assets.anim_counts[38];
+    min_hd[3] = engine_ctx().assets.anim_counts[39];
+    max_hd[0] = engine_ctx().assets.anim_counts[40];
+    max_hd[1] = engine_ctx().assets.anim_counts[41];
+    max_hd[2] = engine_ctx().assets.anim_counts[42];
+    max_hd[3] = engine_ctx().assets.anim_counts[43];
 
     if (tier == 4) {
         return 0x29;

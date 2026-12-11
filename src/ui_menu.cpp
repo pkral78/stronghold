@@ -31,7 +31,7 @@ void menu_clear_bar(void)
 {
     if (!g_card_mode) {
         stronghold_draw_msg_frame();
-        sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present();
     }
 }
@@ -41,15 +41,15 @@ void menu_update_pause_btn(void)
 {
     g_vga_fb = g_screen_fb;
     if (!g_paused || (unit_battle_active() && !g_map_overlay_mode)) {
-        sprite_blit(g_res_dialog_btns[0], 0xEB, 0x74, &g_screen_rect, 16, 0);
+        sprite_blit(engine_ctx().assets.dialog_btns[0], 0xEB, 0x74, &g_screen_rect, 16, 0);
         g_text_x = 0xF0;
         g_text_y = 0x76;
-        font_draw_clipped("Pause", g_font_3, 0x13F, 0xE0);
+        font_draw_clipped("Pause", engine_ctx().assets.font_3, 0x13F, 0xE0);
     } else {
-        sprite_blit(g_res_dialog_btns[1], 0xEB, 0x74, &g_screen_rect, 16, 0);
+        sprite_blit(engine_ctx().assets.dialog_btns[1], 0xEB, 0x74, &g_screen_rect, 16, 0);
         g_text_x = 0xF1;
         g_text_y = 0x76;
-        font_draw_clipped("Resume", g_font_4, 0x13F, 0xE0);
+        font_draw_clipped("Resume", engine_ctx().assets.font_4, 0x13F, 0xE0);
     }
     plat_video_present();
 }
@@ -57,7 +57,7 @@ void menu_update_pause_btn(void)
 /* Flashes the 2D/3D view toggle button and redraws its state. */
 void menu_toggle_view_btn(void)
 {
-    sprite_blit(g_res_hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
+    sprite_blit(engine_ctx().assets.hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
     menu_step_time(3);
     menu_draw_view_btn();
 }
@@ -66,11 +66,11 @@ void menu_toggle_view_btn(void)
 void menu_draw_view_btn(void)
 {
     if (!hud_can_toggle_view() || g_suppress_msgs) {
-        sprite_blit(g_res_hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
+        sprite_blit(engine_ctx().assets.hud_buttons[1], 0xDF, 8, &g_screen_rect, 16, 0);
     } else if (!g_map_overlay_mode) {
-        sprite_blit(g_res_hud_buttons[3], 0xDF, 8, &g_screen_rect, 16, 0);
+        sprite_blit(engine_ctx().assets.hud_buttons[3], 0xDF, 8, &g_screen_rect, 16, 0);
     } else {
-        sprite_blit(g_res_hud_buttons[2], 0xDF, 8, &g_screen_rect, 16, 0);
+        sprite_blit(engine_ctx().assets.hud_buttons[2], 0xDF, 8, &g_screen_rect, 16, 0);
     }
     plat_video_present();
 }
@@ -85,10 +85,10 @@ void menu_redraw_world(void)
     char line_buf[128];
 
     stronghold_draw_msg_frame();
-    sprite_blit_clipped(g_backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
+    sprite_blit_clipped(engine_ctx().assets.backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
     if (!g_suppress_msgs) {
-        sprite_blit_rle(g_res_panel_bgs[0], 0x8FA4U, g_screen_fb);
-        sprite_blit_rle(g_res_hud_buttons[6], 0xE249U, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.panel_bgs[0], 0x8FA4U, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.hud_buttons[6], 0xE249U, g_screen_fb);
         g_vga_fb = g_screen_fb;
         for (i = 0; i < 5; i++) {
             if (g_party_exists[i] != -1) {
@@ -107,13 +107,13 @@ void menu_redraw_world(void)
                         build_menu_fit_text(
                             fit_buf,
                             g_regions[(u8)g_party_exists[i]]->name,
-                            g_font,
+                            engine_ctx().assets.font,
                             0x2A,
                             3
                         ),
                         (int)cls_ch
                     ),
-                    g_font,
+                    engine_ctx().assets.font,
                     0x13F,
                     0x0E
                 );
@@ -158,12 +158,12 @@ static void draw_menu_buttons(const char *const *items, i16 count)
     const char *label;
     char fit_buf[120];
 
-    sprite_blit_clipped(g_backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
+    sprite_blit_clipped(engine_ctx().assets.backdrop_sprite, 0, 0, &g_side_panel_rect, 0);
     x = 0xEB;
     y = 0x3C;
     for (i = 0; i < count; i++) {
         if (items[i] != NULL) {
-            sprite_blit_rle(g_res_dialog_btns[4], (u16)(x + y * 320), g_screen_fb);
+            sprite_blit_rle(engine_ctx().assets.dialog_btns[4], (u16)(x + y * 320), g_screen_fb);
             g_vga_fb = g_screen_fb;
             g_text_x = (u16)(x + 6);
             g_text_y = (u16)(y + 2);
@@ -171,23 +171,23 @@ static void draw_menu_buttons(const char *const *items, i16 count)
             if (label[0] == '%') {
                 g_font_mode = 2;
                 font_draw_clipped(
-                    build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
-                    g_font_4,
+                    build_menu_fit_text(fit_buf, label + 1, engine_ctx().assets.font_4, 0x45, 3),
+                    engine_ctx().assets.font_4,
                     0x13F,
                     0x0F
                 );
                 g_font_mode = 0;
             } else if (label[0] == '@') {
                 font_draw_clipped(
-                    build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
-                    g_font_4,
+                    build_menu_fit_text(fit_buf, label + 1, engine_ctx().assets.font_4, 0x45, 3),
+                    engine_ctx().assets.font_4,
                     0x13F,
                     0x0F
                 );
             } else {
                 font_draw_clipped(
-                    build_menu_fit_text(fit_buf, items[i], g_font_4, 0x45, 3),
-                    g_font_4,
+                    build_menu_fit_text(fit_buf, items[i], engine_ctx().assets.font_4, 0x45, 3),
+                    engine_ctx().assets.font_4,
                     0x13F,
                     0x0F
                 );
@@ -209,28 +209,28 @@ void menu_draw_gold_box(u8 reg_idx)
     u32 fund;
 
     g_vga_fb = g_screen_fb;
-    g_text_x = (u16)(0x10EU - ((u16)font_measure_str("Gold", (u8 *)g_font) >> 1));
+    g_text_x = (u16)(0x10EU - ((u16)font_measure_str("Gold", (u8 *)engine_ctx().assets.font) >> 1));
     g_text_y = 0x9C;
-    font_draw_line("Gold", g_font, 0x13F, 0xED);
+    font_draw_line("Gold", engine_ctx().assets.font, 0x13F, 0xED);
 
     gold = (u32)g_regions[reg_idx]->gold;
     kingdom_fmt_commas(buf, gold);
-    g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)g_font) >> 1));
+    g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)engine_ctx().assets.font) >> 1));
     g_text_y = 0xA7;
-    font_draw_line(buf, g_font, 0x13F, 0xED);
+    font_draw_line(buf, engine_ctx().assets.font, 0x13F, 0xED);
 
     if (build_menu_get_region_fund(reg_idx) != 0UL) {
-        g_text_x = (u16)(0x10EU - ((u16)font_measure_str("Fund", (u8 *)g_font) >> 1));
+        g_text_x = (u16)(0x10EU - ((u16)font_measure_str("Fund", (u8 *)engine_ctx().assets.font) >> 1));
         g_text_y = 0xB2;
-        font_draw_line("Fund", g_font, 0x13F, 0xED);
+        font_draw_line("Fund", engine_ctx().assets.font, 0x13F, 0xED);
 
         fund = build_menu_get_region_fund(reg_idx);
         kingdom_fmt_commas(buf, fund);
-        g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)g_font) >> 1));
+        g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)engine_ctx().assets.font) >> 1));
         g_text_y = 0xBD;
         font_draw_line(
             kingdom_fmt_commas(buf, build_menu_get_region_fund(reg_idx)),
-            g_font,
+            engine_ctx().assets.font,
             0x13F,
             0xED
         );
@@ -244,29 +244,29 @@ void menu_flash_button(i16 x, i16 y, const char *label)
     char fit_buf[80];
 
     g_vga_fb = g_screen_fb;
-    sprite_blit_rle(g_res_dialog_btns[5], (u16)(x + y * 320), g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.dialog_btns[5], (u16)(x + y * 320), g_screen_fb);
     g_text_x = (u16)(x + 6);
     g_text_y = (u16)(y + 2);
     if (label[0] == '%') {
         g_font_mode = 2;
         font_draw_clipped(
-            build_menu_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
-            g_font_3,
+            build_menu_fit_text(fit_buf, label + 1, engine_ctx().assets.font_3, 0x45, 3),
+            engine_ctx().assets.font_3,
             0x13F,
             8
         );
         g_font_mode = 0;
     } else if (label[0] == '@') {
         font_draw_clipped(
-            build_menu_fit_text(fit_buf, label + 1, g_font_3, 0x45, 3),
-            g_font_3,
+            build_menu_fit_text(fit_buf, label + 1, engine_ctx().assets.font_3, 0x45, 3),
+            engine_ctx().assets.font_3,
             0x13F,
             8
         );
     } else {
         font_draw_line(
-            build_menu_fit_text(fit_buf, label, g_font_3, 0x45, 3),
-            g_font_3,
+            build_menu_fit_text(fit_buf, label, engine_ctx().assets.font_3, 0x45, 3),
+            engine_ctx().assets.font_3,
             0x13F,
             8
         );
@@ -274,29 +274,29 @@ void menu_flash_button(i16 x, i16 y, const char *label)
 
     menu_step_time(3);
 
-    sprite_blit_rle(g_res_dialog_btns[4], (u16)(x + y * 320), g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.dialog_btns[4], (u16)(x + y * 320), g_screen_fb);
     g_text_x = (u16)(x + 6);
     g_text_y = (u16)(y + 2);
     if (label[0] == '%') {
         g_font_mode = 2;
         font_draw_clipped(
-            build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
-            g_font_4,
+            build_menu_fit_text(fit_buf, label + 1, engine_ctx().assets.font_4, 0x45, 3),
+            engine_ctx().assets.font_4,
             0x13F,
             8
         );
         g_font_mode = 0;
     } else if (label[0] == '@') {
         font_draw_clipped(
-            build_menu_fit_text(fit_buf, label + 1, g_font_4, 0x45, 3),
-            g_font_4,
+            build_menu_fit_text(fit_buf, label + 1, engine_ctx().assets.font_4, 0x45, 3),
+            engine_ctx().assets.font_4,
             0x13F,
             8
         );
     } else {
         font_draw_line(
-            build_menu_fit_text(fit_buf, label, g_font_4, 0x45, 3),
-            g_font_4,
+            build_menu_fit_text(fit_buf, label, engine_ctx().assets.font_4, 0x45, 3),
+            engine_ctx().assets.font_4,
             0x13F,
             8
         );
@@ -346,12 +346,12 @@ void menu_draw_sparkle(void)
         (i16)(g_sel_ent_y + 9)
     );
     sprite_blit_rle(
-        g_res_star_sparkle[0],
+        engine_ctx().assets.star_sparkle[0],
         (u16)(g_sel_ent_x + g_sel_ent_y * 320),
         g_screen_fb
     );
     plat_video_present();
-    if (!g_mouse_drag) {
+    if (!engine_ctx().cursor.drag) {
         audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
     }
 }
@@ -361,17 +361,17 @@ u8 menu_hit_test(const char *const *items, i16 count)
 {
     u16 idx;
 
-    if (!g_card_mode && !g_mouse_drag &&
-        g_mouse_view_x >= 9 && g_mouse_view_x <= 0x18 &&
-        g_mouse_view_y >= 0xB5) {
+    if (!g_card_mode && !engine_ctx().cursor.drag &&
+        engine_ctx().cursor.view_x >= 9 && engine_ctx().cursor.view_x <= 0x18 &&
+        engine_ctx().cursor.view_y >= 0xB5) {
         return 0;
     }
 
-    if (!g_mouse_drag &&
-        g_mouse_view_x >= 0xEB && g_mouse_view_y >= 0x3C &&
-        g_mouse_view_x <= 0x138) {
-        idx = (u16)((g_mouse_view_y - 0x3CU) / 14U);
-        if ((i16)idx < count && ((g_mouse_view_y - 0x3CU) % 14U) < 12U &&
+    if (!engine_ctx().cursor.drag &&
+        engine_ctx().cursor.view_x >= 0xEB && engine_ctx().cursor.view_y >= 0x3C &&
+        engine_ctx().cursor.view_x <= 0x138) {
+        idx = (u16)((engine_ctx().cursor.view_y - 0x3CU) / 14U);
+        if ((i16)idx < count && ((engine_ctx().cursor.view_y - 0x3CU) % 14U) < 12U &&
             items[idx] != NULL) {
             flash_menu_item(items, (i16)idx);
             g_active_party = (u8)(idx + 1U);
@@ -379,29 +379,29 @@ u8 menu_hit_test(const char *const *items, i16 count)
         }
     }
 
-    if (!g_mouse_drag && g_unit_card_hotkeys &&
-        g_mouse_view_x >= 0x10 && g_mouse_view_y >= 0xB3 &&
-        g_mouse_view_y <= 0xBE) {
-        idx = (u16)((g_mouse_view_x - 0x10U) / 0x44U);
-        if (idx < 3U && ((g_mouse_view_x - 0x10U) % 0x44U) < 0x43U) {
+    if (!engine_ctx().cursor.drag && g_unit_card_hotkeys &&
+        engine_ctx().cursor.view_x >= 0x10 && engine_ctx().cursor.view_y >= 0xB3 &&
+        engine_ctx().cursor.view_y <= 0xBE) {
+        idx = (u16)((engine_ctx().cursor.view_x - 0x10U) / 0x44U);
+        if (idx < 3U && ((engine_ctx().cursor.view_x - 0x10U) % 0x44U) < 0x43U) {
             g_active_party = (u8)(idx + 0xFCU);
             return (u8)(idx + 0xFCU);
         }
     }
 
-    if (g_menu_allow_map_click && !g_mouse_drag &&
-        g_mouse_view_x >= 0x0C && g_mouse_view_x <= 0xDE &&
-        g_mouse_view_y >= 7 && g_mouse_view_y <= 0x96) {
+    if (g_menu_allow_map_click && !engine_ctx().cursor.drag &&
+        engine_ctx().cursor.view_x >= 0x0C && engine_ctx().cursor.view_x <= 0xDE &&
+        engine_ctx().cursor.view_y >= 7 && engine_ctx().cursor.view_y <= 0x96) {
         menu_redraw_world();
-        render2d_click_overview((i16)((g_mouse_view_x - 0x0CU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
+        render2d_click_overview((i16)((engine_ctx().cursor.view_x - 0x0CU) >> 1), (i16)(engine_ctx().cursor.view_y - 7U), 1);
         return 0xFE;
     }
 
-    if (g_menu_allow_map_click && !g_mouse_drag &&
-        g_mouse_view_x >= 0xEF && g_mouse_view_x <= 0x134 &&
-        g_mouse_view_y >= 7 && g_mouse_view_y <= 0x36) {
+    if (g_menu_allow_map_click && !engine_ctx().cursor.drag &&
+        engine_ctx().cursor.view_x >= 0xEF && engine_ctx().cursor.view_x <= 0x134 &&
+        engine_ctx().cursor.view_y >= 7 && engine_ctx().cursor.view_y <= 0x36) {
         menu_redraw_world();
-        minimap_click((i16)((g_mouse_view_x - 0xEFU) >> 1), (i16)(g_mouse_view_y - 7U), 1);
+        minimap_click((i16)((engine_ctx().cursor.view_x - 0xEFU) >> 1), (i16)(engine_ctx().cursor.view_y - 7U), 1);
         return 0xFE;
     }
 

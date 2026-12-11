@@ -541,7 +541,7 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
                                  (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                                  clip, ce->proj_frame);
         }
-        sprite_blit(g_res_spell_bolts[ce->proj_frame & 3U],
+        sprite_blit(engine_ctx().assets.spell_bolts[ce->proj_frame & 3U],
                    te->screen_x,
                    (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                    clip, 16, 0);
@@ -560,7 +560,7 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
                                 clip, (u8)(ce->proj_frame << 1));
         }
         if (ce->proj_frame >= 0xF9U) {
-            u8 *fr = (u8 *)res_get_frame(g_fx_anim_table->frames[13],
+            u8 *fr = (u8 *)res_get_frame(engine_ctx().assets.fx_anim_table->frames[13],
                                            (u8)(ce->proj_frame + 7U));
             sprite_blit(fr + 6, te->screen_x, te->screen_y,
                        clip, 16, (char)ce->beam_flip);

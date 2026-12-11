@@ -538,7 +538,7 @@ void ent_draw_fx(u8 ent_idx, RectBuf *clip)
     }
 
     if (at->specs[fx_id] == NULL) {
-        at = g_fx_anim_table;
+        at = engine_ctx().assets.fx_anim_table;
     }
     fx_spec = at->specs[fx_id];
     frame_hdr = (u8 *)res_get_frame(at->frames[fx_id], e->fx_frame);
@@ -865,7 +865,7 @@ u8 ent_find_turn_target(void *ent, u8 *out_id)
 void ent_draw_sparkle(void)
 {
     if (g_sparkle_suppress != 0 && g_sparkle_frame != 0 && g_sparkle_frame <= 4) {
-        sprite_blit_rle(g_res_star_sparkle[g_sparkle_frame - 1],
+        sprite_blit_rle(engine_ctx().assets.star_sparkle[g_sparkle_frame - 1],
                        (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x),
                        g_combat_msg_fb);
         g_sparkle_frame++;

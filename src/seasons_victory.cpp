@@ -67,7 +67,7 @@ u8 victory_promote_castle(u8 is_growth)
 
     if (won) {
         audio_stop_all();
-        g_midi_loop_track = 0x54;
+        engine_ctx().audio.set_midi_loop_track(0x54);
         audio_play_music(0x54, 0);
         highscores_record();
         cursor_hide(&g_screen_rect);
@@ -78,7 +78,7 @@ u8 victory_promote_castle(u8 is_growth)
         view_redraw_all();
         cursor_show(&g_screen_rect);
         audio_stop_all();
-        g_midi_loop_track = -1;
+        engine_ctx().audio.set_midi_loop_track(-1);
     }
 
     return 1;
@@ -225,7 +225,7 @@ DatEntry *season_unpack_palette(void *src, u8 *pal_out)
     void *season_pal;
 
     memmove(pal_out, src, 0x300);
-    pal_entry = g_season_pals[(u16)g_season_idx + (u16)g_cur_season];
+    pal_entry = engine_ctx().assets.season_pals[(u16)g_season_idx + (u16)g_cur_season];
     season_pal = res_load(pal_entry);
     memmove(pal_out + 0x1E0, season_pal, 0x90);
     memmove(pal_out + 0x2D0, tints[g_cur_season], 0x2D);
@@ -279,7 +279,7 @@ void season_advance(void)
             g_game_year++;
         }
 
-        raw_pal = res_load(g_pal_entry);
+        raw_pal = res_load(engine_ctx().assets.pal_entry);
         season_unpack_palette(raw_pal, pal);
         fade_out_palette(pal);
 
@@ -296,7 +296,7 @@ void season_advance(void)
                 g_screen_fb);
         }
 
-        raw_pal = res_load(g_pal_entry);
+        raw_pal = res_load(engine_ctx().assets.pal_entry);
         season_unpack_palette(raw_pal, pal);
         fade_in_palette(pal);
         g_force_season_flag = 0;

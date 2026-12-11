@@ -34,11 +34,11 @@ static int ascii_stricmp(const char *a, const char *b)
 /* Draw main screen backdrop, HUD frame, overlay and bottom bar */
 void app_draw_backdrop(void)
 {
-    sprite_blit_rle(g_backdrop_sprite, 0, g_screen_fb);
-    sprite_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
-    sprite_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit_rle(engine_ctx().assets.backdrop_sprite, 0, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_frame_sprite, 0x09AFU, g_screen_fb);
+    sprite_blit(engine_ctx().assets.hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
     if (g_suppress_msgs == 0) {
-        sprite_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.bottom_bar_sprite, 0xC51DU, g_screen_fb);
         g_bottom_bar_mode = 0;
     }
     plat_video_present();
@@ -105,7 +105,7 @@ void app_setup_dirs(void)
 /* Default mouse enabled flag */
 void app_enable_mouse(void)
 {
-    g_mouse_active = 1;
+    engine_ctx().cursor.active = 1;
 }
 
 /* Read and validate <sav_dir>game.cfg (rewrite if mouse line missing) */
@@ -163,11 +163,11 @@ void app_load_config(void)
     if (mouse_ch < '1' || mouse_ch > '2') {
         app_enable_mouse();
         rewrite = 1;
-        mouse_ch = (g_mouse_active != 0) ? '1' : '2';
+        mouse_ch = (engine_ctx().cursor.active != 0) ? '1' : '2';
     } else if (mouse_ch == '1') {
-        g_mouse_active = 1;
+        engine_ctx().cursor.active = 1;
     } else {
-        g_mouse_active = 0;
+        engine_ctx().cursor.active = 0;
     }
     plat_fs_close(fd);
 
@@ -212,7 +212,7 @@ void app_init(void)
         manifest_init_dat(0);
     }
 
-    g_dat_fd = res_open_file(0);
+    engine_ctx().assets.set_dat_fd(res_open_file(0));
     audio_init_dig();
     audio_init_midi();
     sprite_init_noise();
@@ -776,7 +776,7 @@ void world_new_game(void)
     g_outpost_count = 0;
     g_events_dirty = 0;
 
-    pal_src = res_load(g_pal_entry);
+    pal_src = res_load(engine_ctx().assets.pal_entry);
     season_unpack_palette(pal_src, pal);
     if (g_suppress_msgs == 0) {
         plat_video_set_palette(pal);
@@ -1027,7 +1027,7 @@ void world_build_remap_lut(void)
         g_remap_lut = (u8 *)res_alloc(256UL);
     }
 
-    pal = (u8 *)res_load(g_pal_entry);
+    pal = (u8 *)res_load(engine_ctx().assets.pal_entry);
     g_remap_lut[0] = 0;
 
     for (i = 1; i < 256; i++) {
@@ -1073,23 +1073,23 @@ void app_check_manual(void)
 
         g_text_x = 0x16;
         g_text_y = 0x0C;
-        font_draw_line("Stronghold copy protection.", g_font, 0xDE, 8);
+        font_draw_line("Stronghold copy protection.", engine_ctx().assets.font, 0xDE, 8);
 
         g_text_x = 0x16;
         g_text_y = 0x2F;
         font_draw_line(
             res_sprintf(msg, "Turn to page #%d of the manual.", (int)g_cp_pages[idx]),
-            g_font, 0xDE, 8);
+            engine_ctx().assets.font, 0xDE, 8);
 
         g_text_x = 0x16;
         g_text_y = 0x43;
         font_draw_line(
             res_sprintf(msg, "Including titles, count to line #%d.", (int)g_cp_lines[idx]),
-            g_font, 0xDE, 8);
+            engine_ctx().assets.font, 0xDE, 8);
 
         g_text_x = 0x16;
         g_text_y = 0x57;
-        font_draw_line("Enter the first word.", g_font, 0xDE, 8);
+        font_draw_line("Enter the first word.", engine_ctx().assets.font, 0xDE, 8);
 
         hint = (char *)res_alloc(2UL);
         hint[0] = g_cp_words[idx][0];

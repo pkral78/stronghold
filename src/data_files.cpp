@@ -553,10 +553,4 @@ const char *g_file_names[544] = {
     "button2.lbm" /* 0x21f (543) */
 };
 
-u8  g_file_flags[544];
-u32 g_file_sizes[544];
-u32 g_file_pos[544];
-u32 g_file_aux[544];
-int g_file_handles[544];
-
 } // namespace stronghold

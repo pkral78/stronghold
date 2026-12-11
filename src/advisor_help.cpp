@@ -19,8 +19,8 @@ char *advisor_load_text(u8 idx)
     u32 sz;
 
     if (idx < 0x22U) {
-        src = res_load(g_help_entries[idx]);
-        sz = g_help_entries[idx]->size;
+        src = res_load(engine_ctx().assets.help_entries[idx]);
+        sz = engine_ctx().assets.help_entries[idx]->size;
         if (sz == 0UL) {
             sz = 1UL;
         }
@@ -262,7 +262,7 @@ void help_print_text(const char *text)
     g_text_x = 19;
     g_text_y = 12;
     while (g_text_y + 9U <= 199U) {
-        n = font_draw_line(text, g_font, 215, 237);
+        n = font_draw_line(text, engine_ctx().assets.font, 215, 237);
         if (strlen(text) <= (size_t)n) {
             break;
         }
@@ -279,8 +279,8 @@ void help_show_page(u8 page)
     void *raw;
     u32 len;
 
-    raw = res_load(g_help_entries[page]);
-    len = g_help_entries[page]->size;
+    raw = res_load(engine_ctx().assets.help_entries[page]);
+    len = engine_ctx().assets.help_entries[page]->size;
     text = (char *)raw;
     if (len != 0U) {
         text[len - 1U] = '\0';

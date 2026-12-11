@@ -880,10 +880,4 @@ UnitDef g_unit_defs[42] = {
     }
 };
 
-UnitRuntime g_unit_rt[42];
-
-u8    g_bldg_anim_flags[248][3];
-void *g_bldg_sprites_b[248][3];
-void *g_bldg_sprites_a[248][3];
-
 } // namespace stronghold

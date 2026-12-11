@@ -138,13 +138,13 @@ void kingdom_enter_card_mode(void)
 
     g_bottom_bar_mode = 0xFF;
     g_card_mode = 1;
-    pal_src = res_load(g_res_dialog_btns[6]);
+    pal_src = res_load(engine_ctx().assets.dialog_btns[6]);
     season_unpack_palette(pal_src, pal);
     gfx_fill_rect(12, 7, 222, 150, 0xEC, g_screen_fb);
     plat_video_set_palette(pal);
-    sprite_blit(g_res_talkwin_bg, 0, 0, &g_screen_rect, 16, 0);
-    sprite_blit(g_res_talkwin_parts[2], 0, 0, &g_screen_rect, 16, 0);
-    sprite_blit(g_res_talkwin_parts[1], 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit(engine_ctx().assets.talkwin_bg, 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit(engine_ctx().assets.talkwin_parts[2], 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit(engine_ctx().assets.talkwin_parts[1], 0, 0, &g_screen_rect, 16, 0);
     plat_video_present();
 }
 
@@ -161,7 +161,7 @@ void kingdom_clear_input_area(void)
     clip.x2 = 222;
     clip.y2 = 150;
     clip.fb = g_screen_fb;
-    sprite_blit(g_res_talkwin_bg, 0, 0, &clip, 16, 0);
+    sprite_blit(engine_ctx().assets.talkwin_bg, 0, 0, &clip, 16, 0);
     plat_video_present();
 }
 
@@ -315,9 +315,9 @@ u16 kingdom_get_popularity(void)
  * ------------------------------------------------------------------------- */
 void kingdom_draw_rjust(const char *str, i16 right_x)
 {
-    i16 w = font_measure_str(str, g_font_2);
+    i16 w = font_measure_str(str, engine_ctx().assets.font_2);
     g_text_x = (u16)(right_x - w);
-    font_draw_clipped(str, g_font_2, 222, 0x50);
+    font_draw_clipped(str, engine_ctx().assets.font_2, 222, 0x50);
 }
 
 /* -------------------------------------------------------------------------
@@ -326,9 +326,9 @@ void kingdom_draw_rjust(const char *str, i16 right_x)
  * ------------------------------------------------------------------------- */
 void kingdom_draw_rjust_col(const char *str, i16 right_x, u8 color)
 {
-    i16 w = font_measure_str(str, g_font_2);
+    i16 w = font_measure_str(str, engine_ctx().assets.font_2);
     g_text_x = (u16)(right_x - w);
-    font_draw_clipped(str, g_font_2, 222, color);
+    font_draw_clipped(str, engine_ctx().assets.font_2, 222, color);
 }
 
 /* -------------------------------------------------------------------------
@@ -352,7 +352,7 @@ void lord_draw_sheet(void *reg)
         for (i = 0; i < 6; i++) {
             g_text_x = 0x15;
             g_text_y = (u16)y;
-            font_draw_clipped(s_stat_names[i], g_font_2, 222, 0xE0);
+            font_draw_clipped(s_stat_names[i], engine_ctx().assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(res_sprintf(buf1, "%d", (int)r->abilities[i]), 0x33);
             y += 10;
         }
@@ -361,22 +361,22 @@ void lord_draw_sheet(void *reg)
     g_text_y = 0x0C;
     if ((flags & SHEET_NAME) != 0) {
         g_text_x = 0x15;
-        title_w = font_measure_str(lord_get_title(r), g_font_2);
+        title_w = font_measure_str(lord_get_title(r), engine_ctx().assets.font_2);
         font_draw_clipped(
             res_sprintf(buf2, "%s%s, ",
                                lord_get_title(r),
-                               build_menu_fit_text(buf1, r->name, g_font_2, (i16)(125 - title_w), 3)),
-            g_font_2, 222, 0x50);
+                               build_menu_fit_text(buf1, r->name, engine_ctx().assets.font_2, (i16)(125 - title_w), 3)),
+            engine_ctx().assets.font_2, 222, 0x50);
     }
 
     if ((flags & SHEET_ALIGN) != 0) {
         font_draw_clipped(res_fmt_temp("%s ", s_align_names[r->alignment]),
-                           g_font_2, 222, 0x50);
+                           engine_ctx().assets.font_2, 222, 0x50);
     }
 
     if ((flags & SHEET_CLASS) != 0) {
         font_draw_clipped(res_fmt_temp("%s", g_class_names[(u8)r->char_class]),
-                           g_font_2, 222, 0x50);
+                           engine_ctx().assets.font_2, 222, 0x50);
     }
 
     g_text_y = (u16)(g_text_y + 10U);
@@ -384,26 +384,26 @@ void lord_draw_sheet(void *reg)
         i16 trade_amt;
 
         g_text_x = 0x37;
-        font_draw_clipped("Population", g_font_2, 222, 0xE0);
+        font_draw_clipped("Population", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(res_sprintf(buf1, "%d", (int)(i16)r->population), 0x7D);
 
         g_text_x = 0x82;
         region_init_ai(r->self_idx);
-        font_draw_clipped("Food prod.", g_font_2, 222, 0xE0);
+        font_draw_clipped("Food prod.", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf2, (u32)r->food_prod), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x82;
-        font_draw_clipped("Food stored", g_font_2, 222, 0xE0);
+        font_draw_clipped("Food stored", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf2, (u32)r->food_stored), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        font_draw_clipped("Housing", g_font_2, 222, 0xE0);
+        font_draw_clipped("Housing", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(res_sprintf(buf1, "%d", (int)(i16)r->housing), 0x7D);
 
         g_text_x = 0x82;
-        font_draw_clipped("Food storage", g_font_2, 222, 0xE0);
+        font_draw_clipped("Food storage", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf2, r->granary_cap), 0xDC);
 
         g_text_y = (u16)(g_text_y + 15U);
@@ -411,40 +411,40 @@ void lord_draw_sheet(void *reg)
             g_text_x = 0x37;
             trade_amt = r->last_trade;
             if (trade_amt < 0) {
-                font_draw_clipped("Food sold", g_font_2, 222, 0xE0);
+                font_draw_clipped("Food sold", engine_ctx().assets.font_2, 222, 0xE0);
                 kingdom_draw_rjust(kingdom_fmt_commas(buf2, (u32)(i32)(-(int)trade_amt)), 0x7D);
             } else {
-                font_draw_clipped("Food bought", g_font_2, 222, 0xE0);
+                font_draw_clipped("Food bought", engine_ctx().assets.font_2, 222, 0xE0);
                 kingdom_draw_rjust(kingdom_fmt_commas(buf2, (u32)(i32)trade_amt), 0x7D);
             }
             g_text_x = 0x82;
-            font_draw_clipped("Max. trade", g_font_2, 222, 0xE0);
+            font_draw_clipped("Max. trade", engine_ctx().assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(kingdom_fmt_commas(buf2, (u32)(i32)r->max_trade), 0xDC);
         }
 
         g_text_y = (u16)(g_text_y + 15U);
         g_text_x = 0x37;
-        font_draw_clipped("Income", g_font_2, 222, 0xE0);
+        font_draw_clipped("Income", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf1, (u32)(i32)r->income), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        font_draw_clipped("Gold", g_font_2, 222, 0xE0);
+        font_draw_clipped("Gold", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf1, (u32)r->gold), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        font_draw_clipped("Vault storage", g_font_2, 222, 0xE0);
+        font_draw_clipped("Vault storage", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf1, r->vault_cap), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        font_draw_clipped("Fund Access", g_font_2, 222, 0xE0);
+        font_draw_clipped("Fund Access", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf2, build_menu_get_region_fund(r->self_idx)), 0xDC);
 
         g_text_y = (u16)(g_text_y + 10U);
         g_text_x = 0x37;
-        font_draw_clipped("Common fund", g_font_2, 222, 0xE0);
+        font_draw_clipped("Common fund", engine_ctx().assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(kingdom_fmt_commas(buf2, (u32)COMMON_FUND), 0xDC);
 
         preg = kingdom_find_player_region();
@@ -455,13 +455,13 @@ void lord_draw_sheet(void *reg)
 
             g_text_y = (u16)(g_text_y + 10U);
             g_text_x = 0x11;
-            font_draw_clipped("Current", g_font_2, 222, 0xE0);
+            font_draw_clipped("Current", engine_ctx().assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(res_sprintf(buf1, "%d%%", (int)kingdom_get_popularity()), 0x7D);
             kingdom_draw_rjust(res_sprintf(buf1, "%d", (int)g_player_bldg_count), 0xDC);
 
             g_text_y = (u16)(g_text_y + 10U);
             g_text_x = 0x11;
-            font_draw_clipped("to promote", g_font_2, 222, 0xE0);
+            font_draw_clipped("to promote", engine_ctx().assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(res_sprintf(buf1, "%d%%", (int)victory_needed_popularity()), 0x7D);
             kingdom_draw_rjust(res_sprintf(buf1, "%d", (int)victory_needed_buildings()), 0xDC);
         }
@@ -839,7 +839,7 @@ void kingdom_click_lord_row(u8 reg_idx)
     orders_flush_cur_tile();
     hud_clear_card_bg();
     audio_stop_all();
-    g_midi_loop_track = -1;
+    engine_ctx().audio.set_midi_loop_track(-1);
     g_saved_active_party = g_active_party;
     g_saved_party_mode = g_party_mode;
     g_vga_fb = g_screen_fb;
@@ -861,11 +861,11 @@ void kingdom_overview(void)
     Region *reg;
     u16 choice;
 
-    sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.msg_box_sprite, 0xC31DU, g_screen_fb);
     orders_flush_cur_tile();
     hud_clear_card_bg();
     audio_stop_all();
-    g_midi_loop_track = -1;
+    engine_ctx().audio.set_midi_loop_track(-1);
     g_saved_active_party = g_active_party;
     g_saved_party_mode = g_party_mode;
     g_vga_fb = g_screen_fb;
@@ -1097,7 +1097,7 @@ void kingdom_show_leader(u8 reg_idx)
             } else {
                 g_menu_open_snd = 0x3C;
             }
-            g_dig_loop_track = 0x3C;
+            engine_ctx().audio.set_dig_loop_track(0x3C);
             played_snd = 1;
         }
 
@@ -1353,25 +1353,25 @@ void kingdom_show_property(u8 reg_idx)
             if (g_card_mode == 0) {
                 kingdom_enter_card_mode();
             } else {
-                sprite_blit(g_res_talkwin_bg, 0, 0, &g_screen_rect, 16, 0);
+                sprite_blit(engine_ctx().assets.talkwin_bg, 0, 0, &g_screen_rect, 16, 0);
             }
 
             g_text_y = 0x0C;
             g_text_x = 0x11;
             if (reg_idx == 0xFF) {
-                font_draw_clipped("All property.", g_font_2, 222, 0x50);
+                font_draw_clipped("All property.", engine_ctx().assets.font_2, 222, 0x50);
             } else {
                 reg = g_regions[reg_idx];
                 font_draw_clipped(
                     res_sprintf(hdr_buf, "Buildings belonging to %s%s",
                                        lord_get_title(reg),
-                                       build_menu_fit_text(num_buf, reg->name, g_font_2, 105, 3)),
-                    g_font_2, 222, 0x50);
+                                       build_menu_fit_text(num_buf, reg->name, engine_ctx().assets.font_2, 105, 3)),
+                    engine_ctx().assets.font_2, 222, 0x50);
             }
 
             g_text_y = (u16)(g_text_y + 12U);
             g_text_x = 0x11;
-            font_draw_clipped("Buildings", g_font_2, 222, 0xE0);
+            font_draw_clipped("Buildings", engine_ctx().assets.font_2, 222, 0xE0);
             kingdom_draw_rjust_col("Total",   100, 0xE0);
             kingdom_draw_rjust_col("Level 1", 140, 0xE0);
             kingdom_draw_rjust_col("Level 2", 180, 0xE0);
@@ -1385,7 +1385,7 @@ void kingdom_show_property(u8 reg_idx)
             for (i = 0; i < 13; i++) {
                 if (base + i < 30) {
                     g_text_x = 0x11;
-                    font_draw_clipped(s_prop_groups[base + i].label, g_font_2, 222, 0xE0);
+                    font_draw_clipped(s_prop_groups[base + i].label, engine_ctx().assets.font_2, 222, 0xE0);
                     total = kingdom_count_bldg_group((char)reg_idx,
                                                    s_prop_groups[base + i].group_id,
                                                    &c1, &c2, &c3, &btot, &b1, &b2, &b3);
@@ -1423,7 +1423,7 @@ void kingdom_show_property(u8 reg_idx)
             g_menu_allow_map_click = 1;
         }
 
-        g_dig_loop_track = 0x3C;
+        engine_ctx().audio.set_dig_loop_track(0x3C);
         choice = menu_run_paged(items, 35, NULL, &page);
         g_menu_allow_map_click = 0;
     } while (choice != 0 && choice != 1 && choice != 0xFE);
@@ -1558,24 +1558,24 @@ void kingdom_show_census(u8 reg_idx)
             g_text_y = 0x0C;
             g_text_x = 0x11;
             if (reg_idx == 0xFF) {
-                font_draw_clipped("Total population.", g_font_2, 222, 0x50);
+                font_draw_clipped("Total population.", engine_ctx().assets.font_2, 222, 0x50);
             } else {
                 reg = g_regions[reg_idx];
                 font_draw_clipped(
                     res_sprintf(line_buf, "%s population, loyal to %s%s",
                                        g_class_names[(u8)reg->char_class],
                                        lord_get_title(reg),
-                                       build_menu_fit_text(fit_buf, reg->name, g_font_2, 75, 3)),
-                    g_font_2, 222, 0x50);
+                                       build_menu_fit_text(fit_buf, reg->name, engine_ctx().assets.font_2, 75, 3)),
+                    engine_ctx().assets.font_2, 222, 0x50);
             }
 
             g_text_y = (u16)(g_text_y + 12U);
-            w = font_measure_str("UNITS", g_font_2);
+            w = font_measure_str("UNITS", engine_ctx().assets.font_2);
             g_text_x = (u16)(0x89 - w);
-            font_draw_clipped("UNITS", g_font_2, 222, 0xE0);
-            w = font_measure_str("POPULATION", g_font_2);
+            font_draw_clipped("UNITS", engine_ctx().assets.font_2, 222, 0xE0);
+            w = font_measure_str("POPULATION", engine_ctx().assets.font_2);
             g_text_x = (u16)(0xD4 - w);
-            font_draw_clipped("POPULATION", g_font_2, 222, 0xE0);
+            font_draw_clipped("POPULATION", engine_ctx().assets.font_2, 222, 0xE0);
             g_text_y = (u16)(g_text_y + 12U);
 
             for (i = 0; i < (int)nbands; i++) {
@@ -1586,19 +1586,19 @@ void kingdom_show_census(u8 reg_idx)
                     u8 cls = (u8)g_regions[reg_idx]->char_class;
                     band_lbl = s_demi_bands[cls - 4][i - 5];
                 }
-                font_draw_clipped(band_lbl, g_font_2, 319, 0xE0);
+                font_draw_clipped(band_lbl, engine_ctx().assets.font_2, 319, 0xE0);
 
                 kingdom_count_units_band((char)reg_idx, s_band_min[i], s_band_max[i],
                                        &u_cnt, &pop_cnt);
                 res_sprintf(line_buf, "%d", (int)u_cnt);
-                w = font_measure_str(line_buf, g_font_2);
+                w = font_measure_str(line_buf, engine_ctx().assets.font_2);
                 g_text_x = (u16)(0x89 - w);
-                font_draw_clipped(line_buf, g_font_2, 222, 0x50);
+                font_draw_clipped(line_buf, engine_ctx().assets.font_2, 222, 0x50);
 
                 res_sprintf(line_buf, "%d", (int)pop_cnt);
-                w = font_measure_str(line_buf, g_font_2);
+                w = font_measure_str(line_buf, engine_ctx().assets.font_2);
                 g_text_x = (u16)(0xD4 - w);
-                font_draw_clipped(line_buf, g_font_2, 222, 0x50);
+                font_draw_clipped(line_buf, engine_ctx().assets.font_2, 222, 0x50);
 
                 g_text_y = (u16)(g_text_y + 12U);
             }
@@ -1611,7 +1611,7 @@ void kingdom_show_census(u8 reg_idx)
             kingdom_highlight_census((char)reg_idx, (i16)((int)choice - 4), items[choice - 1]);
         }
 
-        g_dig_loop_track = 0x3C;
+        engine_ctx().audio.set_dig_loop_track(0x3C);
         choice = menu_run_paged(items, (i16)nitems, NULL, &page);
         g_menu_allow_map_click = 0;
     } while (choice != 0 && choice != 1 && choice != 0xFE);

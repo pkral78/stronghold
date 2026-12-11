@@ -5,6 +5,7 @@
 #include "types.hpp"
 #include "plat_video.hpp"
 #include "host/plat_host.hpp"
+#include "rng.hpp"
 #include "gfx.hpp"
 
 using namespace stronghold;
@@ -21,10 +22,11 @@ static void test_rng_exact(void)
     u8 golden[256];
     FILE *fp;
     size_t i;
+    Rng rng;
 
-    rng_seed(0x12345678UL);
+    rng.seed(0x12345678UL);
     for (i = 0; i < sizeof(out); i++) {
-        out[i] = rng_next_byte();
+        out[i] = rng.next_byte();
     }
     assert(memcmp(out, expected32, sizeof(expected32)) == 0);
 
@@ -37,10 +39,20 @@ static void test_rng_exact(void)
     }
 
     /* Re-seeding with the same seed must reproduce identical output */
-    rng_seed(0x12345678UL);
+    rng.seed(0x12345678UL);
     for (i = 0; i < 32; i++) {
-        assert(rng_next_byte() == expected32[i]);
+        assert(rng.next_byte() == expected32[i]);
     }
+
+    /* range() and reset() checks on independent Rng instance */
+    Rng rng2;
+    rng2.seed(0x12345678UL);
+    for (i = 0; i < 32; i++) {
+        assert(rng2.range(100U) < 100U);
+    }
+    rng2.reset();
+    rng2.seed(0x12345678UL);
+    assert(rng2.next_byte() == expected32[0]);
 }
 
 static void check_rle_row(const u8 *src, i16 w)

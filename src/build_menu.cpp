@@ -425,7 +425,7 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
         } else {
             res_sprintf(sub_buf, " It will cost %s the %s %d gp. ",
                                build_menu_fit_text(fit_buf, g_regions[reg_idx]->name,
-                                              g_font, 0x55, 3),
+                                              engine_ctx().assets.font, 0x55, 3),
                                region_get_class_name(g_units[unit_idx].region_idx),
                                (int)bcost);
             strcat(prompt_buf + strlen(prompt_buf), sub_buf);
@@ -552,7 +552,7 @@ void build_menu_excavate(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
                res_fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
                               unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                               build_menu_fit_text(fit_buf, g_regions[reg_idx]->name,
-                                             g_font, 0x55, 3),
+                                             engine_ctx().assets.font, 0x55, 3),
                               region_get_class_name(reg_idx)));
 
         g_menu_gold_reg = reg_idx;
@@ -640,7 +640,7 @@ void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
                    "%s: Claim this tree? Harvest value is %d gold. Active party is %s the %s.",
                    unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                    (int)harvest_gp,
-                   build_menu_fit_text(fit_buf, g_regions[reg_idx]->name, g_font, 0x55, 3),
+                   build_menu_fit_text(fit_buf, g_regions[reg_idx]->name, engine_ctx().assets.font, 0x55, 3),
                    region_get_class_name(reg_idx)));
 
         g_menu_gold_reg = reg_idx;

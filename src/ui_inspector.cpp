@@ -146,7 +146,7 @@ void inspector_open_tab(i16 tab)
                                   unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                   pct,
                                   build_menu_fit_text(owner_buf, g_regions[q->region_idx]->name,
-                                                 g_font, 185, 2)));
+                                                 engine_ctx().assets.font, 185, 2)));
         }
         choice = menu_run_paged_0(done_item, 1, msg_buf);
         (void)choice;
@@ -191,9 +191,9 @@ void inspector_open_tab(i16 tab)
                        res_fmt_temp("Clearing of land: %d%% complete. Owned by %s. Active party is %s the %s.",
                                       pct,
                                       build_menu_fit_text(owner_buf, g_regions[q->region_idx]->name,
-                                                     g_font, 74, 2),
+                                                     engine_ctx().assets.font, 74, 2),
                                       build_menu_fit_text(active_buf, g_regions[ureg]->name,
-                                                     g_font, 74, 3),
+                                                     engine_ctx().assets.font, 74, 3),
                                       region_get_class_name(ureg)));
             } else {
                 strcpy(msg_buf,
@@ -201,9 +201,9 @@ void inspector_open_tab(i16 tab)
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                       pct,
                                       build_menu_fit_text(owner_buf, g_regions[q->region_idx]->name,
-                                                     g_font, 95, 2),
+                                                     engine_ctx().assets.font, 95, 2),
                                       build_menu_fit_text(active_buf, g_regions[ureg]->name,
-                                                     g_font, 95, 3),
+                                                     engine_ctx().assets.font, 95, 3),
                                       region_get_class_name(ureg)));
             }
 
@@ -310,16 +310,16 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                        res_fmt_temp("%s: Active party is %s the %s.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                       build_menu_fit_text(owner_buf, g_regions[active_reg]->name,
-                                                     g_font, 85, 3),
+                                                     engine_ctx().assets.font, 85, 3),
                                       region_get_class_name(active_reg)));
             } else if (g_bldg_defs[bldg_id].durability == 'd') {
                 strcpy(msg_buf,
                        res_fmt_temp("%s: Owned by %s. Active party is %s the %s.",
                                       unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                       build_menu_fit_text(owner_buf, g_regions[td->region_idx]->name,
-                                                     g_font, 70, 2),
+                                                     engine_ctx().assets.font, 70, 2),
                                       build_menu_fit_text(active_buf, g_regions[active_reg]->name,
-                                                     g_font, 70, 3),
+                                                     engine_ctx().assets.font, 70, 3),
                                       region_get_class_name(active_reg)));
             } else {
                 strcpy(msg_buf,
@@ -328,9 +328,9 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                                       (int)build_menu_scale_eighth(td->condition, g_bldg_defs[bldg_id].durability),
                                       (int)g_bldg_defs[bldg_id].durability,
                                       build_menu_fit_text(owner_buf, g_regions[td->region_idx]->name,
-                                                     g_font, 70, 2),
+                                                     engine_ctx().assets.font, 70, 2),
                                       build_menu_fit_text(active_buf, g_regions[active_reg]->name,
-                                                     g_font, 70, 3),
+                                                     engine_ctx().assets.font, 70, 3),
                                       region_get_class_name(active_reg)));
             }
         } else {
@@ -689,7 +689,7 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             td->condition = 8;
             build_menu_spend_gold(g_units[u_idx].region_idx, (u32)action_cost);
             b = td->bldg_id;
-            if (g_bldg_sprites_b[b][1] != NULL || g_bldg_defs[b].wall_flags == 0x10) {
+            if (engine_ctx().assets.bldg_sprites_b[b][1] != NULL || g_bldg_defs[b].wall_flags == 0x10) {
                 *dirty_ptr = 1;
             }
             wait_ticks((u32)g_msg_delay * 2U);

@@ -39,9 +39,9 @@ AnimTable *unit_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
     u16 found;
     AnimSpec *sp;
 
-    if (g_anim_table_count < 0x4F) {
-        tbl = &g_anim_tables[g_anim_table_count];
-        g_anim_table_count++;
+    if (engine_ctx().assets.anim_table_count < 0x4F) {
+        tbl = &engine_ctx().assets.anim_tables[engine_ctx().assets.anim_table_count];
+        engine_ctx().assets.anim_table_count++;
     } else {
         fatal_error(0x36);
         return NULL;
@@ -158,7 +158,7 @@ AnimTable *unit_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pack
 /* Allocate 79-slot AnimTable pool sized natively for 32-bit DOS or 64-bit host */
 void unit_alloc_anim_tables(void)
 {
-    g_anim_tables = (AnimTable *)res_alloc((u32)(79U * sizeof(AnimTable)));
+    engine_ctx().assets.alloc_anim_tables();
 }
 
 /* Pack or bind spell FX animations & all 42 unit animation/portrait tables */
@@ -170,12 +170,12 @@ void unit_load_anims(char pack_mode)
     i16 lbm_id;
     LbmImage *lbm;
 
-    g_anim_table_count = 0;
-    g_fx_anim_table = unit_load_anim_table(0x25, g_fx_anims, 9, pack_mode);
+    engine_ctx().assets.anim_table_count = 0;
+    engine_ctx().assets.fx_anim_table = unit_load_anim_table(0x25, g_fx_anims, 9, pack_mode);
 
     for (i = 0; i < 42; i++) {
         def = &g_unit_defs[i];
-        rt  = &g_unit_rt[i];
+        rt  = &engine_ctx().assets.unit_rt[i];
         memset(rt, 0, sizeof(*rt));
 
         lbm_id = def->anim_lbm_base[0];
@@ -584,7 +584,7 @@ void unit_promote(i16 unit_idx, u8 new_type, char region_idx)
                 ent->max_hp = u->max_hp;
                 is_fem = (u8)((u->trait_flags & UNIT_TRAIT_FEMALE) != 0);
                 tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
-                atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
+                atbl = is_fem ? engine_ctx().assets.unit_rt[u->unit_type].anim_var[tier] : engine_ctx().assets.unit_rt[u->unit_type].anim_base[tier];
                 ent->anim_tbl = atbl;
                 ent->proj_frame = 0xFF;
                 ent->side = ent->unit_def->side;
@@ -905,7 +905,7 @@ u8 unit_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
 
     is_fem = (u8)((u->trait_flags & UNIT_TRAIT_FEMALE) != 0);
     tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
-    atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
+    atbl = is_fem ? engine_ctx().assets.unit_rt[u->unit_type].anim_var[tier] : engine_ctx().assets.unit_rt[u->unit_type].anim_base[tier];
     ent.anim_tbl = atbl;
     ent.proj_frame = 0xFF;
     ent.side = ent.unit_def->side;

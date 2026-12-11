@@ -430,7 +430,7 @@ void battle_offscreen_tick_events(void)
                     build_queue(0, (i16)(rx - 1), ry, &tmp_flag, 0xFF);
                 }
 
-                g_dig_loop_track = -1;
+                engine_ctx().audio.set_dig_loop_track(-1);
                 reg->is_active = 0;
                 any_fallen = 1;
                 kingdom_reset_ui();
@@ -474,7 +474,7 @@ void battle_offscreen_tick_events(void)
 
         if (player_reg == 0xFFU || g_regions[player_reg]->is_active == 0) {
             audio_play_music(0x44, 0);
-            g_midi_loop_track = 0x44;
+            engine_ctx().audio.set_midi_loop_track(0x44);
             msg_show_modal("Your main stronghold has been destroyed. Game over.", g_screen_fb);
             g_hud_dirty = 1;
             highscores_record();
@@ -484,12 +484,12 @@ void battle_offscreen_tick_events(void)
             cursor_reset_drawn();
             cursor_show(&g_screen_rect);
             audio_stop_all();
-            g_midi_loop_track = -1;
+            engine_ctx().audio.set_midi_loop_track(-1);
         } else if (sides_alive[1] == 0 && g_enemy_wave == 1) {
             enemy_spawn_wave(1);
         } else if (enemy_fallen != 0 && sides_alive[1] == 0 && g_enemy_wave >= 2) {
             audio_stop_all();
-            g_midi_loop_track = 0x54;
+            engine_ctx().audio.set_midi_loop_track(0x54);
             audio_play_music(0x54, 0);
             msg_show_modal("You have defeated all enemies.", g_screen_fb);
             wait_sound(0x5A);
@@ -507,7 +507,7 @@ void battle_offscreen_tick_events(void)
                 view_redraw_all();
                 cursor_show(&g_screen_rect);
             }
-            g_midi_loop_track = -1;
+            engine_ctx().audio.set_midi_loop_track(-1);
             audio_stop_all();
         }
     }

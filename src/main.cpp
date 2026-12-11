@@ -45,7 +45,7 @@ int stronghold_main(int argc, char **argv)
     audio_play_music(7, 0);
 
     for (;;) {
-        g_cursor_enabled = 1;
+        engine_ctx().cursor.enabled = 1;
         key = input_poll_event();
         g_vga_fb = g_screen_fb;
         g_sub_err = 0x21;
@@ -299,14 +299,19 @@ void fatal_error(int err)
     } else if (err) {
         printf("Error %d %d.  (Give Cathryn BOTH numbers.)\n", (int)g_sub_err, err);
     }
-    if (g_mouse_active) {
+    if (g_engine_ctx != nullptr) {
+        if (g_engine_ctx->cursor.active != 0) {
+            plat_mouse_shutdown();
+        }
+        g_engine_ctx->audio.shutdown();
+        if (g_engine_ctx->assets.dat_fd() >= 0) {
+            g_engine_ctx->assets.close_file(static_cast<i16>(g_engine_ctx->assets.dat_fd()));
+        }
+        g_engine_ctx->assets.shutdown();
+    } else {
         plat_mouse_shutdown();
+        plat_audio_shutdown();
     }
-    plat_audio_shutdown();
-    if (g_dat_fd >= 0) {
-        res_close_file((i16)g_dat_fd);
-    }
-    res_shutdown();
     app_cleanup(g_sav_path);
     if (err) {
         exit(0x80);
@@ -330,6 +335,8 @@ int main(int argc, char **argv)
 #endif
     stronghold::Platform plat{ *video, input, fs, audio };
     stronghold::ScopedPlatformBridge bridge(plat);
+    auto ctx = std::make_unique<stronghold::EngineContext>(plat);
+    stronghold::ScopedEngineContext ctx_scope(*ctx);
 
     try {
         return stronghold::stronghold_main(argc, argv);

@@ -87,8 +87,8 @@ u8 *font_parse(u8 *lbm_pixels)
         pos = (u16)(pos + 2);
     }
 
-    g_last_font_size = (u32)((u16)total_bytes + 0x121U);
-    font = (u8 *)res_alloc(g_last_font_size);
+    engine_ctx().assets.last_font_size = (u32)((u16)total_bytes + 0x121U);
+    font = (u8 *)res_alloc(engine_ctx().assets.last_font_size);
     font[0] = (u8)h;
     for (glyph = 0; glyph < 96; glyph++) {
         copy_glyph_rect(lbm_pixels + src_offs[glyph],
@@ -129,7 +129,7 @@ void font_draw_char(char ch, u8 *font, u8 color)
         return;
     }
     if (ch == 0x7F) {
-        sprite_blit_rle(g_glyph_7f_sprite, (u16)(g_text_y * 320 + g_text_x + 320), g_vga_fb);
+        sprite_blit_rle(engine_ctx().assets.glyph_7f_sprite, (u16)(g_text_y * 320 + g_text_x + 320), g_vga_fb);
         return;
     }
     idx = (u8)((u8)ch - 0x20U);
@@ -295,8 +295,8 @@ u8 wait_ticks(u32 ticks)
     u8 inp;
     u8 was_busy;
 
-    g_wait_aborted = 0;
-    was_busy = (u8)(g_cursor_busy != 0);
+    engine_ctx().cursor.wait_aborted = 0;
+    was_busy = (u8)(engine_ctx().cursor.busy != 0);
     if (was_busy) {
         cursor_show(&g_screen_rect);
     }
@@ -331,13 +331,13 @@ u8 wait_sound(u8 fallback_ticks)
     u8 was_busy;
     u8 inp = 0;
 
-    g_wait_aborted = 0;
+    engine_ctx().cursor.wait_aborted = 0;
     if (!audio_midi_playing()) {
         g_msg_start_tick = plat_ticks();
         wait_ticks((u32)fallback_ticks);
         return 0;
     }
-    if (g_cursor_busy == 0) {
+    if (engine_ctx().cursor.busy == 0) {
         was_busy = 0;
     } else {
         cursor_show(&g_screen_rect);
@@ -376,9 +376,9 @@ void msg_show(const char *msg, u8 *fb)
         g_msg_active = 1;
         g_vga_fb = fb;
         g_msg_start_tick = plat_ticks();
-        sprite_blit_rle(g_msg_box_sprite, 0xC31DU, fb);
+        sprite_blit_rle(engine_ctx().assets.msg_box_sprite, 0xC31DU, fb);
         for (g_text_y = 0x9C; g_text_x = 0x1D, g_text_y + 9 < 200; g_text_y = (u16)(g_text_y + 11)) {
-            n = font_draw_line(msg, g_font, 0xCF, 0xED);
+            n = font_draw_line(msg, engine_ctx().assets.font, 0xCF, 0xED);
             if (strlen(msg) <= n) {
                 res_flush_msg();
                 if (fb == g_screen_fb) {
@@ -419,7 +419,7 @@ void msg_show_modal(const char *msg, u8 *fb)
     wait_ticks((u32)((u16)g_msg_delay << 1));
     g_msg_start_tick = plat_ticks();
     g_msg_rect.fb = fb;
-    need_hide = (u8)(g_cursor_busy == 0);
+    need_hide = (u8)(engine_ctx().cursor.busy == 0);
     if (need_hide) {
         cursor_hide(&g_msg_rect);
     }

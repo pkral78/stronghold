@@ -300,7 +300,7 @@ void cmd_command_region(u8 party)
     prev_kx = -1;
     prev_ky = -1;
     action = 0;
-    g_wait_aborted = 0;
+    engine_ctx().cursor.wait_aborted = 0;
 
     do {
         if (cmd_handle_region_key(&kx, &ky, &action)) {
@@ -313,7 +313,7 @@ void cmd_command_region(u8 party)
             y1 = ky;
             rect.fb = off_fb;
             sprite_blit_rle(saved_bg, 0x08CCU, off_fb);
-            sprite_blit_clipped(g_cursor_entries[3], (i16)(kx - 6), (i16)(ky - 5), &rect, 0);
+            sprite_blit_clipped(engine_ctx().assets.cursor_entries[3], (i16)(kx - 6), (i16)(ky - 5), &rect, 0);
             cursor_show(&rect);
             render3d_copy_rect(&rect);
             cursor_flush();
@@ -322,7 +322,7 @@ void cmd_command_region(u8 party)
         if (action == 0) {
             action = cursor_poll(&mx, &my);
         }
-        if (g_wait_aborted) {
+        if (engine_ctx().cursor.wait_aborted) {
             goto abort_sel;
         }
         if (mx != prev_mx || my != prev_my) {
@@ -397,7 +397,7 @@ void cmd_command_region(u8 party)
                         (int)found,
                         g_class_unit_names[cls],
                         combat_plural_s(found),
-                        build_menu_fit_text(fit_buf, g_regions[reg_idx]->name, g_font, 0x43, 3)
+                        build_menu_fit_text(fit_buf, g_regions[reg_idx]->name, engine_ctx().assets.font, 0x43, 3)
                     ),
                     g_screen_fb
                 );
@@ -408,7 +408,7 @@ void cmd_command_region(u8 party)
             if (action == 0) {
                 action = cursor_poll(&mx, &my);
             }
-            if (g_wait_aborted) {
+            if (engine_ctx().cursor.wait_aborted) {
                 goto abort_sel;
             }
             if (mx != prev_mx || my != prev_my) {

@@ -677,7 +677,7 @@ void econ_tick(void)
                     if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 &&
                         (td->condition == 0 || (g_bldg_defs[bldg_id].flags & BLDG_FLAG_MARKET) != 0)) {
                         econ_demolish_obj((int)j, &redraw_mini, td->region_idx);
-                    } else if ((g_bldg_sprites_b[bldg_id][1] != NULL ||
+                    } else if ((engine_ctx().assets.bldg_sprites_b[bldg_id][1] != NULL ||
                                 g_bldg_defs[bldg_id].wall_flags == 0x10) &&
                                econ_tile_in_close_view((u8)td->x, (u8)td->y)) {
                         redraw_mini = 1;
@@ -717,7 +717,7 @@ void econ_tick(void)
                                 if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 &&
                                     (td->condition == 0 || (g_bldg_defs[bldg_id].flags & BLDG_FLAG_MARKET) != 0)) {
                                     econ_demolish_obj((int)j, &redraw_mini, (u8)i);
-                                } else if ((g_bldg_sprites_b[bldg_id][1] != NULL ||
+                                } else if ((engine_ctx().assets.bldg_sprites_b[bldg_id][1] != NULL ||
                                             g_bldg_defs[bldg_id].wall_flags == 0x10) &&
                                            econ_tile_in_close_view((u8)td->x, (u8)td->y)) {
                                     redraw_mini = 1;

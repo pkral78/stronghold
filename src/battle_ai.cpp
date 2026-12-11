@@ -864,13 +864,13 @@ void battle_render_entities(void)
             if ((e->status_flags & (ENT_STATUS_TURNED | ENT_STATUS_CHARMED | ENT_STATUS_HELD)) != 0) {
                 u8 st = e->action_timer;
                 e->action_timer--;
-                sprite_blit(g_res_combat_stars[st & 3U], sx, (i16)(sy - spec->anchor_y),
+                sprite_blit(engine_ctx().assets.combat_stars[st & 3U], sx, (i16)(sy - spec->anchor_y),
                            &clip, 0x10, 0);
             }
         } else if (e->state == 1) {
             if ((e->unit_def->flags3 & UDEF3_BURROWER) == 0) {
                 sprite_blit(frame + 6, sx, sy, &clip, 0x10, (char)e->facing);
-                sprite_blit(g_res_combat_stars[e->action_timer & 3U], sx,
+                sprite_blit(engine_ctx().assets.combat_stars[e->action_timer & 3U], sx,
                            (i16)(sy - spec->anchor_y),
                            &clip, 0x10, 0);
                 if (e->action_timer == 0) {
@@ -1009,7 +1009,7 @@ void battle_render_entities(void)
                 fx_tbl = tbl;
                 fx_anim = (e->spell_id == 0) ? 6 : g_spells[e->spell_id - 1].fx_anim;
                 if (tbl->specs[fx_anim] == NULL) {
-                    fx_tbl = g_fx_anim_table;
+                    fx_tbl = engine_ctx().assets.fx_anim_table;
                 }
                 spec = fx_tbl->specs[fx_anim];
                 if (spec == NULL) {

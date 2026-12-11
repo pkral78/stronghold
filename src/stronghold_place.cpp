@@ -12,7 +12,7 @@ namespace stronghold {
 /* Draws the action bullet at bottom-left and unlocks overview click. */
 void stronghold_draw_action_btn(void)
 {
-    sprite_blit_rle(g_res_hud_buttons[7], 0xC306U, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[7], 0xC306U, g_screen_fb);
     g_overview_unlocked = 1;
 }
 
@@ -20,7 +20,7 @@ void stronghold_draw_action_btn(void)
 void stronghold_draw_msg_frame(void)
 {
     if (!g_suppress_msgs) {
-        sprite_blit_rle(g_res_msg_frame_icon, 0xC306U, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.msg_frame_icon, 0xC306U, g_screen_fb);
     }
 }
 

@@ -18,7 +18,7 @@ u8 demo_wait_abort(u32 ticks)
     u16 key;
 
     start_tick = plat_ticks();
-    g_cursor_busy = 1;
+    engine_ctx().cursor.busy = 1;
     for (;;) {
         if (plat_kbhit()) {
             key = input_wait_debug_key();
@@ -29,8 +29,8 @@ u8 demo_wait_abort(u32 ticks)
                 return 1;
             }
         }
-        if (mouse_read_buttons() != 0 || g_wait_aborted != 0) {
-            if (g_wait_aborted == 0) {
+        if (mouse_read_buttons() != 0 || engine_ctx().cursor.wait_aborted != 0) {
+            if (engine_ctx().cursor.wait_aborted == 0) {
                 return 1;
             }
             return 2;
@@ -49,8 +49,8 @@ u8 demo_wait_ticks(u8 ticks)
     u8 key;
 
     g_msg_start_tick = plat_ticks();
-    g_wait_aborted = 0;
-    if (g_cursor_busy != 0) {
+    engine_ctx().cursor.wait_aborted = 0;
+    if (engine_ctx().cursor.busy != 0) {
         cursor_show(&g_screen_rect);
         hid = 1;
     } else {
@@ -100,16 +100,16 @@ void demo_end(char mode, u8 *pal)
     cursor_hide(&g_screen_rect);
     app_draw_backdrop();
     g_suppress_msgs = 0;
-    sprite_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
-    sprite_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
-    sprite_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
+    sprite_blit(engine_ctx().assets.hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit_rle(engine_ctx().assets.hud_frame_sprite, 0x09AFU, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.bottom_bar_sprite, 0xC51DU, g_screen_fb);
     plat_video_present();
     g_bottom_bar_mode = 0;
     g_game_in_progress = 0;
     g_view_ents_synced = 0;
     world_reset_session();
-    g_midi_loop_track = -1;
-    g_dig_loop_track = -1;
+    engine_ctx().audio.set_midi_loop_track(-1);
+    engine_ctx().audio.set_dig_loop_track(-1);
     audio_stop_all();
     if (mode != 0) {
         fade_game_palette(1);
@@ -144,7 +144,7 @@ void demo_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 level
     hud_clear_card_bg();
     clip = g_screen_rect;
     clip.y2 = 150;
-    sprite_blit(g_res_talkwin_bg, 0, 0, &clip, 16, 0);
+    sprite_blit(engine_ctx().assets.talkwin_bg, 0, 0, &clip, 16, 0);
     memset(&card, 0, sizeof(card));
     memset(&unit_rec, 0, sizeof(unit_rec));
 
@@ -257,11 +257,11 @@ void intro_draw_subtitle(const char *text, u8 line)
     void *font;
 
     if (line == 0) {
-        sprite_blit_clipped(g_backdrop_sprite, 0, 0, &bar_rect, 0);
+        sprite_blit_clipped(engine_ctx().assets.backdrop_sprite, 0, 0, &bar_rect, 0);
     }
     g_text_y = (u16)((u16)line * 13U + 158U);
     g_text_x = 11;
-    font = res_load(g_res_intro_assets[0]);
+    font = res_load(engine_ctx().assets.intro_assets[0]);
     g_vga_fb = g_screen_fb;
     font_draw_clipped(text, font, 319, 0xE0);
     plat_video_present();
@@ -276,7 +276,7 @@ void intro_draw_subtitle_alt(const char *text, u8 line)
     g_font_mode = 1;
     g_text_y = (u16)((u16)line * 13U + 156U);
     g_text_x = 11;
-    font = res_load(g_res_intro_assets[0]);
+    font = res_load(engine_ctx().assets.intro_assets[0]);
     g_vga_fb = g_screen_fb;
     font_draw_clipped(text, font, 319, 0xE0);
     plat_video_present();
@@ -353,7 +353,7 @@ u8 title_run_screen(void)
     res_evict_all();
     audio_play_music(0x89, 0);
 
-    if (video_fli_play(g_res_intro_assets[1], pal, 2) >= 2U) {
+    if (video_fli_play(engine_ctx().assets.intro_assets[1], pal, 2) >= 2U) {
         demo_end(3, pal);
         return 1;
     }
@@ -363,10 +363,10 @@ u8 title_run_screen(void)
     }
 
     fade_out_palette(pal);
-    raw_pal = res_load(g_res_title_screens[0]);
+    raw_pal = res_load(engine_ctx().assets.title_screens[0]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
-    sprite_blit_rle(g_res_ssi_logo, 0, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.ssi_logo, 0, g_screen_fb);
     plat_video_present();
     fade_in_palette(pal);
     if (demo_wait_abort(0x48UL) >= 2U) {
@@ -379,7 +379,7 @@ u8 title_run_screen(void)
     audio_play_music(0x2E, 3);
     g_suppress_msgs = 1;
     app_draw_backdrop();
-    raw_pal = res_load(g_pal_entry);
+    raw_pal = res_load(engine_ctx().assets.pal_entry);
     season_unpack_palette(raw_pal, pal);
     intro_remap_palette(pal);
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
@@ -457,7 +457,7 @@ u8 title_run_screen(void)
     intro_draw_subtitle("of official D&D@ game characters.", 1);
     demo_show_unit_card(0, reg_nasher, 0, pal, 0);
     cursor_show(&g_screen_rect);
-    g_cursor_enabled = 0;
+    engine_ctx().cursor.enabled = 0;
     g_msg_start_tick = plat_ticks();
     if (wait_ticks(60UL) >= 2U) {
         demo_end(1, pal);
@@ -598,7 +598,7 @@ u8 title_run_screen(void)
     intro_draw_subtitle("hordes destroyed your homeland long ago.", 1);
     demo_show_unit_card(0x29, reg_mindark, 1, pal, 0);
     cursor_show(&g_screen_rect);
-    g_cursor_enabled = 0;
+    engine_ctx().cursor.enabled = 0;
     if (wait_ticks(120UL) >= 2U) {
         demo_end(1, pal);
         return 1;
@@ -659,7 +659,7 @@ u8 title_run_screen(void)
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
     plat_video_present();
     world_free_temp_buffers();
-    if (video_fli_play(g_res_intro_assets[2], pal, 4) >= 2U) {
+    if (video_fli_play(engine_ctx().assets.intro_assets[2], pal, 4) >= 2U) {
         demo_end(3, pal);
         return 1;
     }
@@ -671,10 +671,10 @@ u8 title_run_screen(void)
 
     /* Credits screen 1 (cred01.lbm) */
     fade_out_palette(pal);
-    raw_pal = res_load(g_scene_sprites[28]);
+    raw_pal = res_load(engine_ctx().assets.scene_sprites[28]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
-    sprite_blit_rle(g_res_title_screens[2], 0, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.title_screens[2], 0, g_screen_fb);
     plat_video_present();
     fade_in_palette(pal);
     g_msg_start_tick = plat_ticks();
@@ -685,10 +685,10 @@ u8 title_run_screen(void)
 
     /* Credits screen 2 (cred02.lbm) */
     fade_out_palette(pal);
-    raw_pal = res_load(g_scene_sprites[29]);
+    raw_pal = res_load(engine_ctx().assets.scene_sprites[29]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
-    sprite_blit_rle(g_res_title_screens[3], 0, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.title_screens[3], 0, g_screen_fb);
     plat_video_present();
     fade_in_palette(pal);
     g_msg_start_tick = plat_ticks();
@@ -699,10 +699,10 @@ u8 title_run_screen(void)
 
     /* Credits screen 3 (cred03.lbm) */
     fade_out_palette(pal);
-    raw_pal = res_load(g_scene_sprites[30]);
+    raw_pal = res_load(engine_ctx().assets.scene_sprites[30]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, g_screen_fb);
-    sprite_blit_rle(g_res_title_screens[4], 0, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.title_screens[4], 0, g_screen_fb);
     plat_video_present();
     fade_in_palette(pal);
     g_msg_start_tick = plat_ticks();
@@ -713,8 +713,8 @@ u8 title_run_screen(void)
 
     demo_end(0, pal);
     g_suppress_msgs = 0;
-    g_midi_loop_track = -1;
-    g_dig_loop_track = -1;
+    engine_ctx().audio.set_midi_loop_track(-1);
+    engine_ctx().audio.set_dig_loop_track(-1);
     return 0;
 }
 

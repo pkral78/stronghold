@@ -122,9 +122,9 @@ u8 video_fli_play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
                     aborted = 1;
                 }
             }
-            if (mouse_read_buttons() || g_wait_aborted) {
+            if (mouse_read_buttons() || engine_ctx().cursor.wait_aborted) {
                 aborted = 1;
-                if (g_wait_aborted) {
+                if (engine_ctx().cursor.wait_aborted) {
                     aborted = 2;
                 }
             }
@@ -152,8 +152,9 @@ u8 video_fli_play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
 /* Seek into STRONG.DAT to an embedded FLI resource and play it. */
 u8 video_fli_play(DatEntry *entry, u8 *pal, i16 delay_ticks)
 {
-    res_seek_file((i16)g_dat_fd, entry->offset);
-    return video_fli_play_stream((i16)g_dat_fd, pal, (u8)delay_ticks);
+    const i16 dat_fd = static_cast<i16>(engine_ctx().assets.dat_fd());
+    res_seek_file(dat_fd, entry->offset);
+    return video_fli_play_stream(dat_fd, pal, (u8)delay_ticks);
 }
 
 /* Open an external intro FLI file by resource ID and play it at 4 ticks/frame. */
@@ -163,7 +164,7 @@ u8 video_fli_play_intro(i16 res_id, u8 *pal)
     u8 ret;
 
     fid = res_open_file(res_id);
-    if (fid < 0 || g_file_handles[fid] < 0) {
+    if (fid < 0 || engine_ctx().assets.file_handles[static_cast<size_t>(fid)] < 0) {
         return 1;
     }
     ret = video_fli_play_stream((i16)fid, pal, 4);

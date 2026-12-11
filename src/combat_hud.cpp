@@ -635,7 +635,7 @@ void view_scroll_map(i16 dir, i16 fast)
 {
     u8 d = (u8)dir;
 
-    sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.msg_box_sprite, 0xC31DU, g_screen_fb);
 
     if (fast) {
         switch (d) {
@@ -779,12 +779,12 @@ void view_refresh_hud(void)
     g_saved_active_party = g_active_party;
     g_saved_party_mode = g_party_mode;
 
-    sprite_blit_rle(g_res_hud_buttons[4], 0xE249U, g_screen_fb);
-    sprite_blit_rle(g_res_hud_buttons[5], 0xE249U, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[4], 0xE249U, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[5], 0xE249U, g_screen_fb);
     plat_video_present();
     dialog_run_system_menu();
-    sprite_blit_rle(g_res_hud_buttons[4], 0xE249U, g_screen_fb);
-    sprite_blit_rle(g_res_hud_buttons[6], 0xE249U, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[4], 0xE249U, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[6], 0xE249U, g_screen_fb);
     plat_video_present();
 
     view_redraw_all();
@@ -826,7 +826,7 @@ void view_disable_nav_node(i16 node)
 /* Redraw a party's priority slider & mini bar while protecting the mouse cursor. */
 void view_redraw_party_slider(i16 party)
 {
-    u8 need_hide = (u8)(g_cursor_busy == 0);
+    u8 need_hide = (u8)(engine_ctx().cursor.busy == 0);
 
     if (need_hide) {
         cursor_hide(&g_screen_rect);

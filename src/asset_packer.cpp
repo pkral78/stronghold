@@ -48,9 +48,10 @@ void packer_remap_lbm_palette(LbmImage *lbm)
 /* Debug dump of STRONG.DAT resident image stats (LRU removed in flat port) */
 void packer_dump_lru_lists(void)
 {
+    AssetStore &assets = engine_ctx().assets;
     printf("DAT entries=%lu image=%lu B \r",
-           (unsigned long)g_dat_entry_count,
-           (unsigned long)g_dat_image_size);
+           (unsigned long)assets.dat_entry_count(),
+           (unsigned long)assets.dat_image_size());
     (void)input_wait_debug_key();
 }
 
@@ -72,15 +73,16 @@ void packer_free_lbm(LbmImage *lbm)
     res_free(lbm);
 }
 
-/* Copy a 3x3 block of building sprite pointers in g_bldg_sprites_{a,b} */
+/* Copy a 3x3 block of building sprite pointers in assets.bldg_sprites_{a,b} */
 void packer_copy_bldg_3x3(i16 src_row, i16 dst_row)
 {
+    AssetStore &assets = engine_ctx().assets;
     i16 r, c;
 
     for (r = 0; r < 3; r++) {
         for (c = 0; c < 3; c++) {
-            g_bldg_sprites_a[dst_row + r][c] = g_bldg_sprites_a[src_row + r][c];
-            g_bldg_sprites_b[dst_row + r][c] = g_bldg_sprites_b[src_row + r][c];
+            assets.bldg_sprites_a[dst_row + r][c] = assets.bldg_sprites_a[src_row + r][c];
+            assets.bldg_sprites_b[dst_row + r][c] = assets.bldg_sprites_b[src_row + r][c];
         }
     }
 }
@@ -88,39 +90,42 @@ void packer_copy_bldg_3x3(i16 src_row, i16 dst_row)
 /* Copy a single 3-column row of building sprite pointers */
 void packer_copy_bldg_row(i16 src_row, i16 dst_row)
 {
+    AssetStore &assets = engine_ctx().assets;
     i16 c;
 
     for (c = 0; c < 3; c++) {
-        g_bldg_sprites_a[dst_row][c] = g_bldg_sprites_a[src_row][c];
-        g_bldg_sprites_b[dst_row][c] = g_bldg_sprites_b[src_row][c];
+        assets.bldg_sprites_a[dst_row][c] = assets.bldg_sprites_a[src_row][c];
+        assets.bldg_sprites_b[dst_row][c] = assets.bldg_sprites_b[src_row][c];
     }
 }
 
 /* Mirror center column [row][1] into left [0] and right [2] columns */
 void packer_mirror_bldg_row(i16 row)
 {
-    g_bldg_sprites_a[row][0] = g_bldg_sprites_a[row][1];
-    g_bldg_sprites_a[row][2] = g_bldg_sprites_a[row][1];
-    g_bldg_sprites_b[row][0] = g_bldg_sprites_b[row][1];
-    g_bldg_sprites_b[row][2] = g_bldg_sprites_b[row][1];
+    AssetStore &assets = engine_ctx().assets;
+    assets.bldg_sprites_a[row][0] = assets.bldg_sprites_a[row][1];
+    assets.bldg_sprites_a[row][2] = assets.bldg_sprites_a[row][1];
+    assets.bldg_sprites_b[row][0] = assets.bldg_sprites_b[row][1];
+    assets.bldg_sprites_b[row][2] = assets.bldg_sprites_b[row][1];
 }
 
 /* Mirror center column into left/right for 3 consecutive rows */
 void packer_mirror_bldg_3x3(i16 row)
 {
-    g_bldg_sprites_a[row][0]     = g_bldg_sprites_a[row][1];
-    g_bldg_sprites_a[row][2]     = g_bldg_sprites_a[row][1];
-    g_bldg_sprites_a[row + 1][0] = g_bldg_sprites_a[row + 1][1];
-    g_bldg_sprites_a[row + 1][2] = g_bldg_sprites_a[row + 1][1];
-    g_bldg_sprites_a[row + 2][0] = g_bldg_sprites_a[row + 2][1];
-    g_bldg_sprites_a[row + 2][2] = g_bldg_sprites_a[row + 2][1];
+    AssetStore &assets = engine_ctx().assets;
+    assets.bldg_sprites_a[row][0]     = assets.bldg_sprites_a[row][1];
+    assets.bldg_sprites_a[row][2]     = assets.bldg_sprites_a[row][1];
+    assets.bldg_sprites_a[row + 1][0] = assets.bldg_sprites_a[row + 1][1];
+    assets.bldg_sprites_a[row + 1][2] = assets.bldg_sprites_a[row + 1][1];
+    assets.bldg_sprites_a[row + 2][0] = assets.bldg_sprites_a[row + 2][1];
+    assets.bldg_sprites_a[row + 2][2] = assets.bldg_sprites_a[row + 2][1];
 
-    g_bldg_sprites_b[row][0]     = g_bldg_sprites_b[row][1];
-    g_bldg_sprites_b[row][2]     = g_bldg_sprites_b[row][1];
-    g_bldg_sprites_b[row + 1][0] = g_bldg_sprites_b[row + 1][1];
-    g_bldg_sprites_b[row + 1][2] = g_bldg_sprites_b[row + 1][1];
-    g_bldg_sprites_b[row + 2][0] = g_bldg_sprites_b[row + 2][1];
-    g_bldg_sprites_b[row + 2][2] = g_bldg_sprites_b[row + 2][1];
+    assets.bldg_sprites_b[row][0]     = assets.bldg_sprites_b[row][1];
+    assets.bldg_sprites_b[row][2]     = assets.bldg_sprites_b[row][1];
+    assets.bldg_sprites_b[row + 1][0] = assets.bldg_sprites_b[row + 1][1];
+    assets.bldg_sprites_b[row + 1][2] = assets.bldg_sprites_b[row + 1][1];
+    assets.bldg_sprites_b[row + 2][0] = assets.bldg_sprites_b[row + 2][1];
+    assets.bldg_sprites_b[row + 2][2] = assets.bldg_sprites_b[row + 2][1];
 }
 
 /* Write large buffer to file descriptor */
@@ -152,12 +157,13 @@ void packer_read_large(int fd, void *buf, u32 len)
 /* Build an AnimTable linking animation specs to DatEntry frames */
 AnimTable *packer_build_anim_table(AnimSpec *specs, u16 count)
 {
+    AssetStore &assets = engine_ctx().assets;
     AnimTable *tbl;
     u16 i, f, slot;
 
-    if (g_anim_table_count < 0x4FU) {
-        tbl = &g_anim_tables[g_anim_table_count];
-        g_anim_table_count++;
+    if (assets.anim_table_count < 0x4FU) {
+        tbl = &assets.anim_tables[assets.anim_table_count];
+        assets.anim_table_count++;
     } else {
         fatal_error(0x36);
         return NULL;
@@ -185,17 +191,18 @@ AnimTable *packer_build_anim_table(AnimSpec *specs, u16 count)
 /* Write raw buffer into STRONG.DAT, free buffer, return DatEntry */
 DatEntry *packer_pack_raw(void *buf, u32 size)
 {
+    AssetStore &assets = engine_ctx().assets;
     DatEntry *entry;
 
     entry = manifest_next_dat_entry();
 
     entry->size   = size;
     entry->flag   = 0;
-    entry->offset = g_dat_write_pos;
+    entry->offset = assets.dat_write_pos();
     entry->data   = NULL;
-    g_dat_write_pos += size;
+    assets.advance_dat_write_pos(size);
 
-    packer_write_large(g_dat_out_fd, buf, size);
+    packer_write_large(assets.dat_out_fd(), buf, size);
     res_free(buf);
     return entry;
 }
@@ -203,6 +210,7 @@ DatEntry *packer_pack_raw(void *buf, u32 size)
 /* Inspect resource type byte (0..5), pack into STRONG.DAT, free buffer */
 DatEntry *packer_pack_typed(void *buf)
 {
+    AssetStore &assets = engine_ctx().assets;
     u8 *p = (u8 *)buf;
     DatEntry *entry;
     u32 size = 0;
@@ -233,15 +241,15 @@ DatEntry *packer_pack_typed(void *buf)
 
     entry->size   = size;
     entry->flag   = 0;
-    entry->offset = g_dat_write_pos;
+    entry->offset = assets.dat_write_pos();
     entry->data   = NULL;
-    g_dat_write_pos += size;
+    assets.advance_dat_write_pos(size);
 
     if (g_debug_flag != 0) {
         printf("type %d len %lu \r", (int)*p, (unsigned long)size);
     }
 
-    packer_write_large(g_dat_out_fd, buf, size);
+    packer_write_large(assets.dat_out_fd(), buf, size);
     res_free(buf);
     return entry;
 }
@@ -255,6 +263,8 @@ u16 packer_voc_sample_rate(u8 sr_byte)
 /* Load or pack all 138 (.VOC / .XMI) audio resources */
 void assets_load_sounds(char pack_mode)
 {
+    AssetStore &assets = engine_ctx().assets;
+    AudioEngine &audio = engine_ctx().audio;
     i16 i;
     int fh;
     u8 hdr[32];
@@ -262,28 +272,23 @@ void assets_load_sounds(char pack_mode)
     u32 len;
     u8 *buf;
 
-    g_sfx_enabled = 1;
-    g_music_enabled = 1;
+    audio.set_sfx_enabled(1U);
+    audio.set_music_enabled(1U);
     max_len = 0;
 
     for (i = 0; i < 0x8A; i++) {
-        if (strstr(g_file_names[g_snd_file_ids[i]], ".xmi") != NULL) {
-            g_snd_is_voc[i] = 0;
-        } else {
-            g_snd_is_voc[i] = 1;
-        }
-
         if (!pack_mode) {
-            g_snd_entries[i] = manifest_next_dat_entry();
+            assets.snd_entries[i] = manifest_next_dat_entry();
         } else {
-            if (g_snd_is_voc[i] != 0) {
-                fh = res_open_file(g_snd_file_ids[i]);
+            const i16 file_id = AudioEngine::kSndFileIds[static_cast<size_t>(i)];
+            if (AudioEngine::kSndIsVoc[static_cast<size_t>(i)] != 0U) {
+                fh = res_open_file(file_id);
                 if (res_read_file((i16)fh, hdr, 0x20UL) != 0) {
                     fatal_error(0x20);
                 }
                 len = (u32)hdr[27] + ((u32)hdr[28] << 8) + ((u32)hdr[29] << 16) - 2UL;
                 buf = (u8 *)res_alloc(len + 13UL);
-                g_snd_entries[i] = buf;
+                assets.snd_entries[i] = buf;
                 buf[0] = 3;
                 wr_u32_le(buf + 1, 0UL);
                 wr_u16_le(buf + 5, (u16)len);
@@ -295,20 +300,20 @@ void assets_load_sounds(char pack_mode)
                 }
                 wr_u16_le(buf + 11, packer_voc_sample_rate(hdr[30]));
             } else {
-                len = res_get_file_size(g_snd_file_ids[i]);
+                len = res_get_file_size(file_id);
                 buf = (u8 *)res_alloc(len + 13UL);
-                g_snd_entries[i] = buf;
+                assets.snd_entries[i] = buf;
                 buf[0] = 3;
                 wr_u32_le(buf + 1, 0UL);
                 wr_u16_le(buf + 5, (u16)len);
-                fh = res_open_file(g_snd_file_ids[i]);
+                fh = res_open_file(file_id);
                 if (res_read_file((i16)fh, buf + 13, len) != 0) {
                     fatal_error(0x20);
                 }
                 wr_u16_le(buf + 11, 0);
             }
             res_close_file((i16)fh);
-            g_snd_entries[i] = packer_pack_typed(g_snd_entries[i]);
+            assets.snd_entries[i] = packer_pack_typed(assets.snd_entries[i]);
         }
     }
     (void)max_len;
@@ -317,15 +322,16 @@ void assets_load_sounds(char pack_mode)
 /* Allocate and initialize the next DatEntry slot without writing data */
 DatEntry *packer_alloc_dat_entry(u32 size)
 {
+    AssetStore &assets = engine_ctx().assets;
     DatEntry *entry;
 
     entry = manifest_next_dat_entry();
 
     entry->size   = size;
     entry->flag   = 0;
-    entry->offset = g_dat_write_pos;
+    entry->offset = assets.dat_write_pos();
     entry->data   = NULL;
-    g_dat_write_pos += size;
+    assets.advance_dat_write_pos(size);
     return entry;
 }
 
@@ -335,13 +341,14 @@ DatEntry *packer_write_dat_blob(void *buf, u32 size)
     if (size == 0) {
         fatal_error(0x58);
     }
-    packer_write_large(g_dat_out_fd, buf, size);
+    packer_write_large(engine_ctx().assets.dat_out_fd(), buf, size);
     return packer_alloc_dat_entry(size);
 }
 
 /* Pack a disk file (optionally +15B padded) into STRONG.DAT */
 DatEntry *packer_pack_file(const char *path, char pad_para)
 {
+    AssetStore &assets = engine_ctx().assets;
     int fd;
     i32 sz;
     u32 rem;
@@ -373,7 +380,7 @@ DatEntry *packer_pack_file(const char *path, char pad_para)
         chunk = (rem >= 0xC000UL) ? 0xC000UL : rem;
         memset(buf, 0, (size_t)chunk);
         (void)plat_fs_read(fd, buf, chunk);
-        packer_write_large(g_dat_out_fd, buf, chunk);
+        packer_write_large(assets.dat_out_fd(), buf, chunk);
         rem -= chunk;
     }
 
@@ -402,45 +409,46 @@ void assets_detach_entry(DatEntry *entry)
 /* Runtime bootstrap of VGA palette, 3 bitmap fonts & 4 mouse cursors */
 void assets_init_gfx(void)
 {
+    AssetStore &assets = engine_ctx().assets;
+    MouseCursor &cursor = engine_ctx().cursor;
     u8 pal[768];
     void *p;
     u8 *fb_buf;
     i16 i;
 
-    p = res_load(g_pal_entry);
+    p = res_load(assets.pal_entry);
     assets_unload_entry(season_unpack_palette(p, pal));
     plat_video_set_palette(pal);
-    assets_unload_entry(g_pal_entry);
+    assets_unload_entry(assets.pal_entry);
 
-    p = res_load(g_pal_hdr_entry);
+    p = res_load(assets.pal_hdr_entry);
     memcpy(g_pal_hdr, p, 8);
-    assets_unload_entry(g_pal_hdr_entry);
+    assets_unload_entry(assets.pal_hdr_entry);
 
     fb_buf = (u8 *)res_alloc(0xFA0FUL);
 
     gfx_fill_rect(0, 0, 319, 199, 0, fb_buf);
-    sprite_blit_rle(g_font_entry_1, 0, fb_buf);
-    assets_unload_entry(g_font_entry_1);
-    g_font = font_parse(fb_buf);
+    sprite_blit_rle(assets.font_entry_1, 0, fb_buf);
+    assets_unload_entry(assets.font_entry_1);
+    assets.font = font_parse(fb_buf);
 
     gfx_fill_rect(0, 0, 319, 199, 0, fb_buf);
-    sprite_blit_rle(g_font_entry_2, 0, fb_buf);
-    assets_unload_entry(g_font_entry_2);
-    g_font_2 = font_parse(fb_buf);
+    sprite_blit_rle(assets.font_entry_2, 0, fb_buf);
+    assets_unload_entry(assets.font_entry_2);
+    assets.font_2 = font_parse(fb_buf);
 
     gfx_fill_rect(0, 0, 319, 199, 0, fb_buf);
-    sprite_blit_rle(g_font_entry_3, 0, fb_buf);
-    assets_unload_entry(g_font_entry_3);
-    g_font_3 = font_parse(fb_buf);
-    g_font_4 = g_font_3;
+    sprite_blit_rle(assets.font_entry_3, 0, fb_buf);
+    assets_unload_entry(assets.font_entry_3);
+    assets.font_3 = font_parse(fb_buf);
+    assets.font_4 = assets.font_3;
 
     for (i = 0; i < 4; i++) {
         gfx_fill_rect(0, 0, 17, 17, 0, fb_buf);
-        sprite_blit_rle(g_cursor_entries[i], 0, fb_buf);
-        assets_unload_entry(g_cursor_entries[i]);
-        mouse_save_under(fb_buf, 0, 0);
-        g_cursor_sprites[i] = (u8 *)res_alloc(0x121UL);
-        memcpy(g_cursor_sprites[i], g_cursor_save_buf, 0x121);
+        sprite_blit_rle(assets.cursor_entries[i], 0, fb_buf);
+        assets_unload_entry(assets.cursor_entries[i]);
+        cursor.save_under(fb_buf, 0, 0);
+        cursor.set_sprite_copy(static_cast<size_t>(i), cursor.save_buf.data());
     }
 
     res_free(fb_buf);
@@ -449,89 +457,92 @@ void assets_init_gfx(void)
 /* Load or pack all 17 Sound/MIDI driver binaries into DatEntry tables */
 void assets_load_sound_drivers(char pack_mode)
 {
+    AssetStore &assets = engine_ctx().assets;
+
     if (pack_mode != 0) {
-        g_drv_midpak_ad        = packer_pack_file("midpak.ad", 0);
-        g_drv_cmidpak          = packer_pack_file("cmidpak.com", 1);
-        g_dig_drv_entries[0]   = packer_pack_file("ibmsnd.com", 1);
-        g_dig_drv_entries[1]   = packer_pack_file("sblaster.com", 1);
-        g_dig_drv_entries[2]   = NULL;
-        g_dig_drv_entries[3]   = packer_pack_file("fibmbak.com", 1);
-        g_dig_drv_entries[4]   = packer_pack_file("sbpro.com", 1);
-        g_dig_drv_entries[5]   = g_dig_drv_entries[4];
-        g_dig_drv_entries[6]   = packer_pack_file("paudio.com", 1);
-        g_dig_drv_entries[7]   = g_dig_drv_entries[1];
-        g_dig_drv_entries[8]   = packer_pack_file("adlib.com", 1);
-        g_dig_drv_entries[9]   = packer_pack_file("adlibg.com", 1);
-        g_dig_drv_entries[10]  = NULL;
+        assets.drv_midpak_ad        = packer_pack_file("midpak.ad", 0);
+        assets.drv_cmidpak          = packer_pack_file("cmidpak.com", 1);
+        assets.dig_drv_entries[0]   = packer_pack_file("ibmsnd.com", 1);
+        assets.dig_drv_entries[1]   = packer_pack_file("sblaster.com", 1);
+        assets.dig_drv_entries[2]   = NULL;
+        assets.dig_drv_entries[3]   = packer_pack_file("fibmbak.com", 1);
+        assets.dig_drv_entries[4]   = packer_pack_file("sbpro.com", 1);
+        assets.dig_drv_entries[5]   = assets.dig_drv_entries[4];
+        assets.dig_drv_entries[6]   = packer_pack_file("paudio.com", 1);
+        assets.dig_drv_entries[7]   = assets.dig_drv_entries[1];
+        assets.dig_drv_entries[8]   = packer_pack_file("adlib.com", 1);
+        assets.dig_drv_entries[9]   = packer_pack_file("adlibg.com", 1);
+        assets.dig_drv_entries[10]  = NULL;
 
-        g_midi_drv_entries[0]  = NULL;
-        g_midi_drv_entries[1]  = packer_pack_file("sbfm.adv", 1);
-        g_midi_drv_entries[2]  = NULL;
-        g_midi_drv_entries[3]  = NULL;
-        g_midi_drv_entries[4]  = packer_pack_file("sbp2fm.adv", 1);
-        g_midi_drv_entries[5]  = packer_pack_file("sbp1fm.adv", 1);
-        g_midi_drv_entries[6]  = packer_pack_file("pasfm.adv", 1);
-        g_midi_drv_entries[7]  = packer_pack_file("pasopl.adv", 1);
-        g_midi_drv_entries[8]  = packer_pack_file("adlib.adv", 1);
-        g_midi_drv_entries[9]  = packer_pack_file("adlibg.adv", 1);
-        g_midi_drv_entries[10] = packer_pack_file("mt32mpu.adv", 1);
+        assets.midi_drv_entries[0]  = NULL;
+        assets.midi_drv_entries[1]  = packer_pack_file("sbfm.adv", 1);
+        assets.midi_drv_entries[2]  = NULL;
+        assets.midi_drv_entries[3]  = NULL;
+        assets.midi_drv_entries[4]  = packer_pack_file("sbp2fm.adv", 1);
+        assets.midi_drv_entries[5]  = packer_pack_file("sbp1fm.adv", 1);
+        assets.midi_drv_entries[6]  = packer_pack_file("pasfm.adv", 1);
+        assets.midi_drv_entries[7]  = packer_pack_file("pasopl.adv", 1);
+        assets.midi_drv_entries[8]  = packer_pack_file("adlib.adv", 1);
+        assets.midi_drv_entries[9]  = packer_pack_file("adlibg.adv", 1);
+        assets.midi_drv_entries[10] = packer_pack_file("mt32mpu.adv", 1);
     } else {
-        g_drv_midpak_ad        = manifest_next_dat_entry();
-        g_drv_cmidpak          = manifest_next_dat_entry();
-        g_dig_drv_entries[0]   = manifest_next_dat_entry();
-        g_dig_drv_entries[1]   = manifest_next_dat_entry();
-        g_dig_drv_entries[2]   = NULL;
-        g_dig_drv_entries[3]   = manifest_next_dat_entry();
-        g_dig_drv_entries[4]   = manifest_next_dat_entry();
-        g_dig_drv_entries[5]   = g_dig_drv_entries[4];
-        g_dig_drv_entries[6]   = manifest_next_dat_entry();
-        g_dig_drv_entries[7]   = g_dig_drv_entries[1];
-        g_dig_drv_entries[8]   = manifest_next_dat_entry();
-        g_dig_drv_entries[9]   = manifest_next_dat_entry();
-        g_dig_drv_entries[10]  = NULL;
+        assets.drv_midpak_ad        = manifest_next_dat_entry();
+        assets.drv_cmidpak          = manifest_next_dat_entry();
+        assets.dig_drv_entries[0]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[1]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[2]   = NULL;
+        assets.dig_drv_entries[3]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[4]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[5]   = assets.dig_drv_entries[4];
+        assets.dig_drv_entries[6]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[7]   = assets.dig_drv_entries[1];
+        assets.dig_drv_entries[8]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[9]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[10]  = NULL;
 
-        g_midi_drv_entries[0]  = NULL;
-        g_midi_drv_entries[1]  = manifest_next_dat_entry();
-        g_midi_drv_entries[2]  = NULL;
-        g_midi_drv_entries[3]  = NULL;
-        g_midi_drv_entries[4]  = manifest_next_dat_entry();
-        g_midi_drv_entries[5]  = manifest_next_dat_entry();
-        g_midi_drv_entries[6]  = manifest_next_dat_entry();
-        g_midi_drv_entries[7]  = manifest_next_dat_entry();
-        g_midi_drv_entries[8]  = manifest_next_dat_entry();
-        g_midi_drv_entries[9]  = manifest_next_dat_entry();
-        g_midi_drv_entries[10] = manifest_next_dat_entry();
+        assets.midi_drv_entries[0]  = NULL;
+        assets.midi_drv_entries[1]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[2]  = NULL;
+        assets.midi_drv_entries[3]  = NULL;
+        assets.midi_drv_entries[4]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[5]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[6]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[7]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[8]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[9]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[10] = manifest_next_dat_entry();
     }
 }
 
 /* Slice and pack a 3x3 grid of anchored building sprites from 1-2 LBMs */
 void packer_pack_bldg_pair(i16 lbm1_id, i16 lbm2_id, i16 base_row)
 {
+    AssetStore &assets = engine_ctx().assets;
     LbmImage *lbm;
 
     lbm = packer_load_sprite_lbm(lbm1_id);
-    g_bldg_sprites_a[base_row][0]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
-    g_bldg_sprites_a[base_row][1]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
-    g_bldg_sprites_a[base_row][2]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
-    g_bldg_sprites_a[base_row + 1][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
-    g_bldg_sprites_a[base_row + 1][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
-    g_bldg_sprites_a[base_row + 1][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
-    g_bldg_sprites_a[base_row + 2][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
-    g_bldg_sprites_a[base_row + 2][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
-    g_bldg_sprites_a[base_row + 2][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
+    assets.bldg_sprites_a[base_row][0]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
+    assets.bldg_sprites_a[base_row][1]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
+    assets.bldg_sprites_a[base_row][2]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 1][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 1][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 1][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 2][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 2][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 2][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
     packer_free_lbm(lbm);
 
     if (lbm2_id != 0) {
         lbm = packer_load_sprite_lbm(lbm2_id);
-        g_bldg_sprites_b[base_row][0]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
-        g_bldg_sprites_b[base_row][1]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
-        g_bldg_sprites_b[base_row][2]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
-        g_bldg_sprites_b[base_row + 1][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
-        g_bldg_sprites_b[base_row + 1][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
-        g_bldg_sprites_b[base_row + 1][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
-        g_bldg_sprites_b[base_row + 2][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
-        g_bldg_sprites_b[base_row + 2][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
-        g_bldg_sprites_b[base_row + 2][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
+        assets.bldg_sprites_b[base_row][0]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
+        assets.bldg_sprites_b[base_row][1]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
+        assets.bldg_sprites_b[base_row][2]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 1][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 1][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 1][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 2][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 2][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 2][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
         packer_free_lbm(lbm);
     }
 }

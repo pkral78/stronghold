@@ -108,37 +108,10 @@ u8       g_sparkle_suppress;
 void    *g_sparkle_save_buf = NULL;
 
 /* =========================================================================
- * 2. Input & Cursor
+ * 2. Dialog / HUD Keyboard Focus & Modal Input
  * ========================================================================= */
 
-/* Mouse & input event state */
-i16      g_mouse_active     = 1;
-i16      g_mouse_x;
-i16      g_mouse_y;
-u16      g_mouse_view_x     = 0xFFFFU;
-u16      g_mouse_view_y     = 0xFFFFU;
-i16      g_mouse_drag       = 0;
-u8       g_mouse_pixel      = 0;
-u8       g_mouse_clicked    = 0;
-u8       g_mouse_mbtn_flag;
-i16      g_click_x;
-i16      g_click_y;
-u8       g_wait_aborted;
 u8       g_input_cancelled;
-
-/* Software cursor */
-i16      g_cursor_dirty     = 0;
-u8       g_cursor_drawn     = 0;
-u8       g_cursor_busy      = 1;
-u8       g_cursor_enabled   = 0;
-u16      g_cursor_shape     = 0;
-i16      g_cursor_w[4]      = { 10, 16, 13, 12 };
-i16      g_cursor_h[4]      = { 15, 16,  7, 10 };
-i16      g_cursor_hot_x[4]  = {  0,  1,  5,  6 };
-i16      g_cursor_hot_y[4]  = {  0, 15,  3,  5 };
-u8      *g_cursor_sprites[4];
-DatEntry *g_cursor_entries[4];
-u8       g_cursor_save_buf[289];
 
 /* Dialog / HUD keyboard focus links */
 u8       g_nav_up[12];
@@ -285,16 +258,6 @@ u8       g_sel_entity;
 i16      g_sel_ent_x;
 i16      g_sel_ent_y;
 
-/* Runtime animation tables & counts */
-AnimTable *g_anim_tables;
-AnimTable *g_fx_anim_table;
-u16        g_anim_table_count;
-u8 g_anim_counts[44] = {
-    5, 7, 7, 0, 2, 3, 5, 5, 1, 3, 4, 0, 1, 2, 4, 3,
-    0, 2, 2, 0, 0, 1, 2, 2, 0, 1, 2, 0, 1, 3, 4, 4,
-    3, 5, 7, 7, 0, 5, 9, 0, 4, 8, 255, 255
-};
-
 /* =========================================================================
  * 5. Economy & Construction
  * ========================================================================= */
@@ -318,105 +281,14 @@ u8       g_scaffold_anim_active;
 i16      g_view_build_slots[4];
 u8       g_view_build_cont[4];
 u8       g_slot_frame[4];
-void   **g_bldg_anim_frames[3];
 
 /* =========================================================================
- * 6. Audio & Assets
+ * 6. GAME.CFG Audio Selectors
  * ========================================================================= */
 
-/* Audio playback state, config & driver buffers */
-u8       g_sfx_enabled      = 0;
-u8       g_music_enabled    = 0;
-char     g_sound_active     = 0;
-char     g_dig_active       = 0;
-i16      g_dig_playing;
-u8       g_dig_busy_lock    = 0;
-u8       g_midi_busy_lock   = 0;
-i8       g_midi_loop_track  = -1;
-i8       g_dig_loop_track   = -1;
-u8       g_last_dig_id      = 0;
-u8       g_last_midi_id     = 0;
-u32      g_ambient_tick     = 0;
-u16      g_ambient_delay    = 0;
-void    *g_dig_pcm_buf      = NULL;
-void    *g_midi_xmi_buf     = NULL;
-void    *g_dig_drv_raw      = NULL;
-void    *g_digpak_drv_buf   = NULL;
-void    *g_cmidpak_raw      = NULL;
-void    *g_midpak_drv_buf   = NULL;
-void    *g_midi_adv_raw     = NULL;
-void    *g_midi_adv_aligned = NULL;
-void    *g_midpak_ad_buf    = NULL;
-DatEntry *g_drv_cmidpak;
-DatEntry *g_drv_midpak_ad;
-DatEntry *g_midi_drv_entries[11];
-DatEntry *g_dig_drv_entries[11];
-void    *g_snd_entries[138];
 char     g_cfg_irq_char;
 char     g_cfg_midi_char;
 char     g_cfg_dig_char;
-
-/* STRONG.DAT archive state */
-int       g_dat_fd          = -1;
-int       g_dat_out_fd      = -1;
-u32       g_dat_write_pos   = 0;
-u8       *g_dat_image       = NULL;
-u32       g_dat_image_size  = 0;
-u32       g_dat_entry_count = 0;
-u16       g_dat_count;
-DatEntry *g_dat_cursor;
-DatEntry *g_dat_entries;
-DatEntry *g_demo_save_entry;
-u8        g_allow_oom_null  = 0;
-
-/* Loaded fonts, palettes, UI & sprite resource handles */
-void     *g_font;
-void     *g_font_2;
-void     *g_font_3;
-void     *g_font_4;
-DatEntry *g_font_entry_1;
-DatEntry *g_font_entry_2;
-DatEntry *g_font_entry_3;
-u32       g_last_font_size;
-void     *g_glyph_7f_sprite;
-DatEntry *g_pal_hdr_entry;
-DatEntry *g_pal_entry;
-DatEntry *g_season_pals[9];
-DatEntry *g_sky_banners[18];
-void     *g_backdrop_sprite;
-void     *g_hud_frame_sprite;
-void     *g_hud_overlay_sprite;
-void     *g_bottom_bar_sprite;
-void     *g_msg_box_sprite;
-void     *g_portrait_sprites[8];
-DatEntry *g_res_hud_buttons[9];
-DatEntry *g_res_panel_bgs[3];
-DatEntry *g_res_mini_tri_bg;
-DatEntry *g_res_tri_corner;
-DatEntry *g_res_talkwin_bg;
-DatEntry *g_res_talkwin_parts[3];
-DatEntry *g_res_dialog_btns[7];
-DatEntry *g_res_powerbar_bg;
-DatEntry *g_res_msg_frame_icon;
-void     *g_res_sun_anim_frames[6];
-void     *g_res_hourglass_frames[12];
-DatEntry *g_res_combat_stars[4];
-DatEntry *g_res_star_sparkle[4];
-DatEntry *g_res_spell_bolts[4];
-DatEntry *g_res_csite_crane[32];
-DatEntry *g_res_csite_wide[24];
-DatEntry *g_res_csite_small[23];
-DatEntry *g_res_worker_dig[5];
-DatEntry *g_res_worker_carry[8];
-DatEntry *g_res_worker_climb[7];
-DatEntry *g_res_worker_saw[7];
-DatEntry *g_res_worker_hammer[17];
-DatEntry *g_res_worker_walk[14];
-DatEntry *g_scene_sprites[31];
-DatEntry *g_res_title_screens[5];
-DatEntry *g_res_ssi_logo;
-DatEntry *g_res_intro_assets[3];
-DatEntry *g_help_entries[34];
 
 /* =========================================================================
  * 7. UI, Dialogs, Paths & Debug
@@ -448,8 +320,6 @@ i8       g_bldg_filter_reg      = -1;
 i8       g_unit_filter_mode     = -1;
 i8       g_unit_filter_reg      = -1;
 void    *g_capitalize_buf       = NULL;
-char    *g_temp_strs[8]         = { NULL };
-u8       g_temp_str_idx         = 0;
 u16      g_crlf_word            = 0x0A0DU;
 const char *g_err_msgs[5] = {
     "Bad 'game.cfg' file. Please reconfigure.",

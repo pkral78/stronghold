@@ -433,7 +433,7 @@ void sim_recount_units(void)
     if (enemy_new != 0 || friendly_new != 0) {
         if (in_battle == 0) {
             audio_stop_all();
-            g_dig_loop_track = -1;
+            engine_ctx().audio.set_dig_loop_track(-1);
             audio_play_music(0x5A, 0);
         } else if (friendly_new != 0) {
             audio_play_music(0x23, 0);
@@ -1058,7 +1058,7 @@ static void sim_draw_sun_dial(void)
     if (idx > 14U) {
         idx = 14U;
     }
-    sprite_blit_rle(g_res_hourglass_frames[(idx * 12U) / 15U], 0xC510U, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hourglass_frames[(idx * 12U) / 15U], 0xC510U, g_screen_fb);
     render2d_step_sun_anim();
 }
 
@@ -1073,7 +1073,7 @@ void sim_refresh_bottom_bar(void)
     if (g_suppress_msgs != 0) {
         return;
     }
-    hide_cur = (g_cursor_busy == 0) ? 1 : 0;
+    hide_cur = (engine_ctx().cursor.busy == 0) ? 1 : 0;
 
     if (!hud_can_toggle_view()) {
         if (hide_cur) cursor_hide(&full_rect);
@@ -1092,8 +1092,8 @@ void sim_refresh_bottom_bar(void)
 
     if (g_bottom_bar_mode != 0) {
         if (hide_cur) cursor_hide(&full_rect);
-        sprite_blit_rle(g_res_powerbar_bg, 0xC510U, g_screen_fb);
-        sprite_blit_rle(g_bottom_bar_sprite, 0xC51DU, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.powerbar_bg, 0xC510U, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.bottom_bar_sprite, 0xC51DU, g_screen_fb);
         if (hide_cur) cursor_show(&full_rect);
     }
 

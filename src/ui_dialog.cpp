@@ -29,15 +29,15 @@ u16 dialog_poll_input(void)
     i16 mx, my;
     u8 btn;
 
-    g_cursor_enabled = 0;
+    engine_ctx().cursor.enabled = 0;
     mouse_clear_buttons();
-    g_cursor_drawn = 0;
+    engine_ctx().cursor.drawn = 0;
     cursor_show(&g_screen_rect);
 
-    old_x = (i16)g_mouse_view_x;
-    old_y = (i16)g_mouse_view_y;
+    old_x = (i16)engine_ctx().cursor.view_x;
+    old_y = (i16)engine_ctx().cursor.view_y;
     released = 0;
-    g_mouse_drag = 0;
+    engine_ctx().cursor.drag = 0;
 
     for (;;) {
         u32 now = plat_ticks();
@@ -52,27 +52,27 @@ u16 dialog_poll_input(void)
             msg_reset_timer();
             return input_wait_debug_key();
         }
-        mx = (i16)g_mouse_view_x;
-        my = (i16)g_mouse_view_y;
+        mx = (i16)engine_ctx().cursor.view_x;
+        my = (i16)engine_ctx().cursor.view_y;
         btn = cursor_poll(&mx, &my);
-        g_mouse_view_x = (u16)mx;
-        g_mouse_view_y = (u16)my;
+        engine_ctx().cursor.view_x = (u16)mx;
+        engine_ctx().cursor.view_y = (u16)my;
 
         if (!btn) {
             released = 1;
-        } else if (released || (i16)g_mouse_view_x != old_x || (i16)g_mouse_view_y != old_y) {
+        } else if (released || (i16)engine_ctx().cursor.view_x != old_x || (i16)engine_ctx().cursor.view_y != old_y) {
             if (!released) {
-                g_mouse_drag = 1;
+                engine_ctx().cursor.drag = 1;
             }
             cursor_hide(&g_screen_rect);
-            g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
+            engine_ctx().cursor.pixel = g_screen_fb[(i32)engine_ctx().cursor.view_y * 320 + (i32)engine_ctx().cursor.view_x];
             hud_clear_sparkle();
             msg_reset_timer();
             return KEY_MOUSE_LEFT;
         }
-        if (g_wait_aborted) {
+        if (engine_ctx().cursor.wait_aborted) {
             cursor_hide(&g_screen_rect);
-            g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
+            engine_ctx().cursor.pixel = g_screen_fb[(i32)engine_ctx().cursor.view_y * 320 + (i32)engine_ctx().cursor.view_x];
             hud_clear_sparkle();
             msg_reset_timer();
             return KEY_MOUSE_RIGHT;
@@ -107,13 +107,13 @@ void dialog_draw_sparkle(void)
         (i16)(g_sel_ent_y + 9)
     );
     sprite_blit_rle(
-        g_res_star_sparkle[0],
+        engine_ctx().assets.star_sparkle[0],
         (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x),
         g_screen_fb
     );
     plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
                             (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
-    if (!g_mouse_drag) {
+    if (!engine_ctx().cursor.drag) {
         audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
     }
 }
@@ -121,18 +121,18 @@ void dialog_draw_sparkle(void)
 /* Flashes the bullet and text of a dialog option row. */
 static void flash_dialog_item(const char *const *items, i16 row, i16 offset)
 {
-    sprite_blit_rle(g_res_hud_buttons[8], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[8], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
     g_text_x = 0x2A;
     g_text_y = (u16)(row * 15 + 0x1D);
-    font_draw_line(items[row + offset], g_font, 0xDE, 8);
+    font_draw_line(items[row + offset], engine_ctx().assets.font, 0xDE, 8);
     plat_video_present();
 
     menu_step_time(3);
 
-    sprite_blit_rle(g_res_hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
     g_text_x = 0x2A;
     g_text_y = (u16)(row * 15 + 0x1D);
-    font_draw_line(items[row + offset], g_font, 0xDE, 0x0F);
+    font_draw_line(items[row + offset], engine_ctx().assets.font, 0xDE, 0x0F);
     plat_video_present();
 }
 
@@ -142,17 +142,17 @@ u8 dialog_hit_test(const char *const *items, i16 count, i16 offset)
     u16 row;
 
     /* Preserve original 1993 cancel-icon hit check (original y <= 0xB5 | 0x0E was always true) */
-    if (!g_mouse_drag &&
-        g_mouse_view_x >= 9 && g_mouse_view_x <= 0x18 &&
-        g_mouse_view_y >= 0xB5) {
+    if (!engine_ctx().cursor.drag &&
+        engine_ctx().cursor.view_x >= 9 && engine_ctx().cursor.view_x <= 0x18 &&
+        engine_ctx().cursor.view_y >= 0xB5) {
         return 0;
     }
 
-    if (!g_mouse_drag &&
-        g_mouse_view_x >= 0x16 && g_mouse_view_x <= 0x25 &&
-        g_mouse_view_y >= 0x1A && g_mouse_view_y <= (u16)(count * 15 + 0x19)) {
-        row = (u16)((g_mouse_view_y - 0x1A) / 15);
-        if ((u16)(g_mouse_view_y - (row * 15 + 0x1A)) < 15 &&
+    if (!engine_ctx().cursor.drag &&
+        engine_ctx().cursor.view_x >= 0x16 && engine_ctx().cursor.view_x <= 0x25 &&
+        engine_ctx().cursor.view_y >= 0x1A && engine_ctx().cursor.view_y <= (u16)(count * 15 + 0x19)) {
+        row = (u16)((engine_ctx().cursor.view_y - 0x1A) / 15);
+        if ((u16)(engine_ctx().cursor.view_y - (row * 15 + 0x1A)) < 15 &&
             items[row + offset] != NULL) {
             flash_dialog_item(items, (i16)row, offset);
             g_active_party = (u8)(row + 1);
@@ -167,7 +167,7 @@ u8 dialog_hit_test(const char *const *items, i16 count, i16 offset)
 void dialog_clear(void)
 {
     stronghold_draw_msg_frame();
-    sprite_blit(g_hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
+    sprite_blit(engine_ctx().assets.hud_overlay_sprite, 0, 0, &g_screen_rect, 16, 0);
     plat_video_present();
 }
 
@@ -183,14 +183,14 @@ void dialog_draw_input_line(void *bg, const char *text, u16 *cursor_x, i16 row)
 
     g_text_x = 0x2A;
     g_text_y = (u16)(row * 15 + 0x1D);
-    font_draw_line(text, g_font, 0xDE, 0x0F);
+    font_draw_line(text, engine_ctx().assets.font, 0xDE, 0x0F);
 
     if (g_text_x < *cursor_x) {
         clip.x1 = (i16)g_text_x;
         sprite_blit_clipped(bg, 0x16, (i16)(row * 15 + 0x1D), &clip, 0);
     }
     *cursor_x = g_text_x;
-    font_draw_char('_', (u8 *)g_font, 0x0F);
+    font_draw_char('_', (u8 *)engine_ctx().assets.font, 0x0F);
     plat_video_present();
 }
 
@@ -201,10 +201,10 @@ void dialog_draw_items(const char *const *items, i16 count)
 
     for (i = 0; i < count; i++) {
         if (items[i] != NULL) {
-            sprite_blit_rle(g_res_hud_buttons[7], (u16)(0x2096U + (u16)i * 4800U), g_screen_fb);
+            sprite_blit_rle(engine_ctx().assets.hud_buttons[7], (u16)(0x2096U + (u16)i * 4800U), g_screen_fb);
             g_text_x = 0x2A;
             g_text_y = (u16)(i * 15 + 0x1D);
-            font_draw_line(items[i], g_font, 0xDE, 0x0F);
+            font_draw_line(items[i], engine_ctx().assets.font, 0xDE, 0x0F);
         }
     }
     plat_video_present();
@@ -224,7 +224,7 @@ u8 dialog_run_menu(const char *title, const char *const *items, i16 count, u8 in
     if (title != NULL) {
         g_text_x = 0x16;
         g_text_y = 0x0B;
-        font_draw_line(title, g_font, 0xDE, 7);
+        font_draw_line(title, engine_ctx().assets.font, 0xDE, 7);
     }
 
     page_off = 0;
@@ -296,7 +296,7 @@ u8 dialog_run_menu(const char *title, const char *const *items, i16 count, u8 in
                 if (title != NULL) {
                     g_text_x = 0x16;
                     g_text_y = 0x0B;
-                    font_draw_line(title, g_font, 0xDE, 7);
+                    font_draw_line(title, engine_ctx().assets.font, 0xDE, 7);
                 }
                 dialog_draw_items(page_items, page_count);
                 g_active_party = 8;
@@ -320,7 +320,7 @@ u8 dialog_run_menu(const char *title, const char *const *items, i16 count, u8 in
                 if (title != NULL) {
                     g_text_x = 0x16;
                     g_text_y = 0x0B;
-                    font_draw_line(title, g_font, 0xDE, 7);
+                    font_draw_line(title, engine_ctx().assets.font, 0xDE, 7);
                 }
                 dialog_draw_items(page_items, page_count);
                 g_active_party = 8;
@@ -353,7 +353,7 @@ u8 dialog_run_menu(const char *title, const char *const *items, i16 count, u8 in
                 if (title != NULL) {
                     g_text_x = 0x16;
                     g_text_y = 0x0B;
-                    font_draw_line(title, g_font, 0xDE, 7);
+                    font_draw_line(title, engine_ctx().assets.font, 0xDE, 7);
                 }
                 dialog_draw_items(page_items, page_count);
                 dialog_draw_sparkle();
@@ -389,7 +389,7 @@ char *dialog_prompt_text(const char *title, i16 row, char *initial_buf)
     if (title != NULL) {
         g_text_x = 0x16;
         g_text_y = 0x0B;
-        font_draw_line(title, g_font, 0xDE, 7);
+        font_draw_line(title, engine_ctx().assets.font, 0xDE, 7);
     }
 
     if (initial_buf != NULL) {
@@ -411,7 +411,7 @@ char *dialog_prompt_text(const char *title, i16 row, char *initial_buf)
     g_text_y = (u16)(row * 15 + 0x1D);
     cursor_x = 0;
     dialog_draw_input_line(bg, buf, &cursor_x, row);
-    sprite_blit_rle(g_res_hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), g_screen_fb);
     plat_video_present();
     cutscene_flush_input();
     g_in_menu = 1;
@@ -422,8 +422,8 @@ char *dialog_prompt_text(const char *title, i16 row, char *initial_buf)
         if (ch >= 0x20 && ch <= 0x7E && len < 79 && ch != '@') {
             buf[len] = (char)ch;
             buf[len + 1] = '\0';
-            if ((u16)(font_measure_str(buf, (u8 *)g_font) +
-                      font_measure_str("_", (u8 *)g_font) + 0x2A) < 0xE0) {
+            if ((u16)(font_measure_str(buf, (u8 *)engine_ctx().assets.font) +
+                      font_measure_str("_", (u8 *)engine_ctx().assets.font) + 0x2A) < 0xE0) {
                 len++;
             }
             buf[len] = '\0';
@@ -441,9 +441,9 @@ char *dialog_prompt_text(const char *title, i16 row, char *initial_buf)
                 break;
 
             case KEY_MOUSE_LEFT:
-                if (!g_mouse_drag &&
-                    g_mouse_view_x >= 9 && g_mouse_view_x <= 0x18 &&
-                    g_mouse_view_y >= 0xB5) {
+                if (!engine_ctx().cursor.drag &&
+                    engine_ctx().cursor.view_x >= 9 && engine_ctx().cursor.view_x <= 0x18 &&
+                    engine_ctx().cursor.view_y >= 0xB5) {
                     g_input_cancelled = 1;
                     res_free(bg);
                     if (initial_buf != NULL) {
@@ -452,10 +452,10 @@ char *dialog_prompt_text(const char *title, i16 row, char *initial_buf)
                     g_in_menu = 0;
                     return NULL;
                 }
-                if (!(!g_mouse_drag &&
-                      g_mouse_view_x >= 0x16 && g_mouse_view_x <= 0x25 &&
-                      g_mouse_view_y >= (u16)(row * 15 + 0x1A) &&
-                      g_mouse_view_y <= (u16)(row * 15 + 0x28))) {
+                if (!(!engine_ctx().cursor.drag &&
+                      engine_ctx().cursor.view_x >= 0x16 && engine_ctx().cursor.view_x <= 0x25 &&
+                      engine_ctx().cursor.view_y >= (u16)(row * 15 + 0x1A) &&
+                      engine_ctx().cursor.view_y <= (u16)(row * 15 + 0x28))) {
                     break;
                 }
                 /* fall through */
@@ -630,7 +630,7 @@ void dialog_change_msg_delay(void)
 /* Clears the bottom message box on screen. */
 void ui_clear_msg_bar(void)
 {
-    sprite_blit_rle(g_msg_box_sprite, 0xC31DU, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.msg_box_sprite, 0xC31DU, g_screen_fb);
     plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
 }
 
@@ -640,7 +640,7 @@ void ui_draw_cancel_bar(void)
     ui_clear_msg_bar();
     g_text_x = 0x1D;
     g_text_y = 0xB7;
-    font_draw_line("Cancel", g_font, 0xCF, 0x0F);
+    font_draw_line("Cancel", engine_ctx().assets.font, 0xCF, 0x0F);
     plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
 }
 
@@ -667,7 +667,7 @@ void dialog_run_system_menu(void)
     u8 confirmed;
 
     msg_show_vga("Stronghold V 1.00");
-    sprite_blit_rle(g_hud_frame_sprite, 0x09AFU, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.hud_frame_sprite, 0x09AFU, g_screen_fb);
     unit_card_draw_bg();
     dialog_clear();
 
@@ -921,10 +921,10 @@ void dialog_new_world(void)
             msg_show_vga("Too many enemies. 60 enemies maximum.");
             return;
         }
-        g_anim_counts[7]  = (u8)low_cnt;
-        g_anim_counts[15] = (u8)med_cnt;
-        g_anim_counts[23] = (u8)high_cnt;
-        g_anim_counts[31] = (u8)wave2_cnt;
+        engine_ctx().assets.anim_counts[7]  = (u8)low_cnt;
+        engine_ctx().assets.anim_counts[15] = (u8)med_cnt;
+        engine_ctx().assets.anim_counts[23] = (u8)high_cnt;
+        engine_ctx().assets.anim_counts[31] = (u8)wave2_cnt;
     }
 
     g_difficulty = choice;
@@ -963,7 +963,7 @@ i16 dialog_prompt_num(const char *title, i16 row)
     if (title != NULL) {
         g_text_x = 0x16;
         g_text_y = 0x0B;
-        font_draw_line(title, g_font, 0xDE, 7);
+        font_draw_line(title, engine_ctx().assets.font, 0xDE, 7);
     }
 
     len = 0;
@@ -988,8 +988,8 @@ i16 dialog_prompt_num(const char *title, i16 row)
         if (isdigit((unsigned char)ch) && len < 2) {
             buf[len] = (char)ch;
             buf[len + 1] = '\0';
-            if ((u16)(font_measure_str(buf, (u8 *)g_font) +
-                      font_measure_str("_", (u8 *)g_font) + 0x2A) < 0xE0) {
+            if ((u16)(font_measure_str(buf, (u8 *)engine_ctx().assets.font) +
+                      font_measure_str("_", (u8 *)engine_ctx().assets.font) + 0x2A) < 0xE0) {
                 len++;
             }
             buf[len] = '\0';
@@ -1007,7 +1007,7 @@ i16 dialog_prompt_num(const char *title, i16 row)
                 break;
 
             case KEY_MOUSE_LEFT:
-                if (g_mouse_drag) {
+                if (engine_ctx().cursor.drag) {
                     break;
                 }
                 /* fall through */

@@ -163,13 +163,13 @@ void hud_redraw_view(void)
             g_screen_fb,
             g_sel_ent_x, g_sel_ent_y,
             (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
-        sprite_blit_rle(g_res_star_sparkle[0],
+        sprite_blit_rle(engine_ctx().assets.star_sparkle[0],
                        (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
         plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
                                 (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
     }
 
-    if (!g_mouse_drag) {
+    if (!engine_ctx().cursor.drag) {
         audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
     }
 }
@@ -199,7 +199,7 @@ void hud_tick_anim(void)
                 sprite_blit_rle(g_sparkle_save_buf,
                                (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
                 if (g_sparkle_frame < 4) {
-                    sprite_blit_rle(g_res_star_sparkle[g_sparkle_frame],
+                    sprite_blit_rle(engine_ctx().assets.star_sparkle[g_sparkle_frame],
                                    (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
                 }
                 cursor_show(&rect);
@@ -302,7 +302,7 @@ void hud_step_build_queue(void)
  */
 void hud_step_anim_tick(void)
 {
-    g_cursor_enabled = 1;
+    engine_ctx().cursor.enabled = 1;
     g_in_tick_anim = 1;
 
     g_sub_err = 1;
@@ -368,15 +368,17 @@ u16 input_wait_debug_key(void)
     key = plat_getkey();
 
     if (key == KEY_CTRL_M) { /* Ctrl+M: toggle music */
-        if (g_music_enabled) {
+        AudioEngine &audio = engine_ctx().audio;
+        if (audio.music_enabled() != 0U) {
             audio_stop_all();
         }
-        g_music_enabled = (u8)!g_music_enabled;
+        audio.set_music_enabled(static_cast<u8>(!audio.music_enabled()));
     } else if (key == KEY_CTRL_S) { /* Ctrl+S: toggle SFX */
-        if (g_sfx_enabled) {
+        AudioEngine &audio = engine_ctx().audio;
+        if (audio.sfx_enabled() != 0U) {
             audio_stop_all();
         }
-        g_sfx_enabled = (u8)!g_sfx_enabled;
+        audio.set_sfx_enabled(static_cast<u8>(!audio.sfx_enabled()));
     } else if (g_anim_enabled) {
         if (key == KEY_ALT_Q) {
             enemy_debug_spawn(g_map_seed_y, g_map_seed_x);
@@ -444,9 +446,9 @@ i16 input_poll_event(void)
     u8 btn;
 
     cursor_show(&g_screen_rect);
-    prev_y = g_mouse_view_y;
-    prev_x = g_mouse_view_x;
-    g_mouse_drag = 0;
+    prev_y = engine_ctx().cursor.view_y;
+    prev_x = engine_ctx().cursor.view_x;
+    engine_ctx().cursor.drag = 0;
 
     for (;;) {
         u32 now = plat_ticks();
@@ -478,20 +480,20 @@ i16 input_poll_event(void)
             return (i16)key;
         }
 
-        mx = (i16)g_mouse_view_x;
-        my = (i16)g_mouse_view_y;
+        mx = (i16)engine_ctx().cursor.view_x;
+        my = (i16)engine_ctx().cursor.view_y;
         btn = cursor_poll(&mx, &my);
-        g_mouse_view_x = (u16)mx;
-        g_mouse_view_y = (u16)my;
+        engine_ctx().cursor.view_x = (u16)mx;
+        engine_ctx().cursor.view_y = (u16)my;
 
         if (!btn) {
             released = 1;
-        } else if (released || prev_x != g_mouse_view_x || prev_y != g_mouse_view_y) {
+        } else if (released || prev_x != engine_ctx().cursor.view_x || prev_y != engine_ctx().cursor.view_y) {
             if (!released) {
-                g_mouse_drag = 1;
+                engine_ctx().cursor.drag = 1;
             }
             cursor_hide(&g_screen_rect);
-            g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
+            engine_ctx().cursor.pixel = g_screen_fb[(i32)engine_ctx().cursor.view_y * 320 + (i32)engine_ctx().cursor.view_x];
             hud_reset_idle_fx();
             g_sub_err = 0x36;
             if (g_debug_flag) {
@@ -514,7 +516,7 @@ void hud_update_party_slot(i16 party)
 
     if (g_party_exists[party] != -1) {
         base_y = g_party_bar_y[party];
-        sprite_blit_rle(g_res_mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), g_vga_fb);
+        sprite_blit_rle(engine_ctx().assets.mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), g_vga_fb);
         tx = (i16)(hud_mini_tri_x(party) + 2);
         ty = hud_mini_tri_y(party);
 
@@ -582,35 +584,35 @@ void hud_redraw_panel(void)
     buf = (u8 *)res_alloc(0xFA0FUL);
     g_vga_fb = buf;
 
-    sprite_blit_rle(g_res_panel_bgs[2], 0x4826U, g_vga_fb);
+    sprite_blit_rle(engine_ctx().assets.panel_bgs[2], 0x4826U, g_vga_fb);
 
     if (g_active_party == 5) {
-        sprite_blit_rle(g_portrait_sprites[g_compass_dir], 0x4975U, g_vga_fb);
+        sprite_blit_rle(engine_ctx().assets.portrait_sprites[g_compass_dir], 0x4975U, g_vga_fb);
         g_text_x = 0xEA;
         g_text_y = 0x62;
-        font_draw_line("Movement", g_font, 0x13F, 0x0E);
+        font_draw_line("Movement", engine_ctx().assets.font, 0x13F, 0x0E);
     } else if (g_active_party <= 4 && g_party_exists[g_active_party] != -1) {
-        sprite_blit_rle(g_res_panel_bgs[1], 0x482AU, g_vga_fb);
+        sprite_blit_rle(engine_ctx().assets.panel_bgs[1], 0x482AU, g_vga_fb);
 
         g_text_x = 0xE6;
         g_text_y = 0x3E;
-        font_draw_line("Recruit", g_font_2, 0x13F, 0x0E);
+        font_draw_line("Recruit", engine_ctx().assets.font_2, 0x13F, 0x0E);
 
         g_text_x = 0x11E;
         g_text_y = 0x3E;
-        font_draw_line("Train", g_font_2, 0x13F, 0x0E);
+        font_draw_line("Train", engine_ctx().assets.font_2, 0x13F, 0x0E);
 
         g_text_x = 0x104;
         g_text_y = 0x5B;
-        font_draw_line("Build", g_font_2, 0x13F, 0x0E);
+        font_draw_line("Build", engine_ctx().assets.font_2, 0x13F, 0x0E);
 
         g_text_x = 0xEA;
         g_text_y = 0x62;
         font_draw_line(
             build_menu_fit_text(name_buf,
                            g_regions[(u8)g_party_exists[g_active_party]]->name,
-                           g_font, 0x54, 3),
-            g_font, 0x13F, 0x0E);
+                           engine_ctx().assets.font, 0x54, 3),
+            engine_ctx().assets.font, 0x13F, 0x0E);
 
         hud_set_stance((i16)g_party_stance_x[g_active_party],
                          (i16)g_party_stance_y[g_active_party]);
@@ -705,8 +707,8 @@ i16 hud_is_gold_pixel(u8 col)
  */
 void input_handle_click(void)
 {
-    i16 x = (i16)g_mouse_view_x;
-    i16 y = (i16)g_mouse_view_y;
+    i16 x = (i16)engine_ctx().cursor.view_x;
+    i16 y = (i16)engine_ctx().cursor.view_y;
     i16 dir;
     i16 row;
     i16 rem;
@@ -717,7 +719,7 @@ void input_handle_click(void)
     }
 
     /* Main viewport click */
-    if (x >= VIEW_X_MIN && x <= VIEW_X_MAX && y >= VIEW_Y_MIN && y <= VIEW_Y_MAX && !g_mouse_drag) {
+    if (x >= VIEW_X_MIN && x <= VIEW_X_MAX && y >= VIEW_Y_MIN && y <= VIEW_Y_MAX && !engine_ctx().cursor.drag) {
         if (!g_map_overlay_mode) {
             if (!unit_card_click_entity((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN))) {
                 build_menu_click_viewport((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN));
@@ -729,7 +731,7 @@ void input_handle_click(void)
     }
 
     /* View-toggle icon or minimap click while in map overlay */
-    if (!g_mouse_drag &&
+    if (!engine_ctx().cursor.drag &&
         ((x > 0xDE && x < 0xEE && y > 7 && y < 0x33) ||
          (g_map_overlay_mode && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
           hud_can_toggle_view()))) {
@@ -738,21 +740,21 @@ void input_handle_click(void)
     }
 
     /* Minimap click */
-    if (!g_mouse_drag && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
+    if (!engine_ctx().cursor.drag && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
         (!g_map_overlay_mode || !hud_can_toggle_view())) {
         minimap_click((i16)((x - 0xEF) >> 1), (i16)(y - 7), 0);
         return;
     }
 
     /* Bottom-left main menu button */
-    if (x >= 9 && x <= 0x18 && y >= 0xB5 && y <= 0xC4 && !g_mouse_drag) {
+    if (x >= 9 && x <= 0x18 && y >= 0xB5 && y <= 0xC4 && !engine_ctx().cursor.drag) {
         orders_flush_cur_tile();
         view_refresh_hud();
         return;
     }
 
     /* Overview / kingdom stats button */
-    if (g_overview_unlocked && x >= 10 && x <= 0x16 && y >= 0x9E && y <= 0xAA && !g_mouse_drag) {
+    if (g_overview_unlocked && x >= 10 && x <= 0x16 && y >= 0x9E && y <= 0xAA && !engine_ctx().cursor.drag) {
         kingdom_overview();
         return;
     }
@@ -760,7 +762,7 @@ void input_handle_click(void)
     /* Movement compass rose (when g_active_party == 5) */
     if (g_active_party == 5 &&
         x > 0xF4 && y > 0x39 && x < 0x128 && y < 0x65 &&
-        hud_is_gold_pixel(g_mouse_pixel)) {
+        hud_is_gold_pixel(engine_ctx().cursor.pixel)) {
         dir = 0;
         g_party_mode = 1;
         if (x - 0xF5 <= y - 0x36) {
@@ -852,7 +854,7 @@ void input_handle_click(void)
 
     /* Compass-mode emblem button */
     if (x >= 0x125 && x <= 0x137 && y >= 0x72 && y <= 0x82 &&
-        !g_mouse_drag && hud_is_gold_pixel(g_mouse_pixel)) {
+        !engine_ctx().cursor.drag && hud_is_gold_pixel(engine_ctx().cursor.pixel)) {
         g_active_party = 5;
         g_party_mode = 1;
         hud_redraw_panel();
@@ -861,7 +863,7 @@ void input_handle_click(void)
     }
 
     /* Pause / Resume toggle button */
-    if (!g_mouse_drag && x > 0xEA && x < 0x115 && y > 0x73 && y < 0x80) {
+    if (!engine_ctx().cursor.drag && x > 0xEA && x < 0x115 && y > 0x73 && y < 0x80) {
         menu_toggle_pause();
         hud_redraw_panel();
     }
@@ -876,7 +878,7 @@ u8 input_check(void)
     u16 btn = plat_mouse_poll(&mx, &my);
     u16 key;
 
-    if (g_mouse_active != 0) {
+    if (engine_ctx().cursor.active != 0) {
         mouse_isr_update((i16)(mx << 1), my, 0);
     }
     plat_video_present();

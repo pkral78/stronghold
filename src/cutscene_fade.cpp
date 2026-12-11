@@ -21,18 +21,18 @@ void cutscene_draw_banner_line(const char *text, const char *short_text, u8 line
     if (!g_suppress_msgs) {
         g_text_x = 0;
         g_text_y = (u16)((u16)line * 11U + 152U);
-        w = font_measure_str(text, (u8 *)g_font);
+        w = font_measure_str(text, (u8 *)engine_ctx().assets.font);
         if (short_text == NULL || w < 320) {
             g_text_x = (u16)(g_text_x + ((u16)(320 - w) >> 1));
         } else {
             text = short_text;
-            w = font_measure_str(short_text, (u8 *)g_font);
+            w = font_measure_str(short_text, (u8 *)engine_ctx().assets.font);
             if (w < 320) {
                 g_text_x = (u16)(g_text_x + ((u16)(320 - w) >> 1));
             }
         }
         g_font_mode = 1;
-        font_draw_clipped(text, g_font, 319, color);
+        font_draw_clipped(text, engine_ctx().assets.font, 319, color);
         g_font_mode = 0;
         plat_video_present();
     } else {
@@ -88,14 +88,14 @@ u8 *cutscene_load_scene_pal(u8 scene)
     u8 tail[207];
     u8 *p;
 
-    p = (u8 *)res_load(g_scene_sprites[0]);
+    p = (u8 *)res_load(engine_ctx().assets.scene_sprites[0]);
     memmove(tail, p + 0x231, 0xCF);
-    p = (u8 *)res_load(g_pal_entry);
+    p = (u8 *)res_load(engine_ctx().assets.pal_entry);
     memmove(tail + 0xAB, p + 0x2AC, 0x0C);
     if (scene == 4U) {
-        p = (u8 *)res_load(g_scene_sprites[27]);
+        p = (u8 *)res_load(engine_ctx().assets.scene_sprites[27]);
     } else {
-        p = (u8 *)res_load(g_scene_sprites[1 + scene]);
+        p = (u8 *)res_load(engine_ctx().assets.scene_sprites[1 + scene]);
     }
     memmove(p + 0x231, tail, 0xCF);
     return p;
@@ -107,7 +107,7 @@ void fade_game_palette(i16 dir)
     u8 pal[768];
     void *raw_pal;
 
-    raw_pal = res_load(g_pal_entry);
+    raw_pal = res_load(engine_ctx().assets.pal_entry);
     season_unpack_palette(raw_pal, pal);
     if ((char)dir == 0) {
         fade_out_palette(pal);
@@ -119,11 +119,11 @@ void fade_game_palette(i16 dir)
 /* Composite 5-layer parallax panorama into rect->fb and copy to screen */
 void cutscene_draw_parallax(u8 scene, i16 scroll_x, RectBuf *rect)
 {
-    sprite_blit_rle(g_scene_sprites[7 + scene], 0, rect->fb);
-    sprite_blit_clipped(g_scene_sprites[11 + scene], (i16)(-(scroll_x >> 1)), 0, rect, 0);
-    sprite_blit_clipped(g_scene_sprites[15 + scene], (i16)(220 - (scroll_x >> 1)), 0, rect, 0);
-    sprite_blit_clipped(g_scene_sprites[19 + scene], (i16)(-scroll_x), 0, rect, 0);
-    sprite_blit_clipped(g_scene_sprites[23 + scene], (i16)(280 - scroll_x), 0, rect, 0);
+    sprite_blit_rle(engine_ctx().assets.scene_sprites[7 + scene], 0, rect->fb);
+    sprite_blit_clipped(engine_ctx().assets.scene_sprites[11 + scene], (i16)(-(scroll_x >> 1)), 0, rect, 0);
+    sprite_blit_clipped(engine_ctx().assets.scene_sprites[15 + scene], (i16)(220 - (scroll_x >> 1)), 0, rect, 0);
+    sprite_blit_clipped(engine_ctx().assets.scene_sprites[19 + scene], (i16)(-scroll_x), 0, rect, 0);
+    sprite_blit_clipped(engine_ctx().assets.scene_sprites[23 + scene], (i16)(280 - scroll_x), 0, rect, 0);
     render3d_copy_rect(rect);
     plat_video_present();
 }
@@ -140,8 +140,8 @@ void cutscene_flush_input(void)
         }
         plat_idle();
     } while (mouse_read_buttons() != 0 || had_key != 0);
-    g_wait_aborted = 0;
-    g_mouse_mbtn_flag = 0;
+    engine_ctx().cursor.wait_aborted = 0;
+    engine_ctx().cursor.mbtn_flag = 0;
 }
 
 /* Run scrolling promotion/victory/defeat cutscene banner */
@@ -189,7 +189,7 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
     audio_stop_all();
     cutscene_flush_input();
     hud_clear_card_bg();
-    g_cursor_enabled = 0;
+    engine_ctx().cursor.enabled = 0;
 
     off_raw = res_alloc(0xFA0FUL);
     view_rect.fb = (u8 *)off_raw;
@@ -197,13 +197,13 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
     if (!g_suppress_msgs) {
         fade_game_palette(0);
     }
-    g_cursor_busy = 1;
+    engine_ctx().cursor.busy = 1;
     gfx_fill_rect(0, 0, 319, 199, 0xEC, g_screen_fb);
-    sprite_blit_rle(g_scene_sprites[6], 0xB400U, g_screen_fb);
+    sprite_blit_rle(engine_ctx().assets.scene_sprites[6], 0xB400U, g_screen_fb);
 
     step = (scene == 2U) ? 2 : -2;
     if (scene == 4U) {
-        sprite_blit_rle(g_res_title_screens[1], 0, g_screen_fb);
+        sprite_blit_rle(engine_ctx().assets.title_screens[1], 0, g_screen_fb);
         plat_video_present();
     } else if (step < 0) {
         cutscene_draw_parallax(scene, 0xEF, &view_rect);
@@ -212,14 +212,14 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
     }
 
     pal = cutscene_load_scene_pal(scene);
+    i8 midi_track = 0x2D;
     if (mode == 4U) {
-        g_midi_loop_track = 0x44;
+        midi_track = 0x44;
     } else if (mode == 0 || mode == 6U) {
-        g_midi_loop_track = 0x21;
-    } else {
-        g_midi_loop_track = 0x2D;
+        midi_track = 0x21;
     }
-    audio_play_music((u8)g_midi_loop_track, 0);
+    engine_ctx().audio.set_midi_loop_track(midi_track);
+    audio_play_music((u8)midi_track, 0);
     fade_in_palette(pal);
 
     if (mode == 2U) {
@@ -262,7 +262,7 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
         frames_left = 119;
         while (frames_left-- != 0) {
             if (scroll_x == 100 && mode == 2U) {
-                sprite_blit_rle(g_scene_sprites[6], 0xB400U, g_screen_fb);
+                sprite_blit_rle(engine_ctx().assets.scene_sprites[6], 0xB400U, g_screen_fb);
                 cutscene_draw_banner_line(lines[9], lines[9], 0, 0xF2);
                 cutscene_draw_banner_line(lines[10], lines[10], 1, 0xF2);
                 cutscene_draw_banner_line(lines[11], lines[11], 2, 0xF2);
@@ -281,7 +281,7 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
             if (mouse_read_buttons() != 0) {
                 break;
             }
-            if (g_wait_aborted != 0) {
+            if (engine_ctx().cursor.wait_aborted != 0) {
                 aborted = 2;
                 break;
             }
@@ -299,7 +299,7 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
             cutscene_draw_parallax(scene, 0xEF, &view_rect);
         }
         cutscene_flush_input();
-        g_wait_aborted = 0;
+        engine_ctx().cursor.wait_aborted = 0;
 
         if (mode == 2U || mode == 3U) {
             g_msg_start_tick = plat_ticks();
@@ -307,8 +307,8 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
                 aborted = wait_ticks(72UL);
             }
         } else {
-            sprite_blit_rle(g_scene_sprites[5], 0xE908U, g_screen_fb);
-            g_cursor_drawn = 0;
+            sprite_blit_rle(engine_ctx().assets.scene_sprites[5], 0xE908U, g_screen_fb);
+            engine_ctx().cursor.drawn = 0;
             cursor_show(&g_screen_rect);
             plat_video_present();
             for (;;) {
@@ -317,7 +317,7 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
                     mx > 135 && my > 185 && mx < 214 && my < 198) {
                     break;
                 }
-                if (g_wait_aborted != 0) {
+                if (engine_ctx().cursor.wait_aborted != 0) {
                     aborted = 2;
                     break;
                 }
@@ -342,7 +342,7 @@ u8 cutscene_show_promotion(i16 scene_arg, const char *lord_name, const char *tit
     pal = cutscene_load_scene_pal(scene);
     fade_out_palette(pal);
     audio_stop_all();
-    g_midi_loop_track = -1;
+    engine_ctx().audio.set_midi_loop_track(-1);
     app_draw_backdrop();
     if (!g_suppress_msgs) {
         fade_game_palette(1);

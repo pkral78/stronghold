@@ -686,22 +686,19 @@ void sprite_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
 
 void sprite_anim_init(void)
 {
-    i16 i;
-
-    for (i = 0; i < 3; i++) {
-        g_bldg_anim_frames[i] = (void **)res_alloc((u32)g_anim_counts[i] * (u32)sizeof(void *));
-    }
+    engine_ctx().assets.init_bldg_anim_frames();
 }
 
 void sprite_anim_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
 {
+    AssetStore &assets = engine_ctx().assets;
     u8 frame;
 
     frame = g_slot_frame[slot + 2];
-    if (frame >= g_anim_counts[anim_type - 1]) {
+    if (frame >= assets.anim_counts[anim_type - 1]) {
         frame = 0;
     }
-    sprite_blit(g_bldg_anim_frames[anim_type - 1][frame], x, y, clip, 16, 0);
+    sprite_blit(assets.bldg_anim_frames[anim_type - 1][frame], x, y, clip, 16, 0);
     frame++;
     g_slot_frame[slot + 2] = frame;
     g_anim_dirty = 1;
