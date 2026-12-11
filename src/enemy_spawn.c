@@ -164,14 +164,14 @@ u8 enemy_init_region(u8 monster_id, i16 x, i16 y)
     if ((i8)g_unit_defs[monster_id].monster_tier != -1) {
         reg->abilities[1] = g_unit_defs[monster_id].monster_tier;
     }
-    if ((g_unit_defs[monster_id].flags3 & 0x0800U) != 0) {
+    if ((g_unit_defs[monster_id].flags3 & UDEF3_BOSS_MINDARK) != 0) {
         reg->abilities[4] = 18;
     }
     reg->side = g_unit_defs[monster_id].side;
     reg->alignment = g_unit_defs[monster_id].alignment;
     reg->cur_hp = g_unit_defs[monster_id].base_hp;
     reg->max_hp = reg->cur_hp;
-    reg->sheet_flags |= 0x16U;
+    reg->sheet_flags |= (SHEET_NAME | SHEET_ALIGN | SHEET_HP);
     reg->ai_enabled = 1;
     reg->gold = 100L;
     reg->party_idx = 0xFF;
@@ -254,10 +254,10 @@ u8 enemy_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
             reg_idx = enemy_init_region(unit_id, x, y);
             reg = g_regions[reg_idx];
             if (g_enemy_wave > 1) {
-                reg->flags |= 0x10U;
+                reg->flags |= REG_FLAG_START_LV5;
             }
 
-            if ((g_unit_defs[unit_id].flags3 & 0x0800U) == 0) {
+            if ((g_unit_defs[unit_id].flags3 & UDEF3_BOSS_MINDARK) == 0) {
                 if (g_enemy_wave < 2) {
                     unit_spawn(x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
                 } else {
@@ -272,7 +272,7 @@ u8 enemy_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
                 }
             }
 
-            if ((g_unit_defs[unit_id].flags3 & 0x1000U) != 0) {
+            if ((g_unit_defs[unit_id].flags3 & UDEF3_SPAWN_MINIONS) != 0) {
                 enemy_debug_spawn(x, y);
             }
 

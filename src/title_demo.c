@@ -20,10 +20,10 @@ u8 demo_wait_abort(u32 ticks)
     for (;;) {
         if (plat_kbhit()) {
             key = input_wait_debug_key();
-            if (key == 0x011BU) {
+            if (key == KEY_ESC) {
                 return 2;
             }
-            if (key == 0x1C0DU) {
+            if (key == KEY_ENTER) {
                 return 1;
             }
         }
@@ -36,6 +36,7 @@ u8 demo_wait_abort(u32 ticks)
         if (sim_elapsed_ticks(start_tick) >= ticks) {
             return 0;
         }
+        plat_idle();
     }
 }
 
@@ -55,6 +56,7 @@ u8 demo_wait_ticks(u8 ticks)
     }
 
     while (input_check() != 0) {
+        plat_idle();
     }
 
     for (;;) {
@@ -70,6 +72,7 @@ u8 demo_wait_ticks(u8 ticks)
         if (sim_elapsed_ticks(g_msg_start_tick) >= (u32)ticks) {
             break;
         }
+        plat_idle();
     }
 
     if (hid) {
@@ -152,7 +155,7 @@ void demo_show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 level
     card.cur_hp         = g_unit_defs[unit_id].base_hp;
 
     if (is_female != 0) {
-        unit_rec.trait_flags |= 1U;
+        unit_rec.trait_flags |= UNIT_TRAIT_FEMALE;
     }
 
     if (level != 0) {

@@ -223,15 +223,15 @@ u8 spell_can_cast_at(void *caster, i16 target_idx)
     UnitDef *tdef = g_entities[target_idx].unit_def;
     u16 cflags = cdef->flags1;
 
-    if ((cflags & 0x0002U) != 0) {
-        if ((tdef->flags2 & 0x0010U) == 0 || cunit->level >= 3) {
+    if ((cflags & UDEF1_MAGE) != 0) {
+        if ((tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0 || cunit->level >= 3) {
             return 1;
         }
         return 0;
     }
 
-    if ((cflags & 0x0001U) != 0) {
-        if ((tdef->flags1 & 0x0004U) != 0 && cunit->level >= 4) {
+    if ((cflags & UDEF1_CLERIC) != 0) {
+        if ((tdef->flags1 & UDEF1_HUMANOID) != 0 && cunit->level >= 4) {
             return 1;
         }
         if (cunit->level >= 10) {
@@ -239,7 +239,7 @@ u8 spell_can_cast_at(void *caster, i16 target_idx)
         }
     }
 
-    if ((cflags & 0x0800U) != 0 && (tdef->flags1 & 0x0004U) != 0) {
+    if ((cflags & UDEF1_CHARM_CASTER) != 0 && (tdef->flags1 & UDEF1_HUMANOID) != 0) {
         return 1;
     }
     return 0;
@@ -271,21 +271,21 @@ u8 spell_is_valid(void *caster, SpellDef *sp, i16 target_idx)
     u16 req;
 
     if (sp->caster_type == 0) {
-        if ((cflags & 0x0002U) == 0) {
+        if ((cflags & UDEF1_MAGE) == 0) {
             return 0;
         }
         if (cunit->level < mage_lvl[sp->spell_level]) {
             return 0;
         }
     } else if (sp->caster_type == 1) {
-        if ((cflags & 0x0001U) == 0) {
+        if ((cflags & UDEF1_CLERIC) == 0) {
             return 0;
         }
         if (cunit->level < cleric_lvl[sp->spell_level]) {
             return 0;
         }
     } else if (sp->caster_type == 2) {
-        if ((cflags & 0x0800U) == 0) {
+        if ((cflags & UDEF1_CHARM_CASTER) == 0) {
             return 0;
         }
     }
@@ -358,17 +358,17 @@ u8 spell_should_cast(void *caster, i16 target_idx)
     UnitDef *tdef = te->unit_def;
     u16 cflags = cdef->flags1;
 
-    if ((cflags & 0x0002U) != 0) {
+    if ((cflags & UDEF1_MAGE) != 0) {
         if (!spell_level_cast_check(cunit->level, 1)) {
             return 0;
         }
-        if ((tdef->flags2 & 0x0010U) == 0 || cunit->level >= 3) {
+        if ((tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0 || cunit->level >= 3) {
             return spell_roll_cast_stat(caster, 1);
         }
         return 0;
     }
 
-    if ((cflags & 0x0001U) != 0) {
+    if ((cflags & UDEF1_CLERIC) != 0) {
         u8 min_lvl;
         if (spell_is_valid(caster, &g_spells[8], target_idx)) {
             min_lvl = 4;
@@ -383,11 +383,11 @@ u8 spell_should_cast(void *caster, i16 target_idx)
         return spell_roll_cast_stat(caster, 2);
     }
 
-    if ((cflags & 0x0800U) != 0 &&
+    if ((cflags & UDEF1_CHARM_CASTER) != 0 &&
         spell_roll_cast_stat(caster, 5) &&
-        (te->status_flags & 0x07E0U) == 0 &&
-        (tdef->flags3 & 0x0080U) == 0 &&
-        (tdef->flags1 & 0x0004U) != 0) {
+        (te->status_flags & (ENT_STATUS_MIND_AFFECTED | ENT_STATUS_CHARM_IMMUNE)) == 0 &&
+        (tdef->flags3 & UDEF3_MIND_IMMUNE) == 0 &&
+        (tdef->flags1 & UDEF1_HUMANOID) != 0) {
         return 1;
     }
     return 0;
@@ -427,7 +427,7 @@ u8 spell_begin_cast(i16 caster_idx)
     u8 spell_id;
     char msg_buf[151];
 
-    if ((cdef->flags1 & 0x0803U) == 0) {
+    if ((cdef->flags1 & (UDEF1_CLERIC | UDEF1_MAGE | UDEF1_CHARM_CASTER)) == 0) {
         return 0;
     }
     if ((i8)ce->proj_frame != -1) {
@@ -437,9 +437,9 @@ u8 spell_begin_cast(i16 caster_idx)
     te = &g_entities[ce->target_idx];
     tdef = te->unit_def;
 
-    if ((cdef->flags1 & 0x1000U) != 0 &&
-        (tdef->flags2 & 0x0010U) == 0 &&
-        ((tdef->flags2 & 0x0008U) == 0 ||
+    if ((cdef->flags1 & UDEF1_PREFER_BOW) != 0 &&
+        (tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0 &&
+        ((tdef->flags2 & UDEF2_REQ_MAGIC_WPN) == 0 ||
          ent_get_weapon_bonus(ce) > 0) &&
         res_rand_range(2) == 0) {
         return 0;
@@ -631,7 +631,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
 
     if (spell == 1) {
         i16 dmg;
-        if ((audef->flags3 & 1U) == 0) {
+        if ((audef->flags3 & UDEF3_LIGHTNING_BREATH) == 0) {
             dmg = (i16)lord_roll_dice((i16)aunit->level, 6);
             if (spell_save_vs_spell_half(de)) {
                 dmg >>= 1;
@@ -642,7 +642,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                 dmg >>= 1;
             }
         }
-        if ((dudef->flags3 & 1U) == 0) {
+        if ((dudef->flags3 & UDEF3_LIGHTNING_BREATH) == 0) {
             if (spell_saving_throw(de, 3)) {
                 dmg >>= 1;
             }
@@ -665,7 +665,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
         de->fx_id = 11;
         de->fx_frame = 0;
     } else if (spell == 10) {
-        if ((de->status_flags & 0x0420U) == 0) {
+        if ((de->status_flags & (ENT_STATUS_CHARMED | ENT_STATUS_CHARM_IMMUNE)) == 0) {
             if (res_rand_range(3) == 0 && !spell_saving_throw(de, 3)) {
                 msg_show_modal(
                     res_sprintf(msg_buf, "%s is charmed by %s.",
@@ -674,7 +674,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                     g_combat_msg_fb);
                 combat_dec_if_active(de);
                 de->side = ae->side;
-                de->status_flags |= 0x0020U;
+                de->status_flags |= ENT_STATUS_CHARMED;
                 audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
             } else {
                 msg_show_modal(
@@ -682,11 +682,11 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                                        unit_capitalize_temp(ent_format_unit_title(atk, buf_d)),
                                        ent_format_unit_title(de, buf_a)),
                     g_combat_msg_fb);
-                de->status_flags |= 0x0400U;
+                de->status_flags |= ENT_STATUS_CHARM_IMMUNE;
             }
         }
     } else if (spell == 3 || spell == 5) {
-        if ((de->status_flags & 0x0020U) == 0 && !spell_saving_throw(de, 3)) {
+        if ((de->status_flags & ENT_STATUS_CHARMED) == 0 && !spell_saving_throw(de, 3)) {
             msg_show_modal(
                 res_sprintf(msg_buf, "%s is charmed by %s.",
                                    unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
@@ -694,12 +694,12 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                 g_combat_msg_fb);
             de->side = ae->side;
             combat_dec_if_active(de);
-            de->status_flags |= 0x0020U;
+            de->status_flags |= ENT_STATUS_CHARMED;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 4) {
         audio_play_sfx_pan(0x4C, 0, (u16)audio_screen_x_to_pan(&de->x));
-        if ((dudef->flags3 & 0x0020U) == 0) {
+        if ((dudef->flags3 & UDEF3_FIRE_IMMUNE) == 0) {
             i16 dmg;
             menu_step_time(6);
             dmg = (i16)((i16)lord_roll_dice((i16)aunit->level, 6) + 1);
@@ -709,7 +709,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
             if (spell_save_vs_spell_half(de)) {
                 dmg >>= 1;
             }
-            if ((dudef->flags2 & 0x0200U) != 0) {
+            if ((dudef->flags2 & UDEF2_FIRE_BREATH) != 0) {
                 msg_show_modal(
                     res_sprintf(msg_buf, "%s takes half damage from fire.",
                                        unit_capitalize_temp(ent_format_unit_title(de, buf_d))),
@@ -726,7 +726,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                 g_combat_msg_fb);
         }
     } else if (spell == 6) {
-        if (de->is_flying == 0 && (de->status_flags & 0x0040U) == 0 &&
+        if (de->is_flying == 0 && (de->status_flags & ENT_STATUS_HELD) == 0 &&
             !spell_saving_throw(de, 3)) {
             msg_show_modal(
                 res_sprintf(msg_buf, "%s is held by %s.",
@@ -734,13 +734,13 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                                    ent_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
             combat_dec_if_active(de);
-            de->status_flags |= 0x0040U;
+            de->status_flags |= ENT_STATUS_HELD;
             de->fx_id = 16;
             de->fx_frame = 0;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 7) {
-        if (de->is_flying == 0 && (de->status_flags & 0x0080U) == 0 &&
+        if (de->is_flying == 0 && (de->status_flags & ENT_STATUS_ASLEEP) == 0 &&
             dunit->level < 5) {
             msg_show_modal(
                 res_sprintf(msg_buf, "%s is put to sleep by %s.",
@@ -748,13 +748,13 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                                    ent_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
             combat_dec_if_active(de);
-            de->status_flags |= 0x0080U;
+            de->status_flags |= ENT_STATUS_ASLEEP;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
             de->fx_id = 12;
             de->fx_frame = 0;
         }
     } else if (spell == 8) {
-        if (de->is_flying == 0 && (de->status_flags & 0x0100U) == 0) {
+        if (de->is_flying == 0 && (de->status_flags & ENT_STATUS_WEBBED) == 0) {
             msg_show_modal(
                 res_sprintf(msg_buf, "%s is entangled in a web created by %s.",
                                    unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
@@ -763,18 +763,18 @@ void spell_resolve_hit(void *atk, i16 def_idx)
             de->fx_flip = ae->beam_flip;
             de->fx_id = 13;
             de->fx_frame = 5;
-            de->status_flags |= 0x0100U;
+            de->status_flags |= ENT_STATUS_WEBBED;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 9) {
-        if ((de->status_flags & 0x0040U) == 0 && !spell_saving_throw(de, 3)) {
+        if ((de->status_flags & ENT_STATUS_HELD) == 0 && !spell_saving_throw(de, 3)) {
             msg_show_modal(
                 res_sprintf(msg_buf, "%s is held by %s.",
                                    unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
                 g_combat_msg_fb);
             combat_dec_if_active(de);
-            de->status_flags |= 0x0040U;
+            de->status_flags |= ENT_STATUS_HELD;
             de->fx_id = 16;
             de->fx_frame = 0;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
@@ -800,7 +800,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
     } else if (spell == 14) {
         if (de->is_flying == 0 && !spell_saving_throw(de, 3)) {
             combat_dec_if_active(de);
-            de->status_flags |= 0x0800U;
+            de->status_flags |= ENT_STATUS_STONED;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
         }
     } else if (spell == 15) {
@@ -809,7 +809,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
         DisplayEntity *cur = de;
 
         do {
-            if ((cur->status_flags & 0x0020U) == 0 &&
+            if ((cur->status_flags & ENT_STATUS_CHARMED) == 0 &&
                 !spell_saving_throw(cur, 3)) {
                 msg_show_modal(
                     res_sprintf(msg_buf, "%s is charmed by %s.",
@@ -818,7 +818,7 @@ void spell_resolve_hit(void *atk, i16 def_idx)
                     g_combat_msg_fb);
                 combat_dec_if_active(cur);
                 cur->side = ae->side;
-                cur->status_flags |= 0x0020U;
+                cur->status_flags |= ENT_STATUS_CHARMED;
                 audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&cur->x));
             }
             do {

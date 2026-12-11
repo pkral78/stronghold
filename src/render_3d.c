@@ -433,8 +433,8 @@ void render3d_render_scene(void)
                     if (bldg == 0) {
                         continue;
                     }
-                    if (!((pass == 0 && (g_bldg_defs[bldg].flags & 0x800U)) ||
-                          (pass != 0 && !(g_bldg_defs[bldg].flags & 0x800U)))) {
+                    if (!((pass == 0 && (g_bldg_defs[bldg].flags & BLDG_FLAG_GROUND_LAYER)) ||
+                          (pass != 0 && !(g_bldg_defs[bldg].flags & BLDG_FLAG_GROUND_LAYER)))) {
                         continue;
                     }
 
@@ -464,7 +464,7 @@ void render3d_render_scene(void)
                     }
 
                     if (g_bldg_defs[bldg].wall_flags == 0) {
-                        if ((g_bldg_defs[bldg].flags & 0x20U) == 0) {
+                        if ((g_bldg_defs[bldg].flags & BLDG_FLAG_TREE) == 0) {
                             side = g_proj_sq_side[sq];
                             if (g_bldg_sprites_b[bldg][side] == NULL ||
                                 row > 2 || g_tile_bldg_stage > 7) {
@@ -827,7 +827,7 @@ void render3d_render_mini_3d(void)
             }
 
             if (g_bldg_defs[bldg].wall_flags == 0) {
-                if ((g_bldg_defs[bldg].flags & 0x20U) == 0) {
+                if ((g_bldg_defs[bldg].flags & BLDG_FLAG_TREE) == 0) {
                     side = g_mini_sq_side[sq];
                     if (g_bldg_sprites_b[bldg][side] == NULL ||
                         row > 1 || g_tile_bldg_stage > 7) {

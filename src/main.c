@@ -54,8 +54,8 @@ int stronghold_main(int argc, char **argv)
         }
 
         switch (key) {
-        case 0x0F09: /* Tab */
-        case 0x0F00: /* Shift+Tab */
+        case KEY_TAB:
+        case KEY_SHIFT_TAB:
             do {
                 if (g_active_party == 0) {
                     g_active_party = 5;
@@ -68,7 +68,7 @@ int stronghold_main(int argc, char **argv)
             hud_redraw_view();
             break;
 
-        case 0x1C0D: /* Enter */
+        case KEY_ENTER:
             do {
                 g_active_party++;
                 if (g_active_party > 5) {
@@ -80,78 +80,78 @@ int stronghold_main(int argc, char **argv)
             hud_redraw_view();
             break;
 
-        case 0x4800: /* Up */
+        case KEY_UP:
             view_scroll_map(0, 0);
             break;
-        case 0x4B00: /* Left */
+        case KEY_LEFT:
             view_scroll_map(3, 0);
             break;
-        case 0x5000: /* Down */
+        case KEY_DOWN:
             view_scroll_map(2, 0);
             break;
-        case 0x4D00: /* Right */
+        case KEY_RIGHT:
             view_scroll_map(1, 0);
             break;
-        case 0x4900: /* PgUp */
+        case KEY_PGUP:
             view_scroll_map(0, 1);
             break;
-        case 0x4700: /* Home */
+        case KEY_HOME:
             view_scroll_map(3, 1);
             break;
-        case 0x5100: /* PgDn */
+        case KEY_PGDN:
             view_scroll_map(2, 1);
             break;
-        case 0x4F00: /* End */
+        case KEY_END:
             view_scroll_map(1, 1);
             break;
 
-        case 0x3F00: /* F5 */
+        case KEY_F5:
             inspector_open_tab(0);
             break;
-        case 0x4000: /* F6 */
+        case KEY_F6:
             inspector_open_tab(1);
             break;
-        case 0x4100: /* F7 */
+        case KEY_F7:
             inspector_open_tab(2);
             break;
-        case 0x4200: /* F8 */
+        case KEY_F8:
             inspector_open_tab(3);
             break;
 
-        case 0x2247: /* 'G' */
-        case 0x2267: /* 'g' */
+        case KEY_UPPER_G:
+        case KEY_LOWER_G:
             g_active_party = 5;
             g_party_mode = 1;
             hud_redraw_panel();
             hud_redraw_view();
             break;
 
-        case 0x1950: /* 'P' */
-        case 0x1970: /* 'p' */
+        case KEY_UPPER_P:
+        case KEY_LOWER_P:
             menu_toggle_pause();
             break;
 
-        case 0x2F56: /* 'V' */
-        case 0x2F76: /* 'v' */
+        case KEY_UPPER_V:
+        case KEY_LOWER_V:
             view_toggle();
             break;
 
-        case 0x011B: /* Esc */
-        case 0x3B00: /* F1 */
+        case KEY_ESC:
+        case KEY_F1:
             orders_flush_cur_tile();
             view_refresh_hud();
             break;
 
-        case 0x0231: /* '1' */
-        case 0x0332: /* '2' */
-        case 0x0433: /* '3' */
-        case 0x0534: /* '4' */
-        case 0x0635: /* '5' */
-        case 0x4F31: /* Numpad 1 */
-        case 0x5032: /* Numpad 2 */
-        case 0x5133: /* Numpad 3 */
-        case 0x4B34: /* Numpad 4 */
-        case 0x4C35: /* Numpad 5 */
+        case KEY_1:
+        case KEY_2:
+        case KEY_3:
+        case KEY_4:
+        case KEY_5:
+        case KEY_NUM_1:
+        case KEY_NUM_2:
+        case KEY_NUM_3:
+        case KEY_NUM_4:
+        case KEY_NUM_5:
             party = (u8)(((u8)key & 0x0FU) - 1U);
             if (g_party_exists[party] != -1) {
                 if (g_active_party == party && g_party_mode == 1) {
@@ -171,15 +171,15 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x184F: /* 'O' */
-        case 0x186F: /* 'o' */
+        case KEY_UPPER_O:
+        case KEY_LOWER_O:
             if (g_overview_unlocked) {
                 kingdom_overview();
             }
             break;
 
-        case 0x1E41: /* 'A' */
-        case 0x1E61: /* 'a' */
+        case KEY_UPPER_A:
+        case KEY_LOWER_A:
             if (g_active_party < 5) {
                 if (!g_map_overlay_mode) {
                     view_toggle();
@@ -188,8 +188,8 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x2E43: /* 'C' */
-        case 0x2E63: /* 'c' */
+        case KEY_UPPER_C:
+        case KEY_LOWER_C:
             if (g_active_party < 5) {
                 hud_set_stance(28, 14);
                 view_update_party_ui(g_active_party);
@@ -197,9 +197,9 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x1454: /* 'T' */
-        case 0x1474: /* 't' */
-        case 0x332C: /* ',' */
+        case KEY_UPPER_T:
+        case KEY_LOWER_T:
+        case KEY_COMMA:
             if (g_active_party < 5) {
                 hud_set_stance(0, 28);
                 view_update_party_ui(g_active_party);
@@ -207,9 +207,9 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x1352: /* 'R' */
-        case 0x1372: /* 'r' */
-        case 0x342E: /* '.' */
+        case KEY_UPPER_R:
+        case KEY_LOWER_R:
+        case KEY_PERIOD:
             if (g_active_party < 5) {
                 hud_set_stance(56, 28);
                 view_update_party_ui(g_active_party);
@@ -217,10 +217,10 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x2646: /* 'L' (typo/alt scancode in original) */
-        case 0x266C: /* 'l' */
-        case 0x3042: /* 'B' */
-        case 0x3062: /* 'b' */
+        case KEY_ORIG_SHIFT_L:
+        case KEY_LOWER_L:
+        case KEY_UPPER_B:
+        case KEY_LOWER_B:
             if (g_active_party < 5) {
                 hud_set_stance(28, 0);
                 view_update_party_ui(g_active_party);
@@ -228,10 +228,10 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x0C2D: /* '-' */
-        case 0x333C: /* '<' */
-        case 0x492D:
-        case 0x4A2D: /* Numpad - */
+        case KEY_MINUS:
+        case KEY_LESS:
+        case KEY_ORIG_ALT_MINUS:
+        case KEY_NUM_MINUS:
             if (g_active_party < 5) {
                 g_party_mode = 2;
                 hud_set_priority((i16)(g_party_priority[g_active_party] - 1), g_screen_fb);
@@ -240,11 +240,11 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x0D2B: /* '+' */
-        case 0x0D3B:
-        case 0x0D3D: /* '=' */
-        case 0x343E: /* '>' */
-        case 0x4E2B: /* Numpad + */
+        case KEY_PLUS:
+        case KEY_ORIG_ALT_PLUS:
+        case KEY_EQUALS:
+        case KEY_GREATER:
+        case KEY_NUM_PLUS:
             if (g_active_party < 5) {
                 g_party_mode = 2;
                 hud_set_priority((i16)(g_party_priority[g_active_party] + 1), g_screen_fb);
@@ -253,7 +253,7 @@ int stronghold_main(int argc, char **argv)
             }
             break;
 
-        case 0x3920: /* Space */
+        case KEY_SPACE:
             if (!g_map_overlay_mode && unit_battle_active()) {
                 msg_show("Sorry, you may not pass time during a battle.", g_screen_fb);
             } else {

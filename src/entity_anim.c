@@ -166,8 +166,8 @@ u8 ent_find_heal_target(void *ent, u8 *out_id, char self_idx)
     i8 step_x, step_y;
 
     if (e->cur_hp < e->max_hp &&
-        (e->status_flags & 0x0820U) == 0 &&
-        (udef->flags1 & 0x0020U) == 0) {
+        (e->status_flags & (ENT_STATUS_CHARMED | ENT_STATUS_STONED)) == 0 &&
+        (udef->flags1 & UDEF1_UNDEAD) == 0) {
         *out_id = (u8)(self_idx + 1);
         return 1;
     }
@@ -223,12 +223,12 @@ u8 ent_find_heal_target(void *ent, u8 *out_id, char self_idx)
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
                             tudef->side == side &&
-                            (tudef->flags1 & 0x0020U) == 0) {
+                            (tudef->flags1 & UDEF1_UNDEAD) == 0) {
                             *out_id = g;
                             if (ent_target_nonzero(out_id)) {
                                 DisplayEntity *te2 = &g_entities[*out_id - 1];
                                 if (te2->cur_hp < te2->max_hp &&
-                                    (te2->status_flags & 0x0820U) == 0) {
+                                    (te2->status_flags & (ENT_STATUS_CHARMED | ENT_STATUS_STONED)) == 0) {
                                     return g;
                                 }
                             }
@@ -241,7 +241,7 @@ u8 ent_find_heal_target(void *ent, u8 *out_id, char self_idx)
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
                             tudef->side == side &&
-                            (tudef->flags1 & 0x0020U) == 0) {
+                            (tudef->flags1 & UDEF1_UNDEAD) == 0) {
                             *out_id = g;
                             return g;
                         }
@@ -289,7 +289,7 @@ void ent_reset_anim(void *ent)
     e->target_idx = 0xFF;
     e->action_state = 0;
     e->atk_mode = 0;
-    e->status_flags &= 0xFFF5U;
+    e->status_flags &= (u16)~(ENT_STATUS_TURN_PENDING | ENT_STATUS_HEALING);
     e->spell_id = 0;
     g_ent_step_flag = 0;
 }
@@ -307,7 +307,7 @@ void ent_end_attack(void *ent)
     DisplayEntity *e = (DisplayEntity *)ent;
     UnitDef *udef = e->unit_def;
 
-    if ((udef->flags3 & 4U) == 0) {
+    if ((udef->flags3 & UDEF3_HOLD_ATTACK_ANIM) == 0) {
         ent_reset_anim(ent);
     }
 }
@@ -320,25 +320,25 @@ char *ent_format_unit_title(void *ent, char *dst)
     Unit *unit = e->unit;
     UnitDef *udef = e->unit_def;
 
-    if ((flags & 0x0020U) != 0) {
+    if ((flags & ENT_STATUS_CHARMED) != 0) {
         return res_sprintf(dst, "charmed %s", udef->name);
     }
-    if ((flags & 0x0004U) != 0) {
+    if ((flags & ENT_STATUS_TURNED) != 0) {
         return res_sprintf(dst, "turned %s", udef->name);
     }
-    if ((flags & 0x0800U) != 0) {
+    if ((flags & ENT_STATUS_STONED) != 0) {
         return res_sprintf(dst, "stoned %s", udef->name);
     }
-    if ((unit->status_flags & 0x0001U) != 0) {
+    if ((unit->status_flags & UNIT_STATUS_DISEASED) != 0) {
         return res_sprintf(dst, "diseased %s", udef->name);
     }
-    if ((flags & 0x0200U) != 0) {
+    if ((flags & ENT_STATUS_PARALYZED) != 0) {
         return res_sprintf(dst, "paralyzed %s", udef->name);
     }
-    if ((flags & 0x0080U) != 0) {
+    if ((flags & ENT_STATUS_ASLEEP) != 0) {
         return res_sprintf(dst, "sleeping %s", udef->name);
     }
-    if ((flags & 0x0040U) != 0) {
+    if ((flags & ENT_STATUS_HELD) != 0) {
         return res_sprintf(dst, "held %s", udef->name);
     }
     return udef->name;
@@ -485,7 +485,7 @@ void ent_step_projectile(void *ent, AnimSpec *sp, void *frame)
         dx = (i16)(-max_x);
     }
 
-    if ((sp->flags & 4U) == 0 &&
+    if ((sp->flags & ANIM_FLAG_DIRECTIONAL) == 0 &&
         (te->screen_y - (i16)e->proj_y != (tspr->anchor_y >> 1) ||
          (e->proj_facing == 0 && dx < 0) ||
          (e->proj_facing != 0 && dx > 0))) {
@@ -569,10 +569,10 @@ void ent_refresh_fx(void *ent)
 
     if (e->fx_id == 0) {
         u16 flags = e->status_flags;
-        if ((flags & 0x0100U) != 0) {
+        if ((flags & ENT_STATUS_WEBBED) != 0) {
             e->fx_id = 13;
             e->fx_frame = 5;
-        } else if ((flags & 0x0080U) != 0) {
+        } else if ((flags & ENT_STATUS_ASLEEP) != 0) {
             e->fx_id = 12;
             e->fx_frame = 0;
         }
@@ -839,7 +839,7 @@ u8 ent_find_turn_target(void *ent, u8 *out_id)
     Unit *unit = e->unit;
     i16 i;
 
-    if ((e->status_flags & 1U) != 0) {
+    if ((e->status_flags & ENT_STATUS_TURN_TRIED) != 0) {
         return 0;
     }
 
@@ -847,10 +847,10 @@ u8 ent_find_turn_target(void *ent, u8 *out_id)
         DisplayEntity *te = &g_entities[i];
         UnitDef *tudef = te->unit_def;
         if (te->side != e->side &&
-            (te->status_flags & 0x0AE4U) == 0 &&
+            (te->status_flags & ENT_STATUS_INCAPACITATED) == 0 &&
             te->state == 0 &&
             ent_can_turn_undead_hd(tudef->undead_hd, unit->level)) {
-            e->status_flags |= 3U;
+            e->status_flags |= (ENT_STATUS_TURN_TRIED | ENT_STATUS_TURN_PENDING);
             *out_id = (u8)(i + 1);
             audio_play_sfx_pan(0x3B, 0, (u16)audio_screen_x_to_pan(&e->x));
             return 1;
@@ -882,15 +882,15 @@ u8 ent_weapon_hits_target(void *atk, void *def)
     UnitDef *dudef = de->unit_def;
     i8 bonus;
 
-    if ((audef->flags1 & 2U) == 0) {
+    if ((audef->flags1 & UDEF1_MAGE) == 0) {
         return 1;
     }
 
     bonus = ent_get_weapon_bonus(atk);
-    if ((dudef->flags3 & 0x0040U) != 0 && bonus <= 1) {
+    if ((dudef->flags3 & UDEF3_REQ_PLUS2_WPN) != 0 && bonus <= 1) {
         return 0;
     }
-    if ((dudef->flags2 & 0x0008U) != 0 && bonus <= 0) {
+    if ((dudef->flags2 & UDEF2_REQ_MAGIC_WPN) != 0 && bonus <= 0) {
         return 0;
     }
     return 1;

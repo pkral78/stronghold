@@ -21,11 +21,12 @@ Reverse engineering and clean C source reconstruction of *Dungeons & Dragons: St
 
 - **Headers (`include/`)**:
   - `types.h` / `endian.h` — Fixed-width integer aliases (`u8`..`i32`), `PACKED`/`STATIC_ASSERT`, and explicit little-endian readers/writers.
-  - `game_types.h` — Screen geometry constants, binary-exact save/archive structs (`Unit`, `Region`, `TileDef`, `TileOrderRec`, `BuildQueueEntry`, `FontData`, `SoundHdr`), and runtime structs (`DisplayEntity`, `BldgDef`, `UnitDef`, `AnimSpec`, `SpellDef`).
+  - `keys.h` — Named BIOS INT 16h keycode constants (`KEY_*`) and synthetic dialog mouse-click event codes.
+  - `game_types.h` — Screen geometry constants, named bitmask constants (`BLDG_FLAG_*`, `UDEF1/2/3_*`, `UNIT_*`, `SHEET_*`, `REG_FLAG_*`, `TILE_ACT_*`, `ENT_STATUS_*`, `BQ_FLAG_*`), binary-exact save/archive structs (`Unit`, `Region`, `TileDef`, `TileOrderRec`, `BuildQueueEntry`, `FontData`, `SoundHdr`), and runtime structs (`DisplayEntity`, `BldgDef`, `UnitDef`, `AnimSpec`, `SpellDef`).
   - `gfx.h`, `audio.h`, `io.h`, `sim.h`, `ui.h` — Subsystem prototype headers (included together via umbrella header `strong.h`).
   - `globals.h` — Shared global state grouped by subsystem (video/projection, input/cursor, world/map, units/entities/battle, economy/construction, audio/assets, UI/dialogs).
 - **Platform Layer (`src/plat/`)**:
-  - `plat_{video,input,audio,fs}.h` — Minimal backend contracts for 320x200x256 video, keyboard/mouse/timer input, PCM/XMIDI audio, and POSIX-like file I/O.
+  - `plat_{video,input,audio,fs}.h` — Minimal backend contracts for 320x200x256 video, keyboard/mouse/timer input (including `plat_idle()` event-loop hook), PCM/XMIDI audio, and POSIX-like file I/O.
   - `src/plat/dos/` — 32-bit DJGPP DOS backend (VGA Mode 13h, BIOS/INT 33h input, Miles AIL/32 Sound Blaster/AdLib audio, DOS filesystem).
   - `src/plat/host/` — Headless host test backend (`host_driver.c`, offscreen framebuffer, scripted input, null audio, case-insensitive filesystem shim).
 - **Domain Modules (`src/`)**:

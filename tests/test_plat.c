@@ -223,6 +223,7 @@ static void test_video_and_input_host(void)
     t0 = plat_ticks();
     plat_host_advance_ticks(18);
     assert(plat_ticks() == t0 + 18U);
+    plat_idle();
 }
 
 static void test_audio_null(void)

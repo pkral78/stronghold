@@ -103,22 +103,22 @@ void battle_offscreen_resolve_tile(u16 first_idx)
 
         w0 = g_unit_defs[uid].flags1;
         w1 = g_unit_defs[uid].flags2;
-        if ((w0 & 8U) == 0 && (w1 & 0x0020U) == 0) {
+        if ((w0 & UDEF1_NO_MELEE_WPN) == 0 && (w1 & UDEF2_RANGED_NO_WPN_BON) == 0) {
             i8 b = ent_get_unit_weapon_bonus(u);
             if (best_wpn[side] < b) {
                 best_wpn[side] = b;
             }
         }
-        if ((w0 & 8U) == 0) {
+        if ((w0 & UDEF1_NO_MELEE_WPN) == 0) {
             i8 b = ent_get_unit_weapon_bonus(u);
             if (best_mag[side] < b) {
                 best_mag[side] = b;
             }
         }
-        if (best_mag[side] < 2 && (w0 & 2U) != 0) {
+        if (best_mag[side] < 2 && (w0 & UDEF1_MAGE) != 0) {
             best_mag[side] = 2;
         }
-        if (best_wpn[side] < 2 && (w0 & 2U) != 0 && u->level >= 5) {
+        if (best_wpn[side] < 2 && (w0 & UDEF1_MAGE) != 0 && u->level >= 5) {
             best_wpn[side] = 2;
         }
 
@@ -175,9 +175,9 @@ void battle_offscreen_resolve_tile(u16 first_idx)
                     u16 w1 = g_unit_defs[uid].flags2;
                     u16 w2 = g_unit_defs[uid].flags3;
                     u8 win_side = (u8)(losing_side ^ 1U);
-                    if (((w2 & 0x0040U) == 0 || best_mag[win_side] >= 2) &&
-                        ((w1 & 0x0008U) == 0 || best_mag[win_side] >= 1) &&
-                        ((w1 & 0x0010U) == 0 || best_wpn[win_side] >= 0)) {
+                    if (((w2 & UDEF3_REQ_PLUS2_WPN) == 0 || best_mag[win_side] >= 2) &&
+                        ((w1 & UDEF2_REQ_MAGIC_WPN) == 0 || best_mag[win_side] >= 1) &&
+                        ((w1 & UDEF2_MISSILE_IMMUNE) == 0 || best_wpn[win_side] >= 0)) {
                         best_victim_lvl = u->level;
                         victim_idx = i;
                     }
@@ -229,9 +229,9 @@ void battle_offscreen_resolve_tile(u16 first_idx)
         offscreen_try_rust_weapon((i16)victim_idx);
 
         kw1 = g_unit_defs[kuid].flags2;
-        if ((kw1 & 4U) != 0 && (vu->status_flags & 1U) == 0) {
+        if ((kw1 & UDEF2_DISEASE) != 0 && (vu->status_flags & UNIT_STATUS_DISEASED) == 0) {
             if (!spell_unit_saving_throw(vu, 0)) {
-                vu->status_flags |= 1U;
+                vu->status_flags |= UNIT_STATUS_DISEASED;
                 msg_show_modal(
                     res_fmt_temp("Intelligence reports %s unit infected with disease. (%d, %d)",
                                    g_unit_defs[vu->unit_type].name,
@@ -241,9 +241,9 @@ void battle_offscreen_resolve_tile(u16 first_idx)
             }
         }
 
-        if ((kw1 & 0x0C00U) != 0) {
+        if ((kw1 & (UDEF2_DRAIN_1_LVL | UDEF2_DRAIN_2_LVL)) != 0) {
             if (!spell_unit_saving_throw(vu, 3)) {
-                u8 drain = ((kw1 & 0x0800U) != 0) ? 2 : 1;
+                u8 drain = ((kw1 & UDEF2_DRAIN_2_LVL) != 0) ? 2 : 1;
                 if (spell_drain_unit_levels(vu, drain)) {
                     if (g_debug_flag != 0) {
                         printf("kill 3\r");
@@ -340,7 +340,7 @@ u8 offscreen_stronghold_vulnerable(u8 reg_idx)
 
     td = &g_tile_defs[obj];
     if (td->region_idx == reg_idx) {
-        if ((g_bldg_defs[td->bldg_id].flags & 4U) == 0) {
+        if ((g_bldg_defs[td->bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0) {
             return 1;
         }
         if (reg->side == 0 && td->condition == 0) {
@@ -409,7 +409,7 @@ void battle_offscreen_tick_events(void)
                     enemy_fallen = 1;
                 }
 
-                if ((g_unit_defs[uid].flags3 & 0x0800U) != 0) {
+                if ((g_unit_defs[uid].flags3 & UDEF3_BOSS_MINDARK) != 0) {
                     msg_show_modal(
                         res_sprintf(msg_buf, "Mindark's keep destroyed. (%d, %d)",
                                            (int)rxm, (int)ry),
@@ -516,7 +516,7 @@ void offscreen_try_rust_weapon(i16 unit_idx)
 {
     if ((((uint64_t)(u32)rand() * 8ULL) / ((uint64_t)(u32)RAND_MAX + 1ULL)) == 0ULL) {
         Unit *u = &g_units[(u16)unit_idx];
-        if ((g_unit_defs[u->unit_type].flags1 & 0x2000U) != 0) {
+        if ((g_unit_defs[u->unit_type].flags1 & UDEF1_METAL_WEAPONS) != 0) {
             i8 b = ent_get_unit_weapon_bonus(u);
             if (b >= 0) {
                 u8 base = (u8)(u->equip_packed - (u->equip_packed % 6U));
@@ -588,7 +588,7 @@ void offscreen_tick_unit_disease(i16 unit_idx)
 {
     Unit *u = &g_units[(u16)unit_idx];
 
-    if ((u->status_flags & 1U) == 0) {
+    if ((u->status_flags & UNIT_STATUS_DISEASED) == 0) {
         return;
     }
 
@@ -602,7 +602,7 @@ void offscreen_tick_unit_disease(i16 unit_idx)
 
             for (i = 0; i < g_unit_count; i++) {
                 Unit *u2 = &g_units[i];
-                if ((g_unit_defs[u2->unit_type].flags1 & 1U) != 0 &&
+                if ((g_unit_defs[u2->unit_type].flags1 & UDEF1_CLERIC) != 0 &&
                     u2->level >= 6) {
                     cured = 1;
                     break;
@@ -612,14 +612,14 @@ void offscreen_tick_unit_disease(i16 unit_idx)
                 i16 dx;
                 for (dx = 0; dx < 4; dx++) {
                     u8 bid = build_menu_get_tile_bldg((i16)(xm + dx - 2), uy);
-                    if ((g_bldg_defs[bid].flags & 0x0100U) != 0) {
+                    if ((g_bldg_defs[bid].flags & BLDG_FLAG_CURE_DISEASE) != 0) {
                         cured = 1;
                         break;
                     }
                 }
             }
             if (cured) {
-                u->status_flags &= (u16)~1U;
+                u->status_flags &= (u16)~UNIT_STATUS_DISEASED;
                 msg_show_modal(
                     res_fmt_temp("Intelligence reports %s unit cured of disease. (%d, %d)",
                                    g_unit_defs[u->unit_type].name,
@@ -634,7 +634,7 @@ void offscreen_tick_unit_disease(i16 unit_idx)
             u16 i;
             for (i = 0; i < g_unit_count; i++) {
                 Unit *u2 = &g_units[i];
-                if ((g_unit_defs[u2->unit_type].flags2 & 4U) != 0) {
+                if ((g_unit_defs[u2->unit_type].flags2 & UDEF2_DISEASE) != 0) {
                     break;
                 }
             }
@@ -662,7 +662,7 @@ u8 offscreen_has_defenders_in_view(i16 x, i16 y, u8 side)
         g_map_seed_x == y &&
         offscreen_tile_to_map_x(x) == offscreen_tile_to_map_x(g_map_seed_y)) {
         for (i = 0; i < (i16)g_entity_count; i++) {
-            if ((g_entities[i].status_flags & 0x0AE4U) == 0 &&
+            if ((g_entities[i].status_flags & ENT_STATUS_INCAPACITATED) == 0 &&
                 g_entities[i].side == side) {
                 return 1;
             }

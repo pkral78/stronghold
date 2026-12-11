@@ -80,6 +80,11 @@ typedef struct {
     u8  sfx_id;      /* sound effect ID played on hit/trigger (0xFF = none) */
 } AnimSpec;
 
+/* AnimSpec::flags bitmask */
+#define ANIM_FLAG_WALK        0x01U
+#define ANIM_FLAG_PROJECTILE  0x02U
+#define ANIM_FLAG_DIRECTIONAL 0x04U
+
 /* Animation lookup table (22 spec ptrs + 22 frame ptrs) */
 typedef struct {
     AnimSpec *specs[22];  /* animation specifications indexed by slot */
@@ -124,6 +129,21 @@ typedef struct {
     u8    group_id;          /* build-menu category group (0xFF = non-buildable) */
     u8    req_rank_or_level; /* minimum castle rank or lord level required */
 } BldgDef;
+
+/* BldgDef::flags bitmask */
+#define BLDG_FLAG_TRAINING     0x0001U /* training hall / guild / shrine / mage school */
+#define BLDG_FLAG_ROCK         0x0002U /* natural rock formation (excavatable) */
+#define BLDG_FLAG_STRONGHOLD   0x0004U /* player keep/fortress/castle or monster lair */
+#define BLDG_FLAG_BRIDGE_EW    0x0008U /* east-west bridge */
+#define BLDG_FLAG_BRIDGE_NS    0x0010U /* north-south bridge */
+#define BLDG_FLAG_TREE         0x0020U /* forest tree tile */
+#define BLDG_FLAG_MINE         0x0040U /* iron, gold, or gem mine */
+#define BLDG_FLAG_FARM         0x0080U /* plot, farm, or plantation */
+#define BLDG_FLAG_CURE_DISEASE 0x0100U /* shrine/church/temple that cures disease */
+#define BLDG_FLAG_MARKET       0x0200U /* marketplace */
+#define BLDG_FLAG_SWAMP        0x0400U /* swamp tile (fillable) */
+#define BLDG_FLAG_GROUND_LAYER 0x0800U /* flat ground overlay rendered in pass 0 */
+#define BLDG_FLAG_BUILD_OVER   0x1000U /* tile can be built over by AI placement */
 
 /* Unit / monster definition (42 entries in data_defs.c) */
 typedef struct {
@@ -170,6 +190,60 @@ typedef struct {
     u8        spawn_chance;       /* relative monster spawn weight */
 } UnitDef;
 
+/* UnitDef::flags1 bitmask */
+#define UDEF1_CLERIC            0x0001U /* cleric / evil cleric */
+#define UDEF1_MAGE              0x0002U /* mage / elf / evil mage / Mindark */
+#define UDEF1_HUMANOID          0x0004U /* humanoid (valid for charm/hold/gaze) */
+#define UDEF1_NO_MELEE_WPN      0x0008U /* mage-type without melee weapon bonus */
+#define UDEF1_DRAGON            0x0010U /* dragon */
+#define UDEF1_UNDEAD            0x0020U /* undead (turnable, immune to normal healing) */
+#define UDEF1_PARALYZE_TOUCH    0x0040U /* melee hit inflicts paralysis (carrion crawler) */
+#define UDEF1_WILD_MONSTER      0x0080U /* wild monster (no housing cap / road bias) */
+#define UDEF1_NO_FOOD_NEED      0x0100U /* skips food consumption / starvation */
+#define UDEF1_MULTI_STRIKE      0x0200U /* multi-attack monster */
+#define UDEF1_SPELLCASTER       0x0400U /* capable of casting combat spells */
+#define UDEF1_CHARM_CASTER      0x0800U /* innate charm caster (harpy, vampire) */
+#define UDEF1_PREFER_BOW        0x1000U /* 50% chance to prefer bow over spell (elf/archer) */
+#define UDEF1_METAL_WEAPONS     0x2000U /* weapons susceptible to rust degradation */
+#define UDEF1_HOWL              0x4000U /* dire wolf howl animation/SFX */
+#define UDEF1_METAL_CLASH       0x8000U /* armed melee unit (metal weapon clash SFX) */
+
+/* UnitDef::flags2 bitmask */
+#define UDEF2_RANGED_ATTACK     0x0001U /* ranged missile attack (atk_mode 2) */
+#define UDEF2_POISON            0x0002U /* melee poison kill (scorpions) */
+#define UDEF2_DISEASE           0x0004U /* blast spore disease infection */
+#define UDEF2_REQ_MAGIC_WPN     0x0008U /* immune to non-magical (+0) weapons */
+#define UDEF2_MISSILE_IMMUNE    0x0010U /* immune to missile attacks & magic missile */
+#define UDEF2_RANGED_NO_WPN_BON 0x0020U /* excluded from off-screen best_wpn check */
+#define UDEF2_SWALLOW_SMALL     0x0040U /* swallow attack on small humanoids (giant toad) */
+#define UDEF2_SMALL_SIZE        0x0080U /* small humanoid vulnerable to swallow */
+#define UDEF2_PETRIFY_GAZE      0x0100U /* petrifying gaze attack (medusa) */
+#define UDEF2_FIRE_BREATH       0x0200U /* fire breath & half damage from fire (red dragon) */
+#define UDEF2_DRAIN_1_LVL       0x0400U /* single level energy drain (wight) */
+#define UDEF2_DRAIN_2_LVL       0x0800U /* double level energy drain (vampire) */
+#define UDEF2_MALE_ONLY         0x1000U /* never spawns with female sprite variant */
+#define UDEF2_FEMALE_ONLY       0x2000U /* always spawns with female sprite variant */
+#define UDEF2_FLYING            0x4000U /* flying unit */
+#define UDEF2_SPAWN_UNDEAD      0x8000U /* spawns undead minions alongside stronghold */
+
+/* UnitDef::flags3 bitmask */
+#define UDEF3_LIGHTNING_BREATH  0x0001U /* lightning breath & half lightning damage (blue dragon) */
+#define UDEF3_BURROWER          0x0002U /* custom stun anim, immune to web/petrify (purple worm) */
+#define UDEF3_HOLD_ATTACK_ANIM  0x0004U /* keeps attack anim until last frame */
+#define UDEF3_STR_DMG_BONUS     0x0008U /* adds lord STR modifier to damage / humanoid theme */
+#define UDEF3_KITE_RANGED       0x0010U /* retreats to keep ranged distance in battle */
+#define UDEF3_FIRE_IMMUNE       0x0020U /* completely immune to fire (fire giant, phoenix) */
+#define UDEF3_REQ_PLUS2_WPN     0x0040U /* immune to weapons < +2 (lesser phoenix) */
+#define UDEF3_MIND_IMMUNE       0x0080U /* immune to charm/hold/sleep spells */
+#define UDEF3_PETRIFY_TOUCH     0x0100U /* melee hit petrifies (cockatrice) */
+#define UDEF3_REGENERATE        0x0200U /* regenerates 3 HP in battle (troll, vampire) */
+#define UDEF3_RARE_RANGED       0x0400U /* 1-in-20 throttle on ranged/breath attacks */
+#define UDEF3_BOSS_MINDARK      0x0800U /* unique boss Mindark stronghold/spawn behavior */
+#define UDEF3_SPAWN_MINIONS     0x1000U /* spawns extra escort monsters on wave spawn */
+#define UDEF3_STRONG_WEB_BREAK  0x2000U /* faster escape from web spells */
+#define UDEF3_SHORT_SWORD_LABEL 0x4000U /* displays "short sword" on fighter unit card */
+#define UDEF3_CONSTRUCT         0x8000U /* construct (immune to death/petrify spells) */
+
 /* Runtime pointer arrays separated from g_unit_defs[42] for 32/64-bit portability */
 typedef struct {
     AnimTable *anim_base[3]; /* base animation tables (up to 3 variants) */
@@ -206,6 +280,19 @@ typedef struct PACKED {
     u8  equip_packed;    /* +0x36: packed weapon_tier + 6 * armor_tier */
 } Unit;
 STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
+
+/* Unit::status_flags bitmask */
+#define UNIT_STATUS_DISEASED 0x0001U
+#define UNIT_STATUS_MIRROR   0x0002U
+
+/* Unit::trait_flags bitmask */
+#define UNIT_TRAIT_FEMALE    0x0001U
+
+/* Unit::order_flags bitmask */
+#define UNIT_ORDER_READY     0x01U
+#define UNIT_ORDER_HOME      0x02U
+#define UNIT_ORDER_RALLY     0x04U
+#define UNIT_ORDER_RAID_BUSY 0x08U
 
 /* Runtime region / lord record (174 = 0xAE bytes on disk in SAVE.000) */
 typedef struct PACKED {
@@ -273,6 +360,22 @@ typedef struct PACKED {
 } Region;
 STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
 
+/* Region::sheet_flags bitmask */
+#define SHEET_CLASS          0x01U
+#define SHEET_NAME           0x02U
+#define SHEET_ALIGN          0x04U
+#define SHEET_XP             0x08U
+#define SHEET_HP             0x10U
+#define SHEET_STATS          0x20U
+#define SHEET_ACTIVE         0x40U
+
+/* Region::flags bitmask */
+#define REG_FLAG_AT_WAR      0x01U
+#define REG_FLAG_AUTO_BUILD  0x02U
+#define REG_FLAG_AUTO_EXPAND 0x04U
+#define REG_FLAG_OBSERVATORY 0x08U
+#define REG_FLAG_START_LV5   0x10U
+
 /* Runtime tile building / terrain instance (9 bytes on disk in SAVE.000) */
 typedef struct PACKED {
     u8  bldg_id;      /* +0x00: building/terrain ID in g_bldg_defs[248] */
@@ -284,6 +387,13 @@ typedef struct PACKED {
     u8  mine_timer;   /* +0x08: mine depletion or special tile timer */
 } TileDef;
 STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
+
+/* TileDef::active_flags bitmask */
+#define TILE_ACT_STAFFED       0x01U
+#define TILE_ACT_VISITED       0x02U
+#define TILE_ACT_BRIDGE_CENTER 0x04U /* bridge cleared water on center tile */
+#define TILE_ACT_BRIDGE_SIDE_A 0x08U /* bridge cleared water on west/north tile */
+#define TILE_ACT_BRIDGE_SIDE_B 0x10U /* bridge cleared water on east/south tile */
 
 /* Current 19-byte tile-order record (must remain packed/contiguous for SAVE.000) */
 typedef struct PACKED {
@@ -334,6 +444,29 @@ typedef struct {
     u8         fx_flip;      /* status FX flip flag */
 } DisplayEntity;
 
+/* DisplayEntity::status_flags bitmask */
+#define ENT_STATUS_TURN_TRIED    0x0001U /* cleric already attempted turn undead */
+#define ENT_STATUS_TURN_PENDING  0x0002U /* cleric turn undead action pending */
+#define ENT_STATUS_TURNED        0x0004U
+#define ENT_STATUS_HEALING       0x0008U
+#define ENT_STATUS_HEAL_LOCK     0x0010U
+#define ENT_STATUS_CHARMED       0x0020U
+#define ENT_STATUS_HELD          0x0040U
+#define ENT_STATUS_ASLEEP        0x0080U
+#define ENT_STATUS_WEBBED        0x0100U
+#define ENT_STATUS_PARALYZED     0x0200U
+#define ENT_STATUS_CHARM_IMMUNE  0x0400U
+#define ENT_STATUS_STONED        0x0800U
+#define ENT_STATUS_INCAPACITATED \
+    (ENT_STATUS_TURNED | ENT_STATUS_CHARMED | ENT_STATUS_HELD | \
+     ENT_STATUS_ASLEEP | ENT_STATUS_PARALYZED | ENT_STATUS_STONED)
+#define ENT_STATUS_IMMOBILIZED \
+    (ENT_STATUS_HELD | ENT_STATUS_ASLEEP | ENT_STATUS_WEBBED | \
+     ENT_STATUS_PARALYZED | ENT_STATUS_STONED)
+#define ENT_STATUS_MIND_AFFECTED \
+    (ENT_STATUS_CHARMED | ENT_STATUS_HELD | ENT_STATUS_ASLEEP | \
+     ENT_STATUS_WEBBED | ENT_STATUS_PARALYZED)
+
 /* Spell definition (15 entries in data_rules.c) */
 typedef struct {
     char *name;               /* spell display name */
@@ -375,5 +508,12 @@ typedef struct PACKED {
     u8  frame;         /* +0x11: current construction animation frame */
 } BuildQueueEntry;
 STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
+
+/* BuildQueueEntry::flags bitmask */
+#define BQ_FLAG_STARTED 0x01U
+#define BQ_FLAG_REPLACE 0x02U
+#define BQ_FLAG_TIER1   0x04U
+#define BQ_FLAG_TIER2   0x08U
+#define BQ_FLAG_TIER3   0x10U
 
 #endif /* STRONG_GAME_TYPES_H */

@@ -38,7 +38,7 @@ void build_refresh_sprites(void)
 
     for (qidx = 0; qidx < g_build_queue_count; qidx++) {
         q = &g_build_queue[qidx];
-        if (q->y == g_map_seed_x && (q->flags & 1U) != 0) {
+        if (q->y == g_map_seed_x && (q->flags & BQ_FLAG_STARTED) != 0) {
             w = q->width_tiles;
             rel = (i16)(q->x - (g_map_seed_y - 2));
             if (rel + (i16)w > 0 && rel < 4) {
@@ -378,7 +378,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
 
     old_obj = MAP_OBJ_AT(x, y);
     old_bldg = g_tile_defs[old_obj].bldg_id;
-    if ((g_bldg_defs[old_bldg].flags & 4U) != 0) {
+    if ((g_bldg_defs[old_bldg].flags & BLDG_FLAG_STRONGHOLD) != 0) {
         g_events_dirty = 1;
     }
     new_obj = place_bldg(x, y, bldg_id, reg_idx);
@@ -407,19 +407,19 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
     /* Placing a bridge clears water bits on spanned tiles and records flags in active_flags */
     if (g_bldg_defs[bldg_id].bldg_kind == 2) {
         if ((MAP_FLAGS_AT(x, (i16)(y + 1)) & 3U) != 0) {
-            g_tile_defs[new_obj].active_flags |= 4U;
+            g_tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_CENTER;
             MAP_FLAGS_AT(x, (i16)(y + 1)) &= 0xFFFCU;
         }
         if ((g_bldg_defs[bldg_id].wall_flags & 4U) != 0) {
             if ((MAP_FLAGS_AT((i16)(x - 1), (i16)(y + 1)) & 3U) != 0) {
-                g_tile_defs[new_obj].active_flags |= 8U;
+                g_tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_A;
                 MAP_FLAGS_AT((i16)(x - 1), (i16)(y + 1)) &= 0xFFFCU;
                 build_update_wall_tile((i16)(x - 2), y);
                 build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
                 build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
             }
             if ((MAP_FLAGS_AT((i16)(x + 1), (i16)(y + 1)) & 3U) != 0) {
-                g_tile_defs[new_obj].active_flags |= 0x10U;
+                g_tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_B;
                 MAP_FLAGS_AT((i16)(x + 1), (i16)(y + 1)) &= 0xFFFCU;
                 build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
                 build_update_wall_tile((i16)(x + 1), (i16)(y + 1));
@@ -428,14 +428,14 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
         }
         if ((g_bldg_defs[bldg_id].wall_flags & 8U) != 0) {
             if ((MAP_FLAGS_AT(x, y) & 3U) != 0) {
-                g_tile_defs[new_obj].active_flags |= 8U;
+                g_tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_A;
                 MAP_FLAGS_AT(x, y) &= 0xFFFCU;
                 build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
                 build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
                 build_update_wall_tile(x, (i16)(y - 2));
             }
             if ((MAP_FLAGS_AT(x, (i16)(y + 2)) & 3U) != 0) {
-                g_tile_defs[new_obj].active_flags |= 0x10U;
+                g_tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_B;
                 MAP_FLAGS_AT(x, (i16)(y + 2)) &= 0xFFFCU;
                 build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
                 build_update_wall_tile((i16)(x + 1), (i16)(y + 1));
@@ -452,12 +452,12 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
     /* Removing a bridge re-floods spanned tiles */
     if (g_bldg_defs[old_bldg].bldg_kind == 2) {
         build_mark_view_ents_dirty(x, y);
-        if ((g_tile_defs[old_obj].active_flags & 4U) != 0) {
+        if ((g_tile_defs[old_obj].active_flags & TILE_ACT_BRIDGE_CENTER) != 0) {
             build_flood_tile(x, y);
         }
         if (g_bldg_defs[old_bldg].wall_flags == 4) {
             if (build_menu_get_tile_bldg((i16)(x - 1), y) == 0 &&
-                (g_tile_defs[old_obj].active_flags & 8U) != 0) {
+                (g_tile_defs[old_obj].active_flags & TILE_ACT_BRIDGE_SIDE_A) != 0) {
                 build_mark_view_ents_dirty((i16)(x - 1), y);
                 build_flood_tile((i16)(x - 1), y);
                 build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
@@ -465,7 +465,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
                 build_update_wall_tile((i16)(x - 2), y);
             }
             if (build_menu_get_tile_bldg((i16)(x + 1), y) == 0 &&
-                (g_tile_defs[old_obj].active_flags & 0x10U) != 0) {
+                (g_tile_defs[old_obj].active_flags & TILE_ACT_BRIDGE_SIDE_B) != 0) {
                 build_mark_view_ents_dirty((i16)(x + 1), y);
                 build_flood_tile((i16)(x + 1), y);
                 build_update_wall_tile((i16)(x + 1), (i16)(y - 1));
@@ -474,7 +474,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
             }
         } else if (g_bldg_defs[old_bldg].wall_flags == 8) {
             if (build_menu_get_tile_bldg(x, (i16)(y - 1)) == 0 &&
-                (g_tile_defs[old_obj].active_flags & 8U) != 0) {
+                (g_tile_defs[old_obj].active_flags & TILE_ACT_BRIDGE_SIDE_A) != 0) {
                 build_mark_view_ents_dirty(x, (i16)(y - 1));
                 build_flood_tile(x, (i16)(y - 1));
                 build_update_wall_tile((i16)(x - 1), (i16)(y - 1));
@@ -482,7 +482,7 @@ void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
                 build_update_wall_tile(x, (i16)(y - 2));
             }
             if (build_menu_get_tile_bldg(x, (i16)(y + 1)) == 0 &&
-                (g_tile_defs[old_obj].active_flags & 0x10U) != 0) {
+                (g_tile_defs[old_obj].active_flags & TILE_ACT_BRIDGE_SIDE_B) != 0) {
                 build_mark_view_ents_dirty(x, (i16)(y + 1));
                 build_flood_tile(x, (i16)(y + 1));
                 build_update_wall_tile((i16)(x - 1), (i16)(y + 1));
@@ -627,7 +627,7 @@ void build_start(u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, char fla
             q->work_total = (u8)flag;
             q->state = 0;
         }
-        q->flags |= 3U;
+        q->flags |= (BQ_FLAG_STARTED | BQ_FLAG_REPLACE);
     } else {
         q->width_tiles = g_bldg_defs[bldg_id].width_tiles;
         if (flag != 0) {
@@ -836,7 +836,7 @@ static void build_check_site_enemy(i16 qidx)
         mask |= (MAP_FLAGS_AT((i16)(sx + (i16)k - 2), sy) & 0x3000U);
     }
 
-    if ((q->flags & 3U) == 1U &&
+    if ((q->flags & (BQ_FLAG_STARTED | BQ_FLAG_REPLACE)) == BQ_FLAG_STARTED &&
         mask == (u16)(0x1000U << (side ^ 1U)) &&
         !offscreen_has_defenders_in_view(sx, sy, side)) {
         if (build_tile_in_view(sx, sy)) {
@@ -849,9 +849,9 @@ static void build_check_site_enemy(i16 qidx)
         }
         g_build_queue_count--;
         build_refresh_sprites();
-    } else if ((q->flags & 1U) == 0 &&
+    } else if ((q->flags & BQ_FLAG_STARTED) == 0 &&
                (mask & (u16)(0x1000U << side)) != 0) {
-        q->flags |= 1U;
+        q->flags |= BQ_FLAG_STARTED;
     }
 }
 
@@ -987,23 +987,23 @@ static u8 build_calc_time(u8 base_time, u8 reg_idx, i16 qidx)
     for (i = 0; i < g_build_queue_count; i++) {
         q = &g_build_queue[i];
         if (q->region_idx == reg_idx) {
-            if ((q->flags & 4U) != 0) tiers[0]++;
-            if ((q->flags & 8U) != 0) tiers[1]++;
-            if ((q->flags & 0x10U) != 0) tiers[2]++;
+            if ((q->flags & BQ_FLAG_TIER1) != 0) tiers[0]++;
+            if ((q->flags & BQ_FLAG_TIER2) != 0) tiers[1]++;
+            if ((q->flags & BQ_FLAG_TIER3) != 0) tiers[2]++;
         }
     }
 
     q = &g_build_queue[qidx];
     if (tiers[2] < g_regions[reg_idx]->build_tier_cap[2]) {
         res = (u8)(((i32)base_time * 7L) / 10L);
-        q->flags |= 0x10U;
+        q->flags |= BQ_FLAG_TIER3;
     } else if (tiers[1] < g_regions[reg_idx]->build_tier_cap[1]) {
         /* Authentic 1993 quirk: (base_time * 8) / 100 instead of / 10 */
         res = (u8)(((u16)base_time << 3) / 100U);
-        q->flags |= 8U;
+        q->flags |= BQ_FLAG_TIER2;
     } else if (tiers[0] < g_regions[reg_idx]->build_tier_cap[0]) {
         res = (u8)(((i32)base_time * 9L) / 10L);
-        q->flags |= 4U;
+        q->flags |= BQ_FLAG_TIER1;
     }
     return res;
 }

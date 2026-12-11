@@ -77,7 +77,7 @@ AnimTable *unit_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count)
             *link_ptr = node;
             link_ptr = &node->next;
 
-            if ((sp->flags & 1U) == 0) {
+            if ((sp->flags & ANIM_FLAG_WALK) == 0) {
                 frame_buf[5] = (u8)sp->move_dx;
             } else {
                 row_off = (u32)y2 * 320U + 320U;
@@ -411,7 +411,7 @@ u8 unit_has_friendly_guard(i16 x, i16 y)
     mx = offscreen_tile_to_map_x(x);
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if ((u->order_flags & 2U) != 0 &&
+        if ((u->order_flags & UNIT_ORDER_HOME) != 0 &&
             u->home_y == y &&
             offscreen_tile_to_map_x(u->home_x) == mx &&
             (i8)u->region_idx != -1 &&
@@ -482,25 +482,25 @@ Unit *unit_spawn(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region
 
     if (g_unit_defs[unit_type].side == 0) {
         if (!unit_has_friendly_guard(tx, ty)) {
-            u->order_flags = 2;
+            u->order_flags = UNIT_ORDER_HOME;
         }
     } else if (tx == x && ty == y) {
-        u->order_flags = 2;
+        u->order_flags = UNIT_ORDER_HOME;
     }
 
     flags2 = g_unit_defs[unit_type].flags2;
-    if ((flags2 & 0x1000U) == 0) {
-        if ((flags2 & 0x2000U) == 0) {
+    if ((flags2 & UDEF2_MALE_ONLY) == 0) {
+        if ((flags2 & UDEF2_FEMALE_ONLY) == 0) {
             if (rand() <= (RAND_MAX / 2)) {
-                u->trait_flags |= 1U;
+                u->trait_flags |= UNIT_TRAIT_FEMALE;
             }
         } else {
-            u->trait_flags |= 1U;
+            u->trait_flags |= UNIT_TRAIT_FEMALE;
         }
     }
 
     u->level = g_unit_defs[unit_type].base_level;
-    if ((g_regions[region_idx]->flags & 0x10U) != 0 &&
+    if ((g_regions[region_idx]->flags & REG_FLAG_START_LV5) != 0 &&
         g_unit_defs[unit_type].base_level < 5 &&
         g_unit_defs[unit_type].char_class != -1) {
         while (u->level < 5) {
@@ -564,7 +564,7 @@ void unit_promote(i16 unit_idx, u8 new_type, char region_idx)
     u->max_hp = g_unit_defs[new_type].base_hp;
 
     if (rand() <= (RAND_MAX / 2)) {
-        u->trait_flags |= 1U;
+        u->trait_flags |= UNIT_TRAIT_FEMALE;
     }
 
     sim_recount_units();
@@ -580,7 +580,7 @@ void unit_promote(i16 unit_idx, u8 new_type, char region_idx)
                 ent->unit_def = &g_unit_defs[u->unit_type];
                 ent->cur_hp = u->cur_hp;
                 ent->max_hp = u->max_hp;
-                is_fem = (u8)((u->trait_flags & 1U) != 0);
+                is_fem = (u8)((u->trait_flags & UNIT_TRAIT_FEMALE) != 0);
                 tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
                 atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
                 ent->anim_tbl = atbl;
@@ -870,7 +870,7 @@ u8 unit_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
             cur = &g_entities[i];
             if (cur->sync_mark == 0 &&
                 cur->unit_idx == unit_idx &&
-                (cur->status_flags & 0x0AE4U) == 0) {
+                (cur->status_flags & ENT_STATUS_INCAPACITATED) == 0) {
                 cur->sync_mark = 1;
                 if ((cur->is_flying == 0 && battle_col_blocked(cur->x)) ||
                     !unit_ent_grid_valid((u8)i)) {
@@ -901,7 +901,7 @@ u8 unit_add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
     ent.max_hp = u->max_hp;
     ent.cur_hp = u->cur_hp;
 
-    is_fem = (u8)((u->trait_flags & 1U) != 0);
+    is_fem = (u8)((u->trait_flags & UNIT_TRAIT_FEMALE) != 0);
     tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
     atbl = is_fem ? g_unit_rt[u->unit_type].anim_var[tier] : g_unit_rt[u->unit_type].anim_base[tier];
     ent.anim_tbl = atbl;
@@ -1198,7 +1198,7 @@ u16 unit_pick_cull_unit(void)
             u = &g_units[i];
             if (u->region_idx == max_friend_reg &&
                 !build_tile_in_view(u->x, u->y) &&
-                (u->order_flags & 3U) == 0) {
+                (u->order_flags & (UNIT_ORDER_READY | UNIT_ORDER_HOME)) == 0) {
                 return i;
             }
             i++;

@@ -19,6 +19,7 @@ void menu_step_time(i16 steps)
     while (steps-- > 0) {
         t0 = plat_ticks();
         while (plat_ticks() == t0) {
+            plat_idle();
         }
     }
 }
@@ -440,32 +441,32 @@ u8 menu_run(char **items, i16 count, char *prompt, u8 flags)
     for (;;) {
         key = dialog_poll_input();
         switch (key) {
-        case 0x1352: /* 'R' */
-        case 0x1372: /* 'r' */
+        case KEY_UPPER_R:
+        case KEY_LOWER_R:
             if (g_unit_card_hotkeys) {
                 g_in_menu = 0;
                 return 0xFC;
             }
             break;
 
-        case 0x2348: /* 'H' */
-        case 0x2368: /* 'h' */
+        case KEY_UPPER_H:
+        case KEY_LOWER_H:
             if (g_unit_card_hotkeys) {
                 g_in_menu = 0;
                 return 0xFD;
             }
             break;
 
-        case 0x1655: /* 'U' */
-        case 0x1675: /* 'u' */
+        case KEY_UPPER_U:
+        case KEY_LOWER_U:
             if (g_unit_card_hotkeys) {
                 g_in_menu = 0;
                 return 0xFE;
             }
             break;
 
-        case 0x4800: /* Up Arrow */
-        case 0x4838: /* Numpad 8 */
+        case KEY_UP:
+        case KEY_NUM_UP:
             do {
                 if (g_unit_card_hotkeys) {
                     if (g_active_party == 0xFCU) {
@@ -492,8 +493,8 @@ u8 menu_run(char **items, i16 count, char *prompt, u8 flags)
             menu_draw_sparkle();
             break;
 
-        case 0x5000: /* Down Arrow */
-        case 0x5032: /* Numpad 2 */
+        case KEY_DOWN:
+        case KEY_NUM_DOWN:
             do {
                 if (g_unit_card_hotkeys) {
                     if (g_active_party == 0xFEU) {
@@ -520,7 +521,7 @@ u8 menu_run(char **items, i16 count, char *prompt, u8 flags)
             menu_draw_sparkle();
             break;
 
-        case 0xFFFFU: /* Mouse left click */
+        case KEY_MOUSE_LEFT:
             sel = menu_hit_test(items, count);
             if (sel != 0xFFU) {
                 menu_clear_bar();
@@ -529,7 +530,7 @@ u8 menu_run(char **items, i16 count, char *prompt, u8 flags)
             }
             break;
 
-        case 0x1C0D: /* Enter */
+        case KEY_ENTER:
             if (g_active_party > 0U) {
                 flash_menu_item(items, (i16)((i16)g_active_party - 1));
             }
@@ -537,24 +538,24 @@ u8 menu_run(char **items, i16 count, char *prompt, u8 flags)
             g_in_menu = 0;
             return g_active_party;
 
-        case 0x011B: /* Escape */
+        case KEY_ESC:
             g_dialog_cancelled = 1;
             /* fall through */
-        case 0xFFFEU: /* Mouse right click */
+        case KEY_MOUSE_RIGHT:
             menu_clear_bar();
             g_in_menu = 0;
             return 0;
 
-        case 0x4900: /* Page Up */
-        case 0x4939: /* Numpad 9 */
+        case KEY_PGUP:
+        case KEY_NUM_PGUP:
             if (flags & 1U) {
                 g_in_menu = 0;
                 return 1;
             }
             break;
 
-        case 0x5100: /* Page Down */
-        case 0x5133: /* Numpad 3 */
+        case KEY_PGDN:
+        case KEY_NUM_PGDN:
             if (flags & 2U) {
                 g_in_menu = 0;
                 return (u8)count;

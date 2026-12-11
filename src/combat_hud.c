@@ -102,7 +102,7 @@ void combat_dec_unit_count(void *ent)
 void combat_dec_if_active(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    if ((e->status_flags & 0x0AE4U) == 0) {
+    if ((e->status_flags & ENT_STATUS_INCAPACITATED) == 0) {
         combat_dec_unit_count(ent);
     }
 }
@@ -248,8 +248,8 @@ u8 combat_kill_entity(void *killer, void *victim)
     }
 
     if (vu->count == 0 || (vu->count % 16U) == 1U ||
-        (v->status_flags & 0x0AE4U) != 0 ||
-        (vd->flags2 & 4U) != 0) {
+        (v->status_flags & ENT_STATUS_INCAPACITATED) != 0 ||
+        (vd->flags2 & UDEF2_DISEASE) != 0) {
         v->cur_hp = 0;
         v->action_timer = 10;
         v->state = 2;
@@ -264,7 +264,7 @@ u8 combat_kill_entity(void *killer, void *victim)
     ent_reset_anim(v);
     ai_on_unit_casualty(g_units[(u16)v->unit_idx].region_idx);
 
-    if ((v->status_flags & 0x0AE4U) == 0) {
+    if ((v->status_flags & ENT_STATUS_INCAPACITATED) == 0) {
         combat_dec_unit_count(v);
         return 1;
     }
@@ -281,9 +281,9 @@ void combat_debug_petrify(void)
     }
     for (i = 0; i < (i16)g_entity_count; i++) {
         DisplayEntity *e = &g_entities[i];
-        if ((e->status_flags & 0x0800U) == 0) {
+        if ((e->status_flags & ENT_STATUS_STONED) == 0) {
             combat_dec_if_active(e);
-            e->status_flags |= 0x0800U;
+            e->status_flags |= ENT_STATUS_STONED;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&e->x));
             sim_on_entity_stoned();
             return;
@@ -298,7 +298,7 @@ void combat_blast_spore_aoe(i16 ent_idx)
     i16 i;
     i16 dmg;
 
-    if ((src->unit_def->flags2 & 4U) == 0) {
+    if ((src->unit_def->flags2 & UDEF2_DISEASE) == 0) {
         return;
     }
 
@@ -389,12 +389,12 @@ u8 combat_try_turn_undead(void *ent)
     i16 i;
     u8 roll;
 
-    if ((e->status_flags & 2U) == 0) {
+    if ((e->status_flags & ENT_STATUS_TURN_PENDING) == 0) {
         return 0;
     }
 
     e->action_state = 0;
-    e->status_flags &= (u16)~2U;
+    e->status_flags &= (u16)~ENT_STATUS_TURN_PENDING;
     if (e->target_idx == 0xFFU) {
         return 0;
     }
@@ -423,18 +423,18 @@ u8 combat_try_turn_undead(void *ent)
         cand = &g_entities[i];
         if (cand->unit_def->undead_hd != 0 &&
             cand->side != e->side &&
-            (cand->status_flags & 4U) == 0 &&
+            (cand->status_flags & ENT_STATUS_TURNED) == 0 &&
             cand->state == 0 &&
             (turned_cnt == 0 || (i16)cand->unit->level <= budget) &&
             cand->unit_def->undead_hd <= target_hd) {
 
-            members = ((cand->status_flags & 0x0AE4U) == 0) ? cand->unit->count : 1;
+            members = ((cand->status_flags & ENT_STATUS_INCAPACITATED) == 0) ? cand->unit->count : 1;
             while (members != 0 && budget != 0) {
                 if (!destroys) {
                     combat_dec_if_active(cand);
                     cand->dx = 0;
                     cand->dy = 0;
-                    cand->status_flags |= 4U;
+                    cand->status_flags |= ENT_STATUS_TURNED;
                     cand->state = 1;
                     cand->frame_num = 0;
                     cand->action_timer = 5;
@@ -853,7 +853,7 @@ u8 combat_apply_damage(void *atk, void *def, i16 dmg)
     UnitDef *ad = a->unit_def;
     UnitDef *dd = d->unit_def;
 
-    if ((d->status_flags & 0x0080U) != 0) {
+    if ((d->status_flags & ENT_STATUS_ASLEEP) != 0) {
         dmg = (i16)d->cur_hp;
     }
 
@@ -864,8 +864,8 @@ u8 combat_apply_damage(void *atk, void *def, i16 dmg)
         ent_reset_anim(d);
 
         /* Paralysis touch */
-        if (d->is_flying == 0 && (d->status_flags & 0x0200U) == 0 &&
-            (ad->flags1 & 0x0040U) != 0) {
+        if (d->is_flying == 0 && (d->status_flags & ENT_STATUS_PARALYZED) == 0 &&
+            (ad->flags1 & UDEF1_PARALYZE_TOUCH) != 0) {
             msg_show_modal(
                 res_sprintf(msg, "%s is paralyzed by %s.",
                                    unit_capitalize_temp(ent_format_unit_title(d, def_title)),
@@ -873,21 +873,21 @@ u8 combat_apply_damage(void *atk, void *def, i16 dmg)
                 g_combat_msg_fb);
             audio_play_sfx_pan(3, 0, (u16)audio_screen_x_to_pan(&d->x));
             combat_dec_if_active(d);
-            d->status_flags |= 0x0200U;
+            d->status_flags |= ENT_STATUS_PARALYZED;
             sim_refresh_bottom_bar();
             return killed;
         }
 
         /* Petrification gaze/touch */
-        if (d->is_flying == 0 && (d->status_flags & 0x0800U) == 0 &&
-            (ad->flags3 & 0x0100U) != 0 &&
+        if (d->is_flying == 0 && (d->status_flags & ENT_STATUS_STONED) == 0 &&
+            (ad->flags3 & UDEF3_PETRIFY_TOUCH) != 0 &&
             !spell_saving_throw(d, 2)) {
             msg_show_modal(
                 res_sprintf(msg, "%s is stoned by %s.",
                                    unit_capitalize_temp(ent_format_unit_title(d, def_title)),
                                    ent_format_unit_title(a, atk_title)),
                 g_combat_msg_fb);
-            d->status_flags |= 0x0800U;
+            d->status_flags |= ENT_STATUS_STONED;
             audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&d->x));
             combat_dec_if_active(d);
             sim_refresh_bottom_bar();
@@ -897,8 +897,8 @@ u8 combat_apply_damage(void *atk, void *def, i16 dmg)
         d->cur_hp = (u8)(d->cur_hp - (u8)dmg);
 
         /* Hit sound effect */
-        if ((ad->flags1 & 0x8000U) != 0 &&
-            (dd->flags1 & 0x8000U) != 0) {
+        if ((ad->flags1 & UDEF1_METAL_CLASH) != 0 &&
+            (dd->flags1 & UDEF1_METAL_CLASH) != 0) {
             audio_play_sfx_pan((u8)(0x14U + res_rand_range(2)), 0,
                                  (u16)audio_screen_x_to_pan(&d->x));
         } else if (ad->attack_snd == 0) {
@@ -914,8 +914,8 @@ u8 combat_apply_damage(void *atk, void *def, i16 dmg)
         }
 
         /* Charmed attacker breaks charm when landing a blow */
-        if ((a->status_flags & 0x0020U) != 0) {
-            a->status_flags &= (u16)~0x0020U;
+        if ((a->status_flags & ENT_STATUS_CHARMED) != 0) {
+            a->status_flags &= (u16)~ENT_STATUS_CHARMED;
             msg_show_modal(
                 res_sprintf(msg, "%s is no longer charmed.",
                                    unit_capitalize_temp(ent_format_unit_title(d, def_title))),
@@ -951,11 +951,11 @@ void combat_cast_cure_spell(void *caster, i16 target_idx)
     u8 tier;
     i16 healed;
 
-    if ((tgt->status_flags & 0x0820U) != 0) {
+    if ((tgt->status_flags & (ENT_STATUS_CHARMED | ENT_STATUS_STONED)) != 0) {
         return;
     }
 
-    c->status_flags &= (u16)~0x0008U;
+    c->status_flags &= (u16)~ENT_STATUS_HEALING;
     if (c->unit->level < 8) {
         tier = 0;
     } else if (c->unit->level < 10) {
@@ -1033,7 +1033,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
         t->dy = 0;
     }
 
-    if ((a->status_flags & 8U) != 0) {
+    if ((a->status_flags & ENT_STATUS_HEALING) != 0) {
         combat_cast_cure_spell(a, target_idx);
         return;
     }
@@ -1047,7 +1047,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
     td = t->unit_def;
 
     /* Breath weapon vs. normal weapon damage roll */
-    if (a->atk_mode == 4 && (ad->flags2 & 0x0200U) != 0) {
+    if (a->atk_mode == 4 && (ad->flags2 & UDEF2_FIRE_BREATH) != 0) {
         dmg = (i16)a->cur_hp;
         if (spell_save_vs_breath(t)) {
             dmg >>= 1;
@@ -1057,7 +1057,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
                     (i16)ad->dmg_bonus + (i16)ent_get_weapon_bonus(a));
     }
 
-    if (dmg != 0 && (ad->flags3 & 8U) != 0) {
+    if (dmg != 0 && (ad->flags3 & UDEF3_STR_DMG_BONUS) != 0) {
         dmg = (i16)(dmg + (i16)ent_get_stat_mod(a->unit->region_idx, 0));
         if (dmg < 1) {
             dmg = 1;
@@ -1065,7 +1065,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
     }
 
     /* Immunity checks: non-magical, < +2 magical, missile immunity */
-    if ((td->flags2 & 8U) != 0 && ent_get_weapon_bonus(a) <= 0) {
+    if ((td->flags2 & UDEF2_REQ_MAGIC_WPN) != 0 && ent_get_weapon_bonus(a) <= 0) {
         msg_show_modal(
             res_sprintf(msg, "%s takes no damage from non-magical weapons.",
                                unit_capitalize_temp(ent_format_unit_title(t, atk_title))),
@@ -1073,7 +1073,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
         audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
     }
-    if ((td->flags3 & 0x0040U) != 0 && ent_get_weapon_bonus(a) <= 1) {
+    if ((td->flags3 & UDEF3_REQ_PLUS2_WPN) != 0 && ent_get_weapon_bonus(a) <= 1) {
         msg_show_modal(
             res_sprintf(msg, "%s takes no damage from less than +2 weapons.",
                                unit_capitalize_temp(ent_format_unit_title(t, atk_title))),
@@ -1081,7 +1081,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
         audio_play_sfx_pan(0x16, 0, (u16)audio_screen_x_to_pan(&t->x));
         return;
     }
-    if ((td->flags2 & 0x0010U) != 0 && a->atk_mode == 2) {
+    if ((td->flags2 & UDEF2_MISSILE_IMMUNE) != 0 && a->atk_mode == 2) {
         msg_show_modal(
             res_sprintf(msg, "%s takes no damage from missile attacks.",
                                unit_capitalize_temp(ent_format_unit_title(t, atk_title))),
@@ -1093,7 +1093,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
     killed = combat_apply_damage(a, t, dmg);
 
     /* Poison */
-    if (!killed && a->atk_mode == 0 && (ad->flags2 & 2U) != 0) {
+    if (!killed && a->atk_mode == 0 && (ad->flags2 & UDEF2_POISON) != 0) {
         if (!spell_saving_throw(t, 0)) {
             msg_show_modal(
                 res_sprintf(msg, "%s poisons %s.",
@@ -1107,20 +1107,20 @@ void combat_resolve_attack(void *atk, i16 target_idx)
     }
 
     /* Blast spore disease */
-    if (!killed && (ad->flags2 & 4U) != 0) {
-        if (!spell_saving_throw(t, 0) && (t->unit->status_flags & 1U) == 0) {
+    if (!killed && (ad->flags2 & UDEF2_DISEASE) != 0) {
+        if (!spell_saving_throw(t, 0) && (t->unit->status_flags & UNIT_STATUS_DISEASED) == 0) {
             msg_show_modal(
                 res_sprintf(msg, "%s infects %s with blast spore disease.",
                                    unit_capitalize_temp(ent_format_unit_title(a, atk_title)),
                                    ent_format_unit_title(t, tgt_title)),
                 g_combat_msg_fb);
             audio_play_sfx_pan(5, 0, (u16)audio_screen_x_to_pan(&t->x));
-            t->unit->status_flags |= 1U;
+            t->unit->status_flags |= UNIT_STATUS_DISEASED;
         }
     }
 
     /* Single energy drain */
-    if (!killed && (ad->flags2 & 0x0400U) != 0 &&
+    if (!killed && (ad->flags2 & UDEF2_DRAIN_1_LVL) != 0 &&
         res_rand_range((i16)a->unit->count) == 0) {
         if (spell_drain_levels(a, t, 1)) {
             msg_show_modal(
@@ -1138,7 +1138,7 @@ void combat_resolve_attack(void *atk, i16 target_idx)
     }
 
     /* Double energy drain */
-    if (!killed && (ad->flags2 & 0x0800U) != 0 &&
+    if (!killed && (ad->flags2 & UDEF2_DRAIN_2_LVL) != 0 &&
         res_rand_range((i16)a->unit->count) == 0) {
         if (spell_drain_levels(a, t, 2)) {
             msg_show_modal(

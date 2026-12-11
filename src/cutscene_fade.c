@@ -53,6 +53,7 @@ void fade_out_palette(u8 *pal)
         plat_video_set_palette(tmp);
         plat_video_present();
         while (plat_ticks() == tick) {
+            plat_idle();
         }
         tick = plat_ticks();
     }
@@ -73,6 +74,7 @@ void fade_in_palette(u8 *pal)
         plat_video_set_palette(tmp);
         plat_video_present();
         while (plat_ticks() == tick) {
+            plat_idle();
         }
         tick = plat_ticks();
     }
@@ -134,6 +136,7 @@ void cutscene_flush_input(void)
         if (had_key) {
             (void)input_wait_debug_key();
         }
+        plat_idle();
     } while (mouse_read_buttons() != 0 || had_key != 0);
     g_wait_aborted = 0;
     g_mouse_mbtn_flag = 0;
@@ -265,11 +268,11 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
             cutscene_draw_parallax(scene, scroll_x, &view_rect);
             if (plat_kbhit()) {
                 key = input_wait_debug_key();
-                if (key == 0x011BU) {
+                if (key == KEY_ESC) {
                     aborted = 2;
                     break;
                 }
-                if (key == 0x1C0DU) {
+                if (key == KEY_ENTER) {
                     break;
                 }
             }
@@ -282,6 +285,7 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
             }
             do {
                 audio_poll();
+                plat_idle();
             } while (plat_ticks() == tick);
             tick = plat_ticks();
             scroll_x = (i16)(scroll_x + step);
@@ -317,14 +321,15 @@ u8 cutscene_show_promotion(i16 scene_arg, char *lord_name, char *title, u8 mode)
                 }
                 if (plat_kbhit()) {
                     key = input_wait_debug_key();
-                    if (key == 0x011BU) {
+                    if (key == KEY_ESC) {
                         aborted = 2;
                         break;
                     }
-                    if (key == 0x1C0DU) {
+                    if (key == KEY_ENTER) {
                         break;
                     }
                 }
+                plat_idle();
             }
         }
     }

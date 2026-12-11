@@ -92,7 +92,7 @@ void stronghold_spawn_undead_minion(
     u8 unit_type = 0x1A;
 
     lord_type = g_regions[reg_idx]->unit_type;
-    if ((g_unit_defs[lord_type].flags3 & 0x0800U) != 0) {
+    if ((g_unit_defs[lord_type].flags3 & UDEF3_BOSS_MINDARK) != 0) {
         switch (res_rand_range(5)) {
         case 0: unit_type = 0x13; break;
         case 1: unit_type = 0x19; break;
@@ -172,7 +172,7 @@ void stronghold_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
         break;
     case 0xFF: /* Monster lord */
         lord_type = reg->unit_type;
-        if ((g_unit_defs[lord_type].flags3 & 0x0800U) == 0) {
+        if ((g_unit_defs[lord_type].flags3 & UDEF3_BOSS_MINDARK) == 0) {
             if ((u8)mode != 0) {
                 unit_spawn(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
             } else {
@@ -182,7 +182,7 @@ void stronghold_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
         break;
     }
 
-    if ((g_unit_defs[reg->unit_type].flags2 & 0x8000U) != 0) {
+    if ((g_unit_defs[reg->unit_type].flags2 & UDEF2_SPAWN_UNDEAD) != 0) {
         stronghold_spawn_undead_minion(sx, sy, tx, ty, 1, reg_idx, (u8)mode);
     }
 }
@@ -363,7 +363,7 @@ u16 place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
                 do {
                     u8 cur_bldg = g_tile_defs[slot].bldg_id;
                     if (cur_bldg < 248U &&
-                        ((g_bldg_defs[cur_bldg].flags & 0xA0U) != 0 ||
+                        ((g_bldg_defs[cur_bldg].flags & (BLDG_FLAG_TREE | BLDG_FLAG_FARM)) != 0 ||
                          g_bldg_defs[cur_bldg].group_id == 0 ||
                          g_bldg_defs[cur_bldg].group_id == 7)) {
                         break;
@@ -398,7 +398,7 @@ u16 place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
         (u16)((g_map_flags[(i32)y * 148 + x] & 0x3FFFU) |
               ((u16)g_bldg_defs[bldg_id].wall_flags << 14));
 
-    if ((g_bldg_defs[bldg_id].flags & 0x40U) == 0) {
+    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_MINE) == 0) {
         td->mine_timer = 0;
     } else {
         terrain = render3d_tile_slope_class(x, y);

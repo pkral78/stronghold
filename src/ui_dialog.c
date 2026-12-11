@@ -17,7 +17,7 @@ static char *s_empty_slot = "<Empty>";
 static void flash_dialog_item(char **items, i16 row, i16 offset);
 
 /* Polls mouse and keyboard while animating ticks and FX.
- * Returns 0xFFFF on left click, 0xFFFE on right click, or BIOS key. */
+ * Returns KEY_MOUSE_LEFT on left click, KEY_MOUSE_RIGHT on right click, or BIOS key. */
 u16 dialog_poll_input(void)
 {
     u32 last_tick = 0xFFFFFFFFUL;
@@ -66,15 +66,16 @@ u16 dialog_poll_input(void)
             g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
             hud_clear_sparkle();
             msg_reset_timer();
-            return 0xFFFFU;
+            return KEY_MOUSE_LEFT;
         }
         if (g_wait_aborted) {
             cursor_hide(&g_screen_rect);
             g_mouse_pixel = g_screen_fb[(i32)g_mouse_view_y * 320 + (i32)g_mouse_view_x];
             hud_clear_sparkle();
             msg_reset_timer();
-            return 0xFFFEU;
+            return KEY_MOUSE_RIGHT;
         }
+        plat_idle();
     }
 }
 
@@ -255,8 +256,8 @@ u8 dialog_run_menu(char *title, char **items, i16 count, u8 init_sel)
     for (;;) {
         key = dialog_poll_input();
         switch (key) {
-        case 0x4800: /* Up Arrow */
-        case 0x4838: /* Numpad 8 */
+        case KEY_UP:
+        case KEY_NUM_UP:
             do {
                 g_active_party--;
                 if (g_active_party == 0xFF) {
@@ -266,8 +267,8 @@ u8 dialog_run_menu(char *title, char **items, i16 count, u8 init_sel)
             dialog_draw_sparkle();
             break;
 
-        case 0x5000: /* Down Arrow */
-        case 0x5032: /* Numpad 2 */
+        case KEY_DOWN:
+        case KEY_NUM_DOWN:
             do {
                 g_active_party++;
                 if ((i16)g_active_party > page_count) {
@@ -277,8 +278,8 @@ u8 dialog_run_menu(char *title, char **items, i16 count, u8 init_sel)
             dialog_draw_sparkle();
             break;
 
-        case 0x4900: /* Page Up */
-        case 0x4939: /* Numpad 9 */
+        case KEY_PGUP:
+        case KEY_NUM_PGUP:
             if (count > 8) {
                 if (page_off == 0) {
                     page_off = (i16)(((count - 1) / 7) * 7);
@@ -301,8 +302,8 @@ u8 dialog_run_menu(char *title, char **items, i16 count, u8 init_sel)
             }
             break;
 
-        case 0x5100: /* Page Down */
-        case 0x5133: /* Numpad 3 */
+        case KEY_PGDN:
+        case KEY_NUM_PGDN:
             if (count > 8) {
                 if (page_off + 7 < count) {
                     page_off = (i16)(page_off + 7);
@@ -325,14 +326,14 @@ u8 dialog_run_menu(char *title, char **items, i16 count, u8 init_sel)
             }
             break;
 
-        case 0xFFFFU: /* Left click */
+        case KEY_MOUSE_LEFT:
             hit = dialog_hit_test(page_items, page_count, 0);
             if (hit == 0xFF) {
                 break;
             }
             g_active_party = hit;
             /* fall through */
-        case 0x1C0D: /* Enter */
+        case KEY_ENTER:
             if (g_active_party > 0) {
                 flash_dialog_item(page_items, (i16)((i16)g_active_party - 1), 0);
             }
@@ -363,8 +364,8 @@ u8 dialog_run_menu(char *title, char **items, i16 count, u8 init_sel)
             }
             break;
 
-        case 0x011B: /* Escape */
-        case 0xFFFEU: /* Right click */
+        case KEY_ESC:
+        case KEY_MOUSE_RIGHT:
             g_in_menu = 0;
             return 0;
         }
@@ -427,9 +428,9 @@ char *dialog_prompt_text(char *title, i16 row, char *initial_buf)
             dialog_draw_input_line(bg, buf, &cursor_x, row);
         } else {
             switch (key) {
-            case 0x0E08: /* Backspace */
-            case 0x4B00: /* Left Arrow */
-            case 0x4B34: /* Numpad 4 */
+            case KEY_BACKSPACE:
+            case KEY_LEFT:
+            case KEY_NUM_LEFT:
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
@@ -437,7 +438,7 @@ char *dialog_prompt_text(char *title, i16 row, char *initial_buf)
                 }
                 break;
 
-            case 0xFFFFU: /* Left click */
+            case KEY_MOUSE_LEFT:
                 if (!g_mouse_drag &&
                     g_mouse_view_x >= 9 && g_mouse_view_x <= 0x18 &&
                     g_mouse_view_y >= 0xB5) {
@@ -456,7 +457,7 @@ char *dialog_prompt_text(char *title, i16 row, char *initial_buf)
                     break;
                 }
                 /* fall through */
-            case 0x1C0D: /* Enter */
+            case KEY_ENTER:
                 res_free(bg);
                 g_in_menu = 0;
                 if (len == 0) {
@@ -467,10 +468,10 @@ char *dialog_prompt_text(char *title, i16 row, char *initial_buf)
                 }
                 return strcpy((char *)res_realloc(initial_buf, (u32)len + 1UL), buf);
 
-            case 0x011B: /* Escape */
+            case KEY_ESC:
                 g_dialog_cancelled = 1;
                 /* fall through */
-            case 0xFFFEU: /* Right click */
+            case KEY_MOUSE_RIGHT:
                 g_input_cancelled = 1;
                 res_free(bg);
                 if (initial_buf != NULL) {
@@ -993,9 +994,9 @@ i16 dialog_prompt_num(char *title, i16 row)
             dialog_draw_input_line(bg, buf, &cursor_x, row);
         } else {
             switch (key) {
-            case 0x0E08: /* Backspace */
-            case 0x4B00: /* Left Arrow */
-            case 0x4B34: /* Numpad 4 */
+            case KEY_BACKSPACE:
+            case KEY_LEFT:
+            case KEY_NUM_LEFT:
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
@@ -1003,20 +1004,20 @@ i16 dialog_prompt_num(char *title, i16 row)
                 }
                 break;
 
-            case 0xFFFFU: /* Left click */
+            case KEY_MOUSE_LEFT:
                 if (g_mouse_drag) {
                     break;
                 }
                 /* fall through */
-            case 0x1C0D: /* Enter */
+            case KEY_ENTER:
                 res_free(bg);
                 if (len == 0) {
                     return -1;
                 }
                 return dialog_parse_digits(buf);
 
-            case 0x011B: /* Escape */
-            case 0xFFFEU: /* Right click */
+            case KEY_ESC:
+            case KEY_MOUSE_RIGHT:
                 g_input_cancelled = 1;
                 res_free(bg);
                 return -1;
