@@ -1,0 +1,200 @@
+#pragma once
+
+/*
+ * RAII STRONG.DAT archive, file-table I/O, flat allocator, temp string ring,
+ * bitmap fonts, animation tables, and named asset handles.
+ */
+
+#include <array>
+#include <cstdarg>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "types.hpp"
+#include "game_types.hpp"
+#include "platform.hpp"
+#include "rng.hpp"
+
+namespace stronghold {
+
+class AssetStore {
+public:
+    static constexpr size_t kFileTableCount = 544U;
+    static constexpr size_t kTempStrSlots   = 8U;
+    static constexpr size_t kMaxAnimTables  = 79U;
+
+    static constexpr std::array<u8, 44> kDefaultAnimCounts = {
+        5, 7, 7, 0, 2, 3, 5, 5, 1, 3, 4, 0, 1, 2, 4, 3,
+        0, 2, 2, 0, 0, 1, 2, 2, 0, 1, 2, 0, 1, 3, 4, 4,
+        3, 5, 7, 7, 0, 5, 9, 0, 4, 8, 255, 255
+    };
+
+    AssetStore(IVideo &video, IFileSystem &fs, IFatalHandler *fatal = nullptr);
+    AssetStore(IVideo &video, IFileSystem &fs, Rng &rng, IFatalHandler *fatal = nullptr);
+    ~AssetStore();
+
+    AssetStore(const AssetStore &) = delete;
+    AssetStore &operator=(const AssetStore &) = delete;
+    AssetStore(AssetStore &&) = delete;
+    AssetStore &operator=(AssetStore &&) = delete;
+
+    /* STRONG.DAT archive lifecycle */
+    void      init_files();
+    u32       load_dat_directory();
+    void      alloc_pack_directory(u32 count);
+    void      shutdown();
+    DatEntry *next_dat_entry();
+
+    /* Animation table & building anim frame initialization */
+    void alloc_anim_tables();
+    void init_bldg_anim_frames();
+
+    /* Flat allocator & resource loading */
+    void *alloc(u32 size);
+    void *alloc_cache(u32 size);
+    void *realloc(void *ptr, u32 new_size);
+    void  free(void *ptr);
+    void *load(DatEntry *entry);
+    void *load_copy(DatEntry *entry);
+    void *get_frame(void *entry_or_list, u16 idx);
+    void  evict_all();
+    u16   rand_range(i16 max_val);
+
+    /* File table I/O (0..543, slot 0 backed by in-RAM dat_image_) */
+    int  open_file(i16 file_id);
+    void close_file(i16 file_id);
+    u32  read_file(i16 file_id, void *buf, u32 count);
+    void seek_file(i16 file_id, u32 pos);
+    u32  tell_file(i16 file_id) const;
+    u32  get_file_size(i16 file_id);
+    void reset_file_sizes();
+
+    /* Temp formatted string ring & sprintf */
+    char        *fmt_temp(const char *fmt, ...);
+    char        *vfmt_temp(const char *fmt, va_list ap);
+    static char *sprintf(char *dst, const char *fmt, ...);
+    void         flush_temp_strings();
+
+    /* Accessors for RAII-owned STRONG.DAT archive state */
+    u8             *dat_image_data() { return dat_image_.empty() ? nullptr : dat_image_.data(); }
+    const u8       *dat_image_data() const { return dat_image_.empty() ? nullptr : dat_image_.data(); }
+    u32             dat_image_size() const { return static_cast<u32>(dat_image_.size()); }
+    DatEntry       *dat_entries_data() { return dat_entries_.empty() ? nullptr : dat_entries_.data(); }
+    const DatEntry *dat_entries_data() const { return dat_entries_.empty() ? nullptr : dat_entries_.data(); }
+    u32             dat_entry_count() const { return dat_entry_count_; }
+    u32             dat_write_pos() const { return dat_write_pos_; }
+    void            set_dat_write_pos(u32 pos) { dat_write_pos_ = pos; }
+    void            advance_dat_write_pos(u32 delta) { dat_write_pos_ += delta; }
+    DatEntry       *dat_cursor() const { return dat_cursor_; }
+    u16             dat_count() const { return dat_count_; }
+    int             dat_fd() const { return dat_fd_; }
+    void            set_dat_fd(int fd) { dat_fd_ = fd; }
+    int             dat_out_fd() const { return dat_out_fd_; }
+    void            set_dat_out_fd(int fd) { dat_out_fd_ = fd; }
+    bool            is_loaded() const { return !dat_image_.empty() || !dat_entries_.empty(); }
+
+    /* Open file table state (indexed 0..543) */
+    std::array<u8, kFileTableCount>  file_flags{};
+    std::array<u32, kFileTableCount> file_sizes{};
+    std::array<u32, kFileTableCount> file_pos{};
+    std::array<u32, kFileTableCount> file_aux{};
+    std::array<int, kFileTableCount> file_handles{};
+
+    u8        allow_oom_null  = 0U;
+    DatEntry *demo_save_entry = nullptr;
+
+    /* Unit & building animation tables + sprite pointer tables */
+    std::vector<AnimTable>              anim_tables;
+    AnimTable                          *fx_anim_table    = nullptr;
+    u16                                 anim_table_count = 0U;
+    std::array<u8, 44>                  anim_counts      = kDefaultAnimCounts;
+    std::array<UnitRuntime, 42>         unit_rt{};
+    u8                                  bldg_anim_flags[248][3]{};
+    void                               *bldg_sprites_a[248][3]{};
+    void                               *bldg_sprites_b[248][3]{};
+    std::array<std::vector<void *>, 3>  bldg_anim_frames;
+
+    /* Bitmap fonts */
+    void     *font           = nullptr;
+    void     *font_2         = nullptr;
+    void     *font_3         = nullptr;
+    void     *font_4         = nullptr;
+    DatEntry *font_entry_1   = nullptr;
+    DatEntry *font_entry_2   = nullptr;
+    DatEntry *font_entry_3   = nullptr;
+    u32       last_font_size = 0U;
+    void     *glyph_7f_sprite = nullptr;
+
+    /* Named STRONG.DAT handles: cursors, palettes, skies, HUD, workers, scenes, help, audio */
+    DatEntry *cursor_entries[4]{};
+    DatEntry *pal_hdr_entry = nullptr;
+    DatEntry *pal_entry     = nullptr;
+    DatEntry *season_pals[9]{};
+    DatEntry *sky_banners[18]{};
+    void     *backdrop_sprite    = nullptr;
+    void     *hud_frame_sprite   = nullptr;
+    void     *hud_overlay_sprite = nullptr;
+    void     *bottom_bar_sprite  = nullptr;
+    void     *msg_box_sprite     = nullptr;
+    void     *portrait_sprites[8]{};
+    DatEntry *hud_buttons[9]{};
+    DatEntry *panel_bgs[3]{};
+    DatEntry *mini_tri_bg    = nullptr;
+    DatEntry *tri_corner     = nullptr;
+    DatEntry *talkwin_bg     = nullptr;
+    DatEntry *talkwin_parts[3]{};
+    DatEntry *dialog_btns[7]{};
+    DatEntry *powerbar_bg    = nullptr;
+    DatEntry *msg_frame_icon = nullptr;
+    void     *sun_anim_frames[6]{};
+    void     *hourglass_frames[12]{};
+    DatEntry *combat_stars[4]{};
+    DatEntry *star_sparkle[4]{};
+    DatEntry *spell_bolts[4]{};
+    DatEntry *csite_crane[32]{};
+    DatEntry *csite_wide[24]{};
+    DatEntry *csite_small[23]{};
+    DatEntry *worker_dig[5]{};
+    DatEntry *worker_carry[8]{};
+    DatEntry *worker_climb[7]{};
+    DatEntry *worker_saw[7]{};
+    DatEntry *worker_hammer[17]{};
+    DatEntry *worker_walk[14]{};
+    DatEntry *scene_sprites[31]{};
+    DatEntry *title_screens[5]{};
+    DatEntry *ssi_logo = nullptr;
+    DatEntry *intro_assets[3]{};
+    DatEntry *help_entries[34]{};
+
+    /* Sound & legacy driver manifest entries */
+    DatEntry *drv_cmidpak   = nullptr;
+    DatEntry *drv_midpak_ad = nullptr;
+    DatEntry *midi_drv_entries[11]{};
+    DatEntry *dig_drv_entries[11]{};
+    void     *snd_entries[138]{};
+
+private:
+    [[noreturn]] void trigger_fatal(int err) const;
+    u32 non_heap_avail_bytes(const void *ptr) const;
+    void clear_named_handles();
+
+    IVideo        &video_;
+    IFileSystem   &fs_;
+    Rng           *rng_   = nullptr;
+    IFatalHandler *fatal_ = nullptr;
+
+    std::vector<u8>       dat_image_;
+    std::vector<DatEntry> dat_entries_;
+    u32                   dat_entry_count_ = 0U;
+    u32                   dat_write_pos_   = 0U;
+    u16                   dat_count_       = 0U;
+    DatEntry             *dat_cursor_      = nullptr;
+    int                   dat_fd_          = -1;
+    int                   dat_out_fd_      = -1;
+
+    std::array<std::string, kTempStrSlots> temp_strs_{};
+    u8                                     temp_str_idx_ = 0U;
+};
+
+} // namespace stronghold

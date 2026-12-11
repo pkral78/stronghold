@@ -425,6 +425,11 @@ def compare_capture_window(
 ) -> None:
     gv = (GOLDEN_DIR / f"{golden_stem}.vga").read_bytes()
     gp = (GOLDEN_DIR / f"{golden_stem}.pal").read_bytes()
+    if len(gv) != 64000 or len(gp) != 768:
+        raise AssertionError(
+            f"{label or golden_stem}: corrupt golden file(s) "
+            f"(vga={len(gv)} B expected 64000 B, pal={len(gp)} B expected 768 B)"
+        )
 
     best_idx = -1
     best_vga_diff = 64001

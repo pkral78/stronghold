@@ -1,0 +1,96 @@
+#pragma once
+
+/*
+ * Software mouse cursor compositing, save-under synchronization, hit testing & polling.
+ */
+
+#include <array>
+#include <cstddef>
+
+#include "types.hpp"
+#include "game_types.hpp"
+#include "platform.hpp"
+
+namespace stronghold {
+
+class AudioEngine;
+class BattleScene;
+class HudState;
+
+class MouseCursor {
+public:
+    static constexpr size_t kSpriteCount = 4U;
+    static constexpr size_t kSaveBytes   = CURSOR_SIZE * CURSOR_SIZE;
+
+    MouseCursor(IVideo &video, IInput &input, AudioEngine *audio = nullptr,
+                const BattleScene *battle = nullptr, const HudState *hud = nullptr,
+                IFatalHandler *fatal = nullptr);
+    ~MouseCursor();
+
+    MouseCursor(const MouseCursor &) = delete;
+    MouseCursor &operator=(const MouseCursor &) = delete;
+    MouseCursor(MouseCursor &&) = delete;
+    MouseCursor &operator=(MouseCursor &&) = delete;
+
+    void init();
+    void hide(RectBuf *rect);
+    void show(RectBuf *rect);
+    void flush();
+    u8   poll(i16 *out_x, i16 *out_y);
+    void clear_buttons();
+    u16  read_buttons();
+    void isr_update(i16 raw_x, i16 raw_y, u8 buttons);
+    void reset_drawn();
+    void update_save_under(u16 cx, u16 cy, RectBuf *rect);
+    void save_under(u8 *fb, i16 x, i16 y);
+    void draw_cursor(u8 *fb, const u8 *sprite, i16 x, i16 y);
+
+    u8   in_terrain_bounds(i16 px, i16 py) const;
+    i16  hit_entity(i16 px, i16 py) const;
+    u8   select_cursor() const;
+
+    /* Copy a 17x17 decoded cursor bitmap into owned storage and bind sprites[idx] */
+    void set_sprite_copy(size_t idx, const u8 *src289);
+
+    /* Public cursor state */
+    i16 active       = 1;
+    i16 x            = 0;
+    i16 y            = 0;
+    u16 view_x       = 0xFFFFU;
+    u16 view_y       = 0xFFFFU;
+    i16 drag         = 0;
+    u8  pixel        = 0U;
+    u8  clicked      = 0U;
+    u8  mbtn_flag    = 0U;
+    i16 click_x      = 0;
+    i16 click_y      = 0;
+    u8  wait_aborted = 0U;
+
+    i16 dirty   = 0;
+    u8  drawn   = 0U;
+    u8  busy    = 1U;
+    u8  enabled = 0U;
+    u16 shape   = 0U;
+
+    std::array<i16, kSpriteCount> w     = { 10, 16, 13, 12 };
+    std::array<i16, kSpriteCount> h     = { 15, 16,  7, 10 };
+    std::array<i16, kSpriteCount> hot_x = {  0,  1,  5,  6 };
+    std::array<i16, kSpriteCount> hot_y = {  0, 15,  3,  5 };
+    std::array<u8 *, kSpriteCount> sprites{};
+    std::array<u8, kSaveBytes>     save_buf{};
+
+private:
+    [[noreturn]] void trigger_fatal(int err) const;
+
+    IVideo            &video_;
+    IInput            &input_;
+    AudioEngine       *audio_             = nullptr;
+    const BattleScene *battle_            = nullptr;
+    const HudState    *hud_               = nullptr;
+    IFatalHandler     *fatal_             = nullptr;
+    bool               mouse_initialized_ = false;
+
+    std::array<std::array<u8, kSaveBytes>, kSpriteCount> owned_sprites_{};
+};
+
+} // namespace stronghold

@@ -19,6 +19,38 @@ JWASM_SRC_DIR="$TOOLCHAIN_DIR/jwasm-src"
 JWASM_BIN="$TOOLCHAIN_DIR/jwasm/jwasm"
 CWSDPMI_DIR="$DJGPP_PREFIX/share/cwsdpmi"
 
+AIL2_SHA256="bf26a2eeeb57580fc1c72e3f368dda86f98071a2b3be2c8c4c917d0b67acfc10"
+CWSDPMI_SHA256="deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c"
+TMP_AIL2=""
+
+cleanup() {
+    if [[ -n "$TMP_AIL2" ]]; then
+        rm -rf "$TMP_AIL2"
+    fi
+}
+trap cleanup EXIT
+
+verify_sha256() {
+    local file="$1"
+    local expected="$2"
+    local actual=""
+
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual="$(sha256sum "$file" | awk '{print $1}')"
+    elif command -v shasum >/dev/null 2>&1; then
+        actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+    else
+        echo "ERROR: Neither sha256sum nor shasum found to verify $file" >&2
+        return 1
+    fi
+    if [[ "$actual" != "$expected" ]]; then
+        echo "ERROR: SHA-256 mismatch for $file" >&2
+        echo "  expected: $expected" >&2
+        echo "  actual:   $actual" >&2
+        return 1
+    fi
+}
+
 MODE="full"
 for arg in "$@"; do
     case "$arg" in
@@ -93,9 +125,16 @@ if [[ "$MODE" != "build" ]]; then
 
     if [[ ! -f "$AIL2_ZIP" ]]; then
         echo "Downloading Miles AIL/32 freeware SDK (AIL2.ZIP) ..."
-        curl -fL "http://www.thegleam.com/ke5fx/misc/AIL2.ZIP" -o "$AIL2_ZIP"
+        curl -fL "https://www.thegleam.com/ke5fx/misc/AIL2.ZIP" -o "$AIL2_ZIP.tmp" \
+            || curl -fL "http://www.thegleam.com/ke5fx/misc/AIL2.ZIP" -o "$AIL2_ZIP.tmp"
+        if ! verify_sha256 "$AIL2_ZIP.tmp" "$AIL2_SHA256"; then
+            rm -f "$AIL2_ZIP.tmp"
+            exit 1
+        fi
+        mv -f "$AIL2_ZIP.tmp" "$AIL2_ZIP"
     else
         echo "AIL2.ZIP already downloaded at $AIL2_ZIP"
+        verify_sha256 "$AIL2_ZIP" "$AIL2_SHA256"
     fi
 fi
 
@@ -124,14 +163,19 @@ fi
 echo "Selected DJGPP GCC package: $GCC_PKG"
 
 # Pick modern bash (>= 4.0) for jwt27/build-gcc scripts (${var^^} parameter expansion)
-BASH_BIN="$(command -v bash)"
-if (( ${BASH_VERSINFO[0]:-0} < 4 )); then
-    for candidate in /opt/homebrew/bin/bash /usr/local/bin/bash; do
-        if [[ -x "$candidate" ]]; then
+BASH_BIN=""
+for candidate in "$(command -v bash || true)" /opt/homebrew/bin/bash /usr/local/bin/bash; do
+    if [[ -n "$candidate" && -x "$candidate" ]]; then
+        ver="$("$candidate" -c 'echo "${BASH_VERSINFO[0]:-0}"' 2>/dev/null || echo 0)"
+        if [[ "$ver" =~ ^[0-9]+$ ]] && (( ver >= 4 )); then
             BASH_BIN="$candidate"
             break
         fi
-    done
+    fi
+done
+if [[ -z "$BASH_BIN" ]]; then
+    echo "ERROR: Bash >= 4.0 is required for jwt27/build-gcc (macOS /bin/bash 3.2 is unsupported; install with: brew install bash)" >&2
+    exit 1
 fi
 
 BUILD_ARGS=(
@@ -158,14 +202,19 @@ CWSDPMI_ZIP="$BUILD_GCC_DIR/download/csdpmi7b.zip"
 if [[ "$MODE" != "build" ]] && [[ ! -f "$CWSDPMI_ZIP" ]]; then
     mkdir -p "$BUILD_GCC_DIR/download"
     echo "Downloading CWSDPMI r7 (csdpmi7b.zip) ..."
-    curl -fL \
-        "http://www.mirrorservice.org/sites/ftp.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" \
-        -o "$CWSDPMI_ZIP" \
-        || curl -fL "https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" -o "$CWSDPMI_ZIP"
+    curl -fL "https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" -o "$CWSDPMI_ZIP.tmp" \
+        || curl -fL "https://www.mirrorservice.org/sites/ftp.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" -o "$CWSDPMI_ZIP.tmp" \
+        || curl -fL "http://www.mirrorservice.org/sites/ftp.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" -o "$CWSDPMI_ZIP.tmp"
+    if ! verify_sha256 "$CWSDPMI_ZIP.tmp" "$CWSDPMI_SHA256"; then
+        rm -f "$CWSDPMI_ZIP.tmp"
+        exit 1
+    fi
+    mv -f "$CWSDPMI_ZIP.tmp" "$CWSDPMI_ZIP"
 fi
 
 if [[ "$MODE" != "download" ]]; then
     if [[ -f "$CWSDPMI_ZIP" ]]; then
+        verify_sha256 "$CWSDPMI_ZIP" "$CWSDPMI_SHA256"
         mkdir -p "$CWSDPMI_DIR"
         unzip -uoq "$CWSDPMI_ZIP" -d "$CWSDPMI_DIR"
         for exe in CWSDPMI.EXE CWSDSTUB.EXE CWSDPR0.EXE; do
@@ -190,6 +239,7 @@ if [[ "$MODE" != "download" ]]; then
 
     # 5. Extract Miles AIL/32 WR-variant driver DLLs + OPL/AD timbre banks
     if [[ -f "$AIL2_ZIP" ]]; then
+        verify_sha256 "$AIL2_ZIP" "$AIL2_SHA256"
         TMP_AIL2="$(mktemp -d)"
         unzip -uoq "$AIL2_ZIP" REL105.ZIP -d "$TMP_AIL2"
         unzip -uoq "$TMP_AIL2/REL105.ZIP" "RELEASE.105/WR/*.DLL" "RELEASE.105/SAMPLE.OPL" "RELEASE.105/SAMPLE.AD" -d "$TMP_AIL2"
@@ -197,6 +247,7 @@ if [[ "$MODE" != "download" ]]; then
         cp -f "$TMP_AIL2/RELEASE.105/WR/"*.DLL "$AIL32_DRIVERS_DIR/"
         cp -f "$TMP_AIL2/RELEASE.105/SAMPLE.OPL" "$TMP_AIL2/RELEASE.105/SAMPLE.AD" "$AIL32_DRIVERS_DIR/"
         rm -rf "$TMP_AIL2"
+        TMP_AIL2=""
     fi
 
     GCC_BIN="$DJGPP_PREFIX/bin/i586-pc-msdosdjgpp-gcc"

@@ -1,135 +1,136 @@
-# Stronghold (1993, SSI) — Dual-Target Portable Flat C11 Build System
+# Stronghold (1993, SSI) — Dual-Target Modern C++26 Build System
 #
 # Targets:
-#   make host     -> build/host/strong_test  (macOS/POSIX Clang, ASan + UBSan)
-#   make dos32    -> build/dos32/STRONG.EXE  (32-bit DOS DJGPP GCC + CWSDSTUB + AIL/32)
-#   make test     -> run C unit tests under Clang ASan + UBSan
+#   make host     -> build/host/strong_test  (macOS/POSIX Clang++ C++26, ASan + UBSan)
+#   make dos32    -> build/dos32/STRONG.EXE  (32-bit DOS DJGPP g++ C++26 + CWSDSTUB + AIL/32)
+#   make test     -> run C++26 unit tests under Clang++ ASan + UBSan
 #   make verify32 -> run headless DOSBox-X 32-bit pixel/save/audio verification
 #   make verify   -> run full host + dos32 build, unit tests, host E2E, and DOSBox-X suite
 #   make play32   -> launch build/dos32/STRONG.EXE interactively in DOSBox-X
 #   make clean    -> remove build/
 
-HOST_CC      := clang
-HOST_CFLAGS  := -std=c11 -Wall -Wextra -Werror -g -O1 \
-                -fsanitize=address,undefined -fno-omit-frame-pointer \
-                -Iinclude -Isrc/plat
-HOST_LDFLAGS := -fsanitize=address,undefined
+HOST_CXX      := clang++
+HOST_CXXFLAGS := -std=c++26 -Wall -Wextra -Werror -g -O1 \
+                 -fsanitize=address,undefined -fno-omit-frame-pointer \
+                 -Iinclude -Isrc/plat
+HOST_LDFLAGS  := -fsanitize=address,undefined
 
-DOS_CC       := toolchain/djgpp/bin/i586-pc-msdosdjgpp-gcc
-DOS_EXE2COFF := toolchain/djgpp/bin/i586-pc-msdosdjgpp-exe2coff
-DOS_STUB     := toolchain/djgpp/share/cwsdpmi/bin/CWSDSTUB.EXE
-JWASM        ?= toolchain/jwasm/jwasm
-AIL32_DIR    := toolchain/ail32
-DOS_CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -march=i586 \
-                -Iinclude -Isrc/plat
-DOS_LDFLAGS  ?=
+DOS_CXX       := toolchain/djgpp/bin/i586-pc-msdosdjgpp-g++
+DOS_CC        := toolchain/djgpp/bin/i586-pc-msdosdjgpp-gcc
+DOS_EXE2COFF  := toolchain/djgpp/bin/i586-pc-msdosdjgpp-exe2coff
+DOS_STUB      := toolchain/djgpp/share/cwsdpmi/bin/CWSDSTUB.EXE
+JWASM         ?= toolchain/jwasm/jwasm
+AIL32_DIR     := toolchain/ail32
+DOS_CXXFLAGS  := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586 \
+                 -Iinclude -Isrc/plat
+DOS_LDFLAGS   ?= -s
 
 # Set DOS32_NULL_AUDIO=1 for silent fallback build (no AIL/32 or JWasm required)
 DOS32_NULL_AUDIO ?= 0
 ifeq ($(DOS32_NULL_AUDIO),1)
-DOS32_AUDIO_SRC ?= src/plat/host/plat_audio_null.c
+DOS32_AUDIO_SRC ?= src/plat/host/plat_audio_null.cpp
 DOS_AIL32_OBJS  :=
+DOS_CXXFLAGS    += -DSTRONGHOLD_DOS32_NULL_AUDIO
 else
-DOS32_AUDIO_SRC ?= src/plat/dos/plat_audio_ail32.c
+DOS32_AUDIO_SRC ?= src/plat/dos/plat_audio_ail32.cpp
 DOS_AIL32_OBJS  := build/dos32/obj/ail32/ail32.o build/dos32/obj/ail32/dllload.o
 endif
 
-HEADERS := $(wildcard include/*.h src/plat/*.h src/plat/host/*.h src/plat/dos/*.h)
+HEADERS := $(wildcard include/*.hpp src/plat/*.hpp src/plat/host/*.hpp src/plat/dos/*.hpp)
 
 COMMON_SRCS := \
-	src/main.c \
-	src/globals.c \
-	src/data_defs.c \
-	src/data_files.c \
-	src/data_rules.c \
-	src/rng.c \
-	src/gfx_prim.c \
-	src/gfx_rle.c \
-	src/gfx_fli.c \
-	src/gfx_geom.c \
-	src/mouse_cursor.c \
-	src/font_msg.c \
-	src/lbm_loader.c \
-	src/sprite_blit.c \
-	src/render_3d.c \
-	src/render_2d.c \
-	src/cutscene_fade.c \
-	src/video_fli.c \
-	src/audio.c \
-	src/resource.c \
-	src/save_load.c \
-	src/config.c \
-	src/asset_packer.c \
-	src/manifest_core.c \
-	src/manifest_bldg.c \
-	src/manifest_ui.c \
-	src/world_gen.c \
-	src/sim_orders.c \
-	src/unit_mgr.c \
-	src/entity_anim.c \
-	src/stronghold_place.c \
-	src/economy.c \
-	src/construction.c \
-	src/battle_offscreen.c \
-	src/ai_strategy.c \
-	src/pathfind.c \
-	src/spells.c \
-	src/enemy_spawn.c \
-	src/visibility_cmd.c \
-	src/seasons_victory.c \
-	src/combat_hud.c \
-	src/battle_ai.c \
-	src/hud_input.c \
-	src/ui_dialog.c \
-	src/ui_kingdom.c \
-	src/ui_menu.c \
-	src/ui_unit_card.c \
-	src/build_select.c \
-	src/build_menu.c \
-	src/highscores.c \
-	src/advisor_help.c \
-	src/title_demo.c \
-	src/ui_inspector.c
+	src/main.cpp \
+	src/data_defs.cpp \
+	src/data_files.cpp \
+	src/data_rules.cpp \
+	src/rng.cpp \
+	src/gfx_prim.cpp \
+	src/gfx_rle.cpp \
+	src/gfx_fli.cpp \
+	src/gfx_geom.cpp \
+	src/mouse_cursor.cpp \
+	src/font_msg.cpp \
+	src/lbm_loader.cpp \
+	src/sprite_blit.cpp \
+	src/render_3d.cpp \
+	src/render_2d.cpp \
+	src/cutscene_fade.cpp \
+	src/video_fli.cpp \
+	src/audio.cpp \
+	src/resource.cpp \
+	src/save_load.cpp \
+	src/config.cpp \
+	src/asset_packer.cpp \
+	src/manifest_core.cpp \
+	src/manifest_bldg.cpp \
+	src/manifest_ui.cpp \
+	src/world_gen.cpp \
+	src/sim_orders.cpp \
+	src/unit_mgr.cpp \
+	src/entity_anim.cpp \
+	src/stronghold_place.cpp \
+	src/economy.cpp \
+	src/construction.cpp \
+	src/battle_offscreen.cpp \
+	src/ai_strategy.cpp \
+	src/pathfind.cpp \
+	src/spells.cpp \
+	src/enemy_spawn.cpp \
+	src/visibility_cmd.cpp \
+	src/seasons_victory.cpp \
+	src/combat_hud.cpp \
+	src/battle_ai.cpp \
+	src/hud_input.cpp \
+	src/ui_dialog.cpp \
+	src/ui_kingdom.cpp \
+	src/ui_menu.cpp \
+	src/ui_unit_card.cpp \
+	src/build_select.cpp \
+	src/build_menu.cpp \
+	src/highscores.cpp \
+	src/advisor_help.cpp \
+	src/title_demo.cpp \
+	src/ui_inspector.cpp
 
 HOST_SRCS := $(COMMON_SRCS) \
-	src/plat/host/plat_video_host.c \
-	src/plat/host/plat_input_host.c \
-	src/plat/host/plat_fs_host.c \
-	src/plat/host/plat_audio_null.c \
-	src/plat/host/host_driver.c
+	src/plat/host/plat_video_host.cpp \
+	src/plat/host/plat_input_host.cpp \
+	src/plat/host/plat_fs_host.cpp \
+	src/plat/host/plat_audio_null.cpp \
+	src/plat/host/host_driver.cpp
 
 DOS_SRCS := $(COMMON_SRCS) \
-	src/plat/dos/plat_video_dos.c \
-	src/plat/dos/plat_input_dos.c \
-	src/plat/dos/plat_fs_dos.c \
+	src/plat/dos/plat_video_dos.cpp \
+	src/plat/dos/plat_input_dos.cpp \
+	src/plat/dos/plat_fs_dos.cpp \
 	$(DOS32_AUDIO_SRC)
 
-HOST_OBJS := $(patsubst %.c,build/host/obj/%.o,$(HOST_SRCS))
-DOS_OBJS  := $(patsubst %.c,build/dos32/obj/%.o,$(DOS_SRCS)) $(DOS_AIL32_OBJS)
+HOST_OBJS := $(patsubst %.cpp,build/host/obj/%.o,$(HOST_SRCS))
+DOS_OBJS  := $(patsubst %.cpp,build/dos32/obj/%.o,$(DOS_SRCS)) $(DOS_AIL32_OBJS)
 
 .PHONY: all host dos32 test verify32 verify play32 clean
 
 all: host dos32
 
-# --- Host target (Clang ASan + UBSan + scripted driver) ---
+# --- Host target (Clang++ C++26 ASan + UBSan + scripted driver) ---
 
 host: build/host/strong_test
 
-build/host/obj/%.o: %.c $(HEADERS)
+build/host/obj/%.o: %.cpp $(HEADERS)
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CFLAGS) -DSTRONGHOLD_HOST_DRIVER -c $< -o $@
+	$(HOST_CXX) $(HOST_CXXFLAGS) -DSTRONGHOLD_HOST_DRIVER -c $< -o $@
 
 build/host/strong_test: $(HOST_OBJS)
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_LDFLAGS) -o $@ $(HOST_OBJS)
+	$(HOST_CXX) $(HOST_LDFLAGS) -o $@ $(HOST_OBJS)
 
-# --- 32-bit DOS target (DJGPP GCC + embedded CWSDSTUB) ---
+# --- 32-bit DOS target (DJGPP g++ C++26 + embedded CWSDSTUB) ---
 
 dos32: build/dos32/STRONG.EXE
 
-build/dos32/obj/src/plat/dos/plat_audio_ail32.o: src/plat/dos/plat_audio_ail32.c $(HEADERS) $(AIL32_DIR)/ail32.h $(AIL32_DIR)/dll.h
+build/dos32/obj/src/plat/dos/plat_audio_ail32.o: src/plat/dos/plat_audio_ail32.cpp $(HEADERS) $(AIL32_DIR)/ail32.h $(AIL32_DIR)/dll.h
 	@mkdir -p $(dir $@)
-	$(DOS_CC) $(DOS_CFLAGS) -DDPMI -I$(AIL32_DIR) -c $< -o $@
+	$(DOS_CXX) $(DOS_CXXFLAGS) -DDPMI -I$(AIL32_DIR) -c $< -o $@
 
 build/dos32/obj/ail32/dllload.o: $(AIL32_DIR)/dllload.c $(AIL32_DIR)/dll.h
 	@mkdir -p $(dir $@)
@@ -139,18 +140,18 @@ build/dos32/obj/ail32/ail32.o: $(AIL32_DIR)/ail32.asm $(AIL32_DIR)/ail32.inc $(A
 	@mkdir -p $(dir $@)
 	$(JWASM) -q -djgpp -DDPMI -DDJGPP -I$(AIL32_DIR) -Fo$@ $<
 
-build/dos32/obj/%.o: %.c $(HEADERS)
+build/dos32/obj/%.o: %.cpp $(HEADERS)
 	@mkdir -p $(dir $@)
-	$(DOS_CC) $(DOS_CFLAGS) -c $< -o $@
+	$(DOS_CXX) $(DOS_CXXFLAGS) -c $< -o $@
 
 build/dos32/STRONG.EXE: $(DOS_OBJS) $(DOS_STUB)
 	@mkdir -p $(dir $@)
-	$(DOS_CC) $(DOS_CFLAGS) -o build/dos32/strong_raw.exe $(DOS_OBJS) $(DOS_LDFLAGS)
+	$(DOS_CXX) $(DOS_CXXFLAGS) -o build/dos32/strong_raw.exe $(DOS_OBJS) $(DOS_LDFLAGS)
 	$(DOS_EXE2COFF) build/dos32/strong_raw.exe
 	cat $(DOS_STUB) build/dos32/strong_raw > $@.tmp && mv -f $@.tmp $@
 	rm -f build/dos32/strong_raw.exe build/dos32/strong_raw
 
-# --- Host C unit tests ---
+# --- Host C++26 unit tests ---
 
 test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync
 	build/tests/test_plat
@@ -168,42 +169,42 @@ verify: host dos32 test
 play32: dos32
 	tools/run_dosbox32.sh
 
-build/tests/test_plat: tests/test_plat.c src/plat/host/plat_video_host.c src/plat/host/plat_input_host.c src/plat/host/plat_fs_host.c src/plat/host/plat_audio_null.c $(HEADERS)
-	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CFLAGS) -o $@ \
-		tests/test_plat.c \
-		src/plat/host/plat_video_host.c \
-		src/plat/host/plat_input_host.c \
-		src/plat/host/plat_fs_host.c \
-		src/plat/host/plat_audio_null.c
+HOST_PLAT_SRCS := \
+	src/plat/host/plat_video_host.cpp \
+	src/plat/host/plat_input_host.cpp \
+	src/plat/host/plat_fs_host.cpp \
+	src/plat/host/plat_audio_null.cpp
 
-build/tests/test_gfx_rng: tests/test_gfx_rng.c src/rng.c src/gfx_prim.c src/gfx_rle.c src/gfx_fli.c src/plat/host/plat_video_host.c $(HEADERS)
+build/tests/test_plat: tests/test_plat.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CFLAGS) -o $@ \
-		tests/test_gfx_rng.c \
-		src/rng.c src/gfx_prim.c src/gfx_rle.c src/gfx_fli.c \
-		src/plat/host/plat_video_host.c
+	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
+		tests/test_plat.cpp \
+		$(HOST_PLAT_SRCS)
 
-build/tests/test_dat_load: tests/test_dat_load.c src/resource.c src/globals.c src/data_defs.c src/data_files.c src/data_rules.c src/rng.c src/gfx_prim.c src/plat/host/plat_video_host.c src/plat/host/plat_fs_host.c $(HEADERS)
+build/tests/test_gfx_rng: tests/test_gfx_rng.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CFLAGS) -o $@ \
-		tests/test_dat_load.c \
-		src/resource.c src/globals.c \
-		src/data_defs.c src/data_files.c src/data_rules.c \
-		src/rng.c src/gfx_prim.c \
-		src/plat/host/plat_video_host.c \
-		src/plat/host/plat_fs_host.c
+	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
+		tests/test_gfx_rng.cpp \
+		src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp \
+		$(HOST_PLAT_SRCS)
 
-build/tests/test_cursor_sync: tests/test_cursor_sync.c src/mouse_cursor.c src/render_3d.c src/globals.c src/data_defs.c src/data_files.c src/data_rules.c src/rng.c src/gfx_prim.c src/gfx_rle.c src/plat/host/plat_video_host.c src/plat/host/plat_input_host.c $(HEADERS)
+build/tests/test_dat_load: tests/test_dat_load.cpp src/resource.cpp src/audio.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
-	$(HOST_CC) $(HOST_CFLAGS) -o $@ \
-		tests/test_cursor_sync.c \
-		src/mouse_cursor.c src/render_3d.c \
-		src/globals.c \
-		src/data_defs.c src/data_files.c src/data_rules.c \
-		src/rng.c src/gfx_prim.c src/gfx_rle.c \
-		src/plat/host/plat_video_host.c \
-		src/plat/host/plat_input_host.c
+	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
+		tests/test_dat_load.cpp \
+		src/resource.cpp src/audio.cpp \
+		src/data_defs.cpp src/data_files.cpp src/data_rules.cpp \
+		src/rng.cpp src/gfx_prim.cpp \
+		$(HOST_PLAT_SRCS)
+
+build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp src/audio.cpp src/resource.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp $(HOST_PLAT_SRCS) $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
+		tests/test_cursor_sync.cpp \
+		src/mouse_cursor.cpp src/audio.cpp src/resource.cpp \
+		src/data_defs.cpp src/data_files.cpp src/data_rules.cpp \
+		src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp \
+		$(HOST_PLAT_SRCS)
 
 clean:
 	rm -rf build
