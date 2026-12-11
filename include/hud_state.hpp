@@ -9,8 +9,10 @@
 
 #include "types.hpp"
 #include "game_types.hpp"
+#include "asset_types.hpp"
 #include "platform.hpp"
 #include "asset_store.hpp"
+#include "rng.hpp"
 
 namespace stronghold {
 
@@ -118,10 +120,6 @@ public:
             assets_->free(sparkle_save_buf);
             sparkle_save_buf = nullptr;
         }
-        if (capitalize_buf != nullptr) {
-            assets_->free(capitalize_buf);
-            capitalize_buf = nullptr;
-        }
     }
 
     /* 1. Active framebuffers and clipping rectangles */
@@ -136,7 +134,8 @@ public:
     void   *view_save_bot   = nullptr;
     void   *fli_buf         = nullptr;
 
-    /* Palette cycling & dithering */
+    /* Palette cycling, dithering & isolated visual PRNG (moves to GameRenderer in Task 4) */
+    Rng                  visual_rng{};
     u8                  *remap_lut        = nullptr;
     std::array<u8, 8>    pal_hdr{};
     u32                  pal_cycle_tick   = 0U;
@@ -223,12 +222,7 @@ public:
     u16   text_y               = 0U;
     u8    font_mode            = 0U;
     u8    msg_active           = 0U;
-    u8    msg_delay            = 3U;
-    u8    victory_msg_delay    = 15U;
     u32   msg_start_tick       = 0U;
-    u8    suppress_msgs        = 0U;
-    u8    suppress_nav_msg     = 0U;
-    u8    hud_dirty            = 0U;
     u8    bottom_bar_mode      = 0U;
     u8    in_menu              = 0U;
     u8    dialog_cancelled     = 0U;
@@ -242,23 +236,17 @@ public:
     i8    bldg_filter_reg      = -1;
     i8    unit_filter_mode     = -1;
     i8    unit_filter_reg      = -1;
-    void *capitalize_buf       = nullptr;
 
     /* Copy-protection check state */
     u8 cp_passed = 0U;
 
-    /* Paths, CLI arguments & debug flags */
+    /* CLI arguments & UI debug flags */
     const char *argv0 = "";
     const char *argv1 = "";
     char orig_cwd[80]{};
-    char sav_dir[68]{};
-    char sav_path[68]{};
-    char tmp_path_buf[116]{};
-    u8   debug_flag        = 0U;
     u8   debug_level_up    = 0U;
     u8   debug_kill_enemy  = 0U;
     u8   debug_kill_player = 0U;
-    i16  sub_err           = 0;
 
 private:
     AssetStore *assets_ = nullptr;

@@ -198,13 +198,16 @@ static void test_hit_entity_and_cursor_select(HostVideo &video, HostInput &input
     BattleScene battle;
     HudState hud;
     AnimSpec spec{};
+    spec.slot       = 0U;
+    spec.num_frames = 1U;
     spec.half_width = 10;
     spec.anchor_y   = 20;
-    AnimTable tbl{};
-    tbl.specs[0] = &spec;
+    UnitDef udef{};
+    udef.anim_count = 1U;
+    udef.anims      = &spec;
 
     battle.entity_count = 1U;
-    battle.entities[0].anim_tbl  = &tbl;
+    battle.entities[0].unit_def  = &udef;
     battle.entities[0].frame_idx = 0U;
     battle.entities[0].screen_x  = 112; /* view-relative x = 100, range [90..110] */
     battle.entities[0].screen_y  = 87;  /* view-relative y = 80, range [60..80] */

@@ -45,16 +45,16 @@ int GameApp::run(int argc, char **argv)
         cursor.enabled = 1;
         raw_key = input_poll_event(*this);
         hud.vga_fb = screen_fb();
-        hud.sub_err = 0x21;
-        if (hud.debug_flag) {
-            std::printf("%d \r", static_cast<int>(hud.sub_err));
+        config.sub_err = 0x21;
+        if (config.debug_flag) {
+            std::printf("%d \r", static_cast<int>(config.sub_err));
         }
         if (raw_key == -1) {
             input_handle_click(*this);
         }
-        hud.sub_err = 0x16;
-        if (hud.debug_flag) {
-            std::printf("%d \r", static_cast<int>(hud.sub_err));
+        config.sub_err = 0x16;
+        if (config.debug_flag) {
+            std::printf("%d \r", static_cast<int>(config.sub_err));
         }
 
         if (raw_key != -1) {
@@ -280,12 +280,12 @@ int GameApp::run(int argc, char **argv)
             }
         }
 
-        if (hud.hud_dirty) {
+        if (config.hud_dirty) {
             view_refresh_hud(*this);
         }
-        hud.sub_err = 0x17;
-        if (hud.debug_flag) {
-            std::printf("%d \r", static_cast<int>(hud.sub_err));
+        config.sub_err = 0x17;
+        if (config.debug_flag) {
+            std::printf("%d \r", static_cast<int>(config.sub_err));
         }
     }
 }
@@ -301,9 +301,9 @@ int GameApp::run(int argc, char **argv)
         std::printf("%s\n", HudState::kErrMsgs[static_cast<size_t>(err - 0x80)]);
     } else if (err != 0) {
         std::printf("Error %d %d.  (Give Cathryn BOTH numbers.)\n",
-                    static_cast<int>(hud.sub_err), err);
+                    static_cast<int>(config.sub_err), err);
     }
-    app_cleanup(hud.sav_path);
+    app_cleanup(config.sav_path.data());
     throw GameExit{ err };
 }
 

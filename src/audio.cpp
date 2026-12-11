@@ -25,11 +25,10 @@ static_assert(AudioEngine::kSoundCount - count_voc_entries() == 43U, "Expected 4
 } // namespace
 
 AudioEngine::AudioEngine(IAudio &hw, AssetStore &assets, IInput *input,
-                         Rng *rng, IFatalHandler *fatal)
+                         IFatalHandler *fatal)
     : hw_(hw)
     , assets_(assets)
     , input_(input)
-    , rng_(rng)
     , fatal_(fatal)
 {
 }
@@ -58,10 +57,7 @@ u32 AudioEngine::elapsed_ticks(u32 start_tick) const
 
 u16 AudioEngine::rand_range(u16 max_val)
 {
-    if (rng_ != nullptr) {
-        return rng_->range(max_val);
-    }
-    return 0U;
+    return audio_rng_.range(max_val);
 }
 
 void AudioEngine::init(const AudioConfig &cfg)

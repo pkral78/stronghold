@@ -13,6 +13,42 @@
 
 namespace stronghold {
 
+/* Pre-mutation per-entity draw record captured during BattleSim::step() */
+struct BattleEntityDrawCmd {
+    u8  unit_type       = 0U;
+    u8  anim_variant    = 0U;
+    u8  frame_idx       = 0U;
+    u16 frame_num       = 0U;
+    i16 screen_x        = 0;
+    i16 screen_y        = 0;
+    u8  facing          = 0U;
+    u8  state           = 0U;
+    u8  flee_state      = 0U;
+    u8  action_timer    = 0U;
+    u16 status_flags    = 0U;
+    u8  fx_id           = 0U;
+    u8  fx_frame        = 0U;
+    u8  fx_flip         = 0U;
+    u8  spell_id        = 0U;
+    u8  proj_frame      = 0xFFU;
+    i16 proj_x          = 0;
+    u8  proj_y          = 0U;
+    u8  proj_facing     = 0U;
+    u8  beam_flip       = 0U;
+    u8  target_idx      = 0xFFU;
+    i16 target_screen_x = 0;
+    i16 target_screen_y = 0;
+};
+
+/* Read-only battle frame snapshot consumed by EntityRenderer::draw() */
+struct BattleFrameSnapshot {
+    std::array<BattleEntityDrawCmd, 24> cmds{};
+    u8   count          = 0U;
+    bool sparkle_active = false;
+    i16  sparkle_x      = 0;
+    i16  sparkle_y      = 0;
+};
+
 class BattleScene {
 public:
     static constexpr size_t kMaxEntities = 24U;

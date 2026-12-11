@@ -79,7 +79,7 @@ static void lbm_decode(GameApp &app,
     row_buf    = (u8 *)app.assets.alloc((u32)(line_bytes + 0x80U));
     planar_buf = (u8 *)app.assets.alloc((u32)(line_bytes + 0x80U));
 
-    if (app.hud.debug_flag != 0) {
+    if (app.config.debug_flag != 0) {
         printf("N %d W %u s %u \r", (int)is_ilbm, (unsigned)row_bytes, (unsigned)line_bytes);
         (void)app.plat.input.getkey();
     }

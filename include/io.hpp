@@ -6,6 +6,7 @@
 
 #include "types.hpp"
 #include "game_types.hpp"
+#include "asset_types.hpp"
 
 namespace stronghold {
 

@@ -89,7 +89,7 @@ void combat_dec_unit_count(GameApp &app, void *ent)
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *u = e->unit;
 
-    if (app.hud.debug_flag) {
+    if (app.config.debug_flag) {
         printf("kill 4\r");
     }
     if (u->count != 0) {
@@ -212,7 +212,7 @@ void combat_debug_draw_grids(GameApp &app)
 {
     i16 r, c;
 
-    if (!app.hud.debug_flag) {
+    if (!app.config.debug_flag) {
         return;
     }
     for (r = 0; r < 10; r++) {
@@ -543,59 +543,60 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
     }
 
     menu_draw_view_btn(app);
+    app.engine.sync_camera_rng();
     sprite_init_noise(app);
 
-    app.hud.sub_err = 9;
-    if (app.hud.debug_flag) printf("%d \r", 9);
+    app.config.sub_err = 9;
+    if (app.config.debug_flag) printf("%d \r", 9);
     msg_reset_timer(app);
 
-    app.hud.sub_err = 10;
-    if (app.hud.debug_flag) printf("%d \r", 10);
+    app.config.sub_err = 10;
+    if (app.config.debug_flag) printf("%d \r", 10);
     unit_clear_entities(app);
 
-    app.hud.sub_err = 11;
-    if (app.hud.debug_flag) printf("%d \r", 11);
+    app.config.sub_err = 11;
+    if (app.config.debug_flag) printf("%d \r", 11);
     render3d_redraw_scene_raw(app);
 
-    app.hud.sub_err = 12;
-    if (app.hud.debug_flag) printf("%d \r", 12);
+    app.config.sub_err = 12;
+    if (app.config.debug_flag) printf("%d \r", 12);
     orders_load_cur_tile(app);
 
-    app.hud.sub_err = 13;
-    if (app.hud.debug_flag) printf("%d \r", 13);
+    app.config.sub_err = 13;
+    if (app.config.debug_flag) printf("%d \r", 13);
     app.hud.vga_fb = app.screen_fb();
 
-    if (!app.hud.suppress_msgs) {
+    if (!app.config.suppress_msgs) {
         for (i = 0; i < 5; i++) {
             hud_update_party_slot(app, i);
             hud_draw_party_btn(app, i, app.screen_fb());
         }
-        app.hud.sub_err = 14;
-        if (app.hud.debug_flag) printf("%d \r", 14);
+        app.config.sub_err = 14;
+        if (app.config.debug_flag) printf("%d \r", 14);
     }
 
-    app.hud.sub_err = 15;
-    if (app.hud.debug_flag) printf("%d \r", 15);
+    app.config.sub_err = 15;
+    if (app.config.debug_flag) printf("%d \r", 15);
     stronghold_update_nav_nodes(app);
 
-    app.hud.sub_err = 16;
-    if (app.hud.debug_flag) printf("%d \r", 16);
+    app.config.sub_err = 16;
+    if (app.config.debug_flag) printf("%d \r", 16);
     view_init_nav_graph(app);
 
-    app.hud.sub_err = 17;
-    if (app.hud.debug_flag) printf("%d \r", 17);
+    app.config.sub_err = 17;
+    if (app.config.debug_flag) printf("%d \r", 17);
     if (!app.hud.overview_unlocked) {
         view_disable_nav_node(app, 8);
     }
 
-    app.hud.sub_err = 18;
-    if (app.hud.debug_flag) printf("%d \r", 18);
-    app.hud.sub_err = 19;
-    if (app.hud.debug_flag) printf("%d \r", 19);
+    app.config.sub_err = 18;
+    if (app.config.debug_flag) printf("%d \r", 18);
+    app.config.sub_err = 19;
+    if (app.config.debug_flag) printf("%d \r", 19);
     hud_redraw_panel(app);
 
-    app.hud.sub_err = 20;
-    if (app.hud.debug_flag) printf("%d \r", 20);
+    app.config.sub_err = 20;
+    if (app.config.debug_flag) printf("%d \r", 20);
     if (app.world.paused && !app.hud.map_overlay_mode) {
         menu_update_pause_btn(app);
     }
@@ -607,6 +608,7 @@ void view_refresh_panels(GameApp &app)
 {
     i16 i;
 
+    app.engine.sync_camera_rng();
     sprite_init_noise(app);
     msg_reset_timer(app);
     unit_clear_entities(app);
@@ -713,12 +715,12 @@ void view_scroll_map(GameApp &app, i16 dir, i16 fast)
     app.hud.msg_active = 0;
     app.battle.view_ents_synced = 0;
 
-    app.hud.sub_err = 0x33;
-    if (app.hud.debug_flag) printf("%d \r", 0x33);
+    app.config.sub_err = 0x33;
+    if (app.config.debug_flag) printf("%d \r", 0x33);
     view_rebuild_screen(app, 1);
 
-    app.hud.sub_err = 0x35;
-    if (app.hud.debug_flag) printf("%d \r", 0x35);
+    app.config.sub_err = 0x35;
+    if (app.config.debug_flag) printf("%d \r", 0x35);
 }
 
 /* Toggle between 3D isometric terrain view and 2D strategic map view. */
@@ -762,7 +764,7 @@ void view_redraw_all(GameApp &app)
         }
     }
 
-    if (!app.hud.suppress_msgs) {
+    if (!app.config.suppress_msgs) {
         hud_redraw_panel(app);
     }
     hud_redraw_view(app);
@@ -899,15 +901,15 @@ u8 combat_apply_damage(GameApp &app, void *atk, void *def, i16 dmg)
         /* Hit sound effect */
         if ((ad->flags1 & UDEF1_METAL_CLASH) != 0 &&
             (dd->flags1 & UDEF1_METAL_CLASH) != 0) {
-            app.play_sfx((u8)(0x14U + app.assets.rand_range(2)), 0,
+            app.play_sfx((u8)(0x14U + app.engine.rand_range(2)), 0,
                                  (u16)AudioEngine::screen_x_to_pan(d->x));
         } else if (ad->attack_snd == 0) {
-            app.play_sfx((u8)(0x3DU + app.assets.rand_range(2)), 0,
+            app.play_sfx((u8)(0x3DU + app.engine.rand_range(2)), 0,
                                  (u16)AudioEngine::screen_x_to_pan(d->x));
         } else if (ad->attack_snd == 0x15U) {
-            app.play_music(app.assets.rand_range(2) == 0 ? 0x15 : 0x47, 0);
+            app.play_music(app.engine.rand_range(2) == 0 ? 0x15 : 0x47, 0);
         } else if (ad->attack_snd == 3U) {
-            app.play_sfx((u8)(0x14U + app.assets.rand_range(2)), 0,
+            app.play_sfx((u8)(0x14U + app.engine.rand_range(2)), 0,
                                  (u16)AudioEngine::screen_x_to_pan(d->x));
         } else {
             app.play_music(ad->attack_snd, 0);
@@ -1121,7 +1123,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
 
     /* Single energy drain */
     if (!killed && (ad->flags2 & UDEF2_DRAIN_1_LVL) != 0 &&
-        app.assets.rand_range((i16)a->unit->count) == 0) {
+        app.engine.rand_range((i16)a->unit->count) == 0) {
         if (spell_drain_levels(app, a, t, 1)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s drains all energy from %s.",
@@ -1139,7 +1141,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
 
     /* Double energy drain */
     if (!killed && (ad->flags2 & UDEF2_DRAIN_2_LVL) != 0 &&
-        app.assets.rand_range((i16)a->unit->count) == 0) {
+        app.engine.rand_range((i16)a->unit->count) == 0) {
         if (spell_drain_levels(app, a, t, 2)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s drains all energy from %s.",

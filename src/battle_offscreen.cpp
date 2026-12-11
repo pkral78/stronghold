@@ -141,10 +141,10 @@ void battle_offscreen_resolve_tile(GameApp &app, u16 first_idx)
     power[0] = (power[0] * 200) / max_pwr + 20;
     power[1] = (power[1] * 200) / max_pwr + 20;
 
-    roll0 = app.assets.rand_range((i16)power[0]);
-    roll1 = app.assets.rand_range((i16)power[1]);
-    dmg0  = app.assets.rand_range((i16)power[0]);
-    dmg1  = app.assets.rand_range((i16)power[1]);
+    roll0 = app.engine.rand_range((i16)power[0]);
+    roll1 = app.engine.rand_range((i16)power[1]);
+    dmg0  = app.engine.rand_range((i16)power[0]);
+    dmg1  = app.engine.rand_range((i16)power[1]);
 
     if (roll0 > roll1) {
         losses = (u16)(dmg0 / (dmg1 + 1U) + 1U);
@@ -171,7 +171,7 @@ void battle_offscreen_resolve_tile(GameApp &app, u16 first_idx)
             u8 uid = u->unit_type;
             if (kUnitDefs[uid].side == losing_side) {
                 if (u->level < best_victim_lvl ||
-                    (u->level == best_victim_lvl && app.assets.rand_range(2) == 0)) {
+                    (u->level == best_victim_lvl && app.engine.rand_range(2) == 0)) {
                     u16 w1 = kUnitDefs[uid].flags2;
                     u16 w2 = kUnitDefs[uid].flags3;
                     u8 win_side = (u8)(losing_side ^ 1U);
@@ -184,7 +184,7 @@ void battle_offscreen_resolve_tile(GameApp &app, u16 first_idx)
                 }
             } else {
                 if (u->level > best_killer_lvl ||
-                    (u->level == best_killer_lvl && app.assets.rand_range(2) == 0)) {
+                    (u->level == best_killer_lvl && app.engine.rand_range(2) == 0)) {
                     best_killer_lvl = u->level;
                     killer_idx = i;
                 }
@@ -245,7 +245,7 @@ void battle_offscreen_resolve_tile(GameApp &app, u16 first_idx)
             if (!spell_unit_saving_throw(app, vu, 3)) {
                 u8 drain = ((kw1 & UDEF2_DRAIN_2_LVL) != 0) ? 2 : 1;
                 if (spell_drain_unit_levels(app, vu, drain)) {
-                    if (app.hud.debug_flag != 0) {
+                    if (app.config.debug_flag != 0) {
                         printf("kill 3\r");
                     }
                     if (vu->count != 0) {
@@ -269,7 +269,7 @@ void battle_offscreen_tick(GameApp &app, u8 *dirty_out)
     u16 i;
     i16 j;
 
-    if (app.hud.suppress_msgs != 0) {
+    if (app.config.suppress_msgs != 0) {
         return;
     }
 
@@ -289,7 +289,7 @@ void battle_offscreen_tick(GameApp &app, u8 *dirty_out)
         offscreen_tick_unit_disease(app, (i16)i);
     }
 
-    app.hud.sub_err = 0x20;
+    app.config.sub_err = 0x20;
     for (j = (i16)((i16)app.world.unit_count - 1); j >= 0; j--) {
         Unit *u = &app.world.units[(u16)j];
         if (u->count == 0) {
@@ -366,7 +366,7 @@ void battle_offscreen_tick_events(GameApp &app)
     char msg_buf[120];
 
     app.world.events_dirty = 0;
-    if (app.hud.suppress_msgs != 0) {
+    if (app.config.suppress_msgs != 0) {
         return;
     }
 
@@ -474,7 +474,7 @@ void battle_offscreen_tick_events(GameApp &app)
             app.play_music(0x44, 0);
             app.audio.set_midi_loop_track(0x44);
             msg_show_modal(app, "Your main stronghold has been destroyed. Game over.", app.screen_fb());
-            app.hud.hud_dirty = 1;
+            app.config.hud_dirty = 1;
             highscores_record(app);
             app.cursor.hide(&app.hud.screen_rect);
             unit_card_draw_bg(app);
@@ -492,7 +492,7 @@ void battle_offscreen_tick_events(GameApp &app)
             msg_show_modal(app, "You have defeated all enemies.", app.screen_fb());
             wait_sound(app, 0x5A);
             if (won_game == 0) {
-                wait_ticks(app, (u32)app.hud.victory_msg_delay << 4);
+                wait_ticks(app, (u32)app.config.victory_msg_delay << 4);
             } else {
                 highscores_record(app);
                 app.cursor.hide(&app.hud.screen_rect);
@@ -630,7 +630,7 @@ void offscreen_tick_unit_disease(GameApp &app, i16 unit_idx)
             }
         }
 
-        if (app.assets.rand_range(40) == 0) {
+        if (app.engine.rand_range(40) == 0) {
             u16 i;
             for (i = 0; i < app.world.unit_count; i++) {
                 Unit *u2 = &app.world.units[i];

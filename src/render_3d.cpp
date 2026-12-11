@@ -333,8 +333,8 @@ void render3d_render_scene(GameApp &app)
     render3d_calc_cam_elev(app);
     build_refresh_sprites(app);
 
-    app.hud.sub_err = 0x24;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 0x24;
+    if (app.config.debug_flag) {
         printf("%d \r", 0x24);
     }
 
@@ -349,8 +349,8 @@ void render3d_render_scene(GameApp &app)
     }
     gfx_fill_rect(12, 67, 222, 86, 0xF0, app.hud.view_rect.fb);
 
-    app.hud.sub_err = 0x53;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 0x53;
+    if (app.config.debug_flag) {
         printf("%d \r", 0x53);
     }
 
@@ -421,8 +421,8 @@ void render3d_render_scene(GameApp &app)
                 for (sq = (i16)app.hud.proj_row_start[row]; sq < (i16)app.hud.proj_row_end[row]; sq++) {
                     col = app.hud.proj_sq_col[sq];
                     bldg = (i16)render3d_rel_bldg(app, col, row);
-                    app.hud.sub_err = 0x37;
-                    if (app.hud.debug_flag) {
+                    app.config.sub_err = 0x37;
+                    if (app.config.debug_flag) {
                         printf("%d \r", 0x37);
                     }
                     if (bldg >= 248) {
@@ -555,8 +555,8 @@ void render3d_render_scene(GameApp &app)
         }
     }
 
-    app.hud.sub_err = 0x25;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 0x25;
+    if (app.config.debug_flag) {
         printf("%d \r", 0x25);
     }
 
@@ -593,8 +593,8 @@ void render3d_render_scene(GameApp &app)
     }
 
     app.hud.anim_dirty = 1;
-    app.hud.sub_err = 0x26;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 0x26;
+    if (app.config.debug_flag) {
         printf("%d \r", 0x26);
     }
 
@@ -602,7 +602,7 @@ void render3d_render_scene(GameApp &app)
     app.hud.vga_fb = app.hud.view_rect.fb;
     app.hud.text_x = 0xB6;
     app.hud.text_y = 10;
-    if (!app.hud.suppress_msgs) {
+    if (!app.config.suppress_msgs) {
         font_draw_line(app, 
             AssetStore::sprintf(coord_buf, "(%d, %d)",
                                (int)offscreen_tile_to_map_x(app.world.map_seed_y), (int)app.world.map_seed_x),
@@ -612,8 +612,8 @@ void render3d_render_scene(GameApp &app)
 
     ent_draw_all(app);
 
-    app.hud.sub_err = 0x27;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 0x27;
+    if (app.config.debug_flag) {
         printf("x:%d y:%d  %x %x %x %x   %x %x %x %x    \r",
                (int)app.world.map_seed_y, (int)app.world.map_seed_x,
                (unsigned)((app.world.map_flags[(i32)app.world.map_seed_x * 148 + app.world.map_seed_y - 2] >> 4) & 0xFU),
@@ -685,9 +685,9 @@ void render3d_redraw_scene_raw(GameApp &app)
     app.hud.view_rect.fb = fb;
     app.hud.mini_rect.fb = fb;
 
-    app.hud.sub_err = 0x22;
+    app.config.sub_err = 0x22;
     render3d_render_scene(app);
-    app.hud.sub_err = 0x23;
+    app.config.sub_err = 0x23;
 
     render3d_copy_rect(app, &app.hud.view_rect);
     render3d_copy_rect(app, &app.hud.mini_rect);

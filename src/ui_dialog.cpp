@@ -581,7 +581,7 @@ i16 dialog_load_save_list(GameApp &app, char **list)
     char *line;
 
     count = 0;
-    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssaves.txt", app.hud.sav_dir));
+    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir));
     if (fd >= 0) {
         line = dialog_read_line(app, fd);
         if (line != NULL) {
@@ -608,7 +608,7 @@ void dialog_write_save_list(GameApp &app, const char *const *list, u16 count)
     u16 i;
     char num_buf[20];
 
-    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssaves.txt", app.hud.sav_dir));
+    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir));
     if (fd >= 0) {
         snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)count);
         dialog_write_line(app, fd, num_buf);
@@ -644,29 +644,29 @@ void dialog_change_msg_delay(GameApp &app)
     do {
         msg_reset_timer(app);
         dialog_clear(app);
-        msg_show_vga(app, app.assets.fmt_temp("Message delay is now %d.", (int)app.hud.msg_delay));
+        msg_show_vga(app, app.assets.fmt_temp("Message delay is now %d.", (int)app.config.msg_delay));
 
-        items[0] = (app.hud.msg_delay != 0) ? "Decrease message delay" : NULL;
-        items[1] = (app.hud.msg_delay < 40) ? "Increase message delay" : NULL;
+        items[0] = (app.config.msg_delay != 0) ? "Decrease message delay" : NULL;
+        items[1] = (app.config.msg_delay < 40) ? "Increase message delay" : NULL;
         items[2] = "Test";
         items[3] = "Done";
 
         choice = dialog_run_menu(app, "Change message delay:", items, 4, app.hud.active_party);
         switch (choice) {
         case 1:
-            if (app.hud.msg_delay != 0) {
-                app.hud.msg_delay--;
+            if (app.config.msg_delay != 0) {
+                app.config.msg_delay--;
             }
             break;
         case 2:
-            if (app.hud.msg_delay < 40) {
-                app.hud.msg_delay++;
+            if (app.config.msg_delay < 40) {
+                app.config.msg_delay++;
             }
             break;
         case 3:
             msg_reset_timer(app);
             msg_show_vga(app, 
-                app.assets.fmt_temp("This message appears at the message delay of %d.", (int)app.hud.msg_delay)
+                app.assets.fmt_temp("This message appears at the message delay of %d.", (int)app.config.msg_delay)
             );
             msg_show_vga(app, "");
             break;
@@ -725,7 +725,7 @@ void dialog_run_system_menu(GameApp &app)
 
     do {
         main_items[1] = app.world.game_in_progress ? "Save Game" : NULL;
-        main_items[7] = (!app.hud.hud_dirty && app.world.game_in_progress) ? "Begin Play" : NULL;
+        main_items[7] = (!app.config.hud_dirty && app.world.game_in_progress) ? "Begin Play" : NULL;
 
         choice = dialog_run_menu_1(app, "Select an option:", main_items, 8);
         msg_show_vga(app, "");
@@ -881,7 +881,7 @@ void dialog_run_system_menu(GameApp &app)
 
         case 0:
         case 8: /* Begin Play / Cancel */
-            if (!app.hud.hud_dirty && app.world.game_in_progress) {
+            if (!app.config.hud_dirty && app.world.game_in_progress) {
                 done = 1;
             }
             break;
@@ -970,10 +970,10 @@ void dialog_new_world(GameApp &app)
             msg_show_vga(app, "Too many enemies. 60 enemies maximum.");
             return;
         }
-        app.assets.anim_counts[7]  = (u8)low_cnt;
-        app.assets.anim_counts[15] = (u8)med_cnt;
-        app.assets.anim_counts[23] = (u8)high_cnt;
-        app.assets.anim_counts[31] = (u8)wave2_cnt;
+        app.world.spawn_params[7]  = (u8)low_cnt;
+        app.world.spawn_params[15] = (u8)med_cnt;
+        app.world.spawn_params[23] = (u8)high_cnt;
+        app.world.spawn_params[31] = (u8)wave2_cnt;
     }
 
     app.world.difficulty = choice;

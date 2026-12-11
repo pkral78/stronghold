@@ -45,16 +45,6 @@ struct ScopedFsFd {
 AssetStore::AssetStore(IVideo &video, IFileSystem &fs, IFatalHandler *fatal)
     : video_(video)
     , fs_(fs)
-    , rng_(nullptr)
-    , fatal_(fatal)
-{
-    file_handles.fill(-1);
-}
-
-AssetStore::AssetStore(IVideo &video, IFileSystem &fs, Rng &rng, IFatalHandler *fatal)
-    : video_(video)
-    , fs_(fs)
-    , rng_(&rng)
     , fatal_(fatal)
 {
     file_handles.fill(-1);
@@ -342,7 +332,7 @@ void AssetStore::alloc_anim_tables()
 void AssetStore::init_bldg_anim_frames()
 {
     for (size_t i = 0U; i < 3U; i++) {
-        bldg_anim_frames[i].assign(static_cast<size_t>(anim_counts[i]), nullptr);
+        bldg_anim_frames[i].assign(static_cast<size_t>(kBldgAnimFrameCounts[i]), nullptr);
     }
 }
 
@@ -556,14 +546,6 @@ u32 AssetStore::get_file_size(i16 file_id)
         }
     }
     return file_sizes[idx];
-}
-
-u16 AssetStore::rand_range(i16 max_val)
-{
-    if (rng_ == nullptr) {
-        return 0U;
-    }
-    return rng_->range(static_cast<u16>(max_val));
 }
 
 void *AssetStore::load(DatEntry *entry)

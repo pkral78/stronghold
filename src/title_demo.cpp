@@ -97,7 +97,7 @@ void demo_end(GameApp &app, char mode, u8 *pal)
     }
     app.cursor.hide(&app.hud.screen_rect);
     app_draw_backdrop(app);
-    app.hud.suppress_msgs = 0;
+    app.config.suppress_msgs = 0;
     sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
     sprite_blit_rle(app, app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
     sprite_blit_rle(app, app.assets.bottom_bar_sprite, 0xC51DU, app.screen_fb());
@@ -193,15 +193,15 @@ void demo_populate_city(GameApp &app, u8 reg_idx)
         for (dx = -20; dx < 3; dx++) {
             my = (i16)(app.world.map_seed_y + dy);
             mx = (i16)(app.world.map_seed_x + dx);
-            if (dy > -11 || app.assets.rand_range(3) == 0) {
+            if (dy > -11 || app.engine.rand_range(3) == 0) {
                 if (mx == 0x24 && offscreen_tile_to_map_x(my) == offscreen_tile_to_map_x(0x48)) {
                     continue;
                 }
                 if ((mx != app.world.map_seed_x || my < app.world.map_seed_y - 1 || my > app.world.map_seed_y + 1) &&
                     render3d_tile_flat(app, my, mx)) {
-                    app.world.map_objs[(i32)my * 60 + mx] = (u16)bldgs[app.assets.rand_range(14)];
-                    if (app.assets.rand_range(5) == 0) {
-                        unit_spawn(app, my, mx, my, mx, units[app.assets.rand_range(8)], 1, reg_idx);
+                    app.world.map_objs[(i32)my * 60 + mx] = (u16)bldgs[app.engine.rand_range(14)];
+                    if (app.engine.rand_range(5) == 0) {
+                        unit_spawn(app, my, mx, my, mx, units[app.engine.rand_range(8)], 1, reg_idx);
                     }
                 }
             }
@@ -297,9 +297,9 @@ u8 title_run_screen(GameApp &app)
     app.rng.seed(100UL);
     app.hud.party_mode = 0;
     app.world.difficulty = 0;
-    app.hud.suppress_msgs = 1;
+    app.config.suppress_msgs = 1;
     world_new_game(app);
-    app.hud.suppress_msgs = 0;
+    app.config.suppress_msgs = 0;
     app.rng.seed(0xDAUL);
 
     app.world.spawn_y = 0x58;
@@ -375,7 +375,7 @@ u8 title_run_screen(GameApp &app)
     fade_out_palette(app, pal);
     app.assets.evict_all();
     app.play_music(0x2E, 3);
-    app.hud.suppress_msgs = 1;
+    app.config.suppress_msgs = 1;
     app_draw_backdrop(app);
     raw_pal = app.assets.load(app.assets.pal_entry);
     season_unpack_palette(app, raw_pal, pal);
@@ -710,7 +710,7 @@ u8 title_run_screen(GameApp &app)
     }
 
     demo_end(app, 0, pal);
-    app.hud.suppress_msgs = 0;
+    app.config.suppress_msgs = 0;
     app.audio.set_midi_loop_track(-1);
     app.audio.set_dig_loop_track(-1);
     return 0;

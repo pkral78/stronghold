@@ -9,12 +9,14 @@
 
 #include "types.hpp"
 #include "game_types.hpp"
+#include "asset_types.hpp"
 #include "platform.hpp"
 
 namespace stronghold {
 
 class AudioEngine;
 class BattleScene;
+struct EngineConfig;
 class HudState;
 
 class MouseCursor {
@@ -24,7 +26,7 @@ public:
 
     MouseCursor(IVideo &video, IInput &input, AudioEngine *audio = nullptr,
                 const BattleScene *battle = nullptr, const HudState *hud = nullptr,
-                IFatalHandler *fatal = nullptr);
+                IFatalHandler *fatal = nullptr, const EngineConfig *config = nullptr);
     ~MouseCursor();
 
     MouseCursor(const MouseCursor &) = delete;
@@ -86,9 +88,10 @@ private:
     IInput            &input_;
     AudioEngine       *audio_             = nullptr;
     const BattleScene *battle_            = nullptr;
-    const HudState    *hud_               = nullptr;
-    IFatalHandler     *fatal_             = nullptr;
-    bool               mouse_initialized_ = false;
+    const HudState     *hud_               = nullptr;
+    IFatalHandler      *fatal_             = nullptr;
+    const EngineConfig *config_            = nullptr;
+    bool                mouse_initialized_ = false;
 
     std::array<std::array<u8, kSaveBytes>, kSpriteCount> owned_sprites_{};
 };

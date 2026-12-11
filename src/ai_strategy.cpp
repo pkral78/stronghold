@@ -346,8 +346,8 @@ void ai_strategic_tick(GameApp &app)
             reg->ai_state = 0;
             pwr = ai_monster_power(reg->unit_type);
             if ((i16)app.world.monster_threat < pwr) {
-                i16 px = (i16)(rx - 20 + (i16)app.assets.rand_range(40));
-                i16 py = (i16)(ry - 10 + (i16)app.assets.rand_range(20));
+                i16 px = (i16)(rx - 20 + (i16)app.engine.rand_range(40));
+                i16 py = (i16)(ry - 10 + (i16)app.engine.rand_range(20));
                 if (px < 4) {
                     px = 4;
                 }
@@ -452,7 +452,7 @@ void ai_disperse_crowds(GameApp &app)
 
             if (pick != 0xFFFFU && stack_cnt > 1U) {
                 Unit *up = &app.world.units[pick];
-                start_dir = (u8)app.assets.rand_range(4);
+                start_dir = (u8)app.engine.rand_range(4);
                 dir = start_dir;
                 do {
                     nx = offscreen_tile_to_map_x((i16)(up->x + kDirDx[dir] * 4));
@@ -495,7 +495,7 @@ void ai_on_unit_casualty(GameApp &app, u8 reg_idx)
                     (u16)kUnitDefs[unit_id].base_level +
                     (u16)kUnitDefs[unit_id].power_bonus);
         if (pwr < app.world.monster_threat && (reg->flags & to_raw(RegionFlag::AtWar)) == 0 &&
-            (i16)app.assets.rand_range(100) < (i16)(app.world.monster_threat - pwr)) {
+            (i16)app.engine.rand_range(100) < (i16)(app.world.monster_threat - pwr)) {
             reg->war_timer = 25;
             app.play_music(0x52, 0);
             msg_show_modal(app, 
@@ -532,15 +532,15 @@ void ai_check_war_trigger(GameApp &app, u8 reg_idx)
         reg->target_region != 0xFFU) {
         target = reg->target_region;
         tgt_units = app.world.regions[target]->total_units;
-        if ((tgt_units < 80U || app.assets.rand_range(40) == 0) && reg->abilities[1] >= 9) {
+        if ((tgt_units < 80U || app.engine.rand_range(40) == 0) && reg->abilities[1] >= 9) {
             u8 roll;
             if (tgt_units < 40U) {
                 if (tgt_units < 20U) {
                     return;
                 }
-                roll = (u8)app.assets.rand_range(120);
+                roll = (u8)app.engine.rand_range(120);
             } else {
-                roll = (u8)app.assets.rand_range(80);
+                roll = (u8)app.engine.rand_range(80);
             }
             if (roll == 0) {
                 app.play_music(0x52, 0);

@@ -316,7 +316,7 @@ void sprite_dissolve_row(GameApp &app, u8 *row, i16 count, u8 color, u8 thresh)
 {
     while (count != 0) {
         if (*row != 0) {
-            if ((u8)app.assets.rand_range(256) > thresh) {
+            if ((u8)app.hud.visual_rng.range(256U) > thresh) {
                 *row = 0;
             } else {
                 *row = color;
@@ -618,9 +618,9 @@ void sprite_init_noise(GameApp &app)
 {
     i16 i;
 
-    app.rng.seed((u32)((i32)app.world.map_seed_x + (i32)app.world.map_seed_y * 256));
+    app.hud.visual_rng.seed((u32)((i32)app.world.map_seed_x + (i32)app.world.map_seed_y * 256));
     for (i = 0; i < 256; i++) {
-        app.hud.noise_lut[i] = (u8)app.assets.rand_range(256);
+        app.hud.noise_lut[i] = (u8)app.hud.visual_rng.range(256U);
     }
 }
 
@@ -694,7 +694,7 @@ void sprite_anim_draw(GameApp &app, i16 slot, u8 anim_type, i16 x, i16 y, RectBu
     u8 frame;
 
     frame = app.hud.slot_frame[slot + 2];
-    if (frame >= assets.anim_counts[anim_type - 1]) {
+    if (frame >= AssetStore::kBldgAnimFrameCounts[anim_type - 1]) {
         frame = 0;
     }
     sprite_blit(app, assets.bldg_anim_frames[anim_type - 1][frame], x, y, clip, 16, 0);

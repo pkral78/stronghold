@@ -12,7 +12,7 @@ u16 enemy_wave2_unit_count(GameApp &app)
     u16 cnt;
     u8 div_val;
 
-    div_val = app.assets.anim_counts[28 + app.world.difficulty];
+    div_val = app.world.spawn_params[28 + app.world.difficulty];
     if (div_val == 0) {
         return 10;
     }
@@ -38,25 +38,25 @@ void enemy_spawn_wave(GameApp &app, u8 flags)
     app.world.enemy_wave++;
 
     if (app.world.enemy_wave == 1) {
-        n = (u8)(app.assets.anim_counts[3 + app.world.difficulty] +
-                 (u8)app.assets.rand_range((i16)(app.assets.anim_counts[7 + app.world.difficulty] + 1)));
+        n = (u8)(app.world.spawn_params[3 + app.world.difficulty] +
+                 (u8)app.engine.rand_range((i16)(app.world.spawn_params[7 + app.world.difficulty] + 1)));
         while (n--) {
             enemy_create_lord(app, enemy_pick_monster_type(app, 0), 1, 1, 25);
         }
 
-        n = (u8)(app.assets.anim_counts[11 + app.world.difficulty] +
-                 (u8)app.assets.rand_range((i16)(app.assets.anim_counts[7 + app.world.difficulty] + 1)));
+        n = (u8)(app.world.spawn_params[11 + app.world.difficulty] +
+                 (u8)app.engine.rand_range((i16)(app.world.spawn_params[7 + app.world.difficulty] + 1)));
         while (n--) {
             enemy_create_lord(app, enemy_pick_monster_type(app, 1), 1, 1, 25);
         }
 
-        n = (u8)(app.assets.anim_counts[19 + app.world.difficulty] +
-                 (u8)app.assets.rand_range((i16)(app.assets.anim_counts[23 + app.world.difficulty] + 1)));
+        n = (u8)(app.world.spawn_params[19 + app.world.difficulty] +
+                 (u8)app.engine.rand_range((i16)(app.world.spawn_params[23 + app.world.difficulty] + 1)));
         while (n--) {
             enemy_create_lord(app, enemy_pick_monster_type(app, 2), 1, 1, 0);
         }
     } else {
-        n = app.assets.anim_counts[27 + app.world.difficulty];
+        n = app.world.spawn_params[27 + app.world.difficulty];
         while (n--) {
             enemy_create_lord(app, enemy_pick_monster_type(app, 3), 1, 1, 0);
         }
@@ -65,13 +65,13 @@ void enemy_spawn_wave(GameApp &app, u8 flags)
         }
         if (flags & 1U) {
             msg_show_modal(app, "All enemies destroyed.", app.screen_fb());
-            wait_ticks(app, (u32)app.hud.msg_delay * 2UL + 54UL);
+            wait_ticks(app, (u32)app.config.msg_delay * 2UL + 54UL);
         }
         msg_show_modal(app, 
             AssetStore::sprintf(msg, "Next wave of enemies appear."),
             app.screen_fb()
         );
-        wait_ticks(app, (u32)app.hud.msg_delay * 2UL + 54UL);
+        wait_ticks(app, (u32)app.config.msg_delay * 2UL + 54UL);
     }
 
     if ((flags & 2U) == 0) {
@@ -86,14 +86,14 @@ u8 enemy_pick_monster_type(GameApp &app, u8 tier)
     u8 max_hd[4];
     u8 m;
 
-    min_hd[0] = app.assets.anim_counts[36];
-    min_hd[1] = app.assets.anim_counts[37];
-    min_hd[2] = app.assets.anim_counts[38];
-    min_hd[3] = app.assets.anim_counts[39];
-    max_hd[0] = app.assets.anim_counts[40];
-    max_hd[1] = app.assets.anim_counts[41];
-    max_hd[2] = app.assets.anim_counts[42];
-    max_hd[3] = app.assets.anim_counts[43];
+    min_hd[0] = app.world.spawn_params[36];
+    min_hd[1] = app.world.spawn_params[37];
+    min_hd[2] = app.world.spawn_params[38];
+    min_hd[3] = app.world.spawn_params[39];
+    max_hd[0] = app.world.spawn_params[40];
+    max_hd[1] = app.world.spawn_params[41];
+    max_hd[2] = app.world.spawn_params[42];
+    max_hd[3] = app.world.spawn_params[43];
 
     if (tier == 4) {
         return 0x29;
@@ -101,7 +101,7 @@ u8 enemy_pick_monster_type(GameApp &app, u8 tier)
 
     for (;;) {
         do {
-            m = (u8)app.assets.rand_range(42);
+            m = (u8)app.engine.rand_range(42);
         } while (m == 0x29U);
 
         if (kUnitDefs[m].side != 0 &&
@@ -142,7 +142,7 @@ u8 enemy_init_region(GameApp &app, u8 monster_id, i16 x, i16 y)
         if (app.world.region_count >= 80) {
             app.fatal_error(0x21);
         }
-        if (!app.hud.suppress_msgs) {
+        if (!app.config.suppress_msgs) {
             app.audio.purge(1);
         }
         slot = app.world.region_count;
@@ -159,7 +159,7 @@ u8 enemy_init_region(GameApp &app, u8 monster_id, i16 x, i16 y)
     reg->unit_type = monster_id;
     reg->char_class = -1;
     reg->level = 3;
-    reg->gender = (u8)app.assets.rand_range(1);
+    reg->gender = (u8)app.engine.rand_range(1);
     lord_roll_stats(app, reg);
 
     if ((i8)kUnitDefs[monster_id].monster_tier != -1) {
@@ -216,19 +216,19 @@ u8 enemy_create_lord(GameApp &app, u8 unit_id, i16 count, char mode, u8 scatter_
             hi = (i16)(app.world.spawn_y + tries * 8);
             if (lo < 8) lo = 8;
             if (hi > 0x8C) hi = 0x8C;
-            x = (i16)(((i16)app.assets.rand_range((i16)(hi - lo + 1)) + lo) & ~3);
+            x = (i16)(((i16)app.engine.rand_range((i16)(hi - lo + 1)) + lo) & ~3);
 
             lo = (i16)(app.world.spawn_x - tries * 4);
             hi = (i16)(app.world.spawn_x + tries * 4);
             if (lo < 8) lo = 8;
             if (hi > 0x34) hi = 0x34;
-            y = (i16)((i16)app.assets.rand_range((i16)(hi - lo + 1)) + lo);
+            y = (i16)((i16)app.engine.rand_range((i16)(hi - lo + 1)) + lo);
         } else {
             retry = 0;
             do {
                 overlap = 0;
-                x = (i16)(((i16)app.assets.rand_range(0x8C) + 4) & ~3);
-                y = (i16)app.assets.rand_range(0x3A);
+                x = (i16)(((i16)app.engine.rand_range(0x8C) + 4) & ~3);
+                y = (i16)app.engine.rand_range(0x3A);
                 for (i = 0; i < (i16)app.world.region_count; i++) {
                     reg = app.world.regions[i].get();
                     if (reg->is_active != 0 && reg->side != 0 &&
@@ -287,7 +287,7 @@ u8 enemy_create_lord(GameApp &app, u8 unit_id, i16 count, char mode, u8 scatter_
             count--;
             app.world.spawn_x = y;
             app.world.spawn_y = x;
-            mode = ((u8)app.assets.rand_range(100) < scatter_pct) ? 1 : 0;
+            mode = ((u8)app.engine.rand_range(100) < scatter_pct) ? 1 : 0;
             tries = 0;
         } else {
             tries++;
@@ -309,9 +309,9 @@ void enemy_debug_spawn(GameApp &app, i16 x, i16 y)
 
     for (dx = -12; dx <= 12; dx++) {
         for (dy = -8; dy <= 8; dy++) {
-            if (app.assets.rand_range(2) == 0 &&
+            if (app.engine.rand_range(2) == 0 &&
                 build_menu_is_clear_land(app, (i16)(x + dx), (i16)(y + dy))) {
-                app.world.map_objs[(i32)(x + dx) * 60 + (y + dy)] = (u16)(app.assets.rand_range(9) + 0xEFU);
+                app.world.map_objs[(i32)(x + dx) * 60 + (y + dy)] = (u16)(app.engine.rand_range(9) + 0xEFU);
             }
         }
     }

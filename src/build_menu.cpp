@@ -465,11 +465,11 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
                         app.world.regions[reg_idx]->name,
                         kBldgDefs[bldg_id].name));
                 app.hud.msg_start_tick = app.plat.input.ticks();
-                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 36U);
+                wait_ticks(app, (u32)app.config.msg_delay * 2U + 36U);
             } else if (app.world.build_queue_count >= 50) {
                 msg_show_vga(app, "Too many construction sites.");
                 app.hud.msg_start_tick = app.plat.input.ticks();
-                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 36U);
+                wait_ticks(app, (u32)app.config.msg_delay * 2U + 36U);
             } else {
                 u8 tmp_flag = 0;
                 if (kBldgDefs[bldg_id].width_tiles == 2) {
@@ -514,12 +514,12 @@ u8 build_menu_roll_excavate(GameApp &app, i16 unit_idx)
     }
     cls = (u8)app.world.regions[reg_idx]->char_class;
     if (cls == 4) {
-        return (app.assets.rand_range(5) < 4) ? 1 : 0;
+        return (app.engine.rand_range(5) < 4) ? 1 : 0;
     }
     if (cls == 5) {
-        return (app.assets.rand_range(3) == 0) ? 1 : 0;
+        return (app.engine.rand_range(3) == 0) ? 1 : 0;
     }
-    return (app.assets.rand_range(4) < 2) ? 1 : 0;
+    return (app.engine.rand_range(4) < 2) ? 1 : 0;
 }
 
 void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
@@ -566,11 +566,11 @@ void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x
                 app.play_music(0x2F, 0);
                 msg_show_vga(app, "No minerals were found.");
                 build_queue(app, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
-            } else if (app.assets.rand_range(16) == 0) {
+            } else if (app.engine.rand_range(16) == 0) {
                 app.play_music(0x2A, 0);
                 msg_show_vga(app, "Gems discovered.");
                 build_queue(app, 0x72, x, app.world.map_seed_x, flag_ptr, reg_idx);
-            } else if (app.assets.rand_range(4) == 0) {
+            } else if (app.engine.rand_range(4) == 0) {
                 app.play_music(0x2B, 0);
                 msg_show_vga(app, "Gold discovered.");
                 build_queue(app, 0x71, x, app.world.map_seed_x, flag_ptr, reg_idx);
@@ -579,7 +579,7 @@ void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x
                 msg_show_vga(app, "Iron deposits discovered.");
                 build_queue(app, 0x70, x, app.world.map_seed_x, flag_ptr, reg_idx);
             }
-            wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
+            wait_ticks(app, (u32)app.config.msg_delay * 2U + 18U);
             done = 1;
         } else if (sel == 2) {
             const char *yn[2] = { "Remove", "No" };
@@ -671,7 +671,7 @@ void build_menu_forest(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, 
             msg_show_vga(app, 
                 app.assets.fmt_temp("Forest claimed. This forest creates %d gold of income and feeds %d %s.",
                                (int)income, (int)food, s_people_word[build_menu_is_plural_people(food)]));
-            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
+            wait_ticks(app, (u32)app.config.msg_delay * 2U);
             done = 1;
         } else if (sel == 2) {
             Region *reg = app.world.region(reg_idx);
@@ -688,7 +688,7 @@ void build_menu_forest(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, 
             reg->gold = (i32)gold;
             msg_show_vga(app, 
                 AssetStore::sprintf(fit_buf, "Tree cut down. %d gold obtained.", (int)harvest_gp));
-            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
+            wait_ticks(app, (u32)app.config.msg_delay * 2U);
         } else if (sel == 3) {
             u16 u_tmp = (u16)unit_idx;
             if (build_menu_choose_party(app, x, app.world.map_seed_x, &u_tmp) == 0xFF) {

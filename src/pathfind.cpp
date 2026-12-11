@@ -253,7 +253,7 @@ u8 path_try_breach_wall(GameApp &app, i16 unit_idx, void *a, void *b)
     }
 
     if (dx != 0 && dy != 0) {
-        if (app.assets.rand_range(2) == 0) {
+        if (app.engine.rand_range(2) == 0) {
             dx = 0;
         } else {
             dy = 0;

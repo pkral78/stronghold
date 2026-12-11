@@ -17,7 +17,7 @@ void stronghold_draw_action_btn(GameApp &app)
 /* Draws the empty/inactive bottom-left message frame icon. */
 void stronghold_draw_msg_frame(GameApp &app)
 {
-    if (!app.hud.suppress_msgs) {
+    if (!app.config.suppress_msgs) {
         sprite_blit_rle(app, app.assets.msg_frame_icon, 0xC306U, app.screen_fb());
     }
 }
@@ -32,7 +32,7 @@ void stronghold_update_nav_nodes(GameApp &app)
     Region *reg;
 
     app.hud.overview_unlocked = 0;
-    if (!app.hud.suppress_nav_msg && !app.hud.suppress_msgs) {
+    if (!app.config.suppress_nav_msg && !app.config.suppress_msgs) {
         memset(counts, 0, sizeof(counts));
         for (i = 0; i < (i16)app.world.region_count; i++) {
             reg = app.world.regions[i].get();
@@ -44,7 +44,7 @@ void stronghold_update_nav_nodes(GameApp &app)
                         return;
                     }
                     name = reg->name;
-                    if (!app.hud.suppress_msgs) {
+                    if (!app.config.suppress_msgs) {
                         msg_show_vga(app, app.assets.fmt_temp("View %s.", name));
                     }
                     stronghold_draw_action_btn(app);
@@ -66,7 +66,7 @@ void stronghold_update_nav_nodes(GameApp &app)
         }
 
         if (app.world.player_party_count < app.world.max_party_members) {
-            if (!app.hud.suppress_msgs) {
+            if (!app.config.suppress_msgs) {
                 if (app.world.player_party_count == 0) {
                     msg_show_vga(app, "Create baron or baroness.");
                 } else {
@@ -78,7 +78,7 @@ void stronghold_update_nav_nodes(GameApp &app)
             return;
         }
     } else {
-        app.hud.suppress_nav_msg = 0;
+        app.config.suppress_nav_msg = 0;
     }
 
     stronghold_draw_msg_frame(app);
@@ -93,7 +93,7 @@ void stronghold_spawn_undead_minion(GameApp &app,
 
     lord_type = app.world.regions[reg_idx]->unit_type;
     if ((kUnitDefs[lord_type].flags3 & UDEF3_BOSS_MINDARK) != 0) {
-        switch (app.assets.rand_range(5)) {
+        switch (app.engine.rand_range(5)) {
         case 0: unit_type = 0x13; break;
         case 1: unit_type = 0x19; break;
         case 2: unit_type = 0x06; break;
@@ -140,14 +140,14 @@ void stronghold_spawn_wave_unit(GameApp &app, u8 reg_idx, i16 tx, i16 ty, i16 mo
 
     switch ((u8)reg->char_class) {
     case 0: /* Fighter */
-        if (app.assets.rand_range(2) == 0) {
+        if (app.engine.rand_range(2) == 0) {
             unit_spawn(app, sx, sy, tx, ty, 0, 1, reg_idx);
-            if (app.assets.rand_range(2) == 0) {
+            if (app.engine.rand_range(2) == 0) {
                 unit_spawn(app, sx, sy, tx, ty, 5, 1, reg_idx);
             }
         } else {
             unit_spawn(app, sx, sy, tx, ty, 5, 1, reg_idx);
-            if (app.assets.rand_range(2) == 0) {
+            if (app.engine.rand_range(2) == 0) {
                 unit_spawn(app, sx, sy, tx, ty, 0, 1, reg_idx);
             }
         }
@@ -212,7 +212,7 @@ void place_stronghold(GameApp &app, char mode)
             u->y == app.world.map_seed_x) {
             unit_card_close(app);
             msg_show_vga(app, "A fortress cannot be placed among enemy units.");
-            app.hud.suppress_nav_msg = 1;
+            app.config.suppress_nav_msg = 1;
             return;
         }
     }
@@ -224,7 +224,7 @@ void place_stronghold(GameApp &app, char mode)
             reg->castle_y == app.world.map_seed_x) {
             unit_card_close(app);
             msg_show_vga(app, "Cannot place another fortress here.");
-            app.hud.suppress_nav_msg = 1;
+            app.config.suppress_nav_msg = 1;
             return;
         }
     }
@@ -241,7 +241,7 @@ void place_stronghold(GameApp &app, char mode)
                     reasons[app.world.flat_fail_reason - 1]
                 )
             );
-            app.hud.suppress_nav_msg = 1;
+            app.config.suppress_nav_msg = 1;
             return;
         }
     } else {
@@ -254,7 +254,7 @@ void place_stronghold(GameApp &app, char mode)
                     reasons[app.world.flat_fail_reason - 1]
                 )
             );
-            app.hud.suppress_nav_msg = 1;
+            app.config.suppress_nav_msg = 1;
             return;
         }
     }
@@ -262,7 +262,7 @@ void place_stronghold(GameApp &app, char mode)
     if (!hud_can_toggle_view(app)) {
         unit_card_close(app);
         msg_show_vga(app, "Your stronghold is too far away.");
-        app.hud.suppress_nav_msg = 1;
+        app.config.suppress_nav_msg = 1;
         return;
     }
 
@@ -281,7 +281,7 @@ void place_stronghold(GameApp &app, char mode)
         if (min_dist > 30) {
             unit_card_close(app);
             msg_show_vga(app, "Your stronghold is too far away.");
-            app.hud.suppress_nav_msg = 1;
+            app.config.suppress_nav_msg = 1;
             return;
         }
     }
@@ -358,7 +358,7 @@ u16 place_bldg(GameApp &app, i16 x, i16 y, u8 bldg_id, u8 region_idx)
             if ((u32)app.world.tile_def_count + 1U < 0x4B0U) {
                 app.world.tile_def_count++;
             } else {
-                start = (u16)(app.assets.rand_range(0x3B8) + 0xF8U);
+                start = (u16)(app.engine.rand_range(0x3B8) + 0xF8U);
                 slot = start;
                 do {
                     u8 cur_bldg = app.world.tile_defs[slot].bldg_id;
@@ -403,11 +403,11 @@ u16 place_bldg(GameApp &app, i16 x, i16 y, u8 bldg_id, u8 region_idx)
     } else {
         terrain = render3d_tile_slope_class(app, x, y);
         if (terrain == 3) {
-            td->mine_timer = (u8)(app.assets.rand_range(40) + 30U);
+            td->mine_timer = (u8)(app.engine.rand_range(40) + 30U);
         } else if (terrain == 4) {
-            td->mine_timer = (u8)(app.assets.rand_range(80) + 60U);
+            td->mine_timer = (u8)(app.engine.rand_range(80) + 60U);
         } else {
-            td->mine_timer = (u8)(app.assets.rand_range(20) + 15U);
+            td->mine_timer = (u8)(app.engine.rand_range(20) + 15U);
         }
     }
     return slot;

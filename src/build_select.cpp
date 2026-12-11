@@ -265,7 +265,7 @@ u8 build_select_group_first_bldg(u8 group_id)
 u8 build_select_group_rand_bldg(GameApp &app, u8 group_id)
 {
     const u8 *grp = s_bldg_groups[group_id];
-    return grp[1 + (u8)app.assets.rand_range((i16)grp[0])];
+    return grp[1 + (u8)app.engine.rand_range((i16)grp[0])];
 }
 
 } // namespace stronghold

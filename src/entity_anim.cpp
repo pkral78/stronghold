@@ -498,7 +498,7 @@ void ent_step_projectile(GameApp &app, void *ent, const AnimSpec *sp, void *fram
 void ent_draw_fx(GameApp &app, u8 ent_idx, RectBuf *clip)
 {
     DisplayEntity *e = &app.battle.entities[ent_idx];
-    AnimTable *at = e->anim_tbl;
+    AnimTable *at = app.assets.resolve_anim_table(e->unit_def->unit_id, e->anim_variant);
     const AnimSpec *base_spr;
     u8 fx_id = e->fx_id;
     const AnimSpec *fx_spec;
@@ -731,19 +731,19 @@ void ent_draw_all(GameApp &app)
         app.hud.view_save_bot = nullptr;
     }
 
-    app.hud.sub_err = 0x28;
-    app.audio.purge((char)(app.hud.suppress_msgs == 0));
+    app.config.sub_err = 0x28;
+    app.audio.purge((char)(app.config.suppress_msgs == 0));
 
     app.hud.view_save_top = sprite_capture_rle(app, app.hud.view_rect.fb, 12, 7, 222, 77);
     app.hud.view_save_bot = sprite_capture_rle(app, app.hud.view_rect.fb, 12, 78, 222, 150);
-    app.hud.sub_err = 0x29;
+    app.config.sub_err = 0x29;
 
     if (app.battle.entities_dirty != 0) {
         unit_sync_view_entities(app);
     }
     app.battle.entities_dirty = 0;
     app.hud.combat_msg_fb = app.hud.view_rect.fb;
-    app.hud.sub_err = 0x2A;
+    app.config.sub_err = 0x2A;
 
     battle_render_entities(app);
     if (ent_any_anim_active(app)) {

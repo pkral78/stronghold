@@ -87,7 +87,7 @@ void unit_card_draw_portrait(GameApp &app, const void *unit_def, u8 slot, u8 *pa
         memcpy(pal_out + 0x1E0, sub_pal + 0x1E0, 0x90);
     }
 
-    if (!app.hud.suppress_msgs) {
+    if (!app.config.suppress_msgs) {
         app.plat.video.set_palette(pal_out);
     }
 
@@ -248,14 +248,14 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     if (pal == NULL) {
         pal = local_pal;
     }
-    if (!app.hud.suppress_msgs) {
+    if (!app.config.suppress_msgs) {
         unit_card_draw_bg(app);
     }
 
     u = e->unit;
     def = e->unit_def;
 
-    if (app.hud.debug_flag) {
+    if (app.config.debug_flag) {
         printf("Exp %ld \r", (long)(i32)u->xp);
     }
 
@@ -278,7 +278,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     font_draw_clipped(app, ent_format_unit_title(card, line_buf), app.assets.font_2, 222, 0xE0);
 
     /* Ready / Home / Unassigned checkboxes (player units or debug mode) */
-    if (!app.hud.suppress_msgs && (def->side == 0 || app.hud.debug_flag)) {
+    if (!app.config.suppress_msgs && (def->side == 0 || app.config.debug_flag)) {
         app.hud.text_y = 0xB5;
         app.hud.text_x = 0x13;
         if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
@@ -461,7 +461,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     }
 
     app.plat.video.present();
-    if (app.hud.suppress_msgs) {
+    if (app.config.suppress_msgs) {
         fade_in_palette(app, pal);
     }
 }
@@ -955,7 +955,7 @@ void unit_card_msg(GameApp &app, const char *msg)
         rect.y2 = 0xBE;
     } else {
         rect.y1 = 0x75;
-        rect.y2 = app.hud.suppress_msgs ? 0x96 : 0xB2;
+        rect.y2 = app.config.suppress_msgs ? 0x96 : 0xB2;
     }
     rect.x1 = 0x13;
     rect.x2 = 0xD7;

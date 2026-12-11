@@ -13,8 +13,8 @@
 
 #include "types.hpp"
 #include "game_types.hpp"
+#include "asset_types.hpp"
 #include "platform.hpp"
-#include "rng.hpp"
 
 namespace stronghold {
 
@@ -24,14 +24,13 @@ public:
     static constexpr size_t kTempStrSlots   = 8U;
     static constexpr size_t kMaxAnimTables  = 79U;
 
-    static constexpr std::array<u8, 44> kDefaultAnimCounts = {
-        5, 7, 7, 0, 2, 3, 5, 5, 1, 3, 4, 0, 1, 2, 4, 3,
-        0, 2, 2, 0, 0, 1, 2, 2, 0, 1, 2, 0, 1, 3, 4, 4,
-        3, 5, 7, 7, 0, 5, 9, 0, 4, 8, 255, 255
-    };
+    static constexpr std::array<u8, 3> kBldgAnimFrameCounts = { 5U, 7U, 7U };
 
     AssetStore(IVideo &video, IFileSystem &fs, IFatalHandler *fatal = nullptr);
-    AssetStore(IVideo &video, IFileSystem &fs, Rng &rng, IFatalHandler *fatal = nullptr);
+    AssetStore(IVideo &video, IFileSystem &fs, IFatalHandler &fatal)
+        : AssetStore(video, fs, &fatal)
+    {
+    }
     ~AssetStore();
 
     AssetStore(const AssetStore &) = delete;
@@ -59,7 +58,13 @@ public:
     void *load_copy(DatEntry *entry);
     void *get_frame(void *entry_or_list, u16 idx);
     void  evict_all();
-    u16   rand_range(i16 max_val);
+
+    /* Resolve unit animation table from pure (unit_type, anim_variant) pair */
+    AnimTable *resolve_anim_table(u8 unit_type, u8 anim_variant) const noexcept
+    {
+        const UnitRuntime &rt = unit_rt[unit_type];
+        return (anim_variant >= 3U) ? rt.anim_var[anim_variant - 3U] : rt.anim_base[anim_variant];
+    }
 
     /* File table I/O (0..543, slot 0 backed by in-RAM dat_image_) */
     int  open_file(i16 file_id);
@@ -108,7 +113,6 @@ public:
     std::vector<AnimTable>              anim_tables;
     AnimTable                          *fx_anim_table    = nullptr;
     u16                                 anim_table_count = 0U;
-    std::array<u8, 44>                  anim_counts      = kDefaultAnimCounts;
     std::array<UnitRuntime, 42>         unit_rt{};
     u8                                  bldg_anim_flags[248][3]{};
     void                               *bldg_sprites_a[248][3]{};
@@ -181,7 +185,6 @@ private:
 
     IVideo        &video_;
     IFileSystem   &fs_;
-    Rng           *rng_   = nullptr;
     IFatalHandler *fatal_ = nullptr;
 
     std::vector<u8>       dat_image_;

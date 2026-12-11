@@ -132,7 +132,7 @@ u8 save_load_from_fd(GameApp &app, int fd)
                 save_read_exact(app, fd, &app.world.tile_def_count, 2) &&
                 app.world.tile_def_count <= app.world.tile_defs.size() &&
                 save_read_exact(app, fd, app.world.tile_defs.data(), (u16)(app.world.tile_def_count * sizeof(TileDef))) &&
-                save_read_exact(app, fd, &app.hud.msg_delay, 1) &&
+                save_read_exact(app, fd, &app.config.msg_delay, 1) &&
                 save_read_exact(app, fd, &app.world.world_id, 1) &&
                 save_read_exact(app, fd, &app.world.ai_tick_timer, 1) &&
                 save_read_exact(app, fd, &app.world.season_tick_timer, 1) &&
@@ -140,20 +140,20 @@ u8 save_load_from_fd(GameApp &app, int fd)
                 save_read_exact(app, fd, &app.world.enemy_wave, 1) &&
                 save_read_exact(app, fd, &app.world.max_party_members, 1) &&
                 save_read_exact(app, fd, &app.world.econ_tick_timer, 1) &&
-                save_read_exact(app, fd, &app.hud.victory_msg_delay, 1) &&
+                save_read_exact(app, fd, &app.config.victory_msg_delay, 1) &&
                 save_read_exact(app, fd, &app.world.game_day, 2) &&
                 save_read_exact(app, fd, &app.world.difficulty, 1) &&
-                save_read_exact(app, fd, &app.assets.anim_counts[7], 1) &&
-                save_read_exact(app, fd, &app.assets.anim_counts[15], 1) &&
-                save_read_exact(app, fd, &app.assets.anim_counts[23], 1) &&
-                save_read_exact(app, fd, &app.assets.anim_counts[31], 1) &&
+                save_read_exact(app, fd, &app.world.spawn_params[7], 1) &&
+                save_read_exact(app, fd, &app.world.spawn_params[15], 1) &&
+                save_read_exact(app, fd, &app.world.spawn_params[23], 1) &&
+                save_read_exact(app, fd, &app.world.spawn_params[31], 1) &&
                 save_read_exact(app, fd, app.world.enemy_tier_defeated.data(), 2) &&
                 save_read_exact(app, fd, &app.world.growth_promotions, 1) &&
                 save_read_exact(app, fd, &app.world.enemies_defeated, 2) &&
                 read_u8_to_u16(app, fd, &app.world.victory_recorded) &&
                 save_read_exact(app, fd, &app.world.paused, 1) &&
                 save_read_exact(app, fd, &app.world.common_fund, 4) &&
-                save_read_exact(app, fd, &app.hud.hud_dirty, 1) &&
+                save_read_exact(app, fd, &app.config.hud_dirty, 1) &&
                 save_read_exact(app, fd, &app.world.cur_season, 1) &&
                 save_read_exact(app, fd, &app.world.season_day, 2) &&
                 save_read_exact(app, fd, &app.world.season_idx, 1) &&
@@ -191,7 +191,7 @@ u8 save_load_slot(GameApp &app, u8 slot)
     int fd;
     u8 ok;
 
-    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssave.%03d", app.hud.sav_dir, (int)slot));
+    fd = app.plat.fs.open_read(app.engine.fmt_temp("%ssave.%03d", app.config.sav_dir.data(), (int)slot));
     ok = save_load_from_fd(app, fd);
     if (fd >= 0) {
         app.plat.fs.close(fd);
@@ -238,7 +238,7 @@ u8 save_write_slot(GameApp &app, u8 slot)
 
     msg_show(app, "Saving...", app.screen_fb());
     app.stop_audio();
-    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssave.%03d", app.hud.sav_dir, (int)slot));
+    fd = app.plat.fs.open_write(app.engine.fmt_temp("%ssave.%03d", app.config.sav_dir.data(), (int)slot));
 
     if (fd >= 0) {
         if (save_write_exact(app, fd, s_save_magic, 0x28) &&
@@ -266,7 +266,7 @@ u8 save_write_slot(GameApp &app, u8 slot)
                 save_write_exact(app, fd, app.world.build_queue.data(), (u16)(app.world.build_queue_count * sizeof(BuildQueueEntry))) &&
                 save_write_exact(app, fd, &app.world.tile_def_count, 2) &&
                 save_write_exact(app, fd, app.world.tile_defs.data(), (u16)(app.world.tile_def_count * sizeof(TileDef))) &&
-                save_write_exact(app, fd, &app.hud.msg_delay, 1) &&
+                save_write_exact(app, fd, &app.config.msg_delay, 1) &&
                 save_write_exact(app, fd, &app.world.world_id, 1) &&
                 save_write_exact(app, fd, &app.world.ai_tick_timer, 1) &&
                 save_write_exact(app, fd, &app.world.season_tick_timer, 1) &&
@@ -274,20 +274,20 @@ u8 save_write_slot(GameApp &app, u8 slot)
                 save_write_exact(app, fd, &app.world.enemy_wave, 1) &&
                 save_write_exact(app, fd, &app.world.max_party_members, 1) &&
                 save_write_exact(app, fd, &app.world.econ_tick_timer, 1) &&
-                save_write_exact(app, fd, &app.hud.victory_msg_delay, 1) &&
+                save_write_exact(app, fd, &app.config.victory_msg_delay, 1) &&
                 save_write_exact(app, fd, &app.world.game_day, 2) &&
                 save_write_exact(app, fd, &app.world.difficulty, 1) &&
-                save_write_exact(app, fd, &app.assets.anim_counts[7], 1) &&
-                save_write_exact(app, fd, &app.assets.anim_counts[15], 1) &&
-                save_write_exact(app, fd, &app.assets.anim_counts[23], 1) &&
-                save_write_exact(app, fd, &app.assets.anim_counts[31], 1) &&
+                save_write_exact(app, fd, &app.world.spawn_params[7], 1) &&
+                save_write_exact(app, fd, &app.world.spawn_params[15], 1) &&
+                save_write_exact(app, fd, &app.world.spawn_params[23], 1) &&
+                save_write_exact(app, fd, &app.world.spawn_params[31], 1) &&
                 save_write_exact(app, fd, app.world.enemy_tier_defeated.data(), 2) &&
                 save_write_exact(app, fd, &app.world.growth_promotions, 1) &&
                 save_write_exact(app, fd, &app.world.enemies_defeated, 2) &&
                 write_u16_as_u8(app, fd, app.world.victory_recorded) &&
                 save_write_exact(app, fd, &app.world.paused, 1) &&
                 save_write_exact(app, fd, &app.world.common_fund, 4) &&
-                save_write_exact(app, fd, &app.hud.hud_dirty, 1) &&
+                save_write_exact(app, fd, &app.config.hud_dirty, 1) &&
                 save_write_exact(app, fd, &app.world.cur_season, 1) &&
                 save_write_exact(app, fd, &app.world.season_day, 2) &&
                 save_write_exact(app, fd, &app.world.season_idx, 1) &&
@@ -306,7 +306,7 @@ u8 save_write_slot(GameApp &app, u8 slot)
         }
 save_fail:
         app.plat.fs.close(fd);
-        (void)app.plat.fs.remove(app.assets.fmt_temp("%ssave.%03d", app.hud.sav_dir, (int)slot));
+        (void)app.plat.fs.remove(app.engine.fmt_temp("%ssave.%03d", app.config.sav_dir.data(), (int)slot));
     }
 
     msg_show(app, "Save Error", app.screen_fb());
@@ -317,7 +317,7 @@ save_fail:
 void save_delete_slot(GameApp &app, u8 slot)
 {
     msg_show(app, "Deleting...", app.screen_fb());
-    (void)app.plat.fs.remove(app.assets.fmt_temp("%ssave.%03d", app.hud.sav_dir, (int)slot));
+    (void)app.plat.fs.remove(app.engine.fmt_temp("%ssave.%03d", app.config.sav_dir.data(), (int)slot));
     msg_show(app, "Delete complete.", app.screen_fb());
 }
 

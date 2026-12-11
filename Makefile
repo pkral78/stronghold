@@ -12,7 +12,7 @@
 HOST_CXX      := clang++
 HOST_CXXFLAGS := -std=c++26 -Wall -Wextra -Werror -g -O1 \
                  -fsanitize=address,undefined -fno-omit-frame-pointer \
-                 -Iinclude -Isrc/plat
+                 -Iinclude -Iinclude/core -Iinclude/render -Isrc/plat -Isrc/plat/fs
 HOST_LDFLAGS  := -fsanitize=address,undefined
 
 DOS_CXX       := toolchain/djgpp/bin/i586-pc-msdosdjgpp-g++
@@ -22,7 +22,7 @@ DOS_STUB      := toolchain/djgpp/share/cwsdpmi/bin/CWSDSTUB.EXE
 JWASM         ?= toolchain/jwasm/jwasm
 AIL32_DIR     := toolchain/ail32
 DOS_CXXFLAGS  := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586 \
-                 -Iinclude -Isrc/plat
+                 -Iinclude -Iinclude/core -Iinclude/render -Isrc/plat -Isrc/plat/fs
 DOS_LDFLAGS   ?= -s
 
 # Set DOS32_NULL_AUDIO=1 for silent fallback build (no AIL/32 or JWasm required)
@@ -36,9 +36,10 @@ DOS32_AUDIO_SRC ?= src/plat/dos/plat_audio_ail32.cpp
 DOS_AIL32_OBJS  := build/dos32/obj/ail32/ail32.o build/dos32/obj/ail32/dllload.o
 endif
 
-HEADERS := $(wildcard include/*.hpp src/plat/*.hpp src/plat/host/*.hpp src/plat/dos/*.hpp)
+HEADERS := $(wildcard include/*.hpp include/core/*.hpp include/render/*.hpp src/plat/*.hpp src/plat/fs/*.hpp src/plat/host/*.hpp src/plat/dos/*.hpp)
 
 COMMON_SRCS := \
+	src/core/game_engine.cpp \
 	src/main.cpp \
 	src/data_defs.cpp \
 	src/data_files.cpp \
@@ -188,10 +189,11 @@ build/tests/test_gfx_rng: tests/test_gfx_rng.cpp src/rng.cpp src/gfx_prim.cpp sr
 		src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp \
 		$(HOST_PLAT_SRCS)
 
-build/tests/test_dat_load: tests/test_dat_load.cpp src/resource.cpp src/audio.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HEADERS)
+build/tests/test_dat_load: tests/test_dat_load.cpp src/core/game_engine.cpp src/resource.cpp src/audio.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_dat_load.cpp \
+		src/core/game_engine.cpp \
 		src/resource.cpp src/audio.cpp \
 		src/data_defs.cpp src/data_files.cpp src/data_rules.cpp \
 		src/rng.cpp src/gfx_prim.cpp \

@@ -35,26 +35,27 @@ void app_draw_backdrop(GameApp &app)
     sprite_blit_rle(app, app.assets.backdrop_sprite, 0, app.screen_fb());
     sprite_blit_rle(app, app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
     sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
-    if (app.hud.suppress_msgs == 0) {
+    if (app.config.suppress_msgs == 0) {
         sprite_blit_rle(app, app.assets.bottom_bar_sprite, 0xC51DU, app.screen_fb());
         app.hud.bottom_bar_mode = 0;
     }
     app.plat.video.present();
 }
 
-/* Copy path into g_tmp_path_buf, replace filename component with fname */
+/* Copy path into EngineConfig::tmp_path_buf, replace filename component with fname */
 char *app_replace_fname(GameApp &app, char *path, const char *fname)
 {
     i16 len;
+    char *buf = app.config.tmp_path_buf.data();
 
-    strcpy(app.hud.tmp_path_buf, path);
-    len = (i16)strlen(app.hud.tmp_path_buf);
-    while (len > 0 && app.hud.tmp_path_buf[len - 1] != '\\' && app.hud.tmp_path_buf[len - 1] != '/') {
+    strcpy(buf, path);
+    len = (i16)strlen(buf);
+    while (len > 0 && buf[len - 1] != '\\' && buf[len - 1] != '/') {
         len--;
     }
-    app.hud.tmp_path_buf[len] = '\0';
-    strcat(app.hud.tmp_path_buf, fname);
-    return app.hud.tmp_path_buf;
+    buf[len] = '\0';
+    strcat(buf, fname);
+    return buf;
 }
 
 /* Strip trailing slash if path length > 3 (preserve "C:\") */
@@ -89,14 +90,14 @@ void app_cleanup(char *path)
 /* Record launch CWD and build strong.sav\ path */
 void app_setup_dirs(GameApp &app)
 {
-    if (app.plat.fs.getcwd(app.hud.sav_path, (u32)sizeof(app.hud.sav_path)) &&
-        strlen(app.hud.sav_path) + 13U < sizeof(app.hud.sav_dir)) {
-        strcpy(app.hud.sav_dir, app.hud.sav_path);
-        app_add_slash(app.hud.sav_dir);
-        strcat(app.hud.sav_dir, "strong.sav\\");
+    if (app.plat.fs.getcwd(app.config.sav_path.data(), (u32)app.config.sav_path.size()) &&
+        strlen(app.config.sav_path.data()) + 13U < app.config.sav_dir.size()) {
+        strcpy(app.config.sav_dir.data(), app.config.sav_path.data());
+        app_add_slash(app.config.sav_dir.data());
+        strcat(app.config.sav_dir.data(), "strong.sav\\");
     } else {
-        app.hud.sav_path[0] = '\0';
-        strcpy(app.hud.sav_dir, "strong.sav\\");
+        app.config.sav_path[0] = '\0';
+        strcpy(app.config.sav_dir.data(), "strong.sav\\");
     }
 }
 
@@ -134,10 +135,10 @@ void app_load_config(GameApp &app)
         }
     };
 
-    ScopedCfgFd cfg_fd{ app.plat.fs, app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir)) };
+    ScopedCfgFd cfg_fd{ app.plat.fs, app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.config.sav_dir.data())) };
     if (cfg_fd.fd < 0) {
-        strcpy(app.hud.sav_dir, "strong.sav\\");
-        cfg_fd.fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir));
+        strcpy(app.config.sav_dir.data(), "strong.sav\\");
+        cfg_fd.fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.config.sav_dir.data()));
     }
     if (cfg_fd.fd < 0) {
         app.fatal_error(0x80);
@@ -188,7 +189,7 @@ void app_load_config(GameApp &app)
     cfg_fd.close();
 
     if (rewrite != 0) {
-        fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir));
+        fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%sgame.cfg", app.config.sav_dir.data()));
         if (fd < 0) {
             app.fatal_error(0x83);
         }
@@ -281,8 +282,8 @@ void world_gen_map(GameApp &app)
     u8 tile_type;
 
     for (x = 0; x < MAP_W; x++) {
-        if (app.assets.rand_range(10) == 0) {
-            cur_drift = (i8)(cur_drift + (i16)app.assets.rand_range(2) * 2 - 1);
+        if (app.engine.rand_range(10) == 0) {
+            cur_drift = (i8)(cur_drift + (i16)app.engine.rand_range(2) * 2 - 1);
             if (cur_drift < -1) cur_drift = -1;
             if (cur_drift >  1) cur_drift =  1;
         }
@@ -310,24 +311,24 @@ void world_gen_map(GameApp &app)
                 elev >>= 1;
 
                 if (x != 0 && drift[x - 1] != drift[x]) {
-                    r = (i16)app.assets.rand_range(8);
+                    r = (i16)app.engine.rand_range(8);
                     if (r == 1) drift[x] = drift[x - 1];
                     else if (r == 2) drift[x - 1] = drift[x];
                 }
 
-                if (app.assets.rand_range(16) == 0) {
+                if (app.engine.rand_range(16) == 0) {
                     if (x != 0) {
-                        cur_drift = (i8)(drift[x - 1] + (i16)app.assets.rand_range(2) * 2 - 1);
+                        cur_drift = (i8)(drift[x - 1] + (i16)app.engine.rand_range(2) * 2 - 1);
                         if (cur_drift < -1) cur_drift = -1;
                         if (cur_drift >  1) cur_drift =  1;
                         drift[x] = cur_drift;
                     }
-                    if      (elev <  1) slope = (i16)((i16)app.assets.rand_range(9)  - 2);
-                    else if (elev < 22) slope = (i16)((i16)app.assets.rand_range(8)  - 5);
-                    else if (elev < 43) slope = (i16)((i16)app.assets.rand_range(16) - 8);
-                    else if (elev < 65) slope = (i16)((i16)app.assets.rand_range(11) - 5);
-                    else if (elev < 86) slope = (i16)((i16)app.assets.rand_range(8)  - 4);
-                    else                slope = (i16)((i16)app.assets.rand_range(17) - 8);
+                    if      (elev <  1) slope = (i16)((i16)app.engine.rand_range(9)  - 2);
+                    else if (elev < 22) slope = (i16)((i16)app.engine.rand_range(8)  - 5);
+                    else if (elev < 43) slope = (i16)((i16)app.engine.rand_range(16) - 8);
+                    else if (elev < 65) slope = (i16)((i16)app.engine.rand_range(11) - 5);
+                    else if (elev < 86) slope = (i16)((i16)app.engine.rand_range(8)  - 4);
+                    else                slope = (i16)((i16)app.engine.rand_range(17) - 8);
                 }
 
                 if      (elev <  1) jitter = 11;
@@ -337,7 +338,7 @@ void world_gen_map(GameApp &app)
                 else if (elev < 86) jitter = 19;
                 else                jitter = 9;
 
-                elev = (i16)(slope + elev + ((i16)app.assets.rand_range(jitter) - (jitter >> 1)) + 1);
+                elev = (i16)(slope + elev + ((i16)app.engine.rand_range(jitter) - (jitter >> 1)) + 1);
                 if (elev < -35) {
                     elev  = -35;
                     slope = (i16)abs(slope);
@@ -360,24 +361,24 @@ void world_gen_map(GameApp &app)
                 elev >>= 1;
 
                 if (x != MAP_W - 1 && drift[x + 1] != drift[x]) {
-                    r = (i16)app.assets.rand_range(16);
+                    r = (i16)app.engine.rand_range(16);
                     if (r == 1) drift[x] = drift[x + 1];
                     else if (r == 2) drift[x + 1] = drift[x];
                 }
 
-                if (app.assets.rand_range(16) == 0) {
+                if (app.engine.rand_range(16) == 0) {
                     if (x != MAP_W - 1) {
-                        cur_drift = (i8)(drift[x + 1] + (i16)app.assets.rand_range(2) * 2 - 1);
+                        cur_drift = (i8)(drift[x + 1] + (i16)app.engine.rand_range(2) * 2 - 1);
                         if (cur_drift < -1) cur_drift = -1;
                         if (cur_drift >  1) cur_drift =  1;
                         drift[x] = cur_drift;
                     }
-                    if      (elev <  1) slope = (i16)((i16)app.assets.rand_range(9)  - 2);
-                    else if (elev < 22) slope = (i16)((i16)app.assets.rand_range(8)  - 5);
-                    else if (elev < 43) slope = (i16)((i16)app.assets.rand_range(16) - 8);
-                    else if (elev < 65) slope = (i16)((i16)app.assets.rand_range(11) - 5);
-                    else if (elev < 86) slope = (i16)((i16)app.assets.rand_range(8)  - 4);
-                    else                slope = (i16)((i16)app.assets.rand_range(17) - 8);
+                    if      (elev <  1) slope = (i16)((i16)app.engine.rand_range(9)  - 2);
+                    else if (elev < 22) slope = (i16)((i16)app.engine.rand_range(8)  - 5);
+                    else if (elev < 43) slope = (i16)((i16)app.engine.rand_range(16) - 8);
+                    else if (elev < 65) slope = (i16)((i16)app.engine.rand_range(11) - 5);
+                    else if (elev < 86) slope = (i16)((i16)app.engine.rand_range(8)  - 4);
+                    else                slope = (i16)((i16)app.engine.rand_range(17) - 8);
                 }
 
                 if      (elev <  1) jitter = 11;
@@ -387,7 +388,7 @@ void world_gen_map(GameApp &app)
                 else if (elev < 86) jitter = 19;
                 else                jitter = 9;
 
-                elev = (i16)(slope + elev + ((i16)app.assets.rand_range(jitter) - (jitter >> 1)) + 1);
+                elev = (i16)(slope + elev + ((i16)app.engine.rand_range(jitter) - (jitter >> 1)) + 1);
                 if (elev < -127) {
                     elev  = -127;
                     slope = (i16)abs(slope);
@@ -430,48 +431,48 @@ void world_gen_map(GameApp &app)
                 world_get_water_mask(app, x, y) == 0) {
                 elev = app.world.map_elev[(i32)y * MAP_W + x];
                 if (elev > 0x6A) {
-                    r = (i16)app.assets.rand_range(4);
+                    r = (i16)app.engine.rand_range(4);
                     if ((r == 2 || r == 3) && render3d_tile_flat(app, x, y)) {
-                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(9) + 0x67);
+                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x55) {
-                    r = (i16)app.assets.rand_range(4);
+                    r = (i16)app.engine.rand_range(4);
                     if (r == 1 && render3d_tile_flat(app, x, y)) {
-                        if (app.assets.rand_range(2) == 0) {
-                            app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(6) + 0x3D);
+                        if (app.engine.rand_range(2) == 0) {
+                            app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(6) + 0x3D);
                         } else {
-                            app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(9) + 0x67);
+                            app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(9) + 0x67);
                         }
                     } else if (r == 3 && render3d_tile_flat(app, x, y)) {
-                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(9) + 0x67);
+                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x3F) {
-                    if (app.assets.rand_range(4) == 3 && render3d_tile_flat(app, x, y) &&
-                        app.assets.rand_range(2) != 0) {
-                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(9) + 0x67);
+                    if (app.engine.rand_range(4) == 3 && render3d_tile_flat(app, x, y) &&
+                        app.engine.rand_range(2) != 0) {
+                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x2A) {
-                    r = (i16)app.assets.rand_range(4);
+                    r = (i16)app.engine.rand_range(4);
                     if (r == 1) {
-                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(6) + 0x3D);
+                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(6) + 0x3D);
                     } else if (r == 3 && render3d_tile_flat(app, x, y)) {
-                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(9) + 0x67);
+                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x15) {
-                    switch (app.assets.rand_range(4)) {
+                    switch (app.engine.rand_range(4)) {
                         case 0:
                         case 1:
                         case 2:
                         case 3:
-                            app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(6) + 0x3D);
+                            app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(6) + 0x3D);
                             break;
                     }
                 } else {
-                    r = (i16)app.assets.rand_range(4);
+                    r = (i16)app.engine.rand_range(4);
                     if (r == 2) {
-                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(6) + 0x3D);
-                    } else if (r == 3 && render3d_tile_flat(app, x, y) && app.assets.rand_range(2) == 0) {
-                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.assets.rand_range(9) + 0x67);
+                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(6) + 0x3D);
+                    } else if (r == 3 && render3d_tile_flat(app, x, y) && app.engine.rand_range(2) == 0) {
+                        app.world.map_objs[(i32)x * MAP_H + y] = (u16)(app.engine.rand_range(9) + 0x67);
                     }
                 }
             }
@@ -481,7 +482,7 @@ void world_gen_map(GameApp &app)
     /* Place 2-tile ridge/cliff formations (0x92..0x96) */
     for (y = 1; y < MAP_H - 2; y++) {
         for (x = 1; x < MAP_W - 2; x++) {
-            if (app.assets.rand_range(2) == 0 &&
+            if (app.engine.rand_range(2) == 0 &&
                 app.world.map_elev[(i32)y * MAP_W + x - 1] != 0 &&
                 app.world.map_elev[(i32)(y + 1) * MAP_W + x - 1] != 0 &&
                 app.world.map_elev[(i32)y * MAP_W + x] != 0 &&
@@ -501,7 +502,7 @@ void world_gen_map(GameApp &app)
                 tile_type = app.world.tile_defs[obj_id].bldg_id;
                 if (kBldgDefs[tile_type].width_tiles < 2 &&
                     render3d_tile_slope_class(app, x, y) < 3) {
-                    app.world.map_objs[(i32)(x - 1) * MAP_H + y] = (u16)(app.assets.rand_range(5) + 0x92);
+                    app.world.map_objs[(i32)(x - 1) * MAP_H + y] = (u16)(app.engine.rand_range(5) + 0x92);
                     app.world.map_objs[(i32)x * MAP_H + y]       = 0;
                 }
             }
@@ -690,12 +691,12 @@ void world_free_temp_buffers(GameApp &app)
 
     if (app.hud.view_save_top != NULL)  app.assets.free(app.hud.view_save_top);
     if (app.hud.view_save_bot != NULL)  app.assets.free(app.hud.view_save_bot);
-    if (app.hud.capitalize_buf != NULL) app.assets.free(app.hud.capitalize_buf);
-    app.hud.capitalize_buf = NULL;
+    app.config.capitalize_buf[0] = '\0';
     app.hud.view_save_top  = NULL;
     app.hud.view_save_bot  = NULL;
 
     app.assets.flush_temp_strings();
+    app.engine.flush_temp_strings();
 
     if (app.hud.sparkle_save_buf != NULL) {
         app.assets.free(app.hud.sparkle_save_buf);
@@ -733,9 +734,9 @@ void world_new_game(GameApp &app)
     app.world.sim_tick_count = 0UL;
     app.world.enemy_wave  = 0;
 
-    app.world.season_idx = (u8)(app.assets.rand_range(4) * 3);
-    if (app.hud.suppress_msgs == 0) {
-        app.world.river_count = (u8)app.assets.rand_range(40);
+    app.world.season_idx = (u8)(app.engine.rand_range(4) * 3);
+    if (app.config.suppress_msgs == 0) {
+        app.world.river_count = (u8)app.engine.rand_range(40);
     } else {
         app.world.season_idx  = 0;
         app.world.river_count = 20;
@@ -757,7 +758,7 @@ void world_new_game(GameApp &app)
     app.world.victory_recorded       = 0;
     app.world.player_bldg_count = 0;
     app.world.common_fund       = 0L;
-    app.hud.hud_dirty        = 0;
+    app.config.hud_dirty        = 0;
     app.world.cur_season       = 0;
     app.world.season_day = 0;
 
@@ -770,7 +771,7 @@ void world_new_game(GameApp &app)
 
     pal_src = app.assets.load(app.assets.pal_entry);
     season_unpack_palette(app, pal_src, pal);
-    if (app.hud.suppress_msgs == 0) {
+    if (app.config.suppress_msgs == 0) {
         app.plat.video.set_palette(pal);
     }
     kingdom_reset_ui(app);
@@ -826,7 +827,7 @@ u8 world_pick_river_dir(GameApp &app, i16 x, i16 y, char prev_dir, u8 *turn_dir,
 
     best_clean_elev = (u16)(world_quad_elev_sum(app, x, y) + 20);
     best_any_elev   = best_clean_elev;
-    start_dir       = (u8)app.assets.rand_range(4);
+    start_dir       = (u8)app.engine.rand_range(4);
     d               = start_dir;
 
     do {
@@ -906,8 +907,8 @@ void world_carve_rivers(GameApp &app)
     u8 turn_dir, turn_cnt;
 
     for (r = 0; r < (i16)app.world.river_count; r++) {
-        x = (i16)app.assets.rand_range(MAP_W - 1);
-        y = (i16)app.assets.rand_range(MAP_H - 1);
+        x = (i16)app.engine.rand_range(MAP_W - 1);
+        y = (i16)app.engine.rand_range(MAP_H - 1);
 
         min_e = 100;
         e1 = world_get_elev(app, x, y);                     if (e1 < min_e) min_e = e1;
@@ -930,7 +931,7 @@ void world_carve_rivers(GameApp &app)
 
         turn_dir = 0;
         turn_cnt = 0;
-        cur_dir  = (u8)app.assets.rand_range(4);
+        cur_dir  = (u8)app.engine.rand_range(4);
 
         while (x >= 0 && x < MAP_W - 1 && y >= 0 && y < MAP_H - 1) {
             if (app.world.map_elev[(i32)y * MAP_W + x] == 0 &&
@@ -1066,7 +1067,7 @@ void app_check_manual(GameApp &app)
         return;
     }
 
-    idx = (u8)app.assets.rand_range(25);
+    idx = (u8)app.engine.rand_range(25);
     for (tries = 0; tries <= 3; tries++) {
         dialog_clear(app);
 

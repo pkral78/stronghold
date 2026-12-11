@@ -486,7 +486,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     )
                 );
             }
-            wait_ticks(app, (u32)app.hud.msg_delay * 2UL + 36UL);
+            wait_ticks(app, (u32)app.config.msg_delay * 2UL + 36UL);
             goto cleanup;
         }
     }

@@ -15,7 +15,7 @@ void highscores_load(GameApp &app, char **list)
     int fd;
     i16 i;
 
-    fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%shigh.txt", app.hud.sav_dir));
+    fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%shigh.txt", app.config.sav_dir.data()));
     if (fd < 0) {
         for (i = 0; i < 6; i++) {
             list[i] = NULL;
@@ -35,7 +35,7 @@ void highscores_save(GameApp &app, char **list)
     int fd;
     i16 i;
 
-    fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%shigh.txt", app.hud.sav_dir));
+    fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%shigh.txt", app.config.sav_dir.data()));
     if (fd >= 0) {
         for (i = 0; i < 6; i++) {
             if (list[i] != NULL) {

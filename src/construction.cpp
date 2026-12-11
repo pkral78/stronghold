@@ -92,7 +92,7 @@ void build_refresh_sprites(GameApp &app)
                 if (amb != 0) {
                     if (dig_track == -1) {
                         dig_track = amb;
-                    } else if (app.assets.rand_range(2) == 0) {
+                    } else if (app.hud.visual_rng.range(2U) == 0) {
                         dig_track = amb;
                     }
                 }

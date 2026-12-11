@@ -11,11 +11,6 @@
 
 namespace stronghold {
 
-typedef struct PackFrameNode {
-    u8 *buf;
-    struct PackFrameNode *next;
-} PackFrameNode;
-
 /* Slice animation sprite frames from LBM pixels according to AnimSpec array */
 AnimTable *unit_slice_anim_table(GameApp &app, u8 *pixels, const AnimSpec *specs, u16 count)
 {
@@ -545,7 +540,6 @@ void unit_promote(GameApp &app, i16 unit_idx, u8 new_type, char region_idx)
     DisplayEntity *ent;
     u8 is_fem;
     u8 tier;
-    AnimTable *atbl;
 
     if (region_idx == -1) {
         return;
@@ -582,14 +576,13 @@ void unit_promote(GameApp &app, i16 unit_idx, u8 new_type, char region_idx)
                 ent->max_hp = u->max_hp;
                 is_fem = (u8)((u->trait_flags & to_raw(UnitTrait::Female)) != 0);
                 tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
-                atbl = is_fem ? app.assets.unit_rt[u->unit_type].anim_var[tier] : app.assets.unit_rt[u->unit_type].anim_base[tier];
-                ent->anim_tbl = atbl;
+                ent->anim_variant = (u8)(tier + (is_fem ? 3U : 0U));
                 ent->proj_frame = 0xFF;
                 ent->side = ent->unit_def->side;
-                if (atbl->frames[4] == NULL || atbl->frames[0] == NULL) {
-                    ent->is_flying = (atbl->frames[4] == NULL) ? 0 : 1;
+                if (unit_anim_spec(ent->unit_def, 4) == NULL || unit_anim_spec(ent->unit_def, 0) == NULL) {
+                    ent->is_flying = (unit_anim_spec(ent->unit_def, 4) == NULL) ? 0 : 1;
                 } else {
-                    ent->is_flying = (u8)app.assets.rand_range(2);
+                    ent->is_flying = (u8)app.engine.rand_range(2);
                 }
                 app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(ent->x));
             }
@@ -642,13 +635,13 @@ void unit_split(GameApp &app, i16 unit_idx)
     }
 }
 
-/* Copy string into g_capitalize_buf and capitalize first letter */
+/* Copy string into EngineConfig::capitalize_buf and capitalize first letter */
 char *unit_capitalize_temp(GameApp &app, const char *src)
 {
-    app.hud.capitalize_buf = app.assets.realloc(app.hud.capitalize_buf, (u32)(strlen(src) + 1U));
-    strcpy((char *)app.hud.capitalize_buf, src);
-    ((char *)app.hud.capitalize_buf)[0] = (char)toupper((unsigned char)((char *)app.hud.capitalize_buf)[0]);
-    return (char *)app.hud.capitalize_buf;
+    auto &buf = app.config.capitalize_buf;
+    snprintf(buf.data(), buf.size(), "%s", src);
+    buf[0] = (char)toupper((unsigned char)buf[0]);
+    return buf.data();
 }
 
 /* Copy lord name into dst and capitalize first letter */
@@ -700,7 +693,7 @@ u8 unit_ent_grid_valid(GameApp &app, u8 ent_idx)
     i16 row, x1, x2, x;
 
     if ((ey < 20 || ent->flee_state == 1) && ex < 0xD3 && ex >= 0) {
-        spr = ent->anim_tbl->specs[ent->frame_idx];
+        spr = ent->anim_spec();
         row = (i16)(ey >> 1);
         if (row < 0) {
             row = 0;
@@ -747,16 +740,15 @@ u8 unit_ent_grid_valid(GameApp &app, u8 ent_idx)
 /* Compute default vertical screen Y coordinate for a display entity */
 i16 unit_calc_ent_y(GameApp &app, DisplayEntity *ent)
 {
-    AnimTable *atbl = ent->anim_tbl;
     const AnimSpec *spr;
     i16 col;
 
     if (ent->is_flying == 0) {
-        spr = atbl->specs[0];
+        spr = unit_anim_spec(ent->unit_def, 0);
         col = ent_clamp_x(ent->x);
         return (i16)(spr->anchor_y - (i16)app.hud.terrain_y[col] + 0x93);
     } else {
-        spr = atbl->specs[4];
+        spr = unit_anim_spec(ent->unit_def, 4);
         col = ent_clamp_x(ent->x);
         return (i16)(spr->anchor_y - (i16)app.hud.terrain_y[col] + 0xAC);
     }
@@ -775,7 +767,7 @@ u8 unit_place_entity(GameApp &app, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 
     if (!keep_pos) {
         if (dir < 0) {
             ent->x = 0;
-            ent->y = (i16)app.assets.rand_range(20);
+            ent->y = (i16)app.engine.rand_range(20);
         } else if (dir == 0) {
             slot = (i16)(ent->unit->x - app.world.map_seed_y + 2);
             if (slot < 0) slot = 0;
@@ -784,11 +776,11 @@ u8 unit_place_entity(GameApp &app, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 
             if (!random_y) {
                 ent->y = 0x20;
             } else {
-                ent->y = (i16)app.assets.rand_range(20);
+                ent->y = (i16)app.engine.rand_range(20);
             }
         } else {
             ent->x = 0xD2;
-            ent->y = (i16)app.assets.rand_range(20);
+            ent->y = (i16)app.engine.rand_range(20);
         }
     }
 
@@ -847,7 +839,7 @@ u8 unit_place_entity(GameApp &app, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 
         if (dir == 0 && !random_y) {
             ent->y = 0x20;
         } else {
-            ent->y = (i16)app.assets.rand_range(20);
+            ent->y = (i16)app.engine.rand_range(20);
         }
         battle_update_ent_screen(app, ent);
     }
@@ -862,7 +854,6 @@ u8 unit_add_display_entity(GameApp &app, i16 unit_idx, i16 dir, u8 random_y)
     i16 i;
     Unit *u;
     DisplayEntity *cur;
-    AnimTable *atbl;
     i8 vel_x;
 
     if (app.battle.view_ents_synced) {
@@ -903,27 +894,26 @@ u8 unit_add_display_entity(GameApp &app, i16 unit_idx, i16 dir, u8 random_y)
 
     is_fem = (u8)((u->trait_flags & to_raw(UnitTrait::Female)) != 0);
     tier = (u->level < 4) ? 0 : ((u->level < 10) ? 1 : 2);
-    atbl = is_fem ? app.assets.unit_rt[u->unit_type].anim_var[tier] : app.assets.unit_rt[u->unit_type].anim_base[tier];
-    ent.anim_tbl = atbl;
+    ent.anim_variant = (u8)(tier + (is_fem ? 3U : 0U));
     ent.proj_frame = 0xFF;
     ent.side = ent.unit_def->side;
 
-    if (atbl->frames[4] == NULL || atbl->frames[0] == NULL) {
-        if (atbl->frames[4] != NULL) {
+    if (unit_anim_spec(ent.unit_def, 4) == NULL || unit_anim_spec(ent.unit_def, 0) == NULL) {
+        if (unit_anim_spec(ent.unit_def, 4) != NULL) {
             ent.is_flying = 1;
         }
     } else {
-        ent.is_flying = (u8)app.assets.rand_range(2);
+        ent.is_flying = (u8)app.engine.rand_range(2);
     }
 
-    vel_x = (i8)((i16)app.assets.rand_range(2) * 2 - 1);
+    vel_x = (i8)((i16)app.engine.rand_range(2) * 2 - 1);
     ent.dx = vel_x;
     if (vel_x > 0) {
         ent.facing = 0;
     } else if (vel_x < 0) {
         ent.facing = 1;
     } else {
-        ent.facing = (u8)app.assets.rand_range(2);
+        ent.facing = (u8)app.engine.rand_range(2);
     }
 
     return unit_place_entity(app, &ent, dir, 0, random_y);
@@ -1176,7 +1166,7 @@ u16 unit_pick_cull_unit(GameApp &app)
     }
 
     if (max_enemy_reg != 0xFF && max_enemy_cnt > 14U) {
-        start_idx = app.assets.rand_range((i16)app.world.unit_count);
+        start_idx = app.engine.rand_range((i16)app.world.unit_count);
         i = start_idx;
         do {
             u = &app.world.units[i];
@@ -1192,7 +1182,7 @@ u16 unit_pick_cull_unit(GameApp &app)
     }
 
     if (max_friend_reg != 0xFF && max_friend_cnt > 29U) {
-        start_idx = app.assets.rand_range((i16)app.world.unit_count);
+        start_idx = app.engine.rand_range((i16)app.world.unit_count);
         i = start_idx;
         do {
             u = &app.world.units[i];
@@ -1208,7 +1198,7 @@ u16 unit_pick_cull_unit(GameApp &app)
         } while (i != start_idx);
     }
 
-    return app.assets.rand_range((i16)app.world.unit_count);
+    return app.engine.rand_range((i16)app.world.unit_count);
 }
 
 } // namespace stronghold

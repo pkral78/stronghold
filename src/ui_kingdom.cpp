@@ -174,7 +174,7 @@ u8 lord_roll_dice(GameApp &app, i16 num, i16 sides)
     u8 n = (u8)num;
 
     while (n != 0) {
-        total = (u8)(total + app.assets.rand_range((u16)(u8)sides) + 1U);
+        total = (u8)(total + app.engine.rand_range((u16)(u8)sides) + 1U);
         n--;
     }
     return total;
@@ -191,7 +191,7 @@ void lord_roll_stats(GameApp &app, void *reg)
     u8 val;
 
     for (i = 0; i < 6; i++) {
-        val = (u8)(lord_roll_dice(app, 3, 6) + (u8)app.assets.rand_range(4));
+        val = (u8)(lord_roll_dice(app, 3, 6) + (u8)app.engine.rand_range(4));
         if (val > 18) {
             val = 18;
         }
@@ -379,7 +379,7 @@ void lord_draw_sheet(GameApp &app, void *reg)
     }
 
     app.hud.text_y = (u16)(app.hud.text_y + 10U);
-    if ((flags & to_raw(SheetFlag::Active)) != 0 || app.hud.debug_flag != 0) {
+    if ((flags & to_raw(SheetFlag::Active)) != 0 || app.config.debug_flag != 0) {
         i16 trade_amt;
 
         app.hud.text_x = 0x37;
@@ -629,7 +629,7 @@ void lord_roll_hp(GameApp &app, void *reg)
     int roll;
 
     for (i = 0; i < (int)r->level; i++) {
-        roll = (int)app.assets.rand_range((u16)s_hd_by_class[(u8)r->char_class]) +
+        roll = (int)app.engine.rand_range((u16)s_hd_by_class[(u8)r->char_class]) +
                (int)lord_wisdom_save_mod(r->abilities[4]) + 1;
         if (roll < 1) {
             roll = 1;

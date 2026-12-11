@@ -27,6 +27,13 @@ public:
     static constexpr size_t kMaxBuildQueue    = 50U;
     static constexpr size_t kPathfindGridSize = 0x6541U;
 
+    /* Enemy-spawn & difficulty parameter table (indices 7, 15, 23, 31 serialized in SAVE.000) */
+    static constexpr std::array<u8, 44> kDefaultSpawnParams = {
+        5, 7, 7, 0, 2, 3, 5, 5, 1, 3, 4, 0, 1, 2, 4, 3,
+        0, 2, 2, 0, 0, 1, 2, 2, 0, 1, 2, 0, 1, 3, 4, 4,
+        3, 5, 7, 7, 0, 5, 9, 0, 4, 8, 255, 255
+    };
+
     WorldState()
     {
         alloc();
@@ -146,6 +153,7 @@ public:
     u16                  enemies_defeated  = 0U;
     u16                  victory_recorded  = 0U;
     std::array<u8, 2>    enemy_tier_defeated{};
+    std::array<u8, 44>   spawn_params      = kDefaultSpawnParams;
     u8                   growth_promotions = 0U;
     i16                  promo_reentry     = 0;
 

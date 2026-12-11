@@ -114,7 +114,7 @@ u16 hud_x_to_pan(i16 x)
  */
 void hud_redraw_view(GameApp &app)
 {
-    if (app.hud.suppress_msgs) {
+    if (app.config.suppress_msgs) {
         return;
     }
 
@@ -304,14 +304,14 @@ void hud_step_anim_tick(GameApp &app)
     app.cursor.enabled = 1;
     app.hud.in_tick_anim = 1;
 
-    app.hud.sub_err = 1;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 1;
+    if (app.config.debug_flag) {
         printf("%d \r", 1);
     }
     hud_tick_anim(app);
 
-    app.hud.sub_err = 2;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 2;
+    if (app.config.debug_flag) {
         printf("%d \r", 2);
     }
     ent_step_all(app);
@@ -322,21 +322,21 @@ void hud_step_anim_tick(GameApp &app)
         sim_tick(app);
     }
 
-    if (!app.hud.hud_dirty) {
-        app.hud.sub_err = 4;
-        if (app.hud.debug_flag) {
+    if (!app.config.hud_dirty) {
+        app.config.sub_err = 4;
+        if (app.config.debug_flag) {
             printf("%d \r", 4);
         }
         render2d_tick_fx(app);
 
-        app.hud.sub_err = 6;
-        if (app.hud.debug_flag) {
+        app.config.sub_err = 6;
+        if (app.config.debug_flag) {
             printf("%d \r", 6);
         }
         hud_step_build_queue(app);
 
-        app.hud.sub_err = 8;
-        if (app.hud.debug_flag) {
+        app.config.sub_err = 8;
+        if (app.config.debug_flag) {
             printf("%d \r", 8);
         }
         if ((u8)app.world.events_dirty) {
@@ -394,13 +394,13 @@ u16 input_wait_debug_key(GameApp &app)
         } else if (k == Key::AltP && !app.world.promo_reentry) {
             app.world.promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
-            victory_promote_castle(app, (u8)app.assets.rand_range(2));
+            victory_promote_castle(app, (u8)app.engine.rand_range(2));
             app.cursor.hide(&app.hud.screen_rect);
             app.world.promo_reentry = 0;
         } else if (k == Key::AltS) {
             app.world.force_season_flag = 1;
         } else if (k == Key::AltD) {
-            app.hud.debug_flag = (u8)!app.hud.debug_flag;
+            app.config.debug_flag = (u8)!app.config.debug_flag;
         } else if (k == Key::AltF) {
             combat_debug_add_gold(app, 10);
         } else if (k == Key::AltG) {
@@ -455,7 +455,7 @@ i16 input_poll_event(GameApp &app)
         if (now != last_tick) {
             last_tick = now;
             hud_step_anim_tick(app);
-            if (app.hud.hud_dirty) {
+            if (app.config.hud_dirty) {
                 app.cursor.hide(&app.hud.screen_rect);
                 hud_reset_idle_fx(app);
                 return 0;
@@ -463,8 +463,8 @@ i16 input_poll_event(GameApp &app)
         }
 
         if (app.plat.input.kbhit()) {
-            app.hud.sub_err = 0x3B;
-            if (app.hud.debug_flag) {
+            app.config.sub_err = 0x3B;
+            if (app.config.debug_flag) {
                 printf("%d \r", 0x3B);
             }
             app.cursor.hide(&app.hud.screen_rect);
@@ -473,8 +473,8 @@ i16 input_poll_event(GameApp &app)
             while (app.plat.input.kbhit()) {
                 key = input_wait_debug_key(app);
             }
-            app.hud.sub_err = 0x35;
-            if (app.hud.debug_flag) {
+            app.config.sub_err = 0x35;
+            if (app.config.debug_flag) {
                 printf("%d \r", 0x35);
             }
             return (i16)key;
@@ -495,8 +495,8 @@ i16 input_poll_event(GameApp &app)
             app.cursor.hide(&app.hud.screen_rect);
             app.cursor.pixel = app.screen_fb()[(i32)app.cursor.view_y * 320 + (i32)app.cursor.view_x];
             hud_reset_idle_fx(app);
-            app.hud.sub_err = 0x36;
-            if (app.hud.debug_flag) {
+            app.config.sub_err = 0x36;
+            if (app.config.debug_flag) {
                 printf("%d \r", 0x36);
             }
             return -1;
@@ -577,7 +577,7 @@ void hud_redraw_panel(GameApp &app)
     char name_buf[44];
     u8 *buf;
 
-    if (app.hud.suppress_msgs) {
+    if (app.config.suppress_msgs) {
         return;
     }
 
@@ -632,7 +632,7 @@ u8 hud_can_toggle_view(GameApp &app)
 {
     i16 i;
 
-    if (app.hud.debug_flag) {
+    if (app.config.debug_flag) {
         return 1;
     }
     if (app.world.player_party_count == 0) {
@@ -664,12 +664,10 @@ void hud_clear_card_bg(GameApp &app)
     }
     app.hud.view_save_bot = NULL;
 
-    if (app.hud.capitalize_buf != NULL) {
-        app.assets.free(app.hud.capitalize_buf);
-    }
-    app.hud.capitalize_buf = NULL;
+    app.config.capitalize_buf[0] = '\0';
 
     app.assets.flush_temp_strings();
+    app.engine.flush_temp_strings();
 
     if (app.hud.sparkle_save_buf != NULL) {
         app.assets.free(app.hud.sparkle_save_buf);
@@ -713,8 +711,8 @@ void input_handle_click(GameApp &app)
     i16 row;
     i16 rem;
 
-    app.hud.sub_err = 0x36;
-    if (app.hud.debug_flag) {
+    app.config.sub_err = 0x36;
+    if (app.config.debug_flag) {
         printf("%d \r", 0x36);
     }
 

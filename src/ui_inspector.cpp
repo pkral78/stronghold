@@ -93,7 +93,7 @@ void inspector_open_tab(GameApp &app, i16 tab)
     }
 
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) == 0 && td->condition < 3) {
-        app.play_music((u8)(app.assets.rand_range(2) + 0x3FU), 0);
+        app.play_music((u8)(app.engine.rand_range(2) + 0x3FU), 0);
     }
 
     builder_res = (i8)build_menu_find_builder_party(app, app.world.map_seed_y, app.world.map_seed_x,
@@ -646,7 +646,7 @@ void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
             if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Swamp)) != 0) {
                 msg_show_vga(app, app.assets.fmt_temp("%s is being filled.",
                                                   unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
-                wait_ticks(app, (u32)app.hud.msg_delay * 2U);
+                wait_ticks(app, (u32)app.config.msg_delay * 2U);
             } else if (salvage_val != 0) {
                 Region *regp;
                 i32 gold;
@@ -662,11 +662,11 @@ void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
                     gold = cap;
                 }
                 regp->gold = gold;
-                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
+                wait_ticks(app, (u32)app.config.msg_delay * 2U + 18U);
             } else {
                 msg_show_vga(app, app.assets.fmt_temp("%s is demolished.",
                                                   unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
-                wait_ticks(app, (u32)app.hud.msg_delay * 2U);
+                wait_ticks(app, (u32)app.config.msg_delay * 2U);
             }
 
             if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
@@ -679,7 +679,7 @@ void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
             if (gold_avail < (i32)action_cost) {
                 msg_show_vga(app, app.assets.fmt_temp("%s does not have enough gold.",
                                                   unit_capitalize_temp(app, app.world.regions[app.world.units[u_idx].region_idx]->name)));
-                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
+                wait_ticks(app, (u32)app.config.msg_delay * 2U + 18U);
                 return;
             }
             app.play_music(0x4D, 0);
@@ -691,7 +691,7 @@ void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
             if (app.assets.bldg_sprites_b[b][1] != NULL || kBldgDefs[b].wall_flags == 0x10) {
                 *dirty_ptr = 1;
             }
-            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
+            wait_ticks(app, (u32)app.config.msg_delay * 2U);
             return;
 
         case 3:
@@ -703,7 +703,7 @@ void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
             }
             if (app.world.build_queue_count >= 50) {
                 msg_show_vga(app, "Too many construction sites.");
-                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
+                wait_ticks(app, (u32)app.config.msg_delay * 2U + 18U);
                 return;
             }
             app.play_music(0x4E, 0);
@@ -713,7 +713,7 @@ void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
             build_start(app, next_id, x, app.world.map_seed_x, dirty_ptr, td->region_idx, 0);
             build_menu_spend_gold(app, app.world.units[u_idx].region_idx, (u32)action_cost);
             *dirty_ptr = 1;
-            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
+            wait_ticks(app, (u32)app.config.msg_delay * 2U);
             return;
 
         case 4:

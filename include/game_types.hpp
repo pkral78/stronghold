@@ -9,7 +9,6 @@
 #include <type_traits>
 
 #include "types.hpp"
-#include "plat_video.hpp"
 
 namespace stronghold {
 
@@ -46,13 +45,6 @@ public:
 #define DAT_DISK_RECORD_SIZE 21U
 #define DAT_MAX_ENTRIES      0x0D93U /* 3,475 directory slots */
 
-/* Loaded LBM image handle returned by lbm_loader.cpp */
-typedef struct {
-    u8    palette[768]; /* 256 * 3 */
-    u8   *pixels;
-    void *alloc;
-} LbmImage;
-
 /* Packed proportional bitmap font (96 glyphs: ASCII 0x20..0x7F) */
 typedef struct PACKED {
     u8  height;      /* +0x000 */
@@ -64,14 +56,6 @@ STATIC_ASSERT(offsetof(FontData, offsets) == 1 &&
               offsetof(FontData, widths) == 0xc1 &&
               offsetof(FontData, pixels) == 0x121,
               "FontData binary layout mismatch");
-
-/* In-RAM STRONG.DAT resource directory entry (parsed from 21-byte disk records) */
-typedef struct DatEntry {
-    u8    flag;   /* 0 = DatEntry handle in AssetStore, != 0 = raw resource ptr */
-    u32   offset; /* byte offset in STRONG.DAT */
-    u32   size;   /* payload size in bytes */
-    void *data;   /* cached/in-image RAM payload pointer */
-} DatEntry;
 
 /* Animation specification record (139 unit entries + 9 FX entries in data_defs.cpp) */
 typedef struct {
@@ -100,12 +84,6 @@ typedef struct {
 #define ANIM_FLAG_WALK        0x01U
 #define ANIM_FLAG_PROJECTILE  0x02U
 #define ANIM_FLAG_DIRECTIONAL 0x04U
-
-/* Animation lookup table (22 spec ptrs + 22 frame ptrs) */
-typedef struct {
-    const AnimSpec *specs[22];  /* animation specifications indexed by slot */
-    DatEntry       *frames[22]; /* packed frame sprite lists indexed by slot */
-} AnimTable;
 
 /* DIGPAK / MIDPAK sound resource header (13 = 0x0d bytes on disk in STRONG.DAT) */
 typedef struct PACKED {
@@ -269,13 +247,22 @@ typedef struct {
 #define UDEF3_SHORT_SWORD_LABEL 0x4000U /* displays "short sword" on fighter unit card */
 #define UDEF3_CONSTRUCT         0x8000U /* construct (immune to death/petrify spells) */
 
-/* Runtime pointer arrays separated from kUnitDefs[42] for 32/64-bit portability */
-typedef struct {
-    AnimTable *anim_base[3]; /* base animation tables (up to 3 variants) */
-    AnimTable *anim_var[5];  /* alternate/female animation tables */
-    DatEntry  *port_spr[6];  /* loaded portrait sprite handles */
-    DatEntry  *port_pal[6];  /* loaded portrait palette handles */
-} UnitRuntime;
+/* Pure AnimSpec lookup over immutable UnitDef::anims (zero AssetStore dependency) */
+inline const AnimSpec *unit_anim_spec(const UnitDef *def, u8 slot) noexcept
+{
+    if (def == nullptr || def->anims == nullptr) {
+        return nullptr;
+    }
+    for (u8 i = 0U; i < def->anim_count; i++) {
+        if (def->anims[i].num_frames == 0U) {
+            break;
+        }
+        if (def->anims[i].slot == slot) {
+            return &def->anims[i];
+        }
+    }
+    return nullptr;
+}
 
 /* Unit::status_flags strong enum class bitmask */
 enum class UnitStatus : u16 {
@@ -553,8 +540,8 @@ struct DisplayEntity {
     u8             facing;       /* 0=right, 1=left */
     u8             action_state; /* current combat/action mode */
     u8             is_flying;    /* 0=ground grid, 1=air grid */
-    u8             frame_idx;    /* active animation slot in anim_tbl->specs[] */
-    AnimTable     *anim_tbl;     /* active unit/monster animation table */
+    u8             frame_idx;    /* active animation slot (0..21) */
+    u8             anim_variant; /* 0..2 = anim_base[0..2], 3..5 = anim_var[0..2] */
     Unit          *unit;         /* backing unit record in WorldState::units */
     i16            unit_idx;     /* backing unit index in WorldState::units */
     const UnitDef *unit_def;     /* immutable static unit/monster definition */
@@ -577,7 +564,7 @@ struct DisplayEntity {
 
     const AnimSpec *anim_spec() const noexcept
     {
-        return (anim_tbl != nullptr) ? anim_tbl->specs[frame_idx] : nullptr;
+        return unit_anim_spec(unit_def, frame_idx);
     }
 
     bool is_alive() const noexcept { return state != 2U && flee_state != 2U; }

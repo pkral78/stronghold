@@ -3,16 +3,14 @@
 /*
  * GameApp: Single root owner of all Stronghold subsystems in strict RAII
  * destruction order:
- *   cursor -> audio -> hud -> battle -> world -> assets -> rng -> (Platform&)
+ *   cursor -> engine -> events -> view_query -> audio -> hud -> assets -> (Platform&)
  */
 
 #include "platform.hpp"
-#include "rng.hpp"
 #include "asset_store.hpp"
-#include "world_state.hpp"
-#include "battle_scene.hpp"
 #include "hud_state.hpp"
 #include "audio.hpp"
+#include "game_engine.hpp"
 #include "mouse_cursor.hpp"
 
 namespace stronghold {
@@ -21,13 +19,17 @@ class GameApp final : public IFatalHandler {
 public:
     explicit GameApp(Platform &p)
         : plat(p)
-        , rng()
-        , assets(p.video, p.fs, rng, this)
-        , world()
-        , battle()
+        , assets(p.video, p.fs, this)
         , hud(&assets)
-        , audio(p.audio, assets, &p.input, &rng, this)
-        , cursor(p.video, p.input, &audio, &battle, &hud, this)
+        , audio(p.audio, assets, &p.input, this)
+        , view_query()
+        , events()
+        , engine(p.fs, *this, events, view_query)
+        , cursor(p.video, p.input, &audio, &engine.battle(), &hud, this, &engine.config())
+        , world(engine.world_mut())
+        , battle(engine.battle_mut())
+        , rng(engine.rng())
+        , config(engine.config_mut())
     {
     }
 
@@ -44,16 +46,16 @@ public:
     u8 *screen_fb() const noexcept { return plat.video.screen_fb(); }
     u8 *scratch_fb() const noexcept { return plat.video.scratch_fb(); }
 
-    void poll_audio() { audio.poll(hud.suppress_msgs != 0U); }
+    void poll_audio() { audio.poll(config.suppress_msgs != 0U); }
     void stop_audio()
     {
-        if (hud.suppress_msgs == 0U) {
+        if (config.suppress_msgs == 0U) {
             audio.stop_all();
         }
     }
     void play_sfx(u8 snd_id, i16 mode = 0, u16 pan = 0x40U)
     {
-        if (hud.suppress_msgs == 0U && snd_id != 0xFFU) {
+        if (config.suppress_msgs == 0U && snd_id != 0xFFU) {
             audio.play_sfx(snd_id, mode, pan);
         }
     }
@@ -63,14 +65,20 @@ public:
     }
 
     /* Strict member declaration order defines reverse RAII destruction order */
-    Platform   &plat;
-    Rng         rng;
-    AssetStore  assets;
-    WorldState  world;
-    BattleScene battle;
-    HudState    hud;
-    AudioEngine audio;
-    MouseCursor cursor;
+    Platform          &plat;
+    AssetStore         assets;
+    HudState           hud;
+    AudioEngine        audio;
+    HeadlessViewQuery  view_query;
+    NullGameEvents     events;
+    GameEngine         engine;
+    MouseCursor        cursor;
+
+    /* Transitional reference aliases to engine-owned state (removed across Tasks 2-5) */
+    WorldState        &world;
+    BattleScene       &battle;
+    Rng               &rng;
+    EngineConfig      &config;
 };
 
 } // namespace stronghold

@@ -371,7 +371,7 @@ void msg_show(GameApp &app, const char *msg, u8 *fb)
 {
     u16 n;
 
-    if (app.hud.suppress_msgs == 0) {
+    if (app.config.suppress_msgs == 0) {
         app.hud.msg_active = 1;
         app.hud.vga_fb = fb;
         app.hud.msg_start_tick = app.plat.input.ticks();
@@ -397,7 +397,7 @@ void msg_show(GameApp &app, const char *msg, u8 *fb)
 
 void msg_show_delayed(GameApp &app, const char *msg, u8 *fb)
 {
-    wait_ticks(app, (u32)((u16)app.hud.msg_delay << 1));
+    wait_ticks(app, (u32)((u16)app.config.msg_delay << 1));
     msg_show(app, msg, fb);
 }
 
@@ -415,7 +415,7 @@ void msg_show_modal(GameApp &app, const char *msg, u8 *fb)
 {
     u8 need_hide;
 
-    wait_ticks(app, (u32)((u16)app.hud.msg_delay << 1));
+    wait_ticks(app, (u32)((u16)app.config.msg_delay << 1));
     app.hud.msg_start_tick = app.plat.input.ticks();
     app.hud.msg_rect.fb = fb;
     need_hide = (u8)(app.cursor.busy == 0);

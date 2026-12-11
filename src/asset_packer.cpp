@@ -244,7 +244,7 @@ DatEntry *packer_pack_typed(GameApp &app, void *buf)
     entry->data   = NULL;
     assets.advance_dat_write_pos(size);
 
-    if (app.hud.debug_flag != 0) {
+    if (app.config.debug_flag != 0) {
         printf("type %d len %lu \r", (int)*p, (unsigned long)size);
     }
 

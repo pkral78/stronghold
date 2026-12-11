@@ -643,7 +643,7 @@ void econ_tick(GameApp &app)
     Region *other;
     Unit *u;
 
-    if (app.hud.suppress_msgs != 0) {
+    if (app.config.suppress_msgs != 0) {
         return;
     }
 
@@ -657,9 +657,9 @@ void econ_tick(GameApp &app)
         }
     }
 
-    app.hud.sub_err = 0x3E;
-    if (app.hud.debug_flag != 0) {
-        printf("%d \r", (int)app.hud.sub_err);
+    app.config.sub_err = 0x3E;
+    if (app.config.debug_flag != 0) {
+        printf("%d \r", (int)app.config.sub_err);
     }
 
     /* Unoccupied building decay */
@@ -669,14 +669,14 @@ void econ_tick(GameApp &app)
             owner = td->region_idx;
             max_roll = (owner == 0xFF || app.world.regions[owner]->side == 0) ? 150 : 1500;
             if (td->condition != 0) {
-                if ((int)app.assets.rand_range((u16)max_roll) <
+                if ((int)app.engine.rand_range((u16)max_roll) <
                     (int)(100 - kBldgDefs[td->bldg_id].durability)) {
                     bldg_id = td->bldg_id;
                     td->condition--;
                     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 &&
                         (td->condition == 0 || (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Market)) != 0)) {
                         econ_demolish_obj(app, (int)j, &redraw_mini, td->region_idx);
-                    } else if ((app.assets.bldg_sprites_b[bldg_id][1] != NULL ||
+                    } else if ((kBldgHasVariant[bldg_id] ||
                                 kBldgDefs[bldg_id].wall_flags == 0x10) &&
                                econ_tile_in_close_view(app, (u8)td->x, (u8)td->y)) {
                         redraw_mini = 1;
@@ -686,9 +686,9 @@ void econ_tick(GameApp &app)
         }
     }
 
-    app.hud.sub_err = 0x43;
-    if (app.hud.debug_flag != 0) {
-        printf("%d \r", (int)app.hud.sub_err);
+    app.config.sub_err = 0x43;
+    if (app.config.debug_flag != 0) {
+        printf("%d \r", (int)app.config.sub_err);
     }
 
     /* Per-region treasury, food, housing, equipment production & theft */
@@ -709,14 +709,14 @@ void econ_tick(GameApp &app)
                 if (td->region_idx == (u8)i && kBldgDefs[bldg_id].income < 0) {
                     if (reg->gold + (i32)kBldgDefs[bldg_id].income < 0) {
                         if (is_enemy == 0 && td->condition != 0) {
-                            if ((u8)app.assets.rand_range(100) >= kBldgDefs[bldg_id].durability) {
+                            if ((u8)app.engine.rand_range(100) >= kBldgDefs[bldg_id].durability) {
                                 if (td->condition != 0) {
                                     td->condition--;
                                 }
                                 if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 &&
                                     (td->condition == 0 || (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Market)) != 0)) {
                                     econ_demolish_obj(app, (int)j, &redraw_mini, (u8)i);
-                                } else if ((app.assets.bldg_sprites_b[bldg_id][1] != NULL ||
+                                } else if ((kBldgHasVariant[bldg_id] ||
                                             kBldgDefs[bldg_id].wall_flags == 0x10) &&
                                            econ_tile_in_close_view(app, (u8)td->x, (u8)td->y)) {
                                     redraw_mini = 1;
@@ -783,7 +783,7 @@ void econ_tick(GameApp &app)
                     u = &app.world.units[j];
                     if (u->in_combat == 0 && u->region_idx == (u8)i && (starving || u->count > 1)) {
                         if (u->count != 0) {
-                            if (app.hud.debug_flag != 0) {
+                            if (app.config.debug_flag != 0) {
                                 printf("kill 3\r");
                             }
                             u->count--;
@@ -820,7 +820,7 @@ void econ_tick(GameApp &app)
                 if (u->region_idx == (u8)i && u->in_combat == 0 &&
                     u->dest_x == 0 && u->dest_y == 0 &&
                     u->count > 3) {
-                    if (app.hud.debug_flag != 0) {
+                    if (app.config.debug_flag != 0) {
                         printf("kill 2 \r");
                     }
                     u->count--;
@@ -839,29 +839,29 @@ void econ_tick(GameApp &app)
         reg->arm_avail[1] = 0;
         reg->arm_avail[2] = 0;
 
-        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.engine.rand_range(100) < reg->masterwork_pct) {
             reg->weap_avail[1] = (i16)reg->weap_prod[0];
         } else {
             reg->weap_avail[0] = (i16)reg->weap_prod[0];
         }
-        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.engine.rand_range(100) < reg->masterwork_pct) {
             reg->weap_avail[2] = (i16)reg->weap_prod[1];
         } else {
             reg->weap_avail[1] = (i16)((u16)reg->weap_avail[1] + reg->weap_prod[1]);
         }
         reg->weap_avail[2] = (i16)((u16)reg->weap_avail[2] + reg->weap_prod[2]);
 
-        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.engine.rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[1] = (i16)reg->arm_prod[0];
         } else {
             reg->arm_avail[0] = (i16)reg->arm_prod[0];
         }
-        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.engine.rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[2] = (i16)reg->arm_prod[1];
         } else {
             reg->arm_avail[1] = (i16)((u16)reg->arm_avail[1] + reg->arm_prod[1]);
         }
-        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.engine.rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[3] = (i16)reg->arm_prod[2];
         } else {
             reg->arm_avail[2] = (i16)((u16)reg->arm_avail[2] + reg->arm_prod[2]);
@@ -903,9 +903,9 @@ void econ_tick(GameApp &app)
         }
     }
 
-    app.hud.sub_err = 0x40;
-    if (app.hud.debug_flag != 0) {
-        printf("%d \r", (int)app.hud.sub_err);
+    app.config.sub_err = 0x40;
+    if (app.config.debug_flag != 0) {
+        printf("%d \r", (int)app.config.sub_err);
     }
 
     /* Mine depletion */
@@ -923,16 +923,16 @@ void econ_tick(GameApp &app)
                         app.assets.fmt_temp("Mine exhausted at (%d, %d).",
                             (int)offscreen_tile_to_map_x(td->x),
                             (int)td->y));
-                    wait_ticks(app, (u32)app.hud.msg_delay * 2U + 0x24U);
+                    wait_ticks(app, (u32)app.config.msg_delay * 2U + 0x24U);
                 }
                 econ_demolish_obj(app, (int)j, &redraw_mini, mine_owner);
             }
         }
     }
 
-    app.hud.sub_err = 0x42;
-    if (app.hud.debug_flag != 0) {
-        printf("%d \r", (int)app.hud.sub_err);
+    app.config.sub_err = 0x42;
+    if (app.config.debug_flag != 0) {
+        printf("%d \r", (int)app.config.sub_err);
     }
 
     /* Mark tiles that have custom stance records */
@@ -997,7 +997,7 @@ void econ_tick(GameApp &app)
                     pct_train = 0x21;
                     pct_build = 0x22;
                 }
-                roll = (u8)app.assets.rand_range(100);
+                roll = (u8)app.engine.rand_range(100);
                 if (roll < pct_recruit) {
                     do_recruit = 1;
                 } else if ((u16)roll < (u16)((u16)pct_train + (u16)pct_recruit)) {
@@ -1009,10 +1009,10 @@ void econ_tick(GameApp &app)
 
             if (do_build && !build_advance_at(app, u->x, u->y, is_enemy)) {
                 if (pct_train == 0 && pct_recruit == 0) {
-                    if (app.assets.rand_range(2) == 0) do_recruit = 1;
+                    if (app.engine.rand_range(2) == 0) do_recruit = 1;
                     else do_train = 1;
                 } else {
-                    if ((u8)app.assets.rand_range((u16)((int)pct_train + (int)pct_recruit)) < pct_recruit) {
+                    if ((u8)app.engine.rand_range((u16)((int)pct_train + (int)pct_recruit)) < pct_recruit) {
                         do_recruit = 1;
                     } else {
                         do_train = 1;
@@ -1075,9 +1075,9 @@ void econ_tick(GameApp &app)
     app.world.units_dirty = 1;
     cmd_clear_mode(app);
 
-    app.hud.sub_err = 0x44;
-    if (app.hud.debug_flag != 0) {
-        printf("%d \r", (int)app.hud.sub_err);
+    app.config.sub_err = 0x44;
+    if (app.config.debug_flag != 0) {
+        printf("%d \r", (int)app.config.sub_err);
     }
 
     if (any_starved != 0) {
@@ -1358,35 +1358,35 @@ static u16 econ_pick_ai_bldg(GameApp &app, u8 reg_idx, int x, int y)
 
     b = econ_find_monster_upgrade(app, x, y);
     if ((kBldgDefs[b].flags & to_raw(BldgFlag::Rock)) != 0) {
-        if (app.assets.rand_range(0x14) == 0) return 0x72;
-        if (app.assets.rand_range(4) == 0) return 0x71;
+        if (app.engine.rand_range(0x14) == 0) return 0x72;
+        if (app.engine.rand_range(4) == 0) return 0x71;
         return 0x70;
     }
-    if (app.assets.rand_range(2) == 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) != 0) {
+    if (app.engine.rand_range(2) == 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) != 0) {
         if (kBldgDefs[b].tier == 0) {
             b = (u16)(b + 6U);
         }
         return b;
     }
-    if (app.assets.rand_range(8) == 0 ||
-        (app.assets.rand_range(3) == 0 && reg->food_prod < reg->population)) {
-        return (u16)(app.assets.rand_range(3) + 1U);
+    if (app.engine.rand_range(8) == 0 ||
+        (app.engine.rand_range(3) == 0 && reg->food_prod < reg->population)) {
+        return (u16)(app.engine.rand_range(3) + 1U);
     }
-    if (app.assets.rand_range(0x0C) == 0) {
-        b = (u16)(app.assets.rand_range(3) + 0x2BU);
+    if (app.engine.rand_range(0x0C) == 0) {
+        b = (u16)(app.engine.rand_range(3) + 0x2BU);
         if (reg->gold >= (i32)kBldgDefs[b].cost) {
             return b;
         }
     }
-    if (app.assets.rand_range(0x0C) == 0) {
-        b = (u16)(app.assets.rand_range(3) + 0xECU);
+    if (app.engine.rand_range(0x0C) == 0) {
+        b = (u16)(app.engine.rand_range(3) + 0xECU);
         if (reg->gold >= (i32)kBldgDefs[b].cost) {
             return b;
         }
     }
     {
         u8 base = kUnitDefs[reg->unit_type].lair_bldg_base;
-        b = (u16)((u16)base + app.assets.rand_range(3));
+        b = (u16)((u16)base + app.engine.rand_range(3));
         if (reg->gold < (i32)kBldgDefs[b].cost) {
             return (u16)base;
         }
@@ -1403,8 +1403,8 @@ void region_expand_border(GameApp &app, u8 reg_idx, u8 *flag_ptr)
     u16 b;
 
     if (reg->border_bldgs != 0 &&
-        app.assets.rand_range(100) < ((u16)reg->border_bldgs * 100U) / ((u16)reg->border_bldgs + 1U)) {
-        pick = (u8)app.assets.rand_range(reg->border_bldgs);
+        app.engine.rand_range(100) < ((u16)reg->border_bldgs * 100U) / ((u16)reg->border_bldgs + 1U)) {
+        pick = (u8)app.engine.rand_range(reg->border_bldgs);
         seen = 0;
         for (out_idx = 0; out_idx < (u8)app.world.outpost_count; out_idx++) {
             u16 obj = app.world.outpost_objs[out_idx];
@@ -1471,7 +1471,7 @@ void econ_season_tick(GameApp &app)
     for (i = 0; i < (int)app.world.region_count; i++) {
         reg = app.world.regions[i].get();
         if (reg->is_active != 0 &&
-            (u8)app.assets.rand_range(kUnitDefs[reg->unit_type].spawn_chance) < reg->abilities[5] &&
+            (u8)app.engine.rand_range(kUnitDefs[reg->unit_type].spawn_chance) < reg->abilities[5] &&
             (reg->side != 0 || reg->housing >= reg->population)) {
             if (app.world.unit_count < 540U) {
                 region_expand_border(app, (u8)i, &redraw_mini);
@@ -1479,10 +1479,10 @@ void econ_season_tick(GameApp &app)
                 if (reg->total_units < 35U) {
                     region_expand_border(app, (u8)i, &redraw_mini);
                 } else if (reg->total_units < 75U) {
-                    if (app.assets.rand_range(8) == 0) {
+                    if (app.engine.rand_range(8) == 0) {
                         region_expand_border(app, (u8)i, &redraw_mini);
                     }
-                } else if (app.assets.rand_range(16) == 0) {
+                } else if (app.engine.rand_range(16) == 0) {
                     region_expand_border(app, (u8)i, &redraw_mini);
                 }
             } else if ((i16)reg->home_units == 0) {
@@ -1490,10 +1490,10 @@ void econ_season_tick(GameApp &app)
             } else if (reg->total_units < 25U) {
                 region_expand_border(app, (u8)i, &redraw_mini);
             } else if (reg->total_units < 50U) {
-                if (app.assets.rand_range(8) == 0) {
+                if (app.engine.rand_range(8) == 0) {
                     region_expand_border(app, (u8)i, &redraw_mini);
                 }
-            } else if (app.assets.rand_range(16) == 0) {
+            } else if (app.engine.rand_range(16) == 0) {
                 region_expand_border(app, (u8)i, &redraw_mini);
             }
         }

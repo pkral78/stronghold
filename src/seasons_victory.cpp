@@ -227,7 +227,7 @@ DatEntry *season_unpack_palette(GameApp &app, void *src, u8 *pal_out)
     season_pal = app.assets.load(pal_entry);
     memmove(pal_out + 0x1E0, season_pal, 0x90);
     memmove(pal_out + 0x2D0, tints[app.world.cur_season], 0x2D);
-    if (!app.hud.suppress_msgs) {
+    if (!app.config.suppress_msgs) {
         memmove(pal_out + 0x2AC, col_a, 3);
         memmove(pal_out + 0x2AF, col_a, 3);
         memmove(pal_out + 0x2B2, col_b, 3);

@@ -193,15 +193,15 @@ void spell_draw_web_beam(GameApp &app, i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *
         k = (u8)((k + 1U) & 0x0FU);
 
         if (yt >= clip->y1 && yt <= clip->y2 &&
-            beam_top[k] != 0 && app.assets.rand_range(3) == 0) {
+            beam_top[k] != 0 && app.hud.visual_rng.range(3U) == 0) {
             clip->fb[(i32)yt * 320 + x] = beam_top[k];
         }
         if (y1 >= clip->y1 && y1 <= clip->y2 &&
-            beam_mid[k] != 0 && app.assets.rand_range(3) == 0) {
+            beam_mid[k] != 0 && app.hud.visual_rng.range(3U) == 0) {
             clip->fb[(i32)y1 * 320 + x] = beam_mid[k];
         }
         if (yb >= clip->y1 && yb <= clip->y2 &&
-            beam_bot[k] != 0 && app.assets.rand_range(3) == 0) {
+            beam_bot[k] != 0 && app.hud.visual_rng.range(3U) == 0) {
             clip->fb[(i32)yb * 320 + x] = beam_bot[k];
         }
 
@@ -253,7 +253,7 @@ u8 spell_roll_cast_stat(GameApp &app, void *ent, u8 stat_idx)
     u8 reg_idx = unit->region_idx;
     u8 stat_val = (reg_idx == 0xFFU) ? 6 : app.world.regions[reg_idx]->abilities[stat_idx];
 
-    return (u8)((u16)stat_val >= (u16)(app.assets.rand_range(40) + 1U));
+    return (u8)((u16)stat_val >= (u16)(app.engine.rand_range(40) + 1U));
 }
 
 /* Checks caster class/level, target immunities/flags, and spell probability. */
@@ -331,7 +331,7 @@ u8 spell_is_valid(GameApp &app, void *caster, const SpellDef *sp, i16 target_idx
     if (tunit->level >= sp->max_target_lvl) {
         return 0;
     }
-    if (sp->cast_chance < 100 && (u8)app.assets.rand_range(100) >= sp->cast_chance) {
+    if (sp->cast_chance < 100 && (u8)app.engine.rand_range(100) >= sp->cast_chance) {
         return 0;
     }
     return 1;
@@ -343,7 +343,7 @@ u8 spell_level_cast_check(GameApp &app, u8 level, u8 min_lvl)
         return 0;
     }
     if (level == min_lvl) {
-        return (u8)(app.assets.rand_range(8) == 0);
+        return (u8)(app.engine.rand_range(8) == 0);
     }
     return 1;
 }
@@ -414,7 +414,7 @@ u8 spell_pick(GameApp &app, void *caster)
     if (count == 0) {
         return 0;
     }
-    return valid[app.assets.rand_range((i16)count)];
+    return valid[app.engine.rand_range((i16)count)];
 }
 
 /* Picks and launches a spell for entity caster_idx. */
@@ -441,7 +441,7 @@ u8 spell_begin_cast(GameApp &app, i16 caster_idx)
         (tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0 &&
         ((tdef->flags2 & UDEF2_REQ_MAGIC_WPN) == 0 ||
          ent_get_weapon_bonus(ce) > 0) &&
-        app.assets.rand_range(2) == 0) {
+        app.engine.rand_range(2) == 0) {
         return 0;
     }
 
@@ -462,7 +462,7 @@ u8 spell_begin_cast(GameApp &app, i16 caster_idx)
     ce->spell_id = spell_id;
     if (kSpells[spell_id - 1].cast_sfx == 0x39U) {
         u16 pan = (u16)AudioEngine::screen_x_to_pan(ce->x);
-        app.play_sfx((u8)(app.assets.rand_range(2) + 0x39U), 0, pan);
+        app.play_sfx((u8)(app.engine.rand_range(2) + 0x39U), 0, pan);
     } else {
         u16 pan = (u16)AudioEngine::screen_x_to_pan(ce->x);
         app.play_sfx(kSpells[spell_id - 1].cast_sfx, 0, pan);
@@ -472,8 +472,7 @@ u8 spell_begin_cast(GameApp &app, i16 caster_idx)
         ce->proj_frame = 0xF5;
         return 1;
     } else {
-        AnimTable *at = ce->anim_tbl;
-        const AnimSpec *sp = at->specs[ce->frame_idx];
+        const AnimSpec *sp = ce->anim_spec();
         if (sp == NULL) {
             app.fatal_error(0x42);
             return 0;
@@ -496,7 +495,6 @@ void spell_step_beam(GameApp &app, i16 caster_idx, RectBuf *clip)
     DisplayEntity *ce = &app.battle.entities[caster_idx];
     u8 tgt_idx = ce->target_idx;
     DisplayEntity *te;
-    AnimTable *at;
     const AnimSpec *sp;
     const AnimSpec *tspr;
     i16 sx;
@@ -508,8 +506,7 @@ void spell_step_beam(GameApp &app, i16 caster_idx, RectBuf *clip)
     }
 
     te = &app.battle.entities[tgt_idx];
-    at = ce->anim_tbl;
-    sp = (ce->is_flying == 0) ? at->specs[3] : at->specs[4];
+    sp = (ce->is_flying == 0) ? unit_anim_spec(ce->unit_def, 3) : unit_anim_spec(ce->unit_def, 4);
 
     if (ce->facing == 0) {
         sx = (i16)(ce->screen_x + sp->proj_off_x);
@@ -530,7 +527,7 @@ void spell_step_beam(GameApp &app, i16 caster_idx, RectBuf *clip)
     if (te->screen_y == 0 && te->screen_x == 0) {
         return;
     }
-    tspr = te->anim_tbl->specs[te->frame_idx];
+    tspr = te->anim_spec();
 
     if (ce->spell_id == 1) {
         if (ce->proj_frame < 0xFCU) {
@@ -666,7 +663,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
         de->fx_frame = 0;
     } else if (spell == 10) {
         if ((de->status_flags & (to_raw(EntStatus::Charmed) | to_raw(EntStatus::CharmImmune))) == 0) {
-            if (app.assets.rand_range(3) == 0 && !spell_saving_throw(app, de, 3)) {
+            if (app.engine.rand_range(3) == 0 && !spell_saving_throw(app, de, 3)) {
                 msg_show_modal(app, 
                     AssetStore::sprintf(msg_buf, "%s is charmed by %s.",
                                        unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
@@ -883,7 +880,7 @@ u8 spell_saving_throw(GameApp &app, void *ent, i16 save_type)
     if (save_type == 3 && unit->region_idx != 0xFFU) {
         target = (i8)(target - lord_wisdom_save_mod(app.world.regions[unit->region_idx]->abilities[2]));
     }
-    return (u8)((i16)(app.assets.rand_range(20) + 1U) >= (i16)target);
+    return (u8)((i16)(app.engine.rand_range(20) + 1U) >= (i16)target);
 }
 
 /* Performs a D&D saving throw directly on a world unit record.
@@ -914,7 +911,7 @@ u8 spell_unit_saving_throw(GameApp &app, void *unit, u8 save_type)
         app.world.regions[u->region_idx]->abilities[2] = 18;
         target = (i8)(target - lord_wisdom_save_mod(app.world.regions[u->region_idx]->abilities[2]));
     }
-    return (u8)((i16)(app.assets.rand_range(20) + 1U) >= (i16)target);
+    return (u8)((i16)(app.engine.rand_range(20) + 1U) >= (i16)target);
 }
 
 /* Drains `levels` experience levels from a world unit; returns 1 if killed (lvl 0). */

@@ -89,7 +89,7 @@ void minimap_draw_units_filtered(GameApp &app)
         unit_type = (i16)u->unit_type;
 
         if ((u->in_combat != 0 || kUnitDefs[unit_type].side == 0 ||
-             app.hud.debug_flag != 0 ||
+             app.config.debug_flag != 0 ||
              (app.world.map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             render2d_unit_matches_filter(app, (i16)i) != 0 &&
             ux >= app.hud.mini_2d_x && ux <= app.hud.mini_2d_x + 34 &&
@@ -178,7 +178,7 @@ void minimap_draw_castles(GameApp &app)
         if (reg->is_active != 0) {
             cx = reg->castle_x;
             cy = reg->castle_y;
-            if ((reg->side == 0 || app.hud.debug_flag != 0 ||
+            if ((reg->side == 0 || app.config.debug_flag != 0 ||
                  (app.world.map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= app.hud.mini_2d_x && cx <= app.hud.mini_2d_x + 34 &&
                 cy + 1 >= app.hud.mini_2d_y && cy <= app.hud.mini_2d_y + 15) {
@@ -350,7 +350,7 @@ void render2d_draw_overview_units(GameApp &app)
         unit_type = (i16)u->unit_type;
 
         if ((u->in_combat != 0 || kUnitDefs[unit_type].side == 0 ||
-             app.hud.debug_flag != 0 ||
+             app.config.debug_flag != 0 ||
              (app.world.map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= app.hud.view_2d_x && ux <= app.hud.view_2d_x + 105 &&
             uy >= app.hud.view_2d_y && uy <= app.hud.view_2d_y + 47) {
@@ -410,7 +410,7 @@ void render2d_draw_overview_units_filtered(GameApp &app)
         unit_type = (i16)u->unit_type;
 
         if ((u->in_combat != 0 || kUnitDefs[unit_type].side == 0 ||
-             app.hud.debug_flag != 0 ||
+             app.config.debug_flag != 0 ||
              (app.world.map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             render2d_unit_matches_filter(app, (i16)i) != 0 &&
             ux >= app.hud.view_2d_x && ux <= app.hud.view_2d_x + 105 &&
@@ -456,7 +456,7 @@ void render2d_draw_overview_castles(GameApp &app)
         if (reg->is_active != 0) {
             cx = reg->castle_x;
             cy = reg->castle_y;
-            if ((reg->side == 0 || app.hud.debug_flag != 0 ||
+            if ((reg->side == 0 || app.config.debug_flag != 0 ||
                  (app.world.map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= app.hud.view_2d_x && cx <= app.hud.view_2d_x + 105 &&
                 cy >= app.hud.view_2d_y && cy <= app.hud.view_2d_y + 47) {
@@ -563,7 +563,7 @@ void render2d_draw_overview_map(GameApp &app)
     app.hud.vga_fb = app.hud.view_rect.fb;
     app.hud.text_x = 0x00B6;
     app.hud.text_y = 10;
-    if (app.hud.suppress_msgs == 0) {
+    if (app.config.suppress_msgs == 0) {
         font_draw_line(app, 
             AssetStore::sprintf(coord_buf, "(%d, %d)",
                                (int)offscreen_tile_to_map_x(app.world.map_seed_y),

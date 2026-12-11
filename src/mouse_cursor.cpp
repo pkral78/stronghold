@@ -8,6 +8,7 @@
 #include "mouse_cursor.hpp"
 #include "audio.hpp"
 #include "battle_scene.hpp"
+#include "engine_config.hpp"
 #include "hud_state.hpp"
 #include "gfx.hpp"
 
@@ -15,13 +16,14 @@ namespace stronghold {
 
 MouseCursor::MouseCursor(IVideo &video, IInput &input, AudioEngine *audio,
                          const BattleScene *battle, const HudState *hud,
-                         IFatalHandler *fatal)
+                         IFatalHandler *fatal, const EngineConfig *config)
     : video_(video)
     , input_(input)
     , audio_(audio)
     , battle_(battle)
     , hud_(hud)
     , fatal_(fatal)
+    , config_(config)
 {
 }
 
@@ -152,7 +154,7 @@ void MouseCursor::init()
 u8 MouseCursor::poll(i16 *out_x, i16 *out_y)
 {
     if (audio_ != nullptr) {
-        audio_->poll(hud_ != nullptr && hud_->suppress_msgs != 0U);
+        audio_->poll(config_ != nullptr && config_->suppress_msgs != 0U);
     }
     if (active == 0) {
         video_.present();

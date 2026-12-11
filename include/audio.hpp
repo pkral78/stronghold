@@ -52,7 +52,7 @@ public:
     };
 
     AudioEngine(IAudio &hw, AssetStore &assets, IInput *input = nullptr,
-                Rng *rng = nullptr, IFatalHandler *fatal = nullptr);
+                IFatalHandler *fatal = nullptr);
     ~AudioEngine();
 
     AudioEngine(const AudioEngine &) = delete;
@@ -98,8 +98,8 @@ private:
     IAudio        &hw_;
     AssetStore    &assets_;
     IInput        *input_ = nullptr;
-    Rng           *rng_   = nullptr;
     IFatalHandler *fatal_ = nullptr;
+    Rng            audio_rng_{};
 
     bool initialized_     = false;
     u8   sfx_enabled_     = 0U;

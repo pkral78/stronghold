@@ -395,7 +395,7 @@ void sim_recount_units(GameApp &app)
         }
         if (mask == 0x3000U) {
             if (u->in_combat == 0) {
-                if (app.hud.suppress_msgs == 0 && kUnitDefs[u->unit_type].side == 0) {
+                if (app.config.suppress_msgs == 0 && kUnitDefs[u->unit_type].side == 0) {
                     msg_show_modal(app, 
                         AssetStore::sprintf(msg,
                             "Intelligence reports %s unit engaged in combat. (%d, %d)",
@@ -440,9 +440,9 @@ void sim_recount_units(GameApp &app)
         }
     }
 
-    app.hud.sub_err = 0x3D;
-    if (app.hud.debug_flag != 0) {
-        printf("%d \r", (int)app.hud.sub_err);
+    app.config.sub_err = 0x3D;
+    if (app.config.debug_flag != 0) {
+        printf("%d \r", (int)app.config.sub_err);
     }
     build_update_state(app);
 }
@@ -459,9 +459,9 @@ void sim_tick_units(GameApp &app)
 
     orders_flush_cur_tile(app);
     memset(dirty_parties, 0, 5);
-    app.hud.sub_err = 0x3F;
-    if (app.hud.debug_flag != 0) {
-        printf("%d %u %u \r", (int)app.hud.sub_err, (unsigned)app.world.path_req_cnt, (unsigned)app.world.path_fail_cnt);
+    app.config.sub_err = 0x3F;
+    if (app.config.debug_flag != 0) {
+        printf("%d %u %u \r", (int)app.config.sub_err, (unsigned)app.world.path_req_cnt, (unsigned)app.world.path_fail_cnt);
     }
     app.world.path_req_cnt = 0;
     app.world.path_fail_cnt = 0;
@@ -507,7 +507,7 @@ void sim_tick_units(GameApp &app)
         } else {
             sx = geom_sign_i16((i16)(tx - ux));
             sy = geom_sign_i16((i16)(ty - uy));
-            if (sx != 0 && app.assets.rand_range(2) != 0 &&
+            if (sx != 0 && app.engine.rand_range(2) != 0 &&
                 !sim_tile_blocked_fly(app, ox, oy, (u8)(2 - sx), is_enemy, can_fly)) {
                 ux = (i16)(ux + sx);
                 u->x = ux;
@@ -604,39 +604,39 @@ void sim_tick_units(GameApp &app)
         }
     }
 
-    app.hud.sub_err = 0x3C;
-    if (app.hud.debug_flag != 0) {
-        printf("%d %u %u  \r", (int)app.hud.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
+    app.config.sub_err = 0x3C;
+    if (app.config.debug_flag != 0) {
+        printf("%d %u %u  \r", (int)app.config.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
     }
     sim_recount_units(app);
-    app.hud.sub_err = 0x3D;
-    if (app.hud.debug_flag != 0) {
-        printf("%d %u %u  \r", (int)app.hud.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
+    app.config.sub_err = 0x3D;
+    if (app.config.debug_flag != 0) {
+        printf("%d %u %u  \r", (int)app.config.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
     }
     build_update_state(app);
-    app.hud.sub_err = 0x0C;
-    if (app.hud.debug_flag != 0) {
-        printf("%d %u %u  \r", (int)app.hud.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
+    app.config.sub_err = 0x0C;
+    if (app.config.debug_flag != 0) {
+        printf("%d %u %u  \r", (int)app.config.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
     }
     battle_offscreen_tick(app, &moved);
-    app.hud.sub_err = 0x1F;
+    app.config.sub_err = 0x1F;
     if (moved != 0) {
         render3d_refresh_2d_views(app);
-        app.hud.sub_err = 0x13;
+        app.config.sub_err = 0x13;
     }
     orders_load_cur_tile(app);
-    app.hud.sub_err = 0x1D;
+    app.config.sub_err = 0x1D;
     for (j = 0; j < 5; j++) {
         if (dirty_parties[j] != 0) {
             view_redraw_party_slider(app, (i16)j);
         }
     }
-    app.hud.sub_err = 0x0D;
-    if (app.hud.debug_flag != 0) {
-        printf("%d %u %u  \r", (int)app.hud.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
+    app.config.sub_err = 0x0D;
+    if (app.config.debug_flag != 0) {
+        printf("%d %u %u  \r", (int)app.config.sub_err, (unsigned)app.world.path_fail_cnt, (unsigned)app.world.path_req_cnt);
     }
     battle_offscreen_tick_events(app);
-    app.hud.sub_err = 0x0E;
+    app.config.sub_err = 0x0E;
     app.world.units_dirty = 1;
 }
 
@@ -903,7 +903,7 @@ void sim_on_unit_exit_view(GameApp &app, void *unit, u8 dir)
     i16 tx, ty;
 
     if (dir == 0xFF) {
-        dir = (u8)app.assets.rand_range(4);
+        dir = (u8)app.engine.rand_range(4);
         start_dir = dir;
         do {
             tx = u->x;
@@ -930,28 +930,28 @@ void sim_tick(GameApp &app)
 {
     app.world.game_unsaved = 1;
     app.world.game_day++;
-    app.hud.sub_err = 3;
-    if (app.hud.debug_flag != 0) {
-        printf("%d \r", (int)app.hud.sub_err);
+    app.config.sub_err = 3;
+    if (app.config.debug_flag != 0) {
+        printf("%d \r", (int)app.config.sub_err);
     }
     app.world.pass_time_flag = 0;
     sim_tick_units(app);
-    if (app.hud.hud_dirty == 0) {
+    if (app.config.hud_dirty == 0) {
         app.world.ai_tick_timer++;
         if (app.world.ai_tick_timer > 9) {
             app.world.ai_tick_timer = 0;
-            app.hud.sub_err = 7;
-            if (app.hud.debug_flag != 0) {
-                printf("%d \r", (int)app.hud.sub_err);
+            app.config.sub_err = 7;
+            if (app.config.debug_flag != 0) {
+                printf("%d \r", (int)app.config.sub_err);
             }
             ai_strategic_tick(app);
         }
         app.world.season_tick_timer++;
         if (app.world.season_tick_timer > 14) {
             app.world.season_tick_timer = 0;
-            app.hud.sub_err = 5;
-            if (app.hud.debug_flag != 0) {
-                printf("%d \r", (int)app.hud.sub_err);
+            app.config.sub_err = 5;
+            if (app.config.debug_flag != 0) {
+                printf("%d \r", (int)app.config.sub_err);
             }
             econ_season_tick(app);
             victory_check_castle_growth(app);
@@ -964,14 +964,14 @@ void sim_tick(GameApp &app)
         app.world.econ_tick_timer++;
         if (app.world.econ_tick_timer > 4) {
             app.world.econ_tick_timer = 0;
-            app.hud.sub_err = 0x20;
-            if (app.hud.debug_flag != 0) {
-                printf("%d \r", (int)app.hud.sub_err);
+            app.config.sub_err = 0x20;
+            if (app.config.debug_flag != 0) {
+                printf("%d \r", (int)app.config.sub_err);
             }
             econ_tick(app);
-            app.hud.sub_err = 0x3C;
-            if (app.hud.debug_flag != 0) {
-                printf("%d \r", (int)app.hud.sub_err);
+            app.config.sub_err = 0x3C;
+            if (app.config.debug_flag != 0) {
+                printf("%d \r", (int)app.config.sub_err);
             }
         }
         app.world.sim_tick_count++;
@@ -1068,7 +1068,7 @@ void sim_refresh_bottom_bar(GameApp &app)
     u32 friendly, enemy;
     u16 h1, h2;
 
-    if (app.hud.suppress_msgs != 0) {
+    if (app.config.suppress_msgs != 0) {
         return;
     }
     hide_cur = (app.cursor.busy == 0) ? 1 : 0;
