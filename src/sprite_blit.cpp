@@ -6,14 +6,13 @@
 #include <string.h>
 #include "plat_input.hpp"
 #include "strong.hpp"
-#include "globals.hpp"
 #include "endian.hpp"
 
 namespace stronghold {
 
 typedef i16 (*RowDecodeFn)(const u8 *rle_src, u8 *row_buf, i16 width);
 
-u8 *sprite_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
+u8 *sprite_compress_rect(GameApp &app, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
 {
     u16 max_rle;
     u8 *base;
@@ -29,7 +28,7 @@ u8 *sprite_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
     w = (i16)(x2 - x1 + 1);
     h = (i16)(y2 - y1 + 1);
     max_rle = (u16)((w + ((u16)w >> 7) + 2) * h);
-    base = (u8 *)res_alloc((u32)max_rle + hdr_len - 1U);
+    base = (u8 *)app.assets.alloc((u32)max_rle + hdr_len - 1U);
     hdr = base + hdr_len - 10;
     src_p = src + (i32)y1 * 320 + (i32)x1;
     dst_p = base + hdr_len - 1;
@@ -44,34 +43,34 @@ u8 *sprite_compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
 
     rle_len = (u16)(dst_p - (base + hdr_len - 1));
     if (rle_len > max_rle) {
-        fatal_error(5);
+        app.fatal_error(5);
     }
     wr_u16_le(hdr + 3, 0);
     wr_u16_le(hdr + 1, rle_len);
     wr_i16_le(hdr + 5, w);
     wr_i16_le(hdr + 7, h);
     hdr[0] = 1;
-    base = (u8 *)res_realloc(base, (u32)rle_len + hdr_len - 1U);
+    base = (u8 *)app.assets.realloc(base, (u32)rle_len + hdr_len - 1U);
     return base;
 }
 
-u8 *sprite_capture_rle(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2)
+u8 *sprite_capture_rle(GameApp &app, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2)
 {
-    return sprite_compress_rect(src, x1, y1, x2, y2, 10);
+    return sprite_compress_rect(app, src, x1, y1, x2, y2, 10);
 }
 
-u8 *sprite_capture_anchored(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 ay)
+u8 *sprite_capture_anchored(GameApp &app, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 ay)
 {
     u8 *p;
 
-    p = sprite_compress_rect(src, x1, y1, x2, y2, 15);
+    p = sprite_compress_rect(app, src, x1, y1, x2, y2, 15);
     wr_i16_le(p + 1, ax);
     wr_i16_le(p + 3, ay);
     p[0] = 2;
     return p;
 }
 
-void sprite_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
+void sprite_blit_rle(GameApp &app, void *sprite, u16 dst_off, u8 *dst_fb)
 {
     u8 *s = (u8 *)sprite;
     u8 *rle;
@@ -84,10 +83,10 @@ void sprite_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)res_load((DatEntry *)s);
+        s = (u8 *)app.assets.load((DatEntry *)s);
     }
     if (s[0] != 1) {
-        fatal_error(0x1A);
+        app.fatal_error(0x1A);
     }
     rle = s + 9;
     w = rd_i16_le(s + 5);
@@ -100,7 +99,7 @@ void sprite_blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
     }
 }
 
-void sprite_blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
+void sprite_blit_rle_dir(GameApp &app, void *sprite, u16 dst_off, u8 *dst_fb, char flip)
 {
     u8 *s = (u8 *)sprite;
     u8 *rle;
@@ -110,7 +109,7 @@ void sprite_blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
     u32 off = dst_off;
 
     if (flip == 0) {
-        sprite_blit_rle(s, dst_off, dst_fb);
+        sprite_blit_rle(app, s, dst_off, dst_fb);
     } else if (s != NULL) {
         rle = s + 9;
         w = rd_i16_le(s + 5);
@@ -122,7 +121,7 @@ void sprite_blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
     }
 }
 
-void sprite_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
+void sprite_blit_clipped(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
 {
     u8 *s = (u8 *)sprite;
     u8 row_buf[320];
@@ -140,10 +139,10 @@ void sprite_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)res_load((DatEntry *)s);
+        s = (u8 *)app.assets.load((DatEntry *)s);
     }
     if (s[0] != 1) {
-        fatal_error(0x1A);
+        app.fatal_error(0x1A);
     }
     cx1 = clip->x1;
     cy1 = clip->y1;
@@ -153,7 +152,7 @@ void sprite_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
     h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
-        sprite_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, flip);
+        sprite_blit_rle_dir(app, s, (u16)((i32)y * 320 + (i32)x), clip->fb, flip);
         return;
     }
 
@@ -187,7 +186,7 @@ void sprite_blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
     }
 }
 
-void sprite_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
+void sprite_blit_opaque(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip)
 {
     u8 *s = (u8 *)sprite;
     u8 row_buf[320];
@@ -204,10 +203,10 @@ void sprite_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)res_load((DatEntry *)s);
+        s = (u8 *)app.assets.load((DatEntry *)s);
     }
     if (s[0] != 1) {
-        fatal_error(0x1A);
+        app.fatal_error(0x1A);
     }
     cx1 = clip->x1;
     cy1 = clip->y1;
@@ -217,7 +216,7 @@ void sprite_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
     h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
-        sprite_blit_rle_dir(s, (u16)((i32)y * 320 + (i32)x), clip->fb, 0);
+        sprite_blit_rle_dir(app, s, (u16)((i32)y * 320 + (i32)x), clip->fb, 0);
         return;
     }
 
@@ -250,7 +249,7 @@ void sprite_blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
     }
 }
 
-void sprite_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
+void sprite_blit_scaled(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
 {
     u8 *s = (u8 *)sprite;
     u8 row_buf[320];
@@ -267,13 +266,13 @@ void sprite_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, cha
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)res_load((DatEntry *)s);
+        s = (u8 *)app.assets.load((DatEntry *)s);
     }
     if (s[0] != 1) {
-        fatal_error(0x1A);
+        app.fatal_error(0x1A);
     }
     if (scale >= 16) {
-        sprite_blit_clipped(s, x, y, clip, flip);
+        sprite_blit_clipped(app, s, x, y, clip, flip);
         return;
     }
     cx1 = clip->x1;
@@ -302,9 +301,9 @@ void sprite_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, cha
     for (row = 0; row < h && cur_y <= cy2; row++) {
         n = dec_fn(rle, row_buf, (i16)w);
         rle += n;
-        if (g_scale_masks[scale] & bit) {
+        if (HudState::kScaleMasks[scale] & bit) {
             if (cur_y >= cy1) {
-                gfx_blit_scaled_row(dst_fb + dst_off, row_buf, src_skip, (i16)w, draw_w, g_scale_masks[scale]);
+                gfx_blit_scaled_row(dst_fb + dst_off, row_buf, src_skip, (i16)w, draw_w, HudState::kScaleMasks[scale]);
             }
             dst_off += 320;
             cur_y++;
@@ -313,11 +312,11 @@ void sprite_blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, cha
     }
 }
 
-void sprite_dissolve_row(u8 *row, i16 count, u8 color, u8 thresh)
+void sprite_dissolve_row(GameApp &app, u8 *row, i16 count, u8 color, u8 thresh)
 {
     while (count != 0) {
         if (*row != 0) {
-            if ((u8)res_rand_range(256) > thresh) {
+            if ((u8)app.assets.rand_range(256) > thresh) {
                 *row = 0;
             } else {
                 *row = color;
@@ -328,16 +327,16 @@ void sprite_dissolve_row(u8 *row, i16 count, u8 color, u8 thresh)
     }
 }
 
-void sprite_remap_row(u8 *row, i16 count)
+void sprite_remap_row(GameApp &app, u8 *row, i16 count)
 {
     while (count != 0) {
-        *row = g_remap_lut[*row];
+        *row = app.hud.remap_lut[*row];
         row++;
         count--;
     }
 }
 
-void sprite_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
+void sprite_blit_tinted(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip,
                        u8 scale, char flip, u8 color, u8 thresh, u8 seed)
 {
     u8 *s = (u8 *)sprite;
@@ -355,10 +354,10 @@ void sprite_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)res_load((DatEntry *)s);
+        s = (u8 *)app.assets.load((DatEntry *)s);
     }
     if (s[0] != 2) {
-        fatal_error(0x1A);
+        app.fatal_error(0x1A);
     }
     cx1 = clip->x1;
     cy1 = clip->y1;
@@ -400,10 +399,10 @@ void sprite_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
         for (row = 0; row < h && cur_y <= cy2; row++) {
             n = dec_fn(rle, row_buf, (i16)w);
             rle += n;
-            if (g_scale_masks[scale] & bit) {
+            if (HudState::kScaleMasks[scale] & bit) {
                 if (cur_y >= cy1) {
-                    sprite_remap_row(row_buf + src_skip, (i16)(w - src_skip));
-                    gfx_blit_scaled_row(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, g_scale_masks[scale]);
+                    sprite_remap_row(app, row_buf + src_skip, (i16)(w - src_skip));
+                    gfx_blit_scaled_row(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, HudState::kScaleMasks[scale]);
                 }
                 dst_off += 320;
                 cur_y++;
@@ -414,10 +413,10 @@ void sprite_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
         for (row = 0; row < h && cur_y <= cy2; row++) {
             n = dec_fn(rle, row_buf, (i16)w);
             rle += n;
-            if (g_scale_masks[scale] & bit) {
+            if (HudState::kScaleMasks[scale] & bit) {
                 if (cur_y >= cy1) {
-                    gfx_dither_row(row_buf + src_skip, (i16)(w - src_skip), (i16)color, (i16)thresh, g_noise_lut, (i16)seed);
-                    gfx_blit_scaled_row(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, g_scale_masks[scale]);
+                    gfx_dither_row(row_buf + src_skip, (i16)(w - src_skip), (i16)color, (i16)thresh, app.hud.noise_lut.data(), (i16)seed);
+                    gfx_blit_scaled_row(dst_fb + dst_off, row_buf, (i16)src_skip, (i16)w, draw_w, HudState::kScaleMasks[scale]);
                 }
                 dst_off += 320;
                 cur_y++;
@@ -427,7 +426,7 @@ void sprite_blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
     }
 }
 
-void sprite_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
+void sprite_blit(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
 {
     u8 *s = (u8 *)sprite;
     i16 ax, ay, w;
@@ -436,13 +435,13 @@ void sprite_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)res_load((DatEntry *)s);
+        s = (u8 *)app.assets.load((DatEntry *)s);
     }
     if (s[0] == 1) {
         if (scale == 16) {
-            sprite_blit_clipped(s, x, y, clip, flip);
+            sprite_blit_clipped(app, s, x, y, clip, flip);
         } else {
-            sprite_blit_scaled(s, x, y, clip, scale, flip);
+            sprite_blit_scaled(app, s, x, y, clip, scale, flip);
         }
     } else if (s[0] == 2) {
         ax = rd_i16_le(s + 1);
@@ -450,18 +449,18 @@ void sprite_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
         w = rd_i16_le(s + 10);
         if (flip == 0) {
             if (scale == 16) {
-                sprite_blit_clipped(s + 5, (i16)(x - ax), (i16)(y - ay), clip, 0);
+                sprite_blit_clipped(app, s + 5, (i16)(x - ax), (i16)(y - ay), clip, 0);
             } else {
-                sprite_blit_scaled(s + 5,
+                sprite_blit_scaled(app, s + 5,
                                   (i16)(x - (((i32)scale * (i32)ax) >> 4)),
                                   (i16)(y - (((i32)scale * (i32)ay) >> 4)),
                                   clip, scale, 0);
             }
         } else {
             if (scale == 16) {
-                sprite_blit_clipped(s + 5, (i16)(x + ax - (w - 1)), (i16)(y - ay), clip, flip);
+                sprite_blit_clipped(app, s + 5, (i16)(x + ax - (w - 1)), (i16)(y - ay), clip, flip);
             } else {
-                sprite_blit_scaled(s + 5,
+                sprite_blit_scaled(app, s + 5,
                                   (i16)(x - (((i32)scale * (i32)(w - 1 - ax)) >> 4)),
                                   (i16)(y - (((i32)scale * (i32)ay) >> 4)),
                                   clip, scale, flip);
@@ -469,11 +468,11 @@ void sprite_blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
         }
     } else {
         printf("error(27) \r");
-        (void)plat_getkey();
+        (void)app.plat.input.getkey();
     }
 }
 
-void sprite_blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
+void sprite_blit_column(GameApp &app, void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
 {
     i16 tmp_i;
     u8 tmp_b;
@@ -496,7 +495,7 @@ void sprite_blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectB
     err = (i16)(abs(steps) >> 1);
     cur_s = s1;
     for (; y1 <= y2; y1 = (i16)(y1 + 2)) {
-        sprite_blit_scaled(sprite, x, y1, clip, (u8)cur_s, 0);
+        sprite_blit_scaled(app, sprite, x, y1, clip, (u8)cur_s, 0);
         cur_s = (u16)((i16)cur_s + q);
         err = (i16)(err + rem);
         if (err >= abs(steps)) {
@@ -541,7 +540,7 @@ static void blit_slanted_row(u8 *vga, i16 y, i16 x, u8 *row_buf,
     }
 }
 
-void sprite_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
+void sprite_blit_slanted(GameApp &app, void *sprite, i16 x1, i16 y1, u8 s1,
                         i16 x2, i16 y2, u8 s2, RectBuf *clip, char flip)
 {
     u8 *s = (u8 *)sprite;
@@ -566,10 +565,10 @@ void sprite_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
         return;
     }
     if (s[0] == 0) {
-        s = (u8 *)res_load((DatEntry *)s);
+        s = (u8 *)app.assets.load((DatEntry *)s);
     }
     if (s[0] != 1) {
-        fatal_error(0x1A);
+        app.fatal_error(0x1A);
     }
     cx1 = clip->x1;
     cy1 = clip->y1;
@@ -606,26 +605,26 @@ void sprite_blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
     for (row = 0; row < h && y1 <= cy2; row++) {
         n = dec_fn(rle, row_buf, (i16)w);
         rle += n;
-        if (g_scale_masks[scale] & bit) {
+        if (HudState::kScaleMasks[scale] & bit) {
             blit_slanted_row(clip->fb, y1, dx_start, row_buf, (u16)src_skip, w, (u16)draw_w,
-                             g_scale_masks[scale], span_x, dy_q, dy_rem, dy_sgn, cy1, cy2);
+                             HudState::kScaleMasks[scale], span_x, dy_q, dy_rem, dy_sgn, cy1, cy2);
             y1++;
         }
         bit = (bit == 0x8000U) ? 1U : (u16)(bit << 1);
     }
 }
 
-void sprite_init_noise(void)
+void sprite_init_noise(GameApp &app)
 {
     i16 i;
 
-    rng_seed((u32)((i32)engine_ctx().world.map_seed_x + (i32)engine_ctx().world.map_seed_y * 256));
+    app.rng.seed((u32)((i32)app.world.map_seed_x + (i32)app.world.map_seed_y * 256));
     for (i = 0; i < 256; i++) {
-        g_noise_lut[i] = (u8)res_rand_range(256);
+        app.hud.noise_lut[i] = (u8)app.assets.rand_range(256);
     }
 }
 
-void sprite_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
+void sprite_blit_foliage_line(GameApp &app, void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
                              i16 x2, i16 y2, u8 s2, RectBuf *clip, u8 ratio)
 {
     i16 tmp_i;
@@ -662,10 +661,10 @@ void sprite_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
 
     for (y = y1; y <= y2; y = (i16)(y + 4)) {
         noise_i &= 0xFFU;
-        if ((g_noise_lut[noise_i++] & 7U) < ratio) {
-            sprite_blit_scaled(spr1, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
+        if ((app.hud.noise_lut[noise_i++] & 7U) < ratio) {
+            sprite_blit_scaled(app, spr1, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
         } else {
-            sprite_blit_scaled(spr2, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
+            sprite_blit_scaled(app, spr2, (i16)(x1 - 7), (i16)(y - 2), clip, (u8)cur_s, 0);
         }
         cur_s = (u16)((i16)cur_s + sq);
         serr = (i16)(serr + srem);
@@ -684,24 +683,24 @@ void sprite_blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
 
 /* --- Animation frame helpers --- */
 
-void sprite_anim_init(void)
+void sprite_anim_init(GameApp &app)
 {
-    engine_ctx().assets.init_bldg_anim_frames();
+    app.assets.init_bldg_anim_frames();
 }
 
-void sprite_anim_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
+void sprite_anim_draw(GameApp &app, i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     u8 frame;
 
-    frame = g_slot_frame[slot + 2];
+    frame = app.hud.slot_frame[slot + 2];
     if (frame >= assets.anim_counts[anim_type - 1]) {
         frame = 0;
     }
-    sprite_blit(assets.bldg_anim_frames[anim_type - 1][frame], x, y, clip, 16, 0);
+    sprite_blit(app, assets.bldg_anim_frames[anim_type - 1][frame], x, y, clip, 16, 0);
     frame++;
-    g_slot_frame[slot + 2] = frame;
-    g_anim_dirty = 1;
+    app.hud.slot_frame[slot + 2] = frame;
+    app.hud.anim_dirty = 1;
 }
 
 } // namespace stronghold

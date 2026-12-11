@@ -40,7 +40,6 @@ HEADERS := $(wildcard include/*.hpp src/plat/*.hpp src/plat/host/*.hpp src/plat/
 
 COMMON_SRCS := \
 	src/main.cpp \
-	src/globals.cpp \
 	src/data_defs.cpp \
 	src/data_files.cpp \
 	src/data_rules.cpp \
@@ -189,21 +188,20 @@ build/tests/test_gfx_rng: tests/test_gfx_rng.cpp src/rng.cpp src/gfx_prim.cpp sr
 		src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp \
 		$(HOST_PLAT_SRCS)
 
-build/tests/test_dat_load: tests/test_dat_load.cpp src/resource.cpp src/audio.cpp src/globals.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HEADERS)
+build/tests/test_dat_load: tests/test_dat_load.cpp src/resource.cpp src/audio.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_dat_load.cpp \
-		src/resource.cpp src/audio.cpp src/globals.cpp \
+		src/resource.cpp src/audio.cpp \
 		src/data_defs.cpp src/data_files.cpp src/data_rules.cpp \
 		src/rng.cpp src/gfx_prim.cpp \
 		$(HOST_PLAT_SRCS)
 
-build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp src/audio.cpp src/resource.cpp src/globals.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp $(HOST_PLAT_SRCS) $(HEADERS)
+build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp src/audio.cpp src/resource.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_cursor_sync.cpp \
 		src/mouse_cursor.cpp src/audio.cpp src/resource.cpp \
-		src/globals.cpp \
 		src/data_defs.cpp src/data_files.cpp src/data_rules.cpp \
 		src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp \
 		$(HOST_PLAT_SRCS)

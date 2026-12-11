@@ -4,19 +4,18 @@
 
 #include <string.h>
 #include "strong.hpp"
-#include "globals.hpp"
 #include "plat_input.hpp"
 
 namespace stronghold {
 
 #define MAP_W        148
-#define COMMON_FUND  (engine_ctx().world.common_fund)
+#define COMMON_FUND  (app.world.common_fund)
 
 static const char *s_people_word[2] = { "person", "people" };
 
-u8 build_menu_elev_blocked(i16 x, i16 y)
+u8 build_menu_elev_blocked(GameApp &app, i16 x, i16 y)
 {
-    i8 *p = engine_ctx().world.map_elev.data() + (int)y * MAP_W + (int)x;
+    i8 *p = app.world.map_elev.data() + (int)y * MAP_W + (int)x;
     i8 e00 = p[0];
     i8 e10 = p[1];
     i8 e01 = p[MAP_W];
@@ -33,29 +32,29 @@ u8 build_menu_elev_blocked(i16 x, i16 y)
     return 1;
 }
 
-u8 build_menu_get_tile_bldg(i16 x, i16 y)
+u8 build_menu_get_tile_bldg(GameApp &app, i16 x, i16 y)
 {
     if (x >= 0 && x < MAP_W && y >= 0 && y < 60) {
-        return engine_ctx().world.tile_defs[engine_ctx().world.map_objs[(int)x * 60 + (int)y]].bldg_id;
+        return app.world.tile_defs[app.world.map_objs[(int)x * 60 + (int)y]].bldg_id;
     }
     return 0;
 }
 
-u16 build_menu_get_tile_obj(i16 x, i16 y)
+u16 build_menu_get_tile_obj(GameApp &app, i16 x, i16 y)
 {
     if (x >= 0 && x < MAP_W && y >= 0 && y < 60) {
-        return engine_ctx().world.map_objs[(int)x * 60 + (int)y];
+        return app.world.map_objs[(int)x * 60 + (int)y];
     }
     return 0;
 }
 
-i16 build_menu_next_party_on_tile(i16 min_reg, i16 xm, i16 y, u16 *out_unit)
+i16 build_menu_next_party_on_tile(GameApp &app, i16 min_reg, i16 xm, i16 y, u16 *out_unit)
 {
     u8 best = 0xFF;
     u16 i;
 
-    for (i = 0; i < engine_ctx().world.unit_count; i++) {
-        Unit *u = &engine_ctx().world.units[i];
+    for (i = 0; i < app.world.unit_count; i++) {
+        Unit *u = &app.world.units[i];
         if (offscreen_tile_to_map_x(u->x) == xm &&
             u->y == y &&
             kUnitDefs[u->unit_type].side == 0 &&
@@ -68,7 +67,7 @@ i16 build_menu_next_party_on_tile(i16 min_reg, i16 xm, i16 y, u16 *out_unit)
     return (best == 0xFF) ? -1 : (i16)best;
 }
 
-u8 build_menu_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_reg)
+u8 build_menu_find_builder_party(GameApp &app, i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_reg)
 {
     i16 xm = offscreen_tile_to_map_x(x);
     u16 pref_last = 0xFFFFU;
@@ -79,8 +78,8 @@ u8 build_menu_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pr
     *multi = 0;
     *out_unit = 0xFFFFU;
 
-    for (i = 0; i < engine_ctx().world.unit_count; i++) {
-        Unit *u = &engine_ctx().world.units[i];
+    for (i = 0; i < app.world.unit_count; i++) {
+        Unit *u = &app.world.units[i];
         if (offscreen_tile_to_map_x(u->x) == xm &&
             u->y == y) {
             u8 uid = u->unit_type;
@@ -90,7 +89,7 @@ u8 build_menu_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pr
             if (kUnitDefs[uid].char_class != -1 && (i8)u->region_idx != -1) {
                 if (u->region_idx == (u8)pref_reg) {
                     *out_unit = i;
-                } else if (u->region_idx == engine_ctx().world.last_build_reg) {
+                } else if (u->region_idx == app.world.last_build_reg) {
                     pref_last = i;
                 }
                 if (seen_reg != 0xFFFFU && (u16)u->region_idx != seen_reg) {
@@ -113,13 +112,13 @@ u8 build_menu_find_builder_party(i16 x, i16 y, u16 *out_unit, u8 *multi, char pr
     }
 
     {
-        Unit *u = &engine_ctx().world.units[*out_unit];
-        engine_ctx().world.last_build_reg = u->region_idx;
+        Unit *u = &app.world.units[*out_unit];
+        app.world.last_build_reg = u->region_idx;
         return (u8)(1U << ((u8)kUnitDefs[u->unit_type].char_class & 0x1F));
     }
 }
 
-u8 build_menu_choose_party(i16 x, i16 y, u16 *unit_ptr)
+u8 build_menu_choose_party(GameApp &app, i16 x, i16 y, u16 *unit_ptr)
 {
     i16 xm = offscreen_tile_to_map_x(x);
     u16 unit_ids[10];
@@ -129,107 +128,107 @@ u8 build_menu_choose_party(i16 x, i16 y, u16 *unit_ptr)
     i16 count;
 
     for (count = 0; count < 10; count++) {
-        reg = build_menu_next_party_on_tile(reg, xm, y, &u_cur);
+        reg = build_menu_next_party_on_tile(app, reg, xm, y, &u_cur);
         if (reg == -1) {
             break;
         }
         unit_ids[count] = u_cur;
-        names[count] = engine_ctx().world.regions[reg]->name;
+        names[count] = app.world.regions[reg]->name;
     }
 
     if (count < 2) {
         Unit *u;
         *unit_ptr = u_cur;
-        u = &engine_ctx().world.units[*unit_ptr];
+        u = &app.world.units[*unit_ptr];
         return (u8)(1U << ((u8)kUnitDefs[u->unit_type].char_class & 0x1F));
     }
 
     {
-        u8 cur_reg = engine_ctx().world.units[*unit_ptr].region_idx;
-        char *prompt = res_fmt_temp(
+        u8 cur_reg = app.world.units[*unit_ptr].region_idx;
+        char *prompt = app.assets.fmt_temp(
             "Choose party to build for.  Now building for %s the %s.",
-            engine_ctx().world.regions[cur_reg]->name,
-            region_get_class_name(cur_reg));
-        u8 sel = menu_run_paged_0(names, count, prompt);
+            app.world.regions[cur_reg]->name,
+            region_get_class_name(app, cur_reg));
+        u8 sel = menu_run_paged_0(app, names, count, prompt);
         if (sel == 0) {
             return 0xFF;
         }
         *unit_ptr = unit_ids[sel - 1];
         {
-            Unit *u = &engine_ctx().world.units[*unit_ptr];
-            engine_ctx().world.last_build_reg = u->region_idx;
+            Unit *u = &app.world.units[*unit_ptr];
+            app.world.last_build_reg = u->region_idx;
             return (u8)(1U << ((u8)kUnitDefs[u->unit_type].char_class & 0x1F));
         }
     }
 }
 
-u8 build_menu_tile_is_water_or_bridge(i16 x, i16 y)
+u8 build_menu_tile_is_water_or_bridge(GameApp &app, i16 x, i16 y)
 {
-    if ((engine_ctx().world.map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) {
+    if ((app.world.map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) {
         return 1;
     }
     {
-        u16 obj = build_menu_get_tile_obj(x, y);
-        u8 bid = engine_ctx().world.tile_defs[obj].bldg_id;
-        return (kBldgDefs[bid].flags & (BLDG_FLAG_BRIDGE_EW | BLDG_FLAG_BRIDGE_NS)) != 0 ? 1 : 0;
+        u16 obj = build_menu_get_tile_obj(app, x, y);
+        u8 bid = app.world.tile_defs[obj].bldg_id;
+        return (kBldgDefs[bid].flags & (to_raw(BldgFlag::BridgeEW) | to_raw(BldgFlag::BridgeNS))) != 0 ? 1 : 0;
     }
 }
 
-u8 build_menu_tile_is_deep_water(i16 x, i16 y)
+u8 build_menu_tile_is_deep_water(GameApp &app, i16 x, i16 y)
 {
-    return ((engine_ctx().world.map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) == 3U) ? 1 : 0;
+    return ((app.world.map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) == 3U) ? 1 : 0;
 }
 
-u8 build_menu_tile_has_any_water(i16 x, i16 y)
+u8 build_menu_tile_has_any_water(GameApp &app, i16 x, i16 y)
 {
-    return ((engine_ctx().world.map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) ? 1 : 0;
+    return ((app.world.map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) ? 1 : 0;
 }
 
-u8 build_menu_check_bridge_placement(u8 bldg_id, i16 x, i16 y)
+u8 build_menu_check_bridge_placement(GameApp &app, u8 bldg_id, i16 x, i16 y)
 {
     u16 bflags = kBldgDefs[bldg_id].flags;
 
-    if ((bflags & BLDG_FLAG_BRIDGE_NS) != 0) {
-        if (!build_menu_tile_is_water_or_bridge(x, (i16)(y + 1)) &&
-            !build_menu_tile_is_water_or_bridge(x, y) &&
-            !build_menu_tile_is_water_or_bridge(x, (i16)(y - 1))) {
+    if ((bflags & to_raw(BldgFlag::BridgeNS)) != 0) {
+        if (!build_menu_tile_is_water_or_bridge(app, x, (i16)(y + 1)) &&
+            !build_menu_tile_is_water_or_bridge(app, x, y) &&
+            !build_menu_tile_is_water_or_bridge(app, x, (i16)(y - 1))) {
             return 0;
         }
-        if (build_menu_tile_is_deep_water(x, (i16)(y + 1)) &&
-            build_menu_tile_is_deep_water(x, y) &&
-            build_menu_tile_is_deep_water(x, (i16)(y - 1))) {
+        if (build_menu_tile_is_deep_water(app, x, (i16)(y + 1)) &&
+            build_menu_tile_is_deep_water(app, x, y) &&
+            build_menu_tile_is_deep_water(app, x, (i16)(y - 1))) {
             return 0;
         }
-        if (!build_menu_tile_has_any_water(x, (i16)(y + 1)) &&
-            !build_menu_tile_has_any_water(x, y) &&
-            !build_menu_tile_has_any_water(x, (i16)(y - 1))) {
+        if (!build_menu_tile_has_any_water(app, x, (i16)(y + 1)) &&
+            !build_menu_tile_has_any_water(app, x, y) &&
+            !build_menu_tile_has_any_water(app, x, (i16)(y - 1))) {
             return 0;
         }
     }
 
-    if ((bflags & BLDG_FLAG_BRIDGE_EW) != 0) {
-        if (!build_menu_tile_is_water_or_bridge(x, y) &&
-            !build_menu_tile_is_water_or_bridge((i16)(x - 1), y) &&
-            !build_menu_tile_is_water_or_bridge((i16)(x + 1), y)) {
+    if ((bflags & to_raw(BldgFlag::BridgeEW)) != 0) {
+        if (!build_menu_tile_is_water_or_bridge(app, x, y) &&
+            !build_menu_tile_is_water_or_bridge(app, (i16)(x - 1), y) &&
+            !build_menu_tile_is_water_or_bridge(app, (i16)(x + 1), y)) {
             return 0;
         }
-        if (build_menu_tile_is_deep_water(x, y) &&
-            build_menu_tile_is_deep_water((i16)(x - 1), y) &&
-            build_menu_tile_is_deep_water((i16)(x + 1), y)) {
+        if (build_menu_tile_is_deep_water(app, x, y) &&
+            build_menu_tile_is_deep_water(app, (i16)(x - 1), y) &&
+            build_menu_tile_is_deep_water(app, (i16)(x + 1), y)) {
             return 0;
         }
-        if (!build_menu_tile_has_any_water(x, y) &&
-            !build_menu_tile_has_any_water((i16)(x - 1), y) &&
-            !build_menu_tile_has_any_water((i16)(x + 1), y)) {
+        if (!build_menu_tile_has_any_water(app, x, y) &&
+            !build_menu_tile_has_any_water(app, (i16)(x - 1), y) &&
+            !build_menu_tile_has_any_water(app, (i16)(x + 1), y)) {
             return 0;
         }
     }
     return 1;
 }
 
-u32 build_menu_get_region_fund(u8 reg_idx)
+u32 build_menu_get_region_fund(GameApp &app, u8 reg_idx)
 {
-    u16 share = engine_ctx().world.regions[reg_idx]->fund_share;
+    u16 share = app.world.regions[reg_idx]->fund_share;
 
     if (share > 10) {
         share = 10;
@@ -237,28 +236,28 @@ u32 build_menu_get_region_fund(u8 reg_idx)
     return ((u32)COMMON_FUND * (u32)share) / 10U;
 }
 
-i16 build_menu_get_fund_pct(u8 reg_idx)
+i16 build_menu_get_fund_pct(GameApp &app, u8 reg_idx)
 {
-    u16 share = engine_ctx().world.regions[reg_idx]->fund_share;
+    u16 share = app.world.regions[reg_idx]->fund_share;
 
     return (share <= 10) ? (i16)(share * 10U) : 100;
 }
 
-i32 build_menu_get_avail_gold(u8 reg_idx)
+i32 build_menu_get_avail_gold(GameApp &app, u8 reg_idx)
 {
-    return engine_ctx().world.regions[reg_idx]->gold + (i32)build_menu_get_region_fund(reg_idx);
+    return app.world.regions[reg_idx]->gold + (i32)build_menu_get_region_fund(app, reg_idx);
 }
 
-void build_menu_spend_gold(u8 reg_idx, u32 amount)
+void build_menu_spend_gold(GameApp &app, u8 reg_idx, u32 amount)
 {
-    Region *reg = engine_ctx().world.region(reg_idx);
+    Region *reg = app.world.region(reg_idx);
     u32 own = (u32)reg->gold;
 
     if (own >= amount) {
         reg->gold = (i32)(own - amount);
     } else {
         u32 rem = amount - own;
-        u32 allow = build_menu_get_region_fund(reg_idx);
+        u32 allow = build_menu_get_region_fund(app, reg_idx);
         reg->gold = 0;
         if (rem < allow) {
             COMMON_FUND = (i32)((u32)COMMON_FUND - rem);
@@ -268,38 +267,38 @@ void build_menu_spend_gold(u8 reg_idx, u32 amount)
     }
 }
 
-u8 build_menu_is_clear_land(i16 x, i16 y)
+u8 build_menu_is_clear_land(GameApp &app, i16 x, i16 y)
 {
-    if (!render3d_tile_flat(x, y)) {
+    if (!render3d_tile_flat(app, x, y)) {
         return 0;
     }
-    if (build_find_at(x, y) != -1) {
+    if (build_find_at(app, x, y) != -1) {
         return 0;
     }
-    if (build_menu_get_tile_bldg(x, y) != 0) {
+    if (build_menu_get_tile_bldg(app, x, y) != 0) {
         return 0;
     }
-    if (kBldgDefs[build_menu_get_tile_bldg((i16)(x - 1), y)].width_tiles >= 2) {
+    if (kBldgDefs[build_menu_get_tile_bldg(app, (i16)(x - 1), y)].width_tiles >= 2) {
         return 0;
     }
-    if (kBldgDefs[build_menu_get_tile_bldg((i16)(x - 2), y)].width_tiles >= 3) {
+    if (kBldgDefs[build_menu_get_tile_bldg(app, (i16)(x - 2), y)].width_tiles >= 3) {
         return 0;
     }
-    if (kBldgDefs[build_menu_get_tile_bldg((i16)(x - 3), y)].width_tiles >= 4) {
+    if (kBldgDefs[build_menu_get_tile_bldg(app, (i16)(x - 3), y)].width_tiles >= 4) {
         return 0;
     }
     return 1;
 }
 
-u8 build_menu_next_outpost_rank(void)
+u8 build_menu_next_outpost_rank(GameApp &app)
 {
-    u8 preg = kingdom_find_player_region();
+    u8 preg = kingdom_find_player_region(app);
     u8 rank;
 
     if (preg == 0xFF) {
         return 0;
     }
-    rank = engine_ctx().world.regions[preg]->castle_rank;
+    rank = app.world.regions[preg]->castle_rank;
     if (rank < 4) {
         return 4;
     }
@@ -309,7 +308,7 @@ u8 build_menu_next_outpost_rank(void)
     return 0;
 }
 
-u8 build_menu_arena_exists(u8 bldg_id)
+u8 build_menu_arena_exists(GameApp &app, u8 bldg_id)
 {
     u16 i;
 
@@ -317,28 +316,28 @@ u8 build_menu_arena_exists(u8 bldg_id)
         return 0;
     }
 
-    for (i = 0xF8U; i < engine_ctx().world.tile_def_count; i++) {
-        TileDef *td = &engine_ctx().world.tile_defs[i];
+    for (i = 0xF8U; i < app.world.tile_def_count; i++) {
+        TileDef *td = &app.world.tile_defs[i];
         u8 reg_idx = td->region_idx;
         if (kBldgDefs[td->bldg_id].group_id == 0x17 &&
             reg_idx != 0xFF &&
-            engine_ctx().world.regions[reg_idx]->side == 0) {
+            app.world.regions[reg_idx]->side == 0) {
             return 1;
         }
     }
 
-    for (i = 0; i < engine_ctx().world.build_queue_count; i++) {
-        u8 reg_idx = engine_ctx().world.build_queue[i].region_idx;
-        if (kBldgDefs[engine_ctx().world.build_queue[i].bldg_id].group_id == 0x17 &&
+    for (i = 0; i < app.world.build_queue_count; i++) {
+        u8 reg_idx = app.world.build_queue[i].region_idx;
+        if (kBldgDefs[app.world.build_queue[i].bldg_id].group_id == 0x17 &&
             reg_idx != 0xFF &&
-            engine_ctx().world.regions[reg_idx]->side == 0) {
+            app.world.regions[reg_idx]->side == 0) {
             return 1;
         }
     }
     return 0;
 }
 
-void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
+void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
 {
     u8 sub_x = (u8)(x - (offscreen_tile_to_map_x(x) - 2));
     u8 done;
@@ -351,8 +350,8 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
     (void)class_mask;
 
     do {
-        u8 reg_idx = engine_ctx().world.units[unit_idx].region_idx;
-        u8 bldg_id = build_select_group_first_bldg(engine_ctx().world.regions[reg_idx]->ai_build_grp);
+        u8 reg_idx = app.world.units[unit_idx].region_idx;
+        u8 bldg_id = build_select_group_first_bldg(app.world.regions[reg_idx]->ai_build_grp);
         u8 blocked = 0;
         i16 n_items = 0;
         u8 choice;
@@ -361,78 +360,78 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
 
         done = 0;
         if (kBldgDefs[bldg_id].desc != NULL) {
-            res_sprintf(prompt_buf, kBldgDefs[bldg_id].desc,
-                               unit_capitalize_temp(kBldgDefs[bldg_id].name));
+            AssetStore::sprintf(prompt_buf, kBldgDefs[bldg_id].desc,
+                               unit_capitalize_temp(app, kBldgDefs[bldg_id].name));
         } else {
-            res_sprintf(prompt_buf, "%s:",
-                               unit_capitalize_temp(kBldgDefs[bldg_id].name));
+            AssetStore::sprintf(prompt_buf, "%s:",
+                               unit_capitalize_temp(app, kBldgDefs[bldg_id].name));
         }
 
-        if (build_menu_arena_exists(bldg_id)) {
+        if (build_menu_arena_exists(app, bldg_id)) {
             strcat(prompt_buf, " You can only place a single arena.");
             blocked = 1;
-        } else if (!build_menu_check_bridge_placement(bldg_id, x, y)) {
+        } else if (!build_menu_check_bridge_placement(app, bldg_id, x, y)) {
             strcat(prompt_buf, " Bridges must be near water's edge.");
             blocked = 1;
-        } else if (!build_select_can_build_type(bldg_id, reg_idx)) {
+        } else if (!build_select_can_build_type(app, bldg_id, reg_idx)) {
             if (kBldgDefs[bldg_id].group_id == 0x12) {
-                if (build_menu_next_outpost_rank() != 0) {
-                    res_sprintf(sub_buf, " Next outpost available at rank %s.",
-                                       kCastleTitles[build_menu_next_outpost_rank()][0]);
+                if (build_menu_next_outpost_rank(app) != 0) {
+                    AssetStore::sprintf(sub_buf, " Next outpost available at rank %s.",
+                                       kCastleTitles[build_menu_next_outpost_rank(app)][0]);
                     strcat(prompt_buf, sub_buf);
                 } else {
                     strcat(prompt_buf, " No more outposts are available.");
                 }
             } else if ((kBldgDefs[bldg_id].req_rank_or_level & 0x80) != 0) {
-                res_sprintf(sub_buf, " Requires a rank of %s.",
+                AssetStore::sprintf(sub_buf, " Requires a rank of %s.",
                                    kCastleTitles[kBldgDefs[bldg_id].req_rank_or_level & 0x7F][0]);
                 strcat(prompt_buf, sub_buf);
             } else {
-                res_sprintf(sub_buf, " Requires a unit of level %d.",
+                AssetStore::sprintf(sub_buf, " Requires a unit of level %d.",
                                    (int)(kBldgDefs[bldg_id].req_rank_or_level & 0x7F));
                 strcat(prompt_buf, sub_buf);
             }
             blocked = 1;
         } else if (kBldgDefs[bldg_id].width_tiles == 4 &&
-                   (!build_menu_is_clear_land((i16)(x - (int)sub_x), y) ||
-                    !build_menu_is_clear_land((i16)(x - (int)sub_x + 1), y) ||
-                    !build_menu_is_clear_land((i16)(x - (int)sub_x + 2), y) ||
-                    !build_menu_is_clear_land((i16)(x - (int)sub_x + 3), y))) {
-            res_sprintf(sub_buf, " Location is too narrow for %s.",
+                   (!build_menu_is_clear_land(app, (i16)(x - (int)sub_x), y) ||
+                    !build_menu_is_clear_land(app, (i16)(x - (int)sub_x + 1), y) ||
+                    !build_menu_is_clear_land(app, (i16)(x - (int)sub_x + 2), y) ||
+                    !build_menu_is_clear_land(app, (i16)(x - (int)sub_x + 3), y))) {
+            AssetStore::sprintf(sub_buf, " Location is too narrow for %s.",
                                kBldgDefs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
         } else if (kBldgDefs[bldg_id].width_tiles == 2 &&
-                   ((sub_x == 3 || !build_menu_is_clear_land((i16)(x + 1), y)) &&
-                    (sub_x == 0 || !build_menu_is_clear_land((i16)(x - 1), y)))) {
-            res_sprintf(sub_buf, " Location is too narrow for a %s.",
+                   ((sub_x == 3 || !build_menu_is_clear_land(app, (i16)(x + 1), y)) &&
+                    (sub_x == 0 || !build_menu_is_clear_land(app, (i16)(x - 1), y)))) {
+            AssetStore::sprintf(sub_buf, " Location is too narrow for a %s.",
                                kBldgDefs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
-        } else if (build_menu_wall_water_blocked(kBldgDefs[bldg_id].wall_flags, x, y)) {
+        } else if (build_menu_wall_water_blocked(app, kBldgDefs[bldg_id].wall_flags, x, y)) {
             strcat(prompt_buf, " Walls must be near land.");
             blocked = 1;
         } else if (kBldgDefs[bldg_id].bldg_kind != 2 &&
                    kBldgDefs[bldg_id].wall_flags != 1 &&
                    kBldgDefs[bldg_id].wall_flags != 2 &&
-                   !sim_tile_has_water(x, y)) {
+                   !sim_tile_has_water(app, x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
-        } else if (!render3d_tile_flat(x, y) && (bflags & BLDG_FLAG_TREE) == 0 &&
+        } else if (!render3d_tile_flat(app, x, y) && (bflags & to_raw(BldgFlag::Tree)) == 0 &&
                    kBldgDefs[bldg_id].wall_flags == 0) {
             strcpy(prompt_buf, "This location is unsuitable for buildings.");
             blocked = 1;
         } else {
-            res_sprintf(sub_buf, " It will cost %s the %s %d gp. ",
-                               build_menu_fit_text(fit_buf, engine_ctx().world.regions[reg_idx]->name,
-                                              engine_ctx().assets.font, 0x55, 3),
-                               region_get_class_name(engine_ctx().world.units[unit_idx].region_idx),
+            AssetStore::sprintf(sub_buf, " It will cost %s the %s %d gp. ",
+                               build_menu_fit_text(fit_buf, app.world.regions[reg_idx]->name,
+                                              app.assets.font, 0x55, 3),
+                               region_get_class_name(app, app.world.units[unit_idx].region_idx),
                                (int)bcost);
             strcat(prompt_buf + strlen(prompt_buf), sub_buf);
         }
 
         if (blocked == 0 &&
-            (render3d_tile_flat(x, y) || (bflags & BLDG_FLAG_TREE) != 0 ||
+            (render3d_tile_flat(app, x, y) || (bflags & to_raw(BldgFlag::Tree)) != 0 ||
              kBldgDefs[bldg_id].wall_flags != 0)) {
             items[n_items] = "Place";
             actions[n_items++] = 1;
@@ -446,9 +445,9 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
         items[n_items] = "Done";
         actions[n_items++] = 4;
 
-        g_menu_gold_reg = reg_idx;
-        choice = menu_run_paged_0(items, n_items, prompt_buf);
-        g_menu_gold_reg = 0xFF;
+        app.hud.menu_gold_reg = reg_idx;
+        choice = menu_run_paged_0(app, items, n_items, prompt_buf);
+        app.hud.menu_gold_reg = 0xFF;
         if (choice != 0) {
             choice = actions[choice - 1];
         }
@@ -459,45 +458,45 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
             done = 1;
             break;
         case 1:
-            if (build_menu_get_avail_gold(reg_idx) < (i32)bcost) {
-                msg_show_vga(
-                    res_sprintf(sub_buf,
+            if (build_menu_get_avail_gold(app, reg_idx) < (i32)bcost) {
+                msg_show_vga(app, 
+                    AssetStore::sprintf(sub_buf,
                         "Party member %s doesn't have enough gold to construct a %s.",
-                        engine_ctx().world.regions[reg_idx]->name,
+                        app.world.regions[reg_idx]->name,
                         kBldgDefs[bldg_id].name));
-                g_msg_start_tick = plat_ticks();
-                wait_ticks((u32)g_msg_delay * 2U + 36U);
-            } else if (engine_ctx().world.build_queue_count >= 50) {
-                msg_show_vga("Too many construction sites.");
-                g_msg_start_tick = plat_ticks();
-                wait_ticks((u32)g_msg_delay * 2U + 36U);
+                app.hud.msg_start_tick = app.plat.input.ticks();
+                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 36U);
+            } else if (app.world.build_queue_count >= 50) {
+                msg_show_vga(app, "Too many construction sites.");
+                app.hud.msg_start_tick = app.plat.input.ticks();
+                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 36U);
             } else {
                 u8 tmp_flag = 0;
                 if (kBldgDefs[bldg_id].width_tiles == 2) {
-                    if ((sub_x == 3 || !build_menu_is_clear_land((i16)(x + 1), y)) &&
-                        sub_x != 0 && build_menu_is_clear_land((i16)(x - 1), y)) {
+                    if ((sub_x == 3 || !build_menu_is_clear_land(app, (i16)(x + 1), y)) &&
+                        sub_x != 0 && build_menu_is_clear_land(app, (i16)(x - 1), y)) {
                         x--;
                     }
                 }
                 if (kBldgDefs[bldg_id].width_tiles == 4) {
                     x = (i16)(x - (int)sub_x);
                 }
-                if ((bflags & BLDG_FLAG_TREE) != 0) {
-                    audio_play_music(0x56, 0);
+                if ((bflags & to_raw(BldgFlag::Tree)) != 0) {
+                    app.play_music(0x56, 0);
                 } else {
-                    audio_play_music(0x4F, 0);
+                    app.play_music(0x4F, 0);
                 }
-                build_menu_spend_gold(reg_idx, (u32)bcost);
-                build_queue(build_select_group_rand_bldg(engine_ctx().world.regions[reg_idx]->ai_build_grp),
-                                  x, y, &tmp_flag, engine_ctx().world.units[unit_idx].region_idx);
+                build_menu_spend_gold(app, reg_idx, (u32)bcost);
+                build_queue(app, build_select_group_rand_bldg(app, app.world.regions[reg_idx]->ai_build_grp),
+                                  x, y, &tmp_flag, app.world.units[unit_idx].region_idx);
                 done = 1;
             }
             break;
         case 2:
-            build_select_run_menu(reg_idx);
+            build_select_run_menu(app, reg_idx);
             break;
         case 3:
-            if (build_menu_choose_party(x, engine_ctx().world.map_seed_x, &unit_idx) == 0xFF) {
+            if (build_menu_choose_party(app, x, app.world.map_seed_x, &unit_idx) == 0xFF) {
                 done = 1;
             }
             break;
@@ -505,25 +504,25 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
     } while (!done);
 }
 
-u8 build_menu_roll_excavate(i16 unit_idx)
+u8 build_menu_roll_excavate(GameApp &app, i16 unit_idx)
 {
-    u8 reg_idx = engine_ctx().world.units[unit_idx].region_idx;
+    u8 reg_idx = app.world.units[unit_idx].region_idx;
     u8 cls;
 
     if (reg_idx == 0xFF) {
         return 0;
     }
-    cls = (u8)engine_ctx().world.regions[reg_idx]->char_class;
+    cls = (u8)app.world.regions[reg_idx]->char_class;
     if (cls == 4) {
-        return (res_rand_range(5) < 4) ? 1 : 0;
+        return (app.assets.rand_range(5) < 4) ? 1 : 0;
     }
     if (cls == 5) {
-        return (res_rand_range(3) == 0) ? 1 : 0;
+        return (app.assets.rand_range(3) == 0) ? 1 : 0;
     }
-    return (res_rand_range(4) < 2) ? 1 : 0;
+    return (app.assets.rand_range(4) < 2) ? 1 : 0;
 }
 
-void build_menu_excavate(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
+void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
 {
     const char *items[4];
     u8 actions[10];
@@ -545,56 +544,56 @@ void build_menu_excavate(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr
     actions[n_items++] = 4;
 
     do {
-        u8 reg_idx = engine_ctx().world.units[unit_idx].region_idx;
+        u8 reg_idx = app.world.units[unit_idx].region_idx;
         u8 sel;
 
         strcpy(prompt_buf,
-               res_fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
-                              unit_capitalize_temp(kBldgDefs[bldg_id].name),
-                              build_menu_fit_text(fit_buf, engine_ctx().world.regions[reg_idx]->name,
-                                             engine_ctx().assets.font, 0x55, 3),
-                              region_get_class_name(reg_idx)));
+               app.assets.fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
+                              unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
+                              build_menu_fit_text(fit_buf, app.world.regions[reg_idx]->name,
+                                             app.assets.font, 0x55, 3),
+                              region_get_class_name(app, reg_idx)));
 
-        g_menu_gold_reg = reg_idx;
-        sel = menu_run_paged_0(items, n_items, prompt_buf);
-        g_menu_gold_reg = 0xFF;
+        app.hud.menu_gold_reg = reg_idx;
+        sel = menu_run_paged_0(app, items, n_items, prompt_buf);
+        app.hud.menu_gold_reg = 0xFF;
         if (sel != 0) {
             sel = actions[sel - 1];
         }
 
         if (sel == 1) {
-            if (!build_menu_roll_excavate(unit_idx)) {
-                audio_play_music(0x2F, 0);
-                msg_show_vga("No minerals were found.");
-                build_queue(0, x, engine_ctx().world.map_seed_x, flag_ptr, reg_idx);
-            } else if (res_rand_range(16) == 0) {
-                audio_play_music(0x2A, 0);
-                msg_show_vga("Gems discovered.");
-                build_queue(0x72, x, engine_ctx().world.map_seed_x, flag_ptr, reg_idx);
-            } else if (res_rand_range(4) == 0) {
-                audio_play_music(0x2B, 0);
-                msg_show_vga("Gold discovered.");
-                build_queue(0x71, x, engine_ctx().world.map_seed_x, flag_ptr, reg_idx);
+            if (!build_menu_roll_excavate(app, unit_idx)) {
+                app.play_music(0x2F, 0);
+                msg_show_vga(app, "No minerals were found.");
+                build_queue(app, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
+            } else if (app.assets.rand_range(16) == 0) {
+                app.play_music(0x2A, 0);
+                msg_show_vga(app, "Gems discovered.");
+                build_queue(app, 0x72, x, app.world.map_seed_x, flag_ptr, reg_idx);
+            } else if (app.assets.rand_range(4) == 0) {
+                app.play_music(0x2B, 0);
+                msg_show_vga(app, "Gold discovered.");
+                build_queue(app, 0x71, x, app.world.map_seed_x, flag_ptr, reg_idx);
             } else {
-                audio_play_music(0x2A, 0);
-                msg_show_vga("Iron deposits discovered.");
-                build_queue(0x70, x, engine_ctx().world.map_seed_x, flag_ptr, reg_idx);
+                app.play_music(0x2A, 0);
+                msg_show_vga(app, "Iron deposits discovered.");
+                build_queue(app, 0x70, x, app.world.map_seed_x, flag_ptr, reg_idx);
             }
-            wait_ticks((u32)g_msg_delay * 2U + 18U);
+            wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
             done = 1;
         } else if (sel == 2) {
             const char *yn[2] = { "Remove", "No" };
-            u8 c = menu_run_paged_0(
+            u8 c = menu_run_paged_0(app, 
                 yn, 2,
-                res_fmt_temp("Remove %s permanently. Are you sure?",
+                app.assets.fmt_temp("Remove %s permanently. Are you sure?",
                                kBldgDefs[bldg_id].name));
             if (c == 1) {
-                build_queue(0, x, engine_ctx().world.map_seed_x, flag_ptr, reg_idx);
+                build_queue(app, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
             }
             done = 1;
         } else if (sel == 3) {
             u16 u_tmp = (u16)unit_idx;
-            if (build_menu_choose_party(x, engine_ctx().world.map_seed_x, &u_tmp) == 0xFF) {
+            if (build_menu_choose_party(app, x, app.world.map_seed_x, &u_tmp) == 0xFF) {
                 done = 1;
             }
             unit_idx = (i16)u_tmp;
@@ -609,7 +608,7 @@ u8 build_menu_is_plural_people(i16 count)
     return (count != 1) ? 1 : 0;
 }
 
-void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
+void build_menu_forest(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
 {
     u16 harvest_gp = (u16)(kBldgDefs[bldg_id].cost / 10U);
     const char *items[4];
@@ -632,20 +631,20 @@ void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
     actions[n_items++] = 4;
 
     do {
-        u8 reg_idx = engine_ctx().world.units[unit_idx].region_idx;
+        u8 reg_idx = app.world.units[unit_idx].region_idx;
         u8 sel;
 
         strcpy(prompt_buf,
-               res_fmt_temp(
+               app.assets.fmt_temp(
                    "%s: Claim this tree? Harvest value is %d gold. Active party is %s the %s.",
-                   unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                   unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                    (int)harvest_gp,
-                   build_menu_fit_text(fit_buf, engine_ctx().world.regions[reg_idx]->name, engine_ctx().assets.font, 0x55, 3),
-                   region_get_class_name(reg_idx)));
+                   build_menu_fit_text(fit_buf, app.world.regions[reg_idx]->name, app.assets.font, 0x55, 3),
+                   region_get_class_name(app, reg_idx)));
 
-        g_menu_gold_reg = reg_idx;
-        sel = menu_run_paged_0(items, n_items, prompt_buf);
-        g_menu_gold_reg = 0xFF;
+        app.hud.menu_gold_reg = reg_idx;
+        sel = menu_run_paged_0(app, items, n_items, prompt_buf);
+        app.hud.menu_gold_reg = 0xFF;
         if (sel != 0) {
             sel = actions[sel - 1];
         }
@@ -654,9 +653,9 @@ void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
             u8 new_id;
             i16 food, income;
 
-            audio_play_music(0x56, 0);
+            app.play_music(0x56, 0);
             if (kBldgDefs[bldg_id].tier == 0) {
-                if (kUnitDefs[engine_ctx().world.units[unit_idx].unit_type].char_class == 5) {
+                if (kUnitDefs[app.world.units[unit_idx].unit_type].char_class == 5) {
                     new_id = (u8)(bldg_id + 24);
                 } else {
                     new_id = (u8)(bldg_id + 6);
@@ -665,21 +664,21 @@ void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
                 new_id = bldg_id;
             }
 
-            build_start(new_id, x, engine_ctx().world.map_seed_x, flag_ptr, reg_idx, 0, 1);
+            build_start(app, new_id, x, app.world.map_seed_x, flag_ptr, reg_idx, 0, 1);
 
-            food = econ_calc_bldg_food(new_id, reg_idx, x, engine_ctx().world.map_seed_x);
-            income = econ_calc_bldg_income(new_id, reg_idx, x, engine_ctx().world.map_seed_x);
-            msg_show_vga(
-                res_fmt_temp("Forest claimed. This forest creates %d gold of income and feeds %d %s.",
+            food = econ_calc_bldg_food(app, new_id, reg_idx, x, app.world.map_seed_x);
+            income = econ_calc_bldg_income(app, new_id, reg_idx, x, app.world.map_seed_x);
+            msg_show_vga(app, 
+                app.assets.fmt_temp("Forest claimed. This forest creates %d gold of income and feeds %d %s.",
                                (int)income, (int)food, s_people_word[build_menu_is_plural_people(food)]));
-            wait_ticks((u32)g_msg_delay * 2U);
+            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
             done = 1;
         } else if (sel == 2) {
-            Region *reg = engine_ctx().world.region(reg_idx);
+            Region *reg = app.world.region(reg_idx);
             u32 gold;
             u32 cap;
-            audio_play_music(0x30, 0);
-            build_queue(0, x, engine_ctx().world.map_seed_x, flag_ptr, reg_idx);
+            app.play_music(0x30, 0);
+            build_queue(app, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
             done = 1;
             gold = (u32)reg->gold + (u32)harvest_gp;
             cap = reg->vault_cap;
@@ -687,12 +686,12 @@ void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
                 gold = cap;
             }
             reg->gold = (i32)gold;
-            msg_show_vga(
-                res_sprintf(fit_buf, "Tree cut down. %d gold obtained.", (int)harvest_gp));
-            wait_ticks((u32)g_msg_delay * 2U);
+            msg_show_vga(app, 
+                AssetStore::sprintf(fit_buf, "Tree cut down. %d gold obtained.", (int)harvest_gp));
+            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
         } else if (sel == 3) {
             u16 u_tmp = (u16)unit_idx;
-            if (build_menu_choose_party(x, engine_ctx().world.map_seed_x, &u_tmp) == 0xFF) {
+            if (build_menu_choose_party(app, x, app.world.map_seed_x, &u_tmp) == 0xFF) {
                 done = 1;
             }
             unit_idx = (i16)u_tmp;
@@ -702,13 +701,13 @@ void build_menu_forest(u8 multi, u8 bldg_id, i16 unit_idx, i16 x, u8 *flag_ptr)
     } while (!done);
 }
 
-u8 build_menu_find_bldg_origin(i16 *x_ptr)
+u8 build_menu_find_bldg_origin(GameApp &app, i16 *x_ptr)
 {
     u8 off;
     u8 bid = 0;
 
     for (off = 0; off < 4; off++) {
-        bid = build_menu_get_tile_bldg((i16)(*x_ptr - (int)off), engine_ctx().world.map_seed_x);
+        bid = build_menu_get_tile_bldg(app, (i16)(*x_ptr - (int)off), app.world.map_seed_x);
         if (bid != 0) {
             break;
         }
@@ -723,14 +722,14 @@ u8 build_menu_find_bldg_origin(i16 *x_ptr)
     return 0;
 }
 
-u8 build_menu_tile_water_class(i16 x, i16 y)
+u8 build_menu_tile_water_class(GameApp &app, i16 x, i16 y)
 {
     u16 w;
 
     if (x < 0 || y < 0 || x + 1 >= MAP_W || y + 1 >= 60) {
         return 2;
     }
-    w = engine_ctx().world.map_flags[(int)y * MAP_W + (int)x] & 3U;
+    w = app.world.map_flags[(int)y * MAP_W + (int)x] & 3U;
     if (w == 3U) {
         return 2;
     }
@@ -745,21 +744,21 @@ u8 build_menu_scale_eighth(u8 a, u8 b)
     return (u8)(((u16)a * (u16)b) >> 3);
 }
 
-u8 build_menu_click_viewport(i16 x, i16 y)
+u8 build_menu_click_viewport(GameApp &app, i16 x, i16 y)
 {
-    if (!mouse_in_terrain_bounds(x, y)) {
+    if (!app.cursor.in_terrain_bounds(x, y)) {
         return 0;
     }
-    inspector_open_tab((i16)(((u16)x - 9U) / 48U));
+    inspector_open_tab(app, (i16)(((u16)x - 9U) / 48U));
     return 1;
 }
 
-u8 build_menu_is_player_region(u8 reg_idx)
+u8 build_menu_is_player_region(GameApp &app, u8 reg_idx)
 {
     if (reg_idx == 0xFF) {
         return 0;
     }
-    return (engine_ctx().world.regions[reg_idx]->side == 0) ? 1 : 0;
+    return (app.world.regions[reg_idx]->side == 0) ? 1 : 0;
 }
 
 const char *build_menu_income_label(i16 val)
@@ -799,10 +798,10 @@ const char *build_menu_fit_text(char *dst, const char *src, void *font, i16 max_
     return dst;
 }
 
-u8 build_menu_wall_water_blocked(u8 mode, i16 x, i16 y)
+u8 build_menu_wall_water_blocked(GameApp &app, u8 mode, i16 x, i16 y)
 {
     if (mode == 1) {
-        u16 f = engine_ctx().world.map_flags[((int)y + 1) * MAP_W + (int)x];
+        u16 f = app.world.map_flags[((int)y + 1) * MAP_W + (int)x];
         if ((f & 4U) == 0) {
             if ((f & 1U) != 0) {
                 return 1;
@@ -811,10 +810,10 @@ u8 build_menu_wall_water_blocked(u8 mode, i16 x, i16 y)
             return 1;
         }
     } else if (mode == 2) {
-        if ((engine_ctx().world.map_flags[((int)y + 1) * MAP_W + (int)x] & 1U) != 0 &&
-            (engine_ctx().world.map_flags[(int)y * MAP_W + (int)x] & 1U) != 0 &&
-            (engine_ctx().world.map_flags[((int)y + 1) * MAP_W + ((int)x - 1)] & 2U) != 0 &&
-            (engine_ctx().world.map_flags[(int)y * MAP_W + ((int)x - 1)] & 2U) != 0) {
+        if ((app.world.map_flags[((int)y + 1) * MAP_W + (int)x] & 1U) != 0 &&
+            (app.world.map_flags[(int)y * MAP_W + (int)x] & 1U) != 0 &&
+            (app.world.map_flags[((int)y + 1) * MAP_W + ((int)x - 1)] & 2U) != 0 &&
+            (app.world.map_flags[(int)y * MAP_W + ((int)x - 1)] & 2U) != 0) {
             return 1;
         }
     }

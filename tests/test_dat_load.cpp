@@ -13,10 +13,10 @@
 #include "audio.hpp"
 #include "world_state.hpp"
 #include "battle_scene.hpp"
+#include "hud_state.hpp"
 #include "data_tables.hpp"
 #include "gfx.hpp"
 #include "strong.hpp"
-#include "globals.hpp"
 
 using namespace stronghold;
 
@@ -79,17 +79,6 @@ STATIC_ASSERT(offsetof(BuildQueueEntry, width_tiles) == 0x07 &&
               offsetof(BuildQueueEntry, frame) == 0x11,
               "BuildQueueEntry layout mismatch");
 
-static int s_fatal_count = 0;
-static int s_last_fatal_err = 0;
-
-namespace stronghold {
-void fatal_error(int err)
-{
-    s_fatal_count++;
-    s_last_fatal_err = err;
-}
-} // namespace stronghold
-
 class OrderCheckAudio final : public IAudio {
 public:
     const AssetStore *assets = nullptr;
@@ -116,19 +105,19 @@ public:
     void set_midi_vol(u8) override {}
 };
 
-static void test_struct_layouts_and_globals(HostVideo &video, AssetStore &assets)
+static void test_struct_layouts_and_subsystems(HostVideo &video, AssetStore &assets, HudState &hud)
 {
     BattleScene battle;
     WorldState world;
     DisplayEntity *ent;
 
-    assert(g_vga_fb == video.screen_fb());
-    assert(g_combat_msg_fb == video.screen_fb());
-    assert(g_view_rect.fb == video.screen_fb());
-    assert(g_screen_rect.fb == video.screen_fb());
-    assert(g_mini_rect.fb == video.screen_fb());
-    assert(g_msg_rect.fb == video.screen_fb());
-    assert(g_side_panel_rect.fb == video.screen_fb());
+    assert(hud.vga_fb == video.screen_fb());
+    assert(hud.combat_msg_fb == video.screen_fb());
+    assert(hud.view_rect.fb == video.screen_fb());
+    assert(hud.screen_rect.fb == video.screen_fb());
+    assert(hud.mini_rect.fb == video.screen_fb());
+    assert(hud.msg_rect.fb == video.screen_fb());
+    assert(hud.side_panel_rect.fb == video.screen_fb());
 
     assert(assets.unit_rt.size() == 42U);
     assert(battle.entities.size() == 24U);
@@ -171,14 +160,14 @@ static void test_struct_layouts_and_globals(HostVideo &video, AssetStore &assets
     assert(!u.is_ready() && !u.is_home() && !u.is_rallied());
     assert(!u.is_diseased() && !u.has_mirror() && !u.is_female());
     assert(u.weapon_bonus() == 0 && u.armor_bonus() == 0);
-    u.set_order(UNIT_ORDER_READY);
+    u.set_order(UnitOrder::Ready);
     assert(u.is_ready() && !u.is_home());
-    u.set_order(UNIT_ORDER_HOME);
+    u.set_order(UnitOrder::Home);
     assert(u.is_ready() && u.is_home());
-    u.clear_order(UNIT_ORDER_READY);
+    u.clear_order(UnitOrder::Ready);
     assert(!u.is_ready() && u.is_home());
-    u.status_flags = UNIT_STATUS_DISEASED | UNIT_STATUS_MIRROR;
-    u.trait_flags = UNIT_TRAIT_FEMALE;
+    u.set_status(UnitStatus::Diseased | UnitStatus::Mirror);
+    u.set_trait(UnitTrait::Female);
     assert(u.is_diseased() && u.has_mirror() && u.is_female());
     u.equip_packed = static_cast<u8>(3 + 6 * 2); /* +3 weapon, +2 armor */
     assert(u.weapon_bonus() == 3 && u.armor_bonus() == 2);
@@ -197,14 +186,14 @@ static void test_struct_layouts_and_globals(HostVideo &video, AssetStore &assets
     reg.side = 1;
     reg.is_active = 1;
     assert(!reg.is_player() && reg.is_enemy() && reg.is_standing());
-    assert(!reg.has_flag(REG_FLAG_AT_WAR));
-    reg.set_flag(REG_FLAG_AT_WAR);
-    assert(reg.has_flag(REG_FLAG_AT_WAR));
-    reg.clear_flag(REG_FLAG_AT_WAR);
-    assert(!reg.has_flag(REG_FLAG_AT_WAR));
-    assert(!reg.has_sheet(SHEET_ACTIVE));
-    reg.set_sheet(SHEET_ACTIVE);
-    assert(reg.has_sheet(SHEET_ACTIVE));
+    assert(!reg.has_flag(RegionFlag::AtWar));
+    reg.set_flag(RegionFlag::AtWar);
+    assert(reg.has_flag(RegionFlag::AtWar));
+    reg.clear_flag(RegionFlag::AtWar);
+    assert(!reg.has_flag(RegionFlag::AtWar));
+    assert(!reg.has_sheet(SheetFlag::Active));
+    reg.set_sheet(SheetFlag::Active);
+    assert(reg.has_sheet(SheetFlag::Active));
 
     /* Record helper methods on PACKED TileDef */
     TileDef td{};
@@ -224,7 +213,7 @@ static void test_struct_layouts_and_globals(HostVideo &video, AssetStore &assets
     /* Record helper methods on PACKED BuildQueueEntry */
     BuildQueueEntry bq{};
     assert(!bq.is_started() && !bq.is_replace() && bq.tier_slot() == 0U);
-    bq.flags = BQ_FLAG_STARTED | BQ_FLAG_REPLACE | BQ_FLAG_TIER2;
+    bq.set_flag(BuildQueueFlag::Started | BuildQueueFlag::Replace | BuildQueueFlag::Tier2);
     assert(bq.is_started() && bq.is_replace() && bq.tier_slot() == 2U);
 
     /* WorldState RAII allocation & reset_session */
@@ -257,13 +246,11 @@ static void test_dat_load_and_resources(HostFileSystem &fs, AssetStore &assets)
 
     fs.set_root("original");
     assets.init_files();
-    assert(s_fatal_count == 0);
     assert(assets.dat_image_data() != nullptr);
     assert(assets.dat_image_size() == 5259205UL);
     assert(assets.file_sizes[0] == assets.dat_image_size());
 
     count = assets.load_dat_directory();
-    assert(s_fatal_count == 0);
     assert(count == 3451U);
     assert(assets.dat_entry_count() == 3451U);
     assert(assets.dat_entries_data() != nullptr);
@@ -417,7 +404,6 @@ static void test_alloc_realloc_free_and_fmt(HostVideo &video, AssetStore &assets
     assert(assets.dat_entry_count() == 0U);
     /* Second shutdown must be a safe idempotent no-op */
     assets.shutdown();
-    assert(s_fatal_count == 0);
 }
 
 static void test_raii_destruction_order(HostVideo &video, HostFileSystem &fs)
@@ -441,7 +427,6 @@ static void test_raii_destruction_order(HostVideo &video, HostFileSystem &fs)
     }
     assert(mock_audio.shutdown_calls == 1);
     assert(mock_audio.shutdown_saw_valid_dat);
-    assert(s_fatal_count == 0);
 }
 
 int main(void)
@@ -450,9 +435,10 @@ int main(void)
     HostFileSystem fs;
     Rng rng;
     AssetStore assets(video, fs, rng);
+    HudState hud(&assets);
 
-    init_view_rects(video.screen_fb());
-    test_struct_layouts_and_globals(video, assets);
+    hud.init_view_rects(video);
+    test_struct_layouts_and_subsystems(video, assets, hud);
     test_dat_load_and_resources(fs, assets);
     test_alloc_realloc_free_and_fmt(video, assets, rng);
     test_raii_destruction_order(video, fs);

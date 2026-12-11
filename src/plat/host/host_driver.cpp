@@ -24,14 +24,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "strong.hpp"
-#include "globals.hpp"
 #include "platform.hpp"
-#include "platform_bridge.hpp"
 #include "host/plat_host.hpp"
 
 namespace stronghold {
@@ -244,18 +243,25 @@ public:
             game_argv[1] = nullptr;
         }
 
-        ScopedPlatformBridge bridge(plat_);
-        auto ctx = std::make_unique<EngineContext>(plat_);
-        ScopedEngineContext ctx_scope(*ctx);
+        auto app = std::make_unique<GameApp>(plat_);
+        active_app_ = app.get();
+        int rc = 0;
         try {
-            return stronghold_main(game_argc, game_argv);
+            rc = app->run(game_argc, game_argv);
         } catch (const DriverExit &e) {
-            cleanup_resources();
-            return e.code;
+            rc = e.code;
         } catch (const GameExit &e) {
-            cleanup_resources();
-            return e.err_code != 0 ? 0x80 : 0;
+            rc = e.err_code != 0 ? 0x80 : 0;
+        } catch (const std::exception &e) {
+            std::fprintf(stderr, "host_driver: unhandled exception: %s\n", e.what());
+            rc = 0x80;
         }
+        input_.set_hook(nullptr);
+        active_app_ = nullptr;
+        app.reset();
+        audio_.shutdown();
+        input_.mouse_shutdown();
+        return rc;
     }
 
     void on_host_event(HostEvent evt) override
@@ -267,7 +273,7 @@ public:
              * - Outside hud_step_anim_tick(), advance 1 tick every 8 polls so
              *   bursts of timestamp snapshots (e.g. during view_redraw_all) stay
              *   within a single tick while poll/fade loops advance smoothly. */
-            if (g_in_tick_anim != 0) {
+            if (active_app_ != nullptr && active_app_->hud.in_tick_anim != 0) {
                 anim_tick_polls_++;
                 if (anim_tick_polls_ <= 16U) {
                     return;
@@ -517,17 +523,6 @@ private:
         throw DriverExit{ code };
     }
 
-    void cleanup_resources()
-    {
-        input_.set_hook(nullptr);
-        if (g_engine_ctx != nullptr) {
-            g_engine_ctx->audio.shutdown();
-            g_engine_ctx->assets.shutdown();
-        }
-        audio_.shutdown();
-        input_.mouse_shutdown();
-    }
-
     void do_dump(const std::string &name)
     {
         std::string vga_path = dump_dir_ + "/" + name + ".vga";
@@ -568,6 +563,7 @@ private:
     HostFileSystem         fs_;
     NullAudio              audio_;
     Platform               plat_;
+    const GameApp         *active_app_              = nullptr;
 
     std::vector<ScriptCmd> cmds_;
     size_t                 cmd_idx_                 = 0U;

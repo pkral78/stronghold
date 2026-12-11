@@ -5,8 +5,6 @@
 #include <string.h>
 #include "plat_input.hpp"
 #include "strong.hpp"
-#include "globals.hpp"
-
 namespace stronghold {
 
 #define MAKE_IFF_TAG(a, b, c, d) \
@@ -31,7 +29,7 @@ typedef struct PACKED {
 STATIC_ASSERT(sizeof(BmhdChunk) == 20, "BmhdChunk must be 20 bytes");
 
 /* Decode PBM or planar ILBM body into 320x200 pixel buffer */
-static void lbm_decode(
+static void lbm_decode(GameApp &app, 
     u8 is_ilbm, u8 comp, u8 nplanes, u8 masking,
     u8 *body, LbmImage *img,
     i16 off_x, i16 off_y, u16 width, u16 height)
@@ -48,7 +46,7 @@ static void lbm_decode(
     u16 consumed;
     u32 body_off;
 
-    img->alloc = res_alloc(0xFA0FUL);
+    img->alloc = app.assets.alloc(0xFA0FUL);
     img->pixels = (u8 *)img->alloc;
     memset(img->pixels, 0, 64000U);
     dst = img->pixels;
@@ -78,12 +76,12 @@ static void lbm_decode(
         }
     }
 
-    row_buf    = (u8 *)res_alloc((u32)(line_bytes + 0x80U));
-    planar_buf = (u8 *)res_alloc((u32)(line_bytes + 0x80U));
+    row_buf    = (u8 *)app.assets.alloc((u32)(line_bytes + 0x80U));
+    planar_buf = (u8 *)app.assets.alloc((u32)(line_bytes + 0x80U));
 
-    if (g_debug_flag != 0) {
+    if (app.hud.debug_flag != 0) {
         printf("N %d W %u s %u \r", (int)is_ilbm, (unsigned)row_bytes, (unsigned)line_bytes);
-        (void)plat_getkey();
+        (void)app.plat.input.getkey();
     }
 
     if (off_x < 0) {
@@ -123,13 +121,13 @@ static void lbm_decode(
                 dst += 320;
             }
         }
-        res_free(row_buf);
-        res_free(planar_buf);
+        app.assets.free(row_buf);
+        app.assets.free(planar_buf);
     }
 }
 
 /* Open and decode an IFF FORM/PBM/ILBM image file into an LbmImage */
-LbmImage *lbm_load(i16 file_id, i16 off_x, i16 off_y)
+LbmImage *lbm_load(GameApp &app, i16 file_id, i16 off_x, i16 off_y)
 {
     u32 tag_form = MAKE_IFF_TAG('F', 'O', 'R', 'M');
     u32 tag_ilbm = MAKE_IFF_TAG('I', 'L', 'B', 'M');
@@ -150,19 +148,19 @@ LbmImage *lbm_load(i16 file_id, i16 off_x, i16 off_y)
     u16 i, ncolors;
     u8 *body_buf;
 
-    fh = (i16)res_open_file(file_id);
+    fh = (i16)app.assets.open_file(file_id);
     if (fh < 0) {
-        fatal_error(0x16);
+        app.fatal_error(0x16);
     }
 
-    img = (LbmImage *)res_alloc((u32)sizeof(LbmImage));
+    img = (LbmImage *)app.assets.alloc((u32)sizeof(LbmImage));
     memset(img, 0, sizeof(LbmImage));
     memset(&bmhd, 0, sizeof(bmhd));
 
-    if (res_read_file(fh, &tag, 4UL) == 0 && tag == tag_form) {
+    if (app.assets.read_file(fh, &tag, 4UL) == 0 && tag == tag_form) {
         has_bmhd = 0;
-        res_read_file(fh, &padded_len, 4UL);
-        res_read_file(fh, &tag, 4UL);
+        app.assets.read_file(fh, &padded_len, 4UL);
+        app.assets.read_file(fh, &tag, 4UL);
 
         if (tag == tag_pbm) {
             is_ilbm = 0;
@@ -172,35 +170,35 @@ LbmImage *lbm_load(i16 file_id, i16 off_x, i16 off_y)
             goto fail;
         }
 
-        while (res_read_file(fh, &tag, 4UL) == 0) {
+        while (app.assets.read_file(fh, &tag, 4UL) == 0) {
             if (tag == tag_bmhd) {
                 has_bmhd = 1;
-                if (res_read_file(fh, &chunk_len, 4UL) != 0) {
+                if (app.assets.read_file(fh, &chunk_len, 4UL) != 0) {
                     break;
                 }
                 chunk_len = gfx_bswap32(chunk_len);
                 if (chunk_len != 20UL) {
                     break;
                 }
-                if (res_read_file(fh, &bmhd, 20UL) != 0) {
+                if (app.assets.read_file(fh, &bmhd, 20UL) != 0) {
                     break;
                 }
                 width  = gfx_bswap16(bmhd.width);
                 height = gfx_bswap16(bmhd.height);
             } else if (tag == tag_cmap) {
-                res_read_file(fh, &chunk_len, 4UL);
+                app.assets.read_file(fh, &chunk_len, 4UL);
                 chunk_len = gfx_bswap32(chunk_len);
                 padded_len = chunk_len;
                 if (chunk_len & 1UL) {
                     padded_len++;
                 }
                 if (padded_len >= 768UL) {
-                    res_read_file(fh, cmap_buf, 768UL);
+                    app.assets.read_file(fh, cmap_buf, 768UL);
                     if (padded_len > 768UL) {
-                        res_seek_file(fh, res_tell_file(fh) + (padded_len - 768UL));
+                        app.assets.seek_file(fh, app.assets.tell_file(fh) + (padded_len - 768UL));
                     }
                 } else if (padded_len > 0UL) {
-                    res_read_file(fh, cmap_buf, padded_len);
+                    app.assets.read_file(fh, cmap_buf, padded_len);
                 }
                 ncolors = (chunk_len > 768UL) ? 768U : (u16)chunk_len;
                 for (i = 0; i < ncolors; i++) {
@@ -210,40 +208,40 @@ LbmImage *lbm_load(i16 file_id, i16 off_x, i16 off_y)
                 if (!has_bmhd) {
                     break;
                 }
-                res_read_file(fh, &chunk_len, 4UL);
+                app.assets.read_file(fh, &chunk_len, 4UL);
                 chunk_len = gfx_bswap32(chunk_len);
                 padded_len = chunk_len;
                 if (chunk_len & 1UL) {
                     padded_len++;
                 }
-                body_buf = (u8 *)res_alloc(padded_len);
-                res_read_file(fh, body_buf, padded_len);
-                res_close_file(fh);
-                lbm_decode(is_ilbm, bmhd.compression, bmhd.nplanes,
+                body_buf = (u8 *)app.assets.alloc(padded_len);
+                app.assets.read_file(fh, body_buf, padded_len);
+                app.assets.close_file(fh);
+                lbm_decode(app, is_ilbm, bmhd.compression, bmhd.nplanes,
                                  bmhd.masking, body_buf, img,
                                  off_x, off_y, width, height);
-                res_free(body_buf);
+                app.assets.free(body_buf);
                 return img;
             } else {
-                res_read_file(fh, &padded_len, 4UL);
+                app.assets.read_file(fh, &padded_len, 4UL);
                 padded_len = gfx_bswap32(padded_len);
                 if (padded_len & 1UL) {
                     padded_len++;
                 }
-                res_seek_file(fh, res_tell_file(fh) + padded_len);
+                app.assets.seek_file(fh, app.assets.tell_file(fh) + padded_len);
             }
         }
     }
 
 fail:
     if (img->alloc != NULL) {
-        res_free(img->alloc);
+        app.assets.free(img->alloc);
     }
-    res_close_file(fh);
-    res_free(img);
+    app.assets.close_file(fh);
+    app.assets.free(img);
     printf("Filename %d %s  \r", (int)file_id, kFileNames[file_id]);
-    (void)plat_getkey();
-    fatal_error(0x0D);
+    (void)app.plat.input.getkey();
+    app.fatal_error(0x0D);
     return NULL;
 }
 

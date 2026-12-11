@@ -61,19 +61,19 @@ const u32 kXpTables[7][37] = {
 const SpellDef kSpells[15] = {
     { "lightning bolt", "towards", 0, 3, 0x5D, 0, 0, 100, 255, 0, 0, 0x00, 0x00, 0, 0, 0, 0, 0, 0 },
     { "magic missile", "towards", 0, 1, 0x39, 8, 0, 100, 255, 0, 0, 0x00, 0x00, 0, 0, UDEF2_MISSILE_IMMUNE, 0, 0, 0 },
-    { "charm person", "on", 0, 1, 0x39, 14, 0, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
+    { "charm person", "on", 0, 1, 0x39, 14, 0, 100, 255, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
     { "fireball", "towards", 0, 3, 0x39, 9, 0, 100, 255, 0, 0, 0x00, 0x00, 0, 0, 0, 0, UDEF3_FIRE_IMMUNE, 0 },
-    { "charm monsters", "on", 0, 4, 0x39, 14, 0, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_MIND_IMMUNE, 0 },
-    { "hold person", "on", 0, 3, 0x39, 14, 1, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
-    { "sleep", "on", 0, 1, 0x39, 14, 1, 100, 4, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
-    { "web", "on", 0, 2, 0x34, 0, 1, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, 0, 0, UDEF2_FLYING, 0, UDEF3_BURROWER, 0 },
-    { "hold person", "on", 1, 2, 0x3B, 14, 1, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
-    { "charm", "on", 2, 1, 0x1D, 14, 0, 100, 255, ENT_STATUS_MIND_AFFECTED | ENT_STATUS_CHARM_IMMUNE, 0, 0x00, 0x00, 0, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
+    { "charm monsters", "on", 0, 4, 0x39, 14, 0, 100, 255, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_MIND_IMMUNE, 0 },
+    { "hold person", "on", 0, 3, 0x39, 14, 1, 100, 255, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
+    { "sleep", "on", 0, 1, 0x39, 14, 1, 100, 4, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
+    { "web", "on", 0, 2, 0x34, 0, 1, 100, 255, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, 0, 0, UDEF2_FLYING, 0, UDEF3_BURROWER, 0 },
+    { "hold person", "on", 1, 2, 0x3B, 14, 1, 100, 255, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
+    { "charm", "on", 2, 1, 0x1D, 14, 0, 100, 255, to_raw(EntStatus::MindAffected) | to_raw(EntStatus::CharmImmune), 0, 0x00, 0x00, 0, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },
     { "finger of death", "on", 1, 5, 0x3B, 14, 1, 100, 255, 0, 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_CONSTRUCT, 0 },
-    { "death", "on", 0, 6, 0x39, 14, 0, 100, 7, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_CONSTRUCT, 0 },
-    { "disintegrate", "on", 0, 6, 0x39, 14, 0, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, 0, 0, 0, 0, 0, 0 },
-    { "flesh to stone", "on", 0, 6, 0x39, 14, 0, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_CONSTRUCT | UDEF3_BURROWER, 0 },
-    { "mass charm", "on", 0, 8, 0x39, 14, 0, 100, 30, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_MIND_IMMUNE, 0 }
+    { "death", "on", 0, 6, 0x39, 14, 0, 100, 7, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_CONSTRUCT, 0 },
+    { "disintegrate", "on", 0, 6, 0x39, 14, 0, 100, 255, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, 0, 0, 0, 0, 0, 0 },
+    { "flesh to stone", "on", 0, 6, 0x39, 14, 0, 100, 255, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_CONSTRUCT | UDEF3_BURROWER, 0 },
+    { "mass charm", "on", 0, 8, 0x39, 14, 0, 100, 30, to_raw(EntStatus::MindAffected), 0, 0x00, 0x00, UDEF1_UNDEAD, 0, 0, 0, UDEF3_MIND_IMMUNE, 0 }
 };
 
 } // namespace stronghold

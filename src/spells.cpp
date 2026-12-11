@@ -4,8 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "strong.hpp"
-#include "globals.hpp"
-
 namespace stronghold {
 
 /* D&D Rules Cyclopedia saving throw tables by class (level_max, 5 save categories) */
@@ -152,7 +150,7 @@ void spell_draw_lightning(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phas
 }
 
 /* Renders a speckled web/ray beam between (x1, y1) and (x2, y2). */
-void spell_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase)
+void spell_draw_web_beam(GameApp &app, i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase)
 {
     static const u8 beam_top[16] = {  0,  0,  4, 12, 13, 13, 13, 13, 12,  4,  0,  0,  0,  0,  0,  0 };
     static const u8 beam_mid[16] = { 13, 13, 13, 13, 12,  4,  4, 12, 13, 13, 13, 13, 12,  4,  4, 12 };
@@ -195,15 +193,15 @@ void spell_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase
         k = (u8)((k + 1U) & 0x0FU);
 
         if (yt >= clip->y1 && yt <= clip->y2 &&
-            beam_top[k] != 0 && res_rand_range(3) == 0) {
+            beam_top[k] != 0 && app.assets.rand_range(3) == 0) {
             clip->fb[(i32)yt * 320 + x] = beam_top[k];
         }
         if (y1 >= clip->y1 && y1 <= clip->y2 &&
-            beam_mid[k] != 0 && res_rand_range(3) == 0) {
+            beam_mid[k] != 0 && app.assets.rand_range(3) == 0) {
             clip->fb[(i32)y1 * 320 + x] = beam_mid[k];
         }
         if (yb >= clip->y1 && yb <= clip->y2 &&
-            beam_bot[k] != 0 && res_rand_range(3) == 0) {
+            beam_bot[k] != 0 && app.assets.rand_range(3) == 0) {
             clip->fb[(i32)yb * 320 + x] = beam_bot[k];
         }
 
@@ -217,12 +215,12 @@ void spell_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase
 }
 
 /* Quick eligibility check whether caster has any castable spells vs target_idx. */
-u8 spell_can_cast_at(void *caster, i16 target_idx)
+u8 spell_can_cast_at(GameApp &app, void *caster, i16 target_idx)
 {
     DisplayEntity *ce = (DisplayEntity *)caster;
     const UnitDef *cdef = ce->unit_def;
     Unit *cunit = ce->unit;
-    const UnitDef *tdef = engine_ctx().battle.entities[target_idx].unit_def;
+    const UnitDef *tdef = app.battle.entities[target_idx].unit_def;
     u16 cflags = cdef->flags1;
 
     if ((cflags & UDEF1_MAGE) != 0) {
@@ -248,25 +246,25 @@ u8 spell_can_cast_at(void *caster, i16 target_idx)
 }
 
 /* Rolls 1..40 against a lord's ability score (default 6 if unaffiliated). */
-u8 spell_roll_cast_stat(void *ent, u8 stat_idx)
+u8 spell_roll_cast_stat(GameApp &app, void *ent, u8 stat_idx)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *unit = e->unit;
     u8 reg_idx = unit->region_idx;
-    u8 stat_val = (reg_idx == 0xFFU) ? 6 : engine_ctx().world.regions[reg_idx]->abilities[stat_idx];
+    u8 stat_val = (reg_idx == 0xFFU) ? 6 : app.world.regions[reg_idx]->abilities[stat_idx];
 
-    return (u8)((u16)stat_val >= (u16)(res_rand_range(40) + 1U));
+    return (u8)((u16)stat_val >= (u16)(app.assets.rand_range(40) + 1U));
 }
 
 /* Checks caster class/level, target immunities/flags, and spell probability. */
-u8 spell_is_valid(void *caster, const SpellDef *sp, i16 target_idx)
+u8 spell_is_valid(GameApp &app, void *caster, const SpellDef *sp, i16 target_idx)
 {
     static const u8 mage_lvl[10]   = { 0, 1, 3, 5, 7, 9, 11, 15, 18, 21 };
     static const u8 cleric_lvl[12] = { 0, 2, 4, 6, 8, 10, 12, 17, 17, 17, 17, 0 };
     DisplayEntity *ce = (DisplayEntity *)caster;
     const UnitDef *cdef = ce->unit_def;
     Unit *cunit = ce->unit;
-    DisplayEntity *te = &engine_ctx().battle.entities[target_idx];
+    DisplayEntity *te = &app.battle.entities[target_idx];
     const UnitDef *tdef = te->unit_def;
     Unit *tunit = te->unit;
     u16 cflags = cdef->flags1;
@@ -333,61 +331,61 @@ u8 spell_is_valid(void *caster, const SpellDef *sp, i16 target_idx)
     if (tunit->level >= sp->max_target_lvl) {
         return 0;
     }
-    if (sp->cast_chance < 100 && (u8)res_rand_range(100) >= sp->cast_chance) {
+    if (sp->cast_chance < 100 && (u8)app.assets.rand_range(100) >= sp->cast_chance) {
         return 0;
     }
     return 1;
 }
 
-u8 spell_level_cast_check(u8 level, u8 min_lvl)
+u8 spell_level_cast_check(GameApp &app, u8 level, u8 min_lvl)
 {
     if (level < min_lvl) {
         return 0;
     }
     if (level == min_lvl) {
-        return (u8)(res_rand_range(8) == 0);
+        return (u8)(app.assets.rand_range(8) == 0);
     }
     return 1;
 }
 
 /* Decides whether a spellcasting entity casts a spell instead of melee. */
-u8 spell_should_cast(void *caster, i16 target_idx)
+u8 spell_should_cast(GameApp &app, void *caster, i16 target_idx)
 {
     DisplayEntity *ce = (DisplayEntity *)caster;
     const UnitDef *cdef = ce->unit_def;
     Unit *cunit = ce->unit;
-    DisplayEntity *te = &engine_ctx().battle.entities[target_idx];
+    DisplayEntity *te = &app.battle.entities[target_idx];
     const UnitDef *tdef = te->unit_def;
     u16 cflags = cdef->flags1;
 
     if ((cflags & UDEF1_MAGE) != 0) {
-        if (!spell_level_cast_check(cunit->level, 1)) {
+        if (!spell_level_cast_check(app, cunit->level, 1)) {
             return 0;
         }
         if ((tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0 || cunit->level >= 3) {
-            return spell_roll_cast_stat(caster, 1);
+            return spell_roll_cast_stat(app, caster, 1);
         }
         return 0;
     }
 
     if ((cflags & UDEF1_CLERIC) != 0) {
         u8 min_lvl;
-        if (spell_is_valid(caster, &kSpells[8], target_idx)) {
+        if (spell_is_valid(app, caster, &kSpells[8], target_idx)) {
             min_lvl = 4;
-        } else if (spell_is_valid(caster, &kSpells[10], target_idx)) {
+        } else if (spell_is_valid(app, caster, &kSpells[10], target_idx)) {
             min_lvl = 10;
         } else {
             return 0;
         }
-        if (!spell_level_cast_check(cunit->level, min_lvl)) {
+        if (!spell_level_cast_check(app, cunit->level, min_lvl)) {
             return 0;
         }
-        return spell_roll_cast_stat(caster, 2);
+        return spell_roll_cast_stat(app, caster, 2);
     }
 
     if ((cflags & UDEF1_CHARM_CASTER) != 0 &&
-        spell_roll_cast_stat(caster, 5) &&
-        (te->status_flags & (ENT_STATUS_MIND_AFFECTED | ENT_STATUS_CHARM_IMMUNE)) == 0 &&
+        spell_roll_cast_stat(app, caster, 5) &&
+        (te->status_flags & (to_raw(EntStatus::MindAffected) | to_raw(EntStatus::CharmImmune))) == 0 &&
         (tdef->flags3 & UDEF3_MIND_IMMUNE) == 0 &&
         (tdef->flags1 & UDEF1_HUMANOID) != 0) {
         return 1;
@@ -396,7 +394,7 @@ u8 spell_should_cast(void *caster, i16 target_idx)
 }
 
 /* Collects all valid spells (1..15) for caster vs its target and picks one. */
-u8 spell_pick(void *caster)
+u8 spell_pick(GameApp &app, void *caster)
 {
     DisplayEntity *ce = (DisplayEntity *)caster;
     u8 valid[16];
@@ -409,20 +407,20 @@ u8 spell_pick(void *caster)
 
     memset(valid, 0, 15);
     for (i = 0; i < 15; i++) {
-        if (spell_is_valid(caster, &kSpells[i], (i16)ce->target_idx)) {
+        if (spell_is_valid(app, caster, &kSpells[i], (i16)ce->target_idx)) {
             valid[count++] = (u8)(i + 1U);
         }
     }
     if (count == 0) {
         return 0;
     }
-    return valid[res_rand_range((i16)count)];
+    return valid[app.assets.rand_range((i16)count)];
 }
 
 /* Picks and launches a spell for entity caster_idx. */
-u8 spell_begin_cast(i16 caster_idx)
+u8 spell_begin_cast(GameApp &app, i16 caster_idx)
 {
-    DisplayEntity *ce = &engine_ctx().battle.entities[caster_idx];
+    DisplayEntity *ce = &app.battle.entities[caster_idx];
     const UnitDef *cdef = ce->unit_def;
     DisplayEntity *te;
     const UnitDef *tdef;
@@ -436,38 +434,38 @@ u8 spell_begin_cast(i16 caster_idx)
         return 0;
     }
 
-    te = &engine_ctx().battle.entities[ce->target_idx];
+    te = &app.battle.entities[ce->target_idx];
     tdef = te->unit_def;
 
     if ((cdef->flags1 & UDEF1_PREFER_BOW) != 0 &&
         (tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0 &&
         ((tdef->flags2 & UDEF2_REQ_MAGIC_WPN) == 0 ||
          ent_get_weapon_bonus(ce) > 0) &&
-        res_rand_range(2) == 0) {
+        app.assets.rand_range(2) == 0) {
         return 0;
     }
 
-    spell_id = spell_pick(ce);
+    spell_id = spell_pick(app, ce);
     if (spell_id == 0) {
-        ent_reset_anim(ce);
+        ent_reset_anim(app, ce);
         return 0;
     }
 
-    msg_show_modal(
-        res_sprintf(msg_buf, "%s casts a %s spell %s %s.",
-                           unit_capitalize_temp(cdef->name),
+    msg_show_modal(app, 
+        AssetStore::sprintf(msg_buf, "%s casts a %s spell %s %s.",
+                           unit_capitalize_temp(app, cdef->name),
                            kSpells[spell_id - 1].name,
                            kSpells[spell_id - 1].prep,
                            tdef->name),
-        g_combat_msg_fb);
+        app.hud.combat_msg_fb);
 
     ce->spell_id = spell_id;
     if (kSpells[spell_id - 1].cast_sfx == 0x39U) {
-        u16 pan = (u16)audio_screen_x_to_pan(&ce->x);
-        audio_play_sfx_pan((u8)(res_rand_range(2) + 0x39U), 0, pan);
+        u16 pan = (u16)AudioEngine::screen_x_to_pan(ce->x);
+        app.play_sfx((u8)(app.assets.rand_range(2) + 0x39U), 0, pan);
     } else {
-        u16 pan = (u16)audio_screen_x_to_pan(&ce->x);
-        audio_play_sfx_pan(kSpells[spell_id - 1].cast_sfx, 0, pan);
+        u16 pan = (u16)AudioEngine::screen_x_to_pan(ce->x);
+        app.play_sfx(kSpells[spell_id - 1].cast_sfx, 0, pan);
     }
 
     if (kSpells[spell_id - 1].fx_anim == 0) {
@@ -477,7 +475,7 @@ u8 spell_begin_cast(i16 caster_idx)
         AnimTable *at = ce->anim_tbl;
         const AnimSpec *sp = at->specs[ce->frame_idx];
         if (sp == NULL) {
-            fatal_error(0x42);
+            app.fatal_error(0x42);
             return 0;
         }
         ce->proj_frame = 0;
@@ -493,9 +491,9 @@ u8 spell_begin_cast(i16 caster_idx)
 }
 
 /* Steps instant-beam spell animations (Lightning Bolt = 1, Web = 8). */
-void spell_step_beam(i16 caster_idx, RectBuf *clip)
+void spell_step_beam(GameApp &app, i16 caster_idx, RectBuf *clip)
 {
-    DisplayEntity *ce = &engine_ctx().battle.entities[caster_idx];
+    DisplayEntity *ce = &app.battle.entities[caster_idx];
     u8 tgt_idx = ce->target_idx;
     DisplayEntity *te;
     AnimTable *at;
@@ -509,7 +507,7 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
         return;
     }
 
-    te = &engine_ctx().battle.entities[tgt_idx];
+    te = &app.battle.entities[tgt_idx];
     at = ce->anim_tbl;
     sp = (ce->is_flying == 0) ? at->specs[3] : at->specs[4];
 
@@ -541,7 +539,7 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
                                  (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                                  clip, ce->proj_frame);
         }
-        sprite_blit(engine_ctx().assets.spell_bolts[ce->proj_frame & 3U],
+        sprite_blit(app, app.assets.spell_bolts[ce->proj_frame & 3U],
                    te->screen_x,
                    (i16)(te->screen_y - (tspr->anchor_y >> 1)),
                    clip, 16, 0);
@@ -555,14 +553,14 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
             tx = (i16)(te->screen_x + 8);
         }
         if (ce->proj_frame < 0xFBU) {
-            spell_draw_web_beam(sx, (i16)(sp->proj_off_y + ce->screen_y),
+            spell_draw_web_beam(app, sx, (i16)(sp->proj_off_y + ce->screen_y),
                                 tx, (i16)(te->screen_y - 6),
                                 clip, (u8)(ce->proj_frame << 1));
         }
         if (ce->proj_frame >= 0xF9U) {
-            u8 *fr = (u8 *)res_get_frame(engine_ctx().assets.fx_anim_table->frames[13],
+            u8 *fr = (u8 *)app.assets.get_frame(app.assets.fx_anim_table->frames[13],
                                            (u8)(ce->proj_frame + 7U));
-            sprite_blit(fr + 6, te->screen_x, te->screen_y,
+            sprite_blit(app, fr + 6, te->screen_x, te->screen_y,
                        clip, 16, (char)ce->beam_flip);
         }
     }
@@ -570,14 +568,14 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
     ce->proj_frame++;
     ce->action_state = 2;
     if (ce->proj_frame == 0xFFU) {
-        combat_finish_attack(ce, (i16)tgt_idx);
+        combat_finish_attack(app, ce, (i16)tgt_idx);
         ce->spell_id = 0;
         ce->action_state = 0;
     }
 }
 
 /* High-level Dwarf (lvl >= 16) / Halfling (lvl >= 9) half damage from spells. */
-u8 spell_save_vs_spell_half(void *ent)
+u8 spell_save_vs_spell_half(GameApp &app, void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     const UnitDef *udef = e->unit_def;
@@ -587,17 +585,17 @@ u8 spell_save_vs_spell_half(void *ent)
 
     if ((udef->char_class == 4 && unit->level >= 16) ||
         (udef->char_class == 6 && unit->level >= 9)) {
-        msg_show_modal(
-            res_sprintf(msg_buf, "%s takes half damage from spells.",
-                               unit_capitalize_temp(ent_format_unit_title(ent, name_buf))),
-            g_combat_msg_fb);
+        msg_show_modal(app, 
+            AssetStore::sprintf(msg_buf, "%s takes half damage from spells.",
+                               unit_capitalize_temp(app, ent_format_unit_title(ent, name_buf))),
+            app.hud.combat_msg_fb);
         return 1;
     }
     return 0;
 }
 
 /* High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath. */
-u8 spell_save_vs_breath(void *ent)
+u8 spell_save_vs_breath(GameApp &app, void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     const UnitDef *udef = e->unit_def;
@@ -607,10 +605,10 @@ u8 spell_save_vs_breath(void *ent)
 
     if ((udef->char_class == 5 && unit->level >= 14) ||
         (udef->char_class == 6 && unit->level >= 15)) {
-        msg_show_modal(
-            res_sprintf(msg_buf, "%s takes half damage from dragon breath.",
-                               unit_capitalize_temp(ent_format_unit_title(ent, name_buf))),
-            g_combat_msg_fb);
+        msg_show_modal(app, 
+            AssetStore::sprintf(msg_buf, "%s takes half damage from dragon breath.",
+                               unit_capitalize_temp(app, ent_format_unit_title(ent, name_buf))),
+            app.hud.combat_msg_fb);
         return 1;
     }
     return 0;
@@ -618,12 +616,12 @@ u8 spell_save_vs_breath(void *ent)
 
 /* Resolves all 15 spell effects (Lightning, Magic Missile, Charm, Fireball,
  * Hold, Sleep, Web, Finger of Death, Disintegrate, Flesh to Stone, Mass Charm). */
-void spell_resolve_hit(void *atk, i16 def_idx)
+void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
 {
     DisplayEntity *ae = (DisplayEntity *)atk;
     const UnitDef *audef = ae->unit_def;
     Unit *aunit = ae->unit;
-    DisplayEntity *de = &engine_ctx().battle.entities[def_idx];
+    DisplayEntity *de = &app.battle.entities[def_idx];
     const UnitDef *dudef = de->unit_def;
     Unit *dunit = de->unit;
     u8 spell = ae->spell_id;
@@ -634,176 +632,176 @@ void spell_resolve_hit(void *atk, i16 def_idx)
     if (spell == 1) {
         i16 dmg;
         if ((audef->flags3 & UDEF3_LIGHTNING_BREATH) == 0) {
-            dmg = (i16)lord_roll_dice((i16)aunit->level, 6);
-            if (spell_save_vs_spell_half(de)) {
+            dmg = (i16)lord_roll_dice(app, (i16)aunit->level, 6);
+            if (spell_save_vs_spell_half(app, de)) {
                 dmg >>= 1;
             }
         } else {
             dmg = (i16)ae->cur_hp;
-            if (spell_save_vs_breath(de)) {
+            if (spell_save_vs_breath(app, de)) {
                 dmg >>= 1;
             }
         }
         if ((dudef->flags3 & UDEF3_LIGHTNING_BREATH) == 0) {
-            if (spell_saving_throw(de, 3)) {
+            if (spell_saving_throw(app, de, 3)) {
                 dmg >>= 1;
             }
-            combat_apply_damage(atk, de, dmg);
+            combat_apply_damage(app, atk, de, dmg);
             de->fx_id = 11;
             de->fx_frame = 0;
         } else {
-            msg_show_modal(
-                res_sprintf(msg_buf, "%s takes half damage from lightning.",
-                                   unit_capitalize_temp(ent_format_unit_title(de, buf_d))),
-                g_combat_msg_fb);
+            msg_show_modal(app, 
+                AssetStore::sprintf(msg_buf, "%s takes half damage from lightning.",
+                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d))),
+                app.hud.combat_msg_fb);
         }
     } else if (spell == 2) {
         i16 missiles = (i16)((aunit->level / 5) * 2 + 1);
-        i16 dmg = (i16)((i16)lord_roll_dice(missiles, 6) + missiles);
-        if (spell_save_vs_spell_half(de)) {
+        i16 dmg = (i16)((i16)lord_roll_dice(app, missiles, 6) + missiles);
+        if (spell_save_vs_spell_half(app, de)) {
             dmg >>= 1;
         }
-        combat_apply_damage(atk, de, dmg);
+        combat_apply_damage(app, atk, de, dmg);
         de->fx_id = 11;
         de->fx_frame = 0;
     } else if (spell == 10) {
-        if ((de->status_flags & (ENT_STATUS_CHARMED | ENT_STATUS_CHARM_IMMUNE)) == 0) {
-            if (res_rand_range(3) == 0 && !spell_saving_throw(de, 3)) {
-                msg_show_modal(
-                    res_sprintf(msg_buf, "%s is charmed by %s.",
-                                       unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
+        if ((de->status_flags & (to_raw(EntStatus::Charmed) | to_raw(EntStatus::CharmImmune))) == 0) {
+            if (app.assets.rand_range(3) == 0 && !spell_saving_throw(app, de, 3)) {
+                msg_show_modal(app, 
+                    AssetStore::sprintf(msg_buf, "%s is charmed by %s.",
+                                       unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
                                        ent_format_unit_title(atk, buf_a)),
-                    g_combat_msg_fb);
-                combat_dec_if_active(de);
+                    app.hud.combat_msg_fb);
+                combat_dec_if_active(app, de);
                 de->side = ae->side;
-                de->status_flags |= ENT_STATUS_CHARMED;
-                audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
+                de->status_flags |= to_raw(EntStatus::Charmed);
+                app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
             } else {
-                msg_show_modal(
-                    res_sprintf(msg_buf, "%s fails to charm %s.",
-                                       unit_capitalize_temp(ent_format_unit_title(atk, buf_d)),
+                msg_show_modal(app, 
+                    AssetStore::sprintf(msg_buf, "%s fails to charm %s.",
+                                       unit_capitalize_temp(app, ent_format_unit_title(atk, buf_d)),
                                        ent_format_unit_title(de, buf_a)),
-                    g_combat_msg_fb);
-                de->status_flags |= ENT_STATUS_CHARM_IMMUNE;
+                    app.hud.combat_msg_fb);
+                de->status_flags |= to_raw(EntStatus::CharmImmune);
             }
         }
     } else if (spell == 3 || spell == 5) {
-        if ((de->status_flags & ENT_STATUS_CHARMED) == 0 && !spell_saving_throw(de, 3)) {
-            msg_show_modal(
-                res_sprintf(msg_buf, "%s is charmed by %s.",
-                                   unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
+        if ((de->status_flags & to_raw(EntStatus::Charmed)) == 0 && !spell_saving_throw(app, de, 3)) {
+            msg_show_modal(app, 
+                AssetStore::sprintf(msg_buf, "%s is charmed by %s.",
+                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
-                g_combat_msg_fb);
+                app.hud.combat_msg_fb);
             de->side = ae->side;
-            combat_dec_if_active(de);
-            de->status_flags |= ENT_STATUS_CHARMED;
-            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
+            combat_dec_if_active(app, de);
+            de->status_flags |= to_raw(EntStatus::Charmed);
+            app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
         }
     } else if (spell == 4) {
-        audio_play_sfx_pan(0x4C, 0, (u16)audio_screen_x_to_pan(&de->x));
+        app.play_sfx(0x4C, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
         if ((dudef->flags3 & UDEF3_FIRE_IMMUNE) == 0) {
             i16 dmg;
-            menu_step_time(6);
-            dmg = (i16)((i16)lord_roll_dice((i16)aunit->level, 6) + 1);
-            if (spell_saving_throw(de, 3)) {
+            menu_step_time(app, 6);
+            dmg = (i16)((i16)lord_roll_dice(app, (i16)aunit->level, 6) + 1);
+            if (spell_saving_throw(app, de, 3)) {
                 dmg >>= 1;
             }
-            if (spell_save_vs_spell_half(de)) {
+            if (spell_save_vs_spell_half(app, de)) {
                 dmg >>= 1;
             }
             if ((dudef->flags2 & UDEF2_FIRE_BREATH) != 0) {
-                msg_show_modal(
-                    res_sprintf(msg_buf, "%s takes half damage from fire.",
-                                       unit_capitalize_temp(ent_format_unit_title(de, buf_d))),
-                    g_combat_msg_fb);
+                msg_show_modal(app, 
+                    AssetStore::sprintf(msg_buf, "%s takes half damage from fire.",
+                                       unit_capitalize_temp(app, ent_format_unit_title(de, buf_d))),
+                    app.hud.combat_msg_fb);
                 dmg >>= 1;
             }
-            combat_apply_damage(atk, de, dmg);
+            combat_apply_damage(app, atk, de, dmg);
             de->fx_id = 10;
             de->fx_frame = 0;
         } else {
-            msg_show_modal(
-                res_sprintf(msg_buf, "%s is immune to fire.",
-                                   unit_capitalize_temp(ent_format_unit_title(de, buf_d))),
-                g_combat_msg_fb);
+            msg_show_modal(app, 
+                AssetStore::sprintf(msg_buf, "%s is immune to fire.",
+                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d))),
+                app.hud.combat_msg_fb);
         }
     } else if (spell == 6) {
-        if (de->is_flying == 0 && (de->status_flags & ENT_STATUS_HELD) == 0 &&
-            !spell_saving_throw(de, 3)) {
-            msg_show_modal(
-                res_sprintf(msg_buf, "%s is held by %s.",
-                                   unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
+        if (de->is_flying == 0 && (de->status_flags & to_raw(EntStatus::Held)) == 0 &&
+            !spell_saving_throw(app, de, 3)) {
+            msg_show_modal(app, 
+                AssetStore::sprintf(msg_buf, "%s is held by %s.",
+                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
-                g_combat_msg_fb);
-            combat_dec_if_active(de);
-            de->status_flags |= ENT_STATUS_HELD;
+                app.hud.combat_msg_fb);
+            combat_dec_if_active(app, de);
+            de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16;
             de->fx_frame = 0;
-            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
+            app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
         }
     } else if (spell == 7) {
-        if (de->is_flying == 0 && (de->status_flags & ENT_STATUS_ASLEEP) == 0 &&
+        if (de->is_flying == 0 && (de->status_flags & to_raw(EntStatus::Asleep)) == 0 &&
             dunit->level < 5) {
-            msg_show_modal(
-                res_sprintf(msg_buf, "%s is put to sleep by %s.",
-                                   unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
+            msg_show_modal(app, 
+                AssetStore::sprintf(msg_buf, "%s is put to sleep by %s.",
+                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
-                g_combat_msg_fb);
-            combat_dec_if_active(de);
-            de->status_flags |= ENT_STATUS_ASLEEP;
-            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
+                app.hud.combat_msg_fb);
+            combat_dec_if_active(app, de);
+            de->status_flags |= to_raw(EntStatus::Asleep);
+            app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
             de->fx_id = 12;
             de->fx_frame = 0;
         }
     } else if (spell == 8) {
-        if (de->is_flying == 0 && (de->status_flags & ENT_STATUS_WEBBED) == 0) {
-            msg_show_modal(
-                res_sprintf(msg_buf, "%s is entangled in a web created by %s.",
-                                   unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
+        if (de->is_flying == 0 && (de->status_flags & to_raw(EntStatus::Webbed)) == 0) {
+            msg_show_modal(app, 
+                AssetStore::sprintf(msg_buf, "%s is entangled in a web created by %s.",
+                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
-                g_combat_msg_fb);
+                app.hud.combat_msg_fb);
             de->fx_flip = ae->beam_flip;
             de->fx_id = 13;
             de->fx_frame = 5;
-            de->status_flags |= ENT_STATUS_WEBBED;
-            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
+            de->status_flags |= to_raw(EntStatus::Webbed);
+            app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
         }
     } else if (spell == 9) {
-        if ((de->status_flags & ENT_STATUS_HELD) == 0 && !spell_saving_throw(de, 3)) {
-            msg_show_modal(
-                res_sprintf(msg_buf, "%s is held by %s.",
-                                   unit_capitalize_temp(ent_format_unit_title(de, buf_d)),
+        if ((de->status_flags & to_raw(EntStatus::Held)) == 0 && !spell_saving_throw(app, de, 3)) {
+            msg_show_modal(app, 
+                AssetStore::sprintf(msg_buf, "%s is held by %s.",
+                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
-                g_combat_msg_fb);
-            combat_dec_if_active(de);
-            de->status_flags |= ENT_STATUS_HELD;
+                app.hud.combat_msg_fb);
+            combat_dec_if_active(app, de);
+            de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16;
             de->fx_frame = 0;
-            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
+            app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
         }
     } else if (spell == 11) {
-        if (!spell_saving_throw(de, 3)) {
-            combat_apply_damage(atk, de, (i16)de->cur_hp);
+        if (!spell_saving_throw(app, de, 3)) {
+            combat_apply_damage(app, atk, de, (i16)de->cur_hp);
             de->fx_id = 11;
             de->fx_frame = 0;
         }
     } else if (spell == 12) {
-        if (dunit->level < 8 && !spell_saving_throw(de, 3)) {
-            combat_apply_damage(atk, de, (i16)de->cur_hp);
+        if (dunit->level < 8 && !spell_saving_throw(app, de, 3)) {
+            combat_apply_damage(app, atk, de, (i16)de->cur_hp);
             de->fx_id = 11;
             de->fx_frame = 0;
         }
     } else if (spell == 13) {
-        if (!spell_saving_throw(de, 3)) {
-            combat_apply_damage(atk, de, (i16)de->cur_hp);
+        if (!spell_saving_throw(app, de, 3)) {
+            combat_apply_damage(app, atk, de, (i16)de->cur_hp);
             de->fx_id = 11;
             de->fx_frame = 0;
         }
     } else if (spell == 14) {
-        if (de->is_flying == 0 && !spell_saving_throw(de, 3)) {
-            combat_dec_if_active(de);
-            de->status_flags |= ENT_STATUS_STONED;
-            audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&de->x));
+        if (de->is_flying == 0 && !spell_saving_throw(app, de, 3)) {
+            combat_dec_if_active(app, de);
+            de->status_flags |= to_raw(EntStatus::Stoned);
+            app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
         }
     } else if (spell == 15) {
         i16 rem_hd = 30;
@@ -811,20 +809,20 @@ void spell_resolve_hit(void *atk, i16 def_idx)
         DisplayEntity *cur = de;
 
         do {
-            if ((cur->status_flags & ENT_STATUS_CHARMED) == 0 &&
-                !spell_saving_throw(cur, 3)) {
-                msg_show_modal(
-                    res_sprintf(msg_buf, "%s is charmed by %s.",
-                                       unit_capitalize_temp(ent_format_unit_title(cur, buf_d)),
+            if ((cur->status_flags & to_raw(EntStatus::Charmed)) == 0 &&
+                !spell_saving_throw(app, cur, 3)) {
+                msg_show_modal(app, 
+                    AssetStore::sprintf(msg_buf, "%s is charmed by %s.",
+                                       unit_capitalize_temp(app, ent_format_unit_title(cur, buf_d)),
                                        ent_format_unit_title(atk, buf_a)),
-                    g_combat_msg_fb);
-                combat_dec_if_active(cur);
+                    app.hud.combat_msg_fb);
+                combat_dec_if_active(app, cur);
                 cur->side = ae->side;
-                cur->status_flags |= ENT_STATUS_CHARMED;
-                audio_play_sfx_pan(0x1B, 0, (u16)audio_screen_x_to_pan(&cur->x));
+                cur->status_flags |= to_raw(EntStatus::Charmed);
+                app.play_sfx(0x1B, 0, (u16)AudioEngine::screen_x_to_pan(cur->x));
             }
             do {
-                cur = (DisplayEntity *)spell_find_mass_target(atk, 14, (u8)rem_hd, &cursor);
+                cur = (DisplayEntity *)spell_find_mass_target(app, atk, 14, (u8)rem_hd, &cursor);
                 if (cur == NULL) {
                     break;
                 }
@@ -838,18 +836,18 @@ void spell_resolve_hit(void *atk, i16 def_idx)
 }
 
 /* Iterates display entities matching Mass Charm HD budget & spell validity. */
-void *spell_find_mass_target(void *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
+void *spell_find_mass_target(GameApp &app, void *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
 {
     DisplayEntity *ce = (DisplayEntity *)caster;
 
-    while (*cursor < (i16)engine_ctx().battle.entity_count) {
+    while (*cursor < (i16)app.battle.entity_count) {
         i16 idx = *cursor;
-        DisplayEntity *te = &engine_ctx().battle.entities[idx];
+        DisplayEntity *te = &app.battle.entities[idx];
         Unit *tunit = te->unit;
         const UnitDef *tdef = te->unit_def;
         if (tunit->level <= max_hd &&
             tdef->side != ce->side &&
-            spell_is_valid(caster, &kSpells[spell_idx], idx)) {
+            spell_is_valid(app, caster, &kSpells[spell_idx], idx)) {
             (*cursor)++;
             return te;
         }
@@ -859,7 +857,7 @@ void *spell_find_mass_target(void *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
 }
 
 /* Performs a D&D saving throw for display entity ent. */
-u8 spell_saving_throw(void *ent, i16 save_type)
+u8 spell_saving_throw(GameApp &app, void *ent, i16 save_type)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *unit = e->unit;
@@ -883,14 +881,14 @@ u8 spell_saving_throw(void *ent, i16 save_type)
 
     target = (i8)row[save_type + 1];
     if (save_type == 3 && unit->region_idx != 0xFFU) {
-        target = (i8)(target - lord_wisdom_save_mod(engine_ctx().world.regions[unit->region_idx]->abilities[2]));
+        target = (i8)(target - lord_wisdom_save_mod(app.world.regions[unit->region_idx]->abilities[2]));
     }
-    return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
+    return (u8)((i16)(app.assets.rand_range(20) + 1U) >= (i16)target);
 }
 
 /* Performs a D&D saving throw directly on a world unit record.
  * Preserves the original 1993 quirk setting reg->abilities[2] = 18 on save_type == 3. */
-u8 spell_unit_saving_throw(void *unit, u8 save_type)
+u8 spell_unit_saving_throw(GameApp &app, void *unit, u8 save_type)
 {
     Unit *u = (Unit *)unit;
     u8 lvl = u->level;
@@ -913,14 +911,14 @@ u8 spell_unit_saving_throw(void *unit, u8 save_type)
 
     target = (i8)row[save_type + 1];
     if (save_type == 3 && u->region_idx != 0xFFU) {
-        engine_ctx().world.regions[u->region_idx]->abilities[2] = 18;
-        target = (i8)(target - lord_wisdom_save_mod(engine_ctx().world.regions[u->region_idx]->abilities[2]));
+        app.world.regions[u->region_idx]->abilities[2] = 18;
+        target = (i8)(target - lord_wisdom_save_mod(app.world.regions[u->region_idx]->abilities[2]));
     }
-    return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
+    return (u8)((i16)(app.assets.rand_range(20) + 1U) >= (i16)target);
 }
 
 /* Drains `levels` experience levels from a world unit; returns 1 if killed (lvl 0). */
-u8 spell_drain_unit_levels(void *unit, u8 levels)
+u8 spell_drain_unit_levels(GameApp &app, void *unit, u8 levels)
 {
     Unit *u = (Unit *)unit;
     u16 lost_hp = 0;
@@ -928,7 +926,7 @@ u8 spell_drain_unit_levels(void *unit, u8 levels)
     u8 cls;
 
     while (levels != 0 && u->level != 0) {
-        lost_hp = (u16)(lost_hp + (u16)unit_roll_level_hp(u));
+        lost_hp = (u16)(lost_hp + (u16)unit_roll_level_hp(app, u));
         u->level--;
         levels--;
     }
@@ -961,19 +959,19 @@ u8 spell_drain_unit_levels(void *unit, u8 levels)
 }
 
 /* Applies undead energy drain to display entity def; kills if reduced to level 0. */
-u8 spell_drain_levels(void *atk, void *def, i16 levels)
+u8 spell_drain_levels(GameApp &app, void *atk, void *def, i16 levels)
 {
     DisplayEntity *de = (DisplayEntity *)def;
     Unit *unit = de->unit;
     i16 i;
 
-    if (spell_drain_unit_levels(unit, (u8)levels)) {
-        combat_kill_entity(atk, def);
+    if (spell_drain_unit_levels(app, unit, (u8)levels)) {
+        combat_kill_entity(app, atk, def);
         return 0;
     }
 
-    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
-        DisplayEntity *oe = &engine_ctx().battle.entities[i];
+    for (i = 0; i < (i16)app.battle.entity_count; i++) {
+        DisplayEntity *oe = &app.battle.entities[i];
         if (oe->unit_idx == de->unit_idx) {
             if (unit->max_hp < oe->max_hp) {
                 oe->max_hp = unit->max_hp;
@@ -983,7 +981,7 @@ u8 spell_drain_levels(void *atk, void *def, i16 levels)
             }
         }
     }
-    audio_play_sfx_pan(0x1C, 0, (u16)audio_screen_x_to_pan(&de->x));
+    app.play_sfx(0x1C, 0, (u16)AudioEngine::screen_x_to_pan(de->x));
     return 1;
 }
 

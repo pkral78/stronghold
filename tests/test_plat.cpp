@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include "types.hpp"
+#include "keys.hpp"
 #include "game_types.hpp"
 #include "platform.hpp"
 #include "host/plat_host.hpp"
@@ -339,6 +340,112 @@ static void test_game_exit_raii_unwinding()
     assert(unwind_order[1] == 2); /* outer destroyed second */
 }
 
+static void test_bitmask_ops_and_strong_enums()
+{
+    /* Constexpr bitwise ops on UnitOrder */
+    constexpr UnitOrder order_rh = UnitOrder::Ready | UnitOrder::Home;
+    static_assert(any(order_rh), "Ready|Home must be non-empty");
+    static_assert(has_flag(order_rh, UnitOrder::Ready), "Ready must be set");
+    static_assert(has_flag(order_rh, UnitOrder::Home), "Home must be set");
+    static_assert(!has_flag(order_rh, UnitOrder::Rally), "Rally must not be set");
+    static_assert((order_rh & UnitOrder::Home) == UnitOrder::Home);
+    static_assert((order_rh ^ UnitOrder::Ready) == UnitOrder::Home);
+    static_assert(!any(order_rh & ~order_rh));
+    static_assert(to_raw(order_rh) == 0x03U);
+
+    /* Constexpr bitwise ops on RegionFlag */
+    constexpr RegionFlag reg_flags = RegionFlag::AtWar | RegionFlag::AutoBuild | RegionFlag::Observatory;
+    static_assert(any(reg_flags));
+    static_assert(has_all(reg_flags, RegionFlag::AtWar | RegionFlag::Observatory));
+    static_assert((reg_flags & ~RegionFlag::AutoBuild) == (RegionFlag::AtWar | RegionFlag::Observatory));
+    static_assert(to_raw(reg_flags) == 0x0BU);
+
+    /* Constexpr bitwise ops on BldgFlag */
+    constexpr BldgFlag bldg_flags = BldgFlag::Stronghold | BldgFlag::Mine | BldgFlag::Market;
+    static_assert(any(bldg_flags));
+    static_assert(has_flag(bldg_flags, BldgFlag::Mine));
+    static_assert((bldg_flags ^ BldgFlag::Mine) == (BldgFlag::Stronghold | BldgFlag::Market));
+    static_assert(to_raw(bldg_flags) == (0x0004U | 0x0040U | 0x0200U));
+
+    /* Compound assignment |=, &=, ^= on UnitOrder, RegionFlag, BldgFlag */
+    UnitOrder uo = UnitOrder::None;
+    assert(!any(uo));
+    uo |= UnitOrder::Ready;
+    uo |= UnitOrder::Rally;
+    assert(has_flag(uo, UnitOrder::Ready) && has_flag(uo, UnitOrder::Rally));
+    uo &= ~UnitOrder::Ready;
+    assert(!has_flag(uo, UnitOrder::Ready) && has_flag(uo, UnitOrder::Rally));
+    uo ^= UnitOrder::Rally;
+    assert(!any(uo));
+
+    RegionFlag rf = RegionFlag::None;
+    rf |= RegionFlag::AtWar | RegionFlag::AutoExpand;
+    assert(has_all(rf, RegionFlag::AtWar | RegionFlag::AutoExpand));
+    rf &= ~RegionFlag::AtWar;
+    assert(rf == RegionFlag::AutoExpand);
+
+    BldgFlag bf = BldgFlag::None;
+    bf |= BldgFlag::Farm | BldgFlag::Tree;
+    assert(has_flag(bf, BldgFlag::Farm) && has_flag(bf, BldgFlag::Tree));
+    bf &= BldgFlag::Tree;
+    assert(bf == BldgFlag::Tree);
+
+    /* Other strong enum flag types */
+    static_assert(to_raw(UnitStatus::Diseased | UnitStatus::Mirror) == 0x0003U);
+    static_assert(to_raw(UnitTrait::Female) == 0x0001U);
+    static_assert(to_raw(SheetFlag::Class | SheetFlag::Active) == 0x41U);
+    static_assert(to_raw(BuildQueueFlag::Started | BuildQueueFlag::Tier2) == 0x09U);
+    static_assert(has_flag(EntStatus::Incapacitated, EntStatus::Stoned));
+    static_assert(has_flag(EntStatus::Immobilized, EntStatus::Webbed));
+    static_assert(has_flag(EntStatus::MindAffected, EntStatus::Charmed));
+
+    /* Key enum class round-trip conversions */
+    static_assert(static_cast<u16>(Key::Enter) == 0x1C0DU);
+    static_assert(static_cast<u16>(Key::Esc) == 0x011BU);
+    static_assert(static_cast<u16>(Key::Space) == 0x3920U);
+    static_assert(static_cast<u16>(Key::MouseLeft) == 0xFFFFU);
+    static_assert(static_cast<u16>(Key::MouseRight) == 0xFFFEU);
+    static_assert(to_key(0x1C0DU) == Key::Enter);
+    static_assert(to_key(0x011BU) == Key::Esc);
+    static_assert(key_raw(Key::Enter) == 0x1C0DU);
+    static_assert(key_ascii(Key::Esc) == 0x1BU);
+    assert(to_key(key_raw(Key::F5)) == Key::F5);
+    assert(to_key(key_raw(Key::CtrlM)) == Key::CtrlM);
+}
+
+static void test_host_input_hook_exception_unwind()
+{
+    class ThrowingHook final : public IHostHook {
+    public:
+        int calls = 0;
+        void on_host_event(HostEvent) override
+        {
+            calls++;
+            if (calls == 1) {
+                throw GameExit{ 7 };
+            }
+        }
+    };
+
+    HostInput input;
+    ThrowingHook hook;
+    input.set_hook(&hook);
+
+    bool caught = false;
+    try {
+        (void)input.kbhit();
+    } catch (const GameExit &e) {
+        caught = (e.err_code == 7);
+    }
+    assert(caught);
+    assert(hook.calls == 1);
+
+    /* Reentrancy guard must have unwound cleanly so subsequent calls invoke the hook */
+    (void)input.kbhit();
+    assert(hook.calls == 2);
+    input.set_hook(nullptr);
+}
+
 int main()
 {
     test_types_sizes();
@@ -347,6 +454,8 @@ int main()
     test_fs_write_read_remove();
     test_platform_bundle_video_input_audio();
     test_game_exit_raii_unwinding();
+    test_bitmask_ops_and_strong_enums();
+    test_host_input_hook_exception_unwind();
     printf("PASS\n");
     return 0;
 }

@@ -2,8 +2,6 @@
  * rng.cpp: 6-byte additive lagged-Fibonacci PRNG (bit-exact vs res00.asm).
  */
 #include "rng.hpp"
-#include "engine_context.hpp"
-#include "gfx.hpp"
 
 namespace stronghold {
 
@@ -46,17 +44,6 @@ void Rng::seed(u32 s)
 u16 Rng::range(u16 max)
 {
     return static_cast<u16>((static_cast<u16>(next_byte()) * max) >> 8);
-}
-
-/* Transitional Wave 3-4 forwarding wrappers (removed in Task 5) */
-u8 rng_next_byte(void)
-{
-    return engine_ctx().rng.next_byte();
-}
-
-void rng_seed(u32 seed)
-{
-    engine_ctx().rng.seed(seed);
 }
 
 } // namespace stronghold

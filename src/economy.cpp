@@ -5,49 +5,48 @@
 #include <stdio.h>
 #include <string.h>
 #include "strong.hpp"
-#include "globals.hpp"
 #include "plat_video.hpp"
 
 namespace stronghold {
 
-#define COMMON_FUND    (engine_ctx().world.common_fund)
+#define COMMON_FUND    (app.world.common_fund)
 
-#define MAP_FLAGS_AT(x, y) (engine_ctx().world.map_flags[(y) * 148 + (x)])
-#define MAP_ELEV_AT(x, y)  (engine_ctx().world.map_elev[(y) * 148 + (x)])
-#define MAP_OBJ_AT(x, y)   (engine_ctx().world.map_objs[(x) * 60 + (y)])
+#define MAP_FLAGS_AT(x, y) (app.world.map_flags[(y) * 148 + (x)])
+#define MAP_ELEV_AT(x, y)  (app.world.map_elev[(y) * 148 + (x)])
+#define MAP_OBJ_AT(x, y)   (app.world.map_objs[(x) * 60 + (y)])
 
-static u8   econ_tile_flat_dry(int x, int y);
-static u16  econ_halve_for_dwarf(u8 reg_idx, u16 val);
-static i16  econ_scale_farm(u8 reg_idx, i16 val);
-static u8   econ_calc_unit_cap(u8 reg_idx);
-static u8   econ_try_recruit(int unit_idx);
-static void econ_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx);
-static u32  econ_base_train_xp(Unit *u);
-static void econ_try_equip_weapon(int unit_idx);
-static void econ_try_equip_armor(int unit_idx);
-static void econ_try_equip_shield(int unit_idx);
+static u8   econ_tile_flat_dry(GameApp &app, int x, int y);
+static u16  econ_halve_for_dwarf(GameApp &app, u8 reg_idx, u16 val);
+static i16  econ_scale_farm(GameApp &app, u8 reg_idx, i16 val);
+static u8   econ_calc_unit_cap(GameApp &app, u8 reg_idx);
+static u8   econ_try_recruit(GameApp &app, int unit_idx);
+static void econ_demolish_obj(GameApp &app, int obj_idx, u8 *dirty_out, u8 reg_idx);
+static u32  econ_base_train_xp(GameApp &app, Unit *u);
+static void econ_try_equip_weapon(GameApp &app, int unit_idx);
+static void econ_try_equip_armor(GameApp &app, int unit_idx);
+static void econ_try_equip_shield(GameApp &app, int unit_idx);
 static u32  econ_scale_xp(u32 xp, int bonus_pct);
-static u8   econ_can_build_tile(int x, int y);
-static u8   econ_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask);
-static u16  econ_find_monster_upgrade(int x, int y);
-static u16  econ_find_forest_upgrade(int x, int y, u8 reg_idx);
-static u8   econ_tile_flat_safe(int x, int y, u16 mask);
-static u8   econ_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2);
-static u8   econ_find_active_build(int *px, int *py, u8 reg_idx, u16 mask);
-static u8   econ_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold);
-static u16  econ_pick_ai_bldg(u8 reg_idx, int x, int y);
-static u8   econ_tile_in_close_view(u8 x, u8 y);
+static u8   econ_can_build_tile(GameApp &app, int x, int y);
+static u8   econ_tile_owned_safe(GameApp &app, int x, int y, u8 reg_idx, u16 mask);
+static u16  econ_find_monster_upgrade(GameApp &app, int x, int y);
+static u16  econ_find_forest_upgrade(GameApp &app, int x, int y, u8 reg_idx);
+static u8   econ_tile_flat_safe(GameApp &app, int x, int y, u16 mask);
+static u8   econ_dry_line_between(GameApp &app, u8 is_monster, int x1, int y1, int x2, int y2);
+static u8   econ_find_active_build(GameApp &app, int *px, int *py, u8 reg_idx, u16 mask);
+static u8   econ_pick_expand_tile(GameApp &app, int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold);
+static u16  econ_pick_ai_bldg(GameApp &app, u8 reg_idx, int x, int y);
+static u8   econ_tile_in_close_view(GameApp &app, u8 x, u8 y);
 
-static u8 econ_tile_flat_dry(int x, int y)
+static u8 econ_tile_flat_dry(GameApp &app, int x, int y)
 {
     int e0, e1, mn, mx;
 
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
-        engine_ctx().world.flat_fail_reason = 2;
+        app.world.flat_fail_reason = 2;
         return 0;
     }
     if ((MAP_FLAGS_AT(x, y) & 3U) != 0 || (MAP_FLAGS_AT(x, y + 1) & 3U) != 0) {
-        engine_ctx().world.flat_fail_reason = 1;
+        app.world.flat_fail_reason = 1;
         return 0;
     }
     e0 = (int)MAP_ELEV_AT(x, y + 1);
@@ -57,32 +56,32 @@ static u8 econ_tile_flat_dry(int x, int y)
     if (e1 < mn) mn = e1;
     if (e1 > mx) mx = e1;
     if (mx - mn < 9) {
-        engine_ctx().world.flat_fail_reason = 3;
+        app.world.flat_fail_reason = 3;
         return 1;
     }
     return 0;
 }
 
-const char *region_get_class_name(u8 reg_idx)
+const char *region_get_class_name(GameApp &app, u8 reg_idx)
 {
-    u8 cls = (u8)engine_ctx().world.regions[reg_idx]->char_class;
+    u8 cls = (u8)app.world.regions[reg_idx]->char_class;
     if (cls < 7) {
         return kClassSingular[cls];
     }
     return "monster";
 }
 
-static u16 econ_halve_for_dwarf(u8 reg_idx, u16 val)
+static u16 econ_halve_for_dwarf(GameApp &app, u8 reg_idx, u16 val)
 {
-    if (engine_ctx().world.regions[reg_idx]->char_class == 4) {
+    if (app.world.regions[reg_idx]->char_class == 4) {
         val >>= 1;
     }
     return val;
 }
 
-static i16 econ_scale_farm(u8 reg_idx, i16 val)
+static i16 econ_scale_farm(GameApp &app, u8 reg_idx, i16 val)
 {
-    Region *reg = engine_ctx().world.regions[reg_idx].get();
+    Region *reg = app.world.regions[reg_idx].get();
     u16 bonus = reg->fund_share;
 
     if (bonus >= 10U) {
@@ -96,7 +95,7 @@ static i16 econ_scale_farm(u8 reg_idx, i16 val)
     return val;
 }
 
-i16 econ_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
+i16 econ_calc_bldg_food(GameApp &app, u8 bldg_id, u8 reg_idx, i16 x, i16 y)
 {
     u16 val;
 
@@ -107,10 +106,10 @@ i16 econ_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
         return 0;
     }
 
-    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
-        val = econ_halve_for_dwarf(reg_idx, (u16)kBldgDefs[bldg_id].food_or_trade);
-    } else if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_FARM) != 0) {
-        val = (u16)econ_scale_farm(reg_idx, (i16)kBldgDefs[bldg_id].food_or_trade);
+    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0) {
+        val = econ_halve_for_dwarf(app, reg_idx, (u16)kBldgDefs[bldg_id].food_or_trade);
+    } else if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) != 0) {
+        val = (u16)econ_scale_farm(app, reg_idx, (i16)kBldgDefs[bldg_id].food_or_trade);
     } else {
         val = (u16)kBldgDefs[bldg_id].food_or_trade;
     }
@@ -120,20 +119,20 @@ i16 econ_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
     }
 
     if (kBldgDefs[bldg_id].group_id == 0x19) {
-        if (engine_ctx().world.cur_season == 0) {
-            if (engine_ctx().world.season_day < 15U) {
+        if (app.world.cur_season == 0) {
+            if (app.world.season_day < 15U) {
                 val >>= 2;
             } else {
                 val >>= 1;
             }
-        } else if (engine_ctx().world.cur_season == 2) {
+        } else if (app.world.cur_season == 2) {
             val = (u16)(val + (val >> 2));
         }
         return (i16)val;
     }
 
-    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_FARM) != 0) {
-        switch (render3d_tile_slope_class(x, y)) {
+    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) != 0) {
+        switch (render3d_tile_slope_class(app, x, y)) {
         case 1:
             val = (u16)(val << 1);
             break;
@@ -149,15 +148,15 @@ i16 econ_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
         }
     }
 
-    if (engine_ctx().world.cur_season == 1) {
+    if (app.world.cur_season == 1) {
         val = (u16)(val + (val >> 2));
-    } else if (engine_ctx().world.cur_season == 2) {
+    } else if (app.world.cur_season == 2) {
         val >>= 2;
     }
     return (i16)val;
 }
 
-i16 econ_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
+i16 econ_calc_bldg_income(GameApp &app, u8 bldg_id, u8 reg_idx, i16 x, i16 y)
 {
     i16 val;
     (void)x;
@@ -168,25 +167,25 @@ i16 econ_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
         return 0;
     }
     if (kBldgDefs[bldg_id].group_id == 0x19) {
-        if (engine_ctx().world.cur_season == 0) {
-            if (engine_ctx().world.season_day < 15U) {
+        if (app.world.cur_season == 0) {
+            if (app.world.season_day < 15U) {
                 val = (i16)((u16)val >> 2);
             } else {
                 val = (i16)((u16)val >> 1);
             }
-        } else if (engine_ctx().world.cur_season == 2) {
+        } else if (app.world.cur_season == 2) {
             val = (i16)((u16)val + ((u16)val >> 2));
         }
         return val;
     }
-    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
-        return (i16)econ_halve_for_dwarf(reg_idx, (u16)val);
+    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0) {
+        return (i16)econ_halve_for_dwarf(app, reg_idx, (u16)val);
     }
-    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_FARM) != 0) {
-        val = econ_scale_farm(reg_idx, val);
-        if (engine_ctx().world.cur_season == 1) {
+    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) != 0) {
+        val = econ_scale_farm(app, reg_idx, val);
+        if (app.world.cur_season == 1) {
             val = (i16)(val + (val / 4));
-        } else if (engine_ctx().world.cur_season == 2) {
+        } else if (app.world.cur_season == 2) {
             val = (i16)(val / 4);
         }
         return val;
@@ -198,7 +197,7 @@ i16 econ_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
  * region_init_ai
  * Recomputes all regional economic, storage, training, equipment, and morale totals.
  */
-void region_init_ai(u8 reg_idx)
+void region_init_ai(GameApp &app, u8 reg_idx)
 {
     Region *reg;
     u16 pop = 0;
@@ -222,35 +221,35 @@ void region_init_ai(u8 reg_idx)
     if (reg_idx == 0xFF) {
         return;
     }
-    reg = engine_ctx().world.regions[reg_idx].get();
+    reg = app.world.regions[reg_idx].get();
 
     memset(weap_prod, 0, sizeof(weap_prod));
     memset(arm_prod, 0, sizeof(arm_prod));
     memset(reg->build_tier_cap, 0, sizeof(reg->build_tier_cap));
     memset(cap_bonus, 0, sizeof(cap_bonus));
 
-    if (engine_ctx().world.difficulty == 1) {
+    if (app.world.difficulty == 1) {
         vault_cap = 4000U;
-    } else if (engine_ctx().world.difficulty == 2) {
+    } else if (app.world.difficulty == 2) {
         vault_cap = 3000U;
     } else {
         vault_cap = 2000U;
     }
     memset(train_bldgs, 0, sizeof(train_bldgs));
 
-    for (i = 0xF8U; i < engine_ctx().world.tile_def_count; i++) {
-        engine_ctx().world.tile_defs[i].active_flags &= (u8)~TILE_ACT_VISITED;
+    for (i = 0xF8U; i < app.world.tile_def_count; i++) {
+        app.world.tile_defs[i].active_flags &= (u8)~TILE_ACT_VISITED;
     }
 
     side_mask = (u16)(0x1000U << reg->side);
     reg->thief_count = 0;
     memset(reg->thief_tiers, 0, sizeof(reg->thief_tiers));
     if (reg->side != 0) {
-        reg->flags &= (u8)~(REG_FLAG_AUTO_BUILD | REG_FLAG_AUTO_EXPAND);
+        reg->flags &= (u8)~(to_raw(RegionFlag::AutoBuild) | to_raw(RegionFlag::AutoExpand));
     } else {
-        reg->flags |= REG_FLAG_AUTO_EXPAND;
+        reg->flags |= to_raw(RegionFlag::AutoExpand);
     }
-    reg->flags &= (u8)~REG_FLAG_OBSERVATORY;
+    reg->flags &= (u8)~to_raw(RegionFlag::Observatory);
     reg->max_trade = 0;
     reg->mirror_prod = 0;
     reg->mason_count = 0;
@@ -260,10 +259,10 @@ void region_init_ai(u8 reg_idx)
     is_mage = (kUnitDefs[uid].char_class == 1) ? 1 : 0;
     is_f_or_e = (kUnitDefs[uid].char_class == 0 || kUnitDefs[uid].char_class == 5) ? 1 : 0;
     reg->border_bldgs = 0;
-    engine_ctx().world.has_xp_bldg = 0;
+    app.world.has_xp_bldg = 0;
 
-    for (obj = 0xF8U; obj < engine_ctx().world.tile_def_count; obj++) {
-        TileDef *td = &engine_ctx().world.tile_defs[obj];
+    for (obj = 0xF8U; obj < app.world.tile_def_count; obj++) {
+        TileDef *td = &app.world.tile_defs[obj];
         if (td->region_idx != reg_idx) {
             continue;
         }
@@ -301,13 +300,13 @@ void region_init_ai(u8 reg_idx)
             break;
         case 0x11:
             reg->mirror_prod++;
-            reg->flags |= REG_FLAG_OBSERVATORY;
+            reg->flags |= to_raw(RegionFlag::Observatory);
             break;
         case 0x12:
             reg->border_bldgs++;
             break;
         case 0x14:
-            reg->flags &= (u8)~REG_FLAG_AUTO_EXPAND;
+            reg->flags &= (u8)~to_raw(RegionFlag::AutoExpand);
             break;
         case 0x15:
             reg->mason_count++;
@@ -317,7 +316,7 @@ void region_init_ai(u8 reg_idx)
             break;
         case 0x17:
             if (reg->side == 0) {
-                engine_ctx().world.has_xp_bldg = 1;
+                app.world.has_xp_bldg = 1;
             }
             break;
         case 0x1A:
@@ -361,24 +360,24 @@ void region_init_ai(u8 reg_idx)
 
         housing = (u16)(housing + (u16)kBldgDefs[bldg_id].housing);
         if (obj >= 0xF8U) {
-            food_prod = (u16)(food_prod + (u16)econ_calc_bldg_food(bldg_id, reg_idx, td->x, td->y));
-            income = (i16)(income + econ_calc_bldg_income(bldg_id, reg_idx, td->x, td->y));
+            food_prod = (u16)(food_prod + (u16)econ_calc_bldg_food(app, bldg_id, reg_idx, td->x, td->y));
+            income = (i16)(income + econ_calc_bldg_income(app, bldg_id, reg_idx, td->x, td->y));
         }
 
-        if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_TRAINING) != 0 &&
+        if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Training)) != 0 &&
             (reg->char_class == -1 || ((u16)kBldgDefs[bldg_id].class_mask & (1U << (u8)reg->char_class)) != 0) &&
             kBldgDefs[bldg_id].tier <= 3) {
             train_bldgs[kBldgDefs[bldg_id].tier]++;
         }
 
-        if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_MARKET) != 0) {
+        if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Market)) != 0) {
             farm_bonus = (u16)(farm_bonus + (u16)kBldgDefs[bldg_id].tier);
         }
     }
 
-    for (i = 0; i < engine_ctx().world.unit_count; i++) {
-        if (engine_ctx().world.units[i].region_idx == reg_idx) {
-            pop = (u16)(pop + (u16)engine_ctx().world.units[i].count);
+    for (i = 0; i < app.world.unit_count; i++) {
+        if (app.world.units[i].region_idx == reg_idx) {
+            pop = (u16)(pop + (u16)app.world.units[i].count);
         }
     }
 
@@ -440,13 +439,13 @@ void region_init_ai(u8 reg_idx)
     reg->fund_share = farm_bonus;
     reg->train_speed = (max_train <= 0xFFU) ? (u8)max_train : 0xFF;
 
-    reg->morale = region_calc_morale(reg_idx);
-    econ_calc_unit_cap(reg_idx);
+    reg->morale = region_calc_morale(app, reg_idx);
+    econ_calc_unit_cap(app, reg_idx);
 }
 
-static u8 econ_calc_unit_cap(u8 reg_idx)
+static u8 econ_calc_unit_cap(GameApp &app, u8 reg_idx)
 {
-    Region *reg = engine_ctx().world.regions[reg_idx].get();
+    Region *reg = app.world.regions[reg_idx].get();
     u8 cap;
 
     if (reg->side == 0) {
@@ -456,7 +455,7 @@ static u8 econ_calc_unit_cap(u8 reg_idx)
             cap = (u8)(base + 4U);
         }
     } else {
-        cap = (u8)(engine_ctx().world.monster_threat / 2U + 1U);
+        cap = (u8)(app.world.monster_threat / 2U + 1U);
     }
     if (cap > 10) {
         cap = 10;
@@ -465,9 +464,9 @@ static u8 econ_calc_unit_cap(u8 reg_idx)
     return cap;
 }
 
-static u8 econ_try_recruit(int unit_idx)
+static u8 econ_try_recruit(GameApp &app, int unit_idx)
 {
-    Unit *u = &engine_ctx().world.units[unit_idx];
+    Unit *u = &app.world.units[unit_idx];
     u8 reg_idx = u->region_idx;
     Region *reg;
     u8 tier;
@@ -478,7 +477,7 @@ static u8 econ_try_recruit(int unit_idx)
     if ((kUnitDefs[u->unit_type].flags3 & UDEF3_BOSS_MINDARK) != 0) {
         return 0;
     }
-    reg = engine_ctx().world.regions[reg_idx].get();
+    reg = app.world.regions[reg_idx].get();
     if (reg->side == 0 && reg->housing < reg->population) {
         return 0;
     }
@@ -493,39 +492,39 @@ static u8 econ_try_recruit(int unit_idx)
     return 0;
 }
 
-static void econ_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
+static void econ_demolish_obj(GameApp &app, int obj_idx, u8 *dirty_out, u8 reg_idx)
 {
     u16 i;
-    TileDef *td = &engine_ctx().world.tile_defs[obj_idx];
+    TileDef *td = &app.world.tile_defs[obj_idx];
     i16 ox = td->x;
     i16 oy = td->y;
     u8 bldg_id;
 
-    for (i = 0; i < engine_ctx().world.build_queue_count; i++) {
-        if (engine_ctx().world.build_queue[i].x == ox && engine_ctx().world.build_queue[i].y == oy) {
+    for (i = 0; i < app.world.build_queue_count; i++) {
+        if (app.world.build_queue[i].x == ox && app.world.build_queue[i].y == oy) {
             return;
         }
     }
     bldg_id = td->bldg_id;
-    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
+    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
         return;
     }
-    if (region_reveal_tile((u8)ox, (u8)oy)) {
+    if (region_reveal_tile(app, (u8)ox, (u8)oy)) {
         *dirty_out = 1;
     }
-    build_queue(0, ox, oy, dirty_out, reg_idx);
+    build_queue(app, 0, ox, oy, dirty_out, reg_idx);
     if (kBldgDefs[bldg_id].width_tiles > 1) {
-        build_queue(0, (i16)(ox + 1), oy, dirty_out, reg_idx);
+        build_queue(app, 0, (i16)(ox + 1), oy, dirty_out, reg_idx);
         if (kBldgDefs[bldg_id].width_tiles > 3) {
-            build_queue(0, (i16)(ox + 2), oy, dirty_out, reg_idx);
-            build_queue(0, (i16)(ox + 3), oy, dirty_out, reg_idx);
+            build_queue(app, 0, (i16)(ox + 2), oy, dirty_out, reg_idx);
+            build_queue(app, 0, (i16)(ox + 3), oy, dirty_out, reg_idx);
         }
     }
 }
 
-static u32 econ_base_train_xp(Unit *u)
+static u32 econ_base_train_xp(GameApp &app, Unit *u)
 {
-    Region *reg = engine_ctx().world.regions[u->region_idx].get();
+    Region *reg = app.world.regions[u->region_idx].get();
     u16 lvl = (u16)((u16)reg->train_speed + 1U);
     u8 cls;
 
@@ -553,9 +552,9 @@ i8 econ_wrap_mod6(i8 val)
     return val;
 }
 
-static void econ_try_equip_weapon(int unit_idx)
+static void econ_try_equip_weapon(GameApp &app, int unit_idx)
 {
-    Unit *u = &engine_ctx().world.units[unit_idx];
+    Unit *u = &app.world.units[unit_idx];
     u8 reg_idx = u->region_idx;
     Region *reg;
     i8 cur, tier;
@@ -564,7 +563,7 @@ static void econ_try_equip_weapon(int unit_idx)
         return;
     }
     cur = ent_get_unit_weapon_bonus(u);
-    reg = engine_ctx().world.regions[reg_idx].get();
+    reg = app.world.regions[reg_idx].get();
     for (tier = 0; tier < 3; tier++) {
         i16 pool = reg->weap_avail[tier];
         if (pool != 0 && cur < tier) {
@@ -575,9 +574,9 @@ static void econ_try_equip_weapon(int unit_idx)
     }
 }
 
-static void econ_try_equip_armor(int unit_idx)
+static void econ_try_equip_armor(GameApp &app, int unit_idx)
 {
-    Unit *u = &engine_ctx().world.units[unit_idx];
+    Unit *u = &app.world.units[unit_idx];
     u8 reg_idx = u->region_idx;
     Region *reg;
     i8 cur, tier, best;
@@ -587,7 +586,7 @@ static void econ_try_equip_armor(int unit_idx)
         return;
     }
     cur = ent_get_ac_bonus(u);
-    reg = engine_ctx().world.regions[reg_idx].get();
+    reg = app.world.regions[reg_idx].get();
     for (tier = 0; tier < 4; tier++) {
         i16 pool = reg->arm_avail[tier];
         if (pool != 0 && (int)cur < (int)tier + 1) {
@@ -607,17 +606,17 @@ static void econ_try_equip_armor(int unit_idx)
     }
 }
 
-static void econ_try_equip_shield(int unit_idx)
+static void econ_try_equip_shield(GameApp &app, int unit_idx)
 {
-    Unit *u = &engine_ctx().world.units[unit_idx];
+    Unit *u = &app.world.units[unit_idx];
     u8 reg_idx = u->region_idx;
     Region *reg;
 
-    if (reg_idx != 0xFF && (u->status_flags & UNIT_STATUS_MIRROR) == 0) {
-        reg = engine_ctx().world.regions[reg_idx].get();
+    if (reg_idx != 0xFF && (u->status_flags & to_raw(UnitStatus::Mirror)) == 0) {
+        reg = app.world.regions[reg_idx].get();
         if (reg->mirror_avail != 0) {
             reg->mirror_avail--;
-            u->status_flags |= UNIT_STATUS_MIRROR;
+            u->status_flags |= to_raw(UnitStatus::Mirror);
         }
     }
 }
@@ -630,7 +629,7 @@ static u32 econ_scale_xp(u32 xp, int bonus_pct)
     return xp;
 }
 
-void econ_tick(void)
+void econ_tick(GameApp &app)
 {
     u8 any_starved = 0;
     u8 redraw_mini = 0;
@@ -644,42 +643,42 @@ void econ_tick(void)
     Region *other;
     Unit *u;
 
-    if (g_suppress_msgs != 0) {
+    if (app.hud.suppress_msgs != 0) {
         return;
     }
 
-    for (i = 0xF8U; i < engine_ctx().world.tile_def_count; i++) {
-        engine_ctx().world.tile_defs[i].active_flags &= (u8)~(TILE_ACT_STAFFED | TILE_ACT_VISITED);
+    for (i = 0xF8U; i < app.world.tile_def_count; i++) {
+        app.world.tile_defs[i].active_flags &= (u8)~(TILE_ACT_STAFFED | TILE_ACT_VISITED);
     }
 
-    for (i = 0; i < (u16)engine_ctx().world.region_count; i++) {
-        if (engine_ctx().world.regions[i]->is_active != 0) {
-            region_init_ai((u8)i);
+    for (i = 0; i < (u16)app.world.region_count; i++) {
+        if (app.world.regions[i]->is_active != 0) {
+            region_init_ai(app, (u8)i);
         }
     }
 
-    g_sub_err = 0x3E;
-    if (g_debug_flag != 0) {
-        printf("%d \r", (int)g_sub_err);
+    app.hud.sub_err = 0x3E;
+    if (app.hud.debug_flag != 0) {
+        printf("%d \r", (int)app.hud.sub_err);
     }
 
     /* Unoccupied building decay */
-    for (j = 0xF8U; j < engine_ctx().world.tile_def_count; j++) {
-        TileDef *td = &engine_ctx().world.tile_defs[j];
+    for (j = 0xF8U; j < app.world.tile_def_count; j++) {
+        TileDef *td = &app.world.tile_defs[j];
         if ((td->active_flags & (TILE_ACT_STAFFED | TILE_ACT_VISITED)) == 0) {
             owner = td->region_idx;
-            max_roll = (owner == 0xFF || engine_ctx().world.regions[owner]->side == 0) ? 150 : 1500;
+            max_roll = (owner == 0xFF || app.world.regions[owner]->side == 0) ? 150 : 1500;
             if (td->condition != 0) {
-                if ((int)res_rand_range((u16)max_roll) <
+                if ((int)app.assets.rand_range((u16)max_roll) <
                     (int)(100 - kBldgDefs[td->bldg_id].durability)) {
                     bldg_id = td->bldg_id;
                     td->condition--;
-                    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 &&
-                        (td->condition == 0 || (kBldgDefs[bldg_id].flags & BLDG_FLAG_MARKET) != 0)) {
-                        econ_demolish_obj((int)j, &redraw_mini, td->region_idx);
-                    } else if ((engine_ctx().assets.bldg_sprites_b[bldg_id][1] != NULL ||
+                    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 &&
+                        (td->condition == 0 || (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Market)) != 0)) {
+                        econ_demolish_obj(app, (int)j, &redraw_mini, td->region_idx);
+                    } else if ((app.assets.bldg_sprites_b[bldg_id][1] != NULL ||
                                 kBldgDefs[bldg_id].wall_flags == 0x10) &&
-                               econ_tile_in_close_view((u8)td->x, (u8)td->y)) {
+                               econ_tile_in_close_view(app, (u8)td->x, (u8)td->y)) {
                         redraw_mini = 1;
                     }
                 }
@@ -687,14 +686,14 @@ void econ_tick(void)
         }
     }
 
-    g_sub_err = 0x43;
-    if (g_debug_flag != 0) {
-        printf("%d \r", (int)g_sub_err);
+    app.hud.sub_err = 0x43;
+    if (app.hud.debug_flag != 0) {
+        printf("%d \r", (int)app.hud.sub_err);
     }
 
     /* Per-region treasury, food, housing, equipment production & theft */
-    for (i = 0; i < (u16)engine_ctx().world.region_count; i++) {
-        reg = engine_ctx().world.regions[i].get();
+    for (i = 0; i < (u16)app.world.region_count; i++) {
+        reg = app.world.regions[i].get();
         if (reg->is_active == 0) {
             continue;
         }
@@ -704,22 +703,22 @@ void econ_tick(void)
                     reg->food_prod < (reg->population >> 1)) ? 1 : 0;
 
         if (reg->gold + (i32)reg->income < 0) {
-            for (j = 0xF8U; j < engine_ctx().world.tile_def_count; j++) {
-                TileDef *td = &engine_ctx().world.tile_defs[j];
+            for (j = 0xF8U; j < app.world.tile_def_count; j++) {
+                TileDef *td = &app.world.tile_defs[j];
                 bldg_id = td->bldg_id;
                 if (td->region_idx == (u8)i && kBldgDefs[bldg_id].income < 0) {
                     if (reg->gold + (i32)kBldgDefs[bldg_id].income < 0) {
                         if (is_enemy == 0 && td->condition != 0) {
-                            if ((u8)res_rand_range(100) >= kBldgDefs[bldg_id].durability) {
+                            if ((u8)app.assets.rand_range(100) >= kBldgDefs[bldg_id].durability) {
                                 if (td->condition != 0) {
                                     td->condition--;
                                 }
-                                if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 &&
-                                    (td->condition == 0 || (kBldgDefs[bldg_id].flags & BLDG_FLAG_MARKET) != 0)) {
-                                    econ_demolish_obj((int)j, &redraw_mini, (u8)i);
-                                } else if ((engine_ctx().assets.bldg_sprites_b[bldg_id][1] != NULL ||
+                                if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 &&
+                                    (td->condition == 0 || (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Market)) != 0)) {
+                                    econ_demolish_obj(app, (int)j, &redraw_mini, (u8)i);
+                                } else if ((app.assets.bldg_sprites_b[bldg_id][1] != NULL ||
                                             kBldgDefs[bldg_id].wall_flags == 0x10) &&
-                                           econ_tile_in_close_view((u8)td->x, (u8)td->y)) {
+                                           econ_tile_in_close_view(app, (u8)td->x, (u8)td->y)) {
                                     redraw_mini = 1;
                                 }
                             }
@@ -766,8 +765,8 @@ void econ_tick(void)
                     reg->last_trade = (i16)trade_amt;
                 }
                 if (is_enemy == 0) {
-                    for (j = 0; deficit != 0 && j < (u16)engine_ctx().world.region_count; j++) {
-                        other = engine_ctx().world.regions[j].get();
+                    for (j = 0; deficit != 0 && j < (u16)app.world.region_count; j++) {
+                        other = app.world.regions[j].get();
                         if (other->is_active != 0 && other->side == 0 &&
                             other->food_stored != 0) {
                             if (other->food_stored > (i32)deficit) {
@@ -780,11 +779,11 @@ void econ_tick(void)
                         }
                     }
                 }
-                for (j = 0; j < engine_ctx().world.unit_count && deficit != 0; j++) {
-                    u = &engine_ctx().world.units[j];
+                for (j = 0; j < app.world.unit_count && deficit != 0; j++) {
+                    u = &app.world.units[j];
                     if (u->in_combat == 0 && u->region_idx == (u8)i && (starving || u->count > 1)) {
                         if (u->count != 0) {
-                            if (g_debug_flag != 0) {
+                            if (app.hud.debug_flag != 0) {
                                 printf("kill 3\r");
                             }
                             u->count--;
@@ -816,12 +815,12 @@ void econ_tick(void)
         if (reg->housing < reg->population &&
             (kUnitDefs[reg->unit_type].flags1 & UDEF1_WILD_MONSTER) == 0) {
             deficit = (u16)(reg->population - reg->housing);
-            for (j = 0; j < engine_ctx().world.unit_count && deficit != 0; j++) {
-                u = &engine_ctx().world.units[j];
+            for (j = 0; j < app.world.unit_count && deficit != 0; j++) {
+                u = &app.world.units[j];
                 if (u->region_idx == (u8)i && u->in_combat == 0 &&
                     u->dest_x == 0 && u->dest_y == 0 &&
                     u->count > 3) {
-                    if (g_debug_flag != 0) {
+                    if (app.hud.debug_flag != 0) {
                         printf("kill 2 \r");
                     }
                     u->count--;
@@ -830,7 +829,7 @@ void econ_tick(void)
             }
         }
 
-        ai_tick_war_timer((i16)i);
+        ai_tick_war_timer(app, (i16)i);
 
         /* Refresh available weapon/armor/shield craft pools */
         reg->weap_avail[0] = 0;
@@ -840,29 +839,29 @@ void econ_tick(void)
         reg->arm_avail[1] = 0;
         reg->arm_avail[2] = 0;
 
-        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
             reg->weap_avail[1] = (i16)reg->weap_prod[0];
         } else {
             reg->weap_avail[0] = (i16)reg->weap_prod[0];
         }
-        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
             reg->weap_avail[2] = (i16)reg->weap_prod[1];
         } else {
             reg->weap_avail[1] = (i16)((u16)reg->weap_avail[1] + reg->weap_prod[1]);
         }
         reg->weap_avail[2] = (i16)((u16)reg->weap_avail[2] + reg->weap_prod[2]);
 
-        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[1] = (i16)reg->arm_prod[0];
         } else {
             reg->arm_avail[0] = (i16)reg->arm_prod[0];
         }
-        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[2] = (i16)reg->arm_prod[1];
         } else {
             reg->arm_avail[1] = (i16)((u16)reg->arm_avail[1] + reg->arm_prod[1]);
         }
-        if ((u8)res_rand_range(100) < reg->masterwork_pct) {
+        if ((u8)app.assets.rand_range(100) < reg->masterwork_pct) {
             reg->arm_avail[3] = (i16)reg->arm_prod[2];
         } else {
             reg->arm_avail[2] = (i16)((u16)reg->arm_avail[2] + reg->arm_prod[2]);
@@ -876,11 +875,11 @@ void econ_tick(void)
         /* Thief guild skimming from allied player regions */
         if (reg->thief_tiers[0] != 0) {
             u16 pct = reg->thief_tiers[0];
-            for (j = 0; j < (u16)engine_ctx().world.region_count; j++) {
+            for (j = 0; j < (u16)app.world.region_count; j++) {
                 if (reg->gold >= (i32)reg->vault_cap) {
                     break;
                 }
-                other = engine_ctx().world.regions[j].get();
+                other = app.world.regions[j].get();
                 if (other->is_active != 0 && other->income > 0 &&
                     other->side == 0 && j != i) {
                     steal = (i32)(((u32)(u16)other->income * (u32)pct) / 100U);
@@ -904,48 +903,48 @@ void econ_tick(void)
         }
     }
 
-    g_sub_err = 0x40;
-    if (g_debug_flag != 0) {
-        printf("%d \r", (int)g_sub_err);
+    app.hud.sub_err = 0x40;
+    if (app.hud.debug_flag != 0) {
+        printf("%d \r", (int)app.hud.sub_err);
     }
 
     /* Mine depletion */
-    for (j = 0xF8U; j < engine_ctx().world.tile_def_count; j++) {
-        TileDef *td = &engine_ctx().world.tile_defs[j];
-        if ((kBldgDefs[td->bldg_id].flags & BLDG_FLAG_MINE) != 0) {
+    for (j = 0xF8U; j < app.world.tile_def_count; j++) {
+        TileDef *td = &app.world.tile_defs[j];
+        if ((kBldgDefs[td->bldg_id].flags & to_raw(BldgFlag::Mine)) != 0) {
             if (td->mine_timer != 0) {
                 td->mine_timer--;
             }
             if (td->mine_timer == 0) {
                 u8 mine_owner = td->region_idx;
-                if (mine_owner != 0xFF && engine_ctx().world.regions[mine_owner]->side == 0) {
-                    audio_play_music(0x51, 0);
-                    msg_show_vga(
-                        res_fmt_temp("Mine exhausted at (%d, %d).",
+                if (mine_owner != 0xFF && app.world.regions[mine_owner]->side == 0) {
+                    app.play_music(0x51, 0);
+                    msg_show_vga(app, 
+                        app.assets.fmt_temp("Mine exhausted at (%d, %d).",
                             (int)offscreen_tile_to_map_x(td->x),
                             (int)td->y));
-                    wait_ticks((u32)g_msg_delay * 2U + 0x24U);
+                    wait_ticks(app, (u32)app.hud.msg_delay * 2U + 0x24U);
                 }
-                econ_demolish_obj((int)j, &redraw_mini, mine_owner);
+                econ_demolish_obj(app, (int)j, &redraw_mini, mine_owner);
             }
         }
     }
 
-    g_sub_err = 0x42;
-    if (g_debug_flag != 0) {
-        printf("%d \r", (int)g_sub_err);
+    app.hud.sub_err = 0x42;
+    if (app.hud.debug_flag != 0) {
+        printf("%d \r", (int)app.hud.sub_err);
     }
 
     /* Mark tiles that have custom stance records */
-    gfx_map_flags_and_rect(engine_ctx().world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
-    for (i = 0; i < engine_ctx().world.tile_order_count; i++) {
-        MAP_FLAGS_AT(engine_ctx().world.tile_orders[i].x, engine_ctx().world.tile_orders[i].y) |= 8U;
+    gfx_map_flags_and_rect(app.world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
+    for (i = 0; i < app.world.tile_order_count; i++) {
+        MAP_FLAGS_AT(app.world.tile_orders[i].x, app.world.tile_orders[i].y) |= 8U;
     }
 
-    if (engine_ctx().world.econ_unit_cursor >= engine_ctx().world.unit_count) {
-        engine_ctx().world.econ_unit_cursor = 0;
-        for (i = 0; i < (u16)engine_ctx().world.region_count; i++) {
-            reg = engine_ctx().world.regions[i].get();
+    if (app.world.econ_unit_cursor >= app.world.unit_count) {
+        app.world.econ_unit_cursor = 0;
+        for (i = 0; i < (u16)app.world.region_count; i++) {
+            reg = app.world.regions[i].get();
             if (reg->is_active != 0) {
                 reg->recruit_avail[0] = (i16)reg->recruit_cap[0];
                 reg->recruit_avail[1] = (i16)reg->recruit_cap[1];
@@ -955,18 +954,18 @@ void econ_tick(void)
     }
 
     processed = 0;
-    p_reg = kingdom_find_player_region();
-    if (p_reg == 0xFF || engine_ctx().world.has_xp_bldg == 0) {
+    p_reg = kingdom_find_player_region(app);
+    if (p_reg == 0xFF || app.world.has_xp_bldg == 0) {
         xp_bonus = 0;
-    } else if (engine_ctx().world.regions[p_reg]->castle_rank < 5) {
+    } else if (app.world.regions[p_reg]->castle_rank < 5) {
         xp_bonus = 40;
     } else {
-        xp_bonus = (int)engine_ctx().world.regions[p_reg]->castle_rank * 4 + 20;
+        xp_bonus = (int)app.world.regions[p_reg]->castle_rank * 4 + 20;
     }
 
     /* Process up to 200 idle units per economy tick (build / train / recruit) */
-    for (i = engine_ctx().world.econ_unit_cursor; i < engine_ctx().world.unit_count; i++) {
-        u = &engine_ctx().world.units[i];
+    for (i = app.world.econ_unit_cursor; i < app.world.unit_count; i++) {
+        u = &app.world.units[i];
         if (u->in_combat == 0 && u->dest_x == 0 && u->dest_y == 0) {
             uid = u->unit_type;
             is_enemy = kUnitDefs[uid].side;
@@ -981,7 +980,7 @@ void econ_tick(void)
             if (kUnitDefs[uid].char_class == -1 || owner == 0xFF) {
                 do_recruit = 1;
             } else {
-                party = engine_ctx().world.regions[owner]->party_idx;
+                party = app.world.regions[owner]->party_idx;
                 if (party < 5) {
                     sy = (int)u->y;
                     sx = (int)offscreen_tile_to_map_x(u->x);
@@ -990,7 +989,7 @@ void econ_tick(void)
                         pct_train = 0x21;
                         pct_build = 0x22;
                     } else {
-                        orders_calc_stance_pcts(orders_find_for_tile((i16)sx, (i16)sy), party,
+                        orders_calc_stance_pcts(orders_find_for_tile(app, (i16)sx, (i16)sy), party,
                                                &pct_build, &pct_train, &pct_recruit);
                     }
                 } else {
@@ -998,7 +997,7 @@ void econ_tick(void)
                     pct_train = 0x21;
                     pct_build = 0x22;
                 }
-                roll = (u8)res_rand_range(100);
+                roll = (u8)app.assets.rand_range(100);
                 if (roll < pct_recruit) {
                     do_recruit = 1;
                 } else if ((u16)roll < (u16)((u16)pct_train + (u16)pct_recruit)) {
@@ -1008,12 +1007,12 @@ void econ_tick(void)
                 }
             }
 
-            if (do_build && !build_advance_at(u->x, u->y, is_enemy)) {
+            if (do_build && !build_advance_at(app, u->x, u->y, is_enemy)) {
                 if (pct_train == 0 && pct_recruit == 0) {
-                    if (res_rand_range(2) == 0) do_recruit = 1;
+                    if (app.assets.rand_range(2) == 0) do_recruit = 1;
                     else do_train = 1;
                 } else {
-                    if ((u8)res_rand_range((u16)((int)pct_train + (int)pct_recruit)) < pct_recruit) {
+                    if ((u8)app.assets.rand_range((u16)((int)pct_train + (int)pct_recruit)) < pct_recruit) {
                         do_recruit = 1;
                     } else {
                         do_train = 1;
@@ -1021,28 +1020,28 @@ void econ_tick(void)
                 }
             }
 
-            if (do_recruit && !econ_try_recruit((int)i)) {
+            if (do_recruit && !econ_try_recruit(app, (int)i)) {
                 do_train = 1;
             }
 
             if (do_train) {
                 if (kUnitDefs[uid].char_class != -1 && owner != 0xFF) {
-                    reg = engine_ctx().world.regions[owner].get();
+                    reg = app.world.regions[owner].get();
                     if (reg->side != 0 || u->level < reg->max_train_lvl) {
                         u32 xp = econ_scale_xp(
-                            unit_apply_prime_req_xp(u, (econ_base_train_xp(u) * 3U) >> 1),
+                            unit_apply_prime_req_xp(app, u, (econ_base_train_xp(app, u) * 3U) >> 1),
                             xp_bonus);
                         u->xp += xp;
-                        combat_level_up_unit(u);
+                        combat_level_up_unit(app, u);
                     }
                 }
-                econ_try_equip_weapon((int)i);
-                econ_try_equip_armor((int)i);
-                econ_try_equip_shield((int)i);
+                econ_try_equip_weapon(app, (int)i);
+                econ_try_equip_armor(app, (int)i);
+                econ_try_equip_shield(app, (int)i);
             }
 
             if (owner != 0xFF) {
-                reg = engine_ctx().world.regions[owner].get();
+                reg = app.world.regions[owner].get();
                 excess = (int)u->count - (int)reg->unit_size_cap;
                 if (excess > 0) {
                     if (excess > 3) excess = 3;
@@ -1072,72 +1071,72 @@ void econ_tick(void)
         }
     }
 
-    engine_ctx().world.econ_unit_cursor = i;
-    engine_ctx().world.units_dirty = 1;
-    cmd_clear_mode();
+    app.world.econ_unit_cursor = i;
+    app.world.units_dirty = 1;
+    cmd_clear_mode(app);
 
-    g_sub_err = 0x44;
-    if (g_debug_flag != 0) {
-        printf("%d \r", (int)g_sub_err);
+    app.hud.sub_err = 0x44;
+    if (app.hud.debug_flag != 0) {
+        printf("%d \r", (int)app.hud.sub_err);
     }
 
     if (any_starved != 0) {
-        for (j = engine_ctx().world.unit_count; j-- > 0; ) {
-            u = &engine_ctx().world.units[j];
+        for (j = app.world.unit_count; j-- > 0; ) {
+            u = &app.world.units[j];
             if (u->count == 0) {
                 if (kUnitDefs[u->unit_type].side == 0) {
-                    msg_show_modal(
-                        res_fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
+                    msg_show_modal(app, 
+                        app.assets.fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
                             kUnitDefs[u->unit_type].name,
                             (int)offscreen_tile_to_map_x(u->x),
                             (int)u->y),
-                        g_screen_fb);
+                        app.screen_fb());
                 }
-                unit_remove((i16)j);
+                unit_remove(app, (i16)j);
             }
         }
     }
 
     if (redraw_mini != 0) {
-        render3d_redraw_minimap();
+        render3d_redraw_minimap(app);
     }
 }
 
-static u8 econ_can_build_tile(int x, int y)
+static u8 econ_can_build_tile(GameApp &app, int x, int y)
 {
     u8 b;
     u16 i;
 
-    if (!econ_tile_flat_dry(x, y)) {
+    if (!econ_tile_flat_dry(app, x, y)) {
         return 0;
     }
-    b = engine_ctx().world.tile_defs[MAP_OBJ_AT(x, y)].bldg_id;
-    if (b != 0 && (kBldgDefs[b].flags & BLDG_FLAG_BUILD_OVER) == 0) {
+    b = app.world.tile_defs[MAP_OBJ_AT(x, y)].bldg_id;
+    if (b != 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::BuildOver)) == 0) {
         return 0;
     }
     if (x < 4) {
         return 0;
     }
-    if (kBldgDefs[engine_ctx().world.tile_defs[MAP_OBJ_AT(x - 1, y)].bldg_id].width_tiles >= 2) return 0;
-    if (kBldgDefs[engine_ctx().world.tile_defs[MAP_OBJ_AT(x - 2, y)].bldg_id].width_tiles >= 3) return 0;
-    if (kBldgDefs[engine_ctx().world.tile_defs[MAP_OBJ_AT(x - 3, y)].bldg_id].width_tiles >= 4) return 0;
+    if (kBldgDefs[app.world.tile_defs[MAP_OBJ_AT(x - 1, y)].bldg_id].width_tiles >= 2) return 0;
+    if (kBldgDefs[app.world.tile_defs[MAP_OBJ_AT(x - 2, y)].bldg_id].width_tiles >= 3) return 0;
+    if (kBldgDefs[app.world.tile_defs[MAP_OBJ_AT(x - 3, y)].bldg_id].width_tiles >= 4) return 0;
 
-    for (i = 0; i < engine_ctx().world.build_queue_count; i++) {
-        if (engine_ctx().world.build_queue[i].y == y &&
-            x >= engine_ctx().world.build_queue[i].x &&
-            x < engine_ctx().world.build_queue[i].x + (int)kBldgDefs[engine_ctx().world.build_queue[i].bldg_id].width_tiles) {
+    for (i = 0; i < app.world.build_queue_count; i++) {
+        if (app.world.build_queue[i].y == y &&
+            x >= app.world.build_queue[i].x &&
+            x < app.world.build_queue[i].x + (int)kBldgDefs[app.world.build_queue[i].bldg_id].width_tiles) {
             return 0;
         }
     }
     return 1;
 }
 
-static u8 econ_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask)
+static u8 econ_tile_owned_safe(GameApp &app, int x, int y, u8 reg_idx, u16 mask)
 {
     int sx, k;
     u16 m = 0;
 
-    if (engine_ctx().world.tile_defs[MAP_OBJ_AT(x, y)].region_idx != reg_idx) {
+    if (app.world.tile_defs[MAP_OBJ_AT(x, y)].region_idx != reg_idx) {
         return 0;
     }
     sx = (int)offscreen_tile_to_map_x((i16)x);
@@ -1147,39 +1146,39 @@ static u8 econ_tile_owned_safe(int x, int y, u8 reg_idx, u16 mask)
     return ((m & mask) == 0) ? 1 : 0;
 }
 
-static u16 econ_find_monster_upgrade(int x, int y)
+static u16 econ_find_monster_upgrade(GameApp &app, int x, int y)
 {
     u16 obj = MAP_OBJ_AT(x, y);
     u8 b;
 
-    if (obj >= 0xF8U || build_find_at((i16)x, (i16)y) != -1) {
+    if (obj >= 0xF8U || build_find_at(app, (i16)x, (i16)y) != -1) {
         return 0;
     }
-    b = engine_ctx().world.tile_defs[obj].bldg_id;
-    if ((kBldgDefs[b].flags & BLDG_FLAG_ROCK) == 0 && (kBldgDefs[b].flags & BLDG_FLAG_TREE) == 0) {
+    b = app.world.tile_defs[obj].bldg_id;
+    if ((kBldgDefs[b].flags & to_raw(BldgFlag::Rock)) == 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) == 0) {
         return 0;
     }
     return (u16)b;
 }
 
-static u16 econ_find_forest_upgrade(int x, int y, u8 reg_idx)
+static u16 econ_find_forest_upgrade(GameApp &app, int x, int y, u8 reg_idx)
 {
     u16 obj;
     u8 b;
 
-    if ((engine_ctx().world.regions[reg_idx]->flags & REG_FLAG_AUTO_EXPAND) != 0) {
+    if ((app.world.regions[reg_idx]->flags & to_raw(RegionFlag::AutoExpand)) != 0) {
         return 0;
     }
     obj = MAP_OBJ_AT(x, y);
-    if (obj >= 0xF8U || build_find_at((i16)x, (i16)y) != -1) {
+    if (obj >= 0xF8U || build_find_at(app, (i16)x, (i16)y) != -1) {
         return 0;
     }
-    b = engine_ctx().world.tile_defs[obj].bldg_id;
-    if ((kBldgDefs[b].flags & BLDG_FLAG_TREE) == 0) {
+    b = app.world.tile_defs[obj].bldg_id;
+    if ((kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) == 0) {
         return 0;
     }
     if (kBldgDefs[b].tier == 0) {
-        if (engine_ctx().world.regions[reg_idx]->char_class == 5) {
+        if (app.world.regions[reg_idx]->char_class == 5) {
             return (u16)((u16)b + 0x18U);
         }
         return (u16)((u16)b + 6U);
@@ -1187,15 +1186,15 @@ static u16 econ_find_forest_upgrade(int x, int y, u8 reg_idx)
     return (u16)b;
 }
 
-static u8 econ_tile_flat_safe(int x, int y, u16 mask)
+static u8 econ_tile_flat_safe(GameApp &app, int x, int y, u16 mask)
 {
-    if (!econ_tile_flat_dry(x, y)) {
+    if (!econ_tile_flat_dry(app, x, y)) {
         return 0;
     }
     return ((MAP_FLAGS_AT(x, y) & mask) == 0) ? 1 : 0;
 }
 
-static u8 econ_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2)
+static u8 econ_dry_line_between(GameApp &app, u8 is_monster, int x1, int y1, int x2, int y2)
 {
     int sx, sy, step_x, step_y;
     u8 toggle = 0;
@@ -1238,15 +1237,15 @@ static u8 econ_dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2)
     }
 }
 
-static u8 econ_find_active_build(int *px, int *py, u8 reg_idx, u16 mask)
+static u8 econ_find_active_build(GameApp &app, int *px, int *py, u8 reg_idx, u16 mask)
 {
     u16 i, m;
     int sx, sy, k;
 
-    for (i = 0; i < engine_ctx().world.build_queue_count; i++) {
-        if (engine_ctx().world.build_queue[i].region_idx == reg_idx) {
-            sx = (int)offscreen_tile_to_map_x(engine_ctx().world.build_queue[i].x);
-            sy = (int)engine_ctx().world.build_queue[i].y;
+    for (i = 0; i < app.world.build_queue_count; i++) {
+        if (app.world.build_queue[i].region_idx == reg_idx) {
+            sx = (int)offscreen_tile_to_map_x(app.world.build_queue[i].x);
+            sy = (int)app.world.build_queue[i].y;
             m = 0;
             for (k = -2; k < 2; k++) {
                 m |= MAP_FLAGS_AT(sx + k, sy);
@@ -1261,19 +1260,19 @@ static u8 econ_find_active_build(int *px, int *py, u8 reg_idx, u16 mask)
     return 0;
 }
 
-static u8 econ_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold)
+static u8 econ_pick_expand_tile(GameApp &app, int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold)
 {
     int ox = *px;
     int oy = *py;
-    u8 is_monster = engine_ctx().world.regions[reg_idx]->side;
+    u8 is_monster = app.world.regions[reg_idx]->side;
     u16 side_mask = (u16)(0x1000U << is_monster);
     int r, d;
     i8 sx, sy;
 
-    if (econ_tile_owned_safe(ox, oy, reg_idx, side_mask)) {
+    if (econ_tile_owned_safe(app, ox, oy, reg_idx, side_mask)) {
         return 0;
     }
-    if (econ_find_active_build(px, py, reg_idx, side_mask)) {
+    if (econ_find_active_build(app, px, py, reg_idx, side_mask)) {
         return 0;
     }
 
@@ -1285,34 +1284,34 @@ static u8 econ_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_go
                     if (sx < 0) (*px)--;
                     *py = oy + (int)sy * r;
                     if (*px > 3 && *px < 0x90 && *py != 0 && *py < 0x3B) {
-                        if (econ_tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
-                        if (is_monster != 0 && econ_find_monster_upgrade(*px, *py) != 0) return 1;
+                        if (econ_tile_owned_safe(app, *px, *py, reg_idx, side_mask)) return 0;
+                        if (is_monster != 0 && econ_find_monster_upgrade(app, *px, *py) != 0) return 1;
                         if (mode == 3 &&
-                            econ_tile_flat_safe(*px, *py, side_mask) &&
-                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
+                            econ_tile_flat_safe(app, *px, *py, side_mask) &&
+                            econ_dry_line_between(app, is_monster, ox, oy, *px, *py)) return 0;
                         if ((mode & 1) == 0 && low_gold == 0 &&
-                            econ_can_build_tile(*px, *py) &&
-                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_can_build_tile(app, *px, *py) &&
+                            econ_dry_line_between(app, is_monster, ox, oy, *px, *py)) return 1;
                         if ((mode & 2) == 0 &&
-                            econ_find_forest_upgrade(*px, *py, reg_idx) != 0 &&
-                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_find_forest_upgrade(app, *px, *py, reg_idx) != 0 &&
+                            econ_dry_line_between(app, is_monster, ox, oy, *px, *py)) return 1;
                     }
 
                     *px = ox + (int)sx * r;
                     if (sx < 0) (*px)--;
                     *py = oy + (int)sy * d;
                     if (*px > 3 && *px < 0x90 && *py != 0 && *py < 0x3B) {
-                        if (econ_tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
-                        if (is_monster != 0 && econ_find_monster_upgrade(*px, *py) != 0) return 1;
+                        if (econ_tile_owned_safe(app, *px, *py, reg_idx, side_mask)) return 0;
+                        if (is_monster != 0 && econ_find_monster_upgrade(app, *px, *py) != 0) return 1;
                         if ((mode & 3) == 3 &&
-                            econ_tile_flat_safe(*px, *py, side_mask) &&
-                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
+                            econ_tile_flat_safe(app, *px, *py, side_mask) &&
+                            econ_dry_line_between(app, is_monster, ox, oy, *px, *py)) return 0;
                         if ((mode & 1) == 0 && low_gold == 0 &&
-                            econ_can_build_tile(*px, *py) &&
-                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_can_build_tile(app, *px, *py) &&
+                            econ_dry_line_between(app, is_monster, ox, oy, *px, *py)) return 1;
                         if ((mode & 2) == 0 &&
-                            econ_find_forest_upgrade(*px, *py, reg_idx) != 0 &&
-                            econ_dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
+                            econ_find_forest_upgrade(app, *px, *py, reg_idx) != 0 &&
+                            econ_dry_line_between(app, is_monster, ox, oy, *px, *py)) return 1;
                     }
                 }
             }
@@ -1320,28 +1319,28 @@ static u8 econ_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_go
     }
 
     if ((mode & 1) == 0) {
-        engine_ctx().world.regions[reg_idx]->flags |= REG_FLAG_AUTO_BUILD;
+        app.world.regions[reg_idx]->flags |= to_raw(RegionFlag::AutoBuild);
     }
     *px = ox;
     *py = oy;
     return 0;
 }
 
-static u16 econ_pick_ai_bldg(u8 reg_idx, int x, int y)
+static u16 econ_pick_ai_bldg(GameApp &app, u8 reg_idx, int x, int y)
 {
-    Region *reg = engine_ctx().world.regions[reg_idx].get();
+    Region *reg = app.world.regions[reg_idx].get();
     u16 b;
 
-    if ((reg->flags & REG_FLAG_AUTO_BUILD) != 0 && (reg->flags & REG_FLAG_AUTO_EXPAND) != 0) {
+    if ((reg->flags & to_raw(RegionFlag::AutoBuild)) != 0 && (reg->flags & to_raw(RegionFlag::AutoExpand)) != 0) {
         return 0;
     }
 
     if (reg->side == 0) {
-        b = econ_find_forest_upgrade(x, y, reg_idx);
-        if ((kBldgDefs[b].flags & BLDG_FLAG_TREE) != 0) {
+        b = econ_find_forest_upgrade(app, x, y, reg_idx);
+        if ((kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) != 0) {
             return b;
         }
-        if ((reg->flags & REG_FLAG_AUTO_BUILD) != 0) {
+        if ((reg->flags & to_raw(RegionFlag::AutoBuild)) != 0) {
             return 0;
         }
         if (reg->gold == 0) {
@@ -1350,44 +1349,44 @@ static u16 econ_pick_ai_bldg(u8 reg_idx, int x, int y)
         if (reg->food_prod < (u16)((reg->population * 3U) >> 2)) {
             return 0;
         }
-        b = (u16)build_select_group_rand_bldg(build_select_region_class(reg_idx));
+        b = (u16)build_select_group_rand_bldg(app, build_select_region_class(app, reg_idx));
         if (reg->gold < (i32)kBldgDefs[b].cost) {
             return 0;
         }
         return b;
     }
 
-    b = econ_find_monster_upgrade(x, y);
-    if ((kBldgDefs[b].flags & BLDG_FLAG_ROCK) != 0) {
-        if (res_rand_range(0x14) == 0) return 0x72;
-        if (res_rand_range(4) == 0) return 0x71;
+    b = econ_find_monster_upgrade(app, x, y);
+    if ((kBldgDefs[b].flags & to_raw(BldgFlag::Rock)) != 0) {
+        if (app.assets.rand_range(0x14) == 0) return 0x72;
+        if (app.assets.rand_range(4) == 0) return 0x71;
         return 0x70;
     }
-    if (res_rand_range(2) == 0 && (kBldgDefs[b].flags & BLDG_FLAG_TREE) != 0) {
+    if (app.assets.rand_range(2) == 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) != 0) {
         if (kBldgDefs[b].tier == 0) {
             b = (u16)(b + 6U);
         }
         return b;
     }
-    if (res_rand_range(8) == 0 ||
-        (res_rand_range(3) == 0 && reg->food_prod < reg->population)) {
-        return (u16)(res_rand_range(3) + 1U);
+    if (app.assets.rand_range(8) == 0 ||
+        (app.assets.rand_range(3) == 0 && reg->food_prod < reg->population)) {
+        return (u16)(app.assets.rand_range(3) + 1U);
     }
-    if (res_rand_range(0x0C) == 0) {
-        b = (u16)(res_rand_range(3) + 0x2BU);
+    if (app.assets.rand_range(0x0C) == 0) {
+        b = (u16)(app.assets.rand_range(3) + 0x2BU);
         if (reg->gold >= (i32)kBldgDefs[b].cost) {
             return b;
         }
     }
-    if (res_rand_range(0x0C) == 0) {
-        b = (u16)(res_rand_range(3) + 0xECU);
+    if (app.assets.rand_range(0x0C) == 0) {
+        b = (u16)(app.assets.rand_range(3) + 0xECU);
         if (reg->gold >= (i32)kBldgDefs[b].cost) {
             return b;
         }
     }
     {
         u8 base = kUnitDefs[reg->unit_type].lair_bldg_base;
-        b = (u16)((u16)base + res_rand_range(3));
+        b = (u16)((u16)base + app.assets.rand_range(3));
         if (reg->gold < (i32)kBldgDefs[b].cost) {
             return (u16)base;
         }
@@ -1395,32 +1394,32 @@ static u16 econ_pick_ai_bldg(u8 reg_idx, int x, int y)
     }
 }
 
-void region_expand_border(u8 reg_idx, u8 *flag_ptr)
+void region_expand_border(GameApp &app, u8 reg_idx, u8 *flag_ptr)
 {
-    Region *reg = engine_ctx().world.regions[reg_idx].get();
-    u8 out_idx = (u8)engine_ctx().world.outpost_count;
+    Region *reg = app.world.regions[reg_idx].get();
+    u8 out_idx = (u8)app.world.outpost_count;
     u8 pick, seen, mode, low_gold, res;
     int tx, ty;
     u16 b;
 
     if (reg->border_bldgs != 0 &&
-        res_rand_range(100) < ((u16)reg->border_bldgs * 100U) / ((u16)reg->border_bldgs + 1U)) {
-        pick = (u8)res_rand_range(reg->border_bldgs);
+        app.assets.rand_range(100) < ((u16)reg->border_bldgs * 100U) / ((u16)reg->border_bldgs + 1U)) {
+        pick = (u8)app.assets.rand_range(reg->border_bldgs);
         seen = 0;
-        for (out_idx = 0; out_idx < (u8)engine_ctx().world.outpost_count; out_idx++) {
-            u16 obj = engine_ctx().world.outpost_objs[out_idx];
-            if (kBldgDefs[engine_ctx().world.tile_defs[obj].bldg_id].group_id == 0x12 &&
-                engine_ctx().world.tile_defs[obj].region_idx == reg_idx) {
+        for (out_idx = 0; out_idx < (u8)app.world.outpost_count; out_idx++) {
+            u16 obj = app.world.outpost_objs[out_idx];
+            if (kBldgDefs[app.world.tile_defs[obj].bldg_id].group_id == 0x12 &&
+                app.world.tile_defs[obj].region_idx == reg_idx) {
                 if (seen == pick) break;
                 seen++;
             }
         }
     }
 
-    if (out_idx < (u8)engine_ctx().world.outpost_count) {
-        u16 obj = engine_ctx().world.outpost_objs[out_idx];
-        tx = (int)engine_ctx().world.tile_defs[obj].x;
-        ty = (int)engine_ctx().world.tile_defs[obj].y;
+    if (out_idx < (u8)app.world.outpost_count) {
+        u16 obj = app.world.outpost_objs[out_idx];
+        tx = (int)app.world.tile_defs[obj].x;
+        ty = (int)app.world.tile_defs[obj].y;
     } else {
         tx = (int)reg->castle_x;
         ty = (int)reg->castle_y;
@@ -1428,122 +1427,122 @@ void region_expand_border(u8 reg_idx, u8 *flag_ptr)
 
     low_gold = (reg->gold < 10) ? 1 : 0;
     mode = ((kUnitDefs[reg->unit_type].flags1 & UDEF1_WILD_MONSTER) != 0) ? 3 : 0;
-    if ((reg->flags & REG_FLAG_AUTO_BUILD) != 0) mode |= 1;
-    if ((reg->flags & REG_FLAG_AUTO_EXPAND) != 0) mode |= 2;
+    if ((reg->flags & to_raw(RegionFlag::AutoBuild)) != 0) mode |= 1;
+    if ((reg->flags & to_raw(RegionFlag::AutoExpand)) != 0) mode |= 2;
 
-    res = econ_pick_expand_tile(&tx, &ty, reg_idx, mode, low_gold);
+    res = econ_pick_expand_tile(app, &tx, &ty, reg_idx, mode, low_gold);
     if (res != 0) {
         if (res != 1) {
             return;
         }
-        b = econ_pick_ai_bldg(reg_idx, tx, ty);
+        b = econ_pick_ai_bldg(app, reg_idx, tx, ty);
         if (b == 0) {
             tx = (int)reg->castle_x;
             ty = (int)reg->castle_y;
         } else {
-            if ((kBldgDefs[b].flags & (BLDG_FLAG_TREE | BLDG_FLAG_MINE)) == 0) {
+            if ((kBldgDefs[b].flags & (to_raw(BldgFlag::Tree) | to_raw(BldgFlag::Mine))) == 0) {
                 if (reg->gold < (i32)kBldgDefs[b].cost) {
                     reg->gold = 0;
                 } else {
                     reg->gold -= (i32)kBldgDefs[b].cost;
                 }
             }
-            build_queue((u8)b, (i16)tx, (i16)ty, flag_ptr, reg_idx);
+            build_queue(app, (u8)b, (i16)tx, (i16)ty, flag_ptr, reg_idx);
         }
     }
 
     if (reg->side == 0) {
         if (reg->housing < reg->population) {
-            stronghold_spawn_wave_unit(reg_idx, (i16)tx, (i16)ty, 1);
+            stronghold_spawn_wave_unit(app, reg_idx, (i16)tx, (i16)ty, 1);
         } else {
-            stronghold_spawn_wave_unit(reg_idx, (i16)tx, (i16)ty, 0);
+            stronghold_spawn_wave_unit(app, reg_idx, (i16)tx, (i16)ty, 0);
         }
     } else {
-        stronghold_spawn_wave_unit(reg_idx, 0, 0, 0);
+        stronghold_spawn_wave_unit(app, reg_idx, 0, 0, 0);
     }
 }
 
-void econ_season_tick(void)
+void econ_season_tick(GameApp &app)
 {
     u8 redraw_mini = 0;
     int i;
     Region *reg;
 
-    for (i = 0; i < (int)engine_ctx().world.region_count; i++) {
-        reg = engine_ctx().world.regions[i].get();
+    for (i = 0; i < (int)app.world.region_count; i++) {
+        reg = app.world.regions[i].get();
         if (reg->is_active != 0 &&
-            (u8)res_rand_range(kUnitDefs[reg->unit_type].spawn_chance) < reg->abilities[5] &&
+            (u8)app.assets.rand_range(kUnitDefs[reg->unit_type].spawn_chance) < reg->abilities[5] &&
             (reg->side != 0 || reg->housing >= reg->population)) {
-            if (engine_ctx().world.unit_count < 540U) {
-                region_expand_border((u8)i, &redraw_mini);
+            if (app.world.unit_count < 540U) {
+                region_expand_border(app, (u8)i, &redraw_mini);
             } else if (reg->side == 0) {
                 if (reg->total_units < 35U) {
-                    region_expand_border((u8)i, &redraw_mini);
+                    region_expand_border(app, (u8)i, &redraw_mini);
                 } else if (reg->total_units < 75U) {
-                    if (res_rand_range(8) == 0) {
-                        region_expand_border((u8)i, &redraw_mini);
+                    if (app.assets.rand_range(8) == 0) {
+                        region_expand_border(app, (u8)i, &redraw_mini);
                     }
-                } else if (res_rand_range(16) == 0) {
-                    region_expand_border((u8)i, &redraw_mini);
+                } else if (app.assets.rand_range(16) == 0) {
+                    region_expand_border(app, (u8)i, &redraw_mini);
                 }
             } else if ((i16)reg->home_units == 0) {
-                region_expand_border((u8)i, &redraw_mini);
+                region_expand_border(app, (u8)i, &redraw_mini);
             } else if (reg->total_units < 25U) {
-                region_expand_border((u8)i, &redraw_mini);
+                region_expand_border(app, (u8)i, &redraw_mini);
             } else if (reg->total_units < 50U) {
-                if (res_rand_range(8) == 0) {
-                    region_expand_border((u8)i, &redraw_mini);
+                if (app.assets.rand_range(8) == 0) {
+                    region_expand_border(app, (u8)i, &redraw_mini);
                 }
-            } else if (res_rand_range(16) == 0) {
-                region_expand_border((u8)i, &redraw_mini);
+            } else if (app.assets.rand_range(16) == 0) {
+                region_expand_border(app, (u8)i, &redraw_mini);
             }
         }
     }
 
     if (redraw_mini == 0) {
-        render3d_refresh_2d_views();
+        render3d_refresh_2d_views(app);
     } else {
-        render3d_redraw_minimap();
+        render3d_redraw_minimap(app);
     }
 }
 
-u8 region_reveal_tile(u8 x, u8 y)
+u8 region_reveal_tile(GameApp &app, u8 x, u8 y)
 {
     int dy;
 
-    if (g_map_overlay_mode == 0) {
-        if ((int)y < engine_ctx().world.map_seed_x - 4 || (int)y > engine_ctx().world.map_seed_x) {
+    if (app.hud.map_overlay_mode == 0) {
+        if ((int)y < app.world.map_seed_x - 4 || (int)y > app.world.map_seed_x) {
             return 0;
         }
     } else {
-        if ((int)y < engine_ctx().world.map_seed_x - 2 || (int)y > engine_ctx().world.map_seed_x) {
+        if ((int)y < app.world.map_seed_x - 2 || (int)y > app.world.map_seed_x) {
             return 0;
         }
     }
-    dy = engine_ctx().world.map_seed_x - (int)y;
-    if ((int)x < engine_ctx().world.map_seed_y + g_proj_min_col[dy] ||
-        (int)x > engine_ctx().world.map_seed_y + g_proj_max_col[dy]) {
+    dy = app.world.map_seed_x - (int)y;
+    if ((int)x < app.world.map_seed_y + app.hud.proj_min_col[dy] ||
+        (int)x > app.world.map_seed_y + app.hud.proj_max_col[dy]) {
         return 0;
     }
     return 1;
 }
 
-static u8 econ_tile_in_close_view(u8 x, u8 y)
+static u8 econ_tile_in_close_view(GameApp &app, u8 x, u8 y)
 {
     int dy;
 
-    if (g_map_overlay_mode == 0) {
-        if ((int)y < engine_ctx().world.map_seed_x - 2 || (int)y > engine_ctx().world.map_seed_x) {
+    if (app.hud.map_overlay_mode == 0) {
+        if ((int)y < app.world.map_seed_x - 2 || (int)y > app.world.map_seed_x) {
             return 0;
         }
     } else {
-        if ((int)y < engine_ctx().world.map_seed_x - 1 || (int)y > engine_ctx().world.map_seed_x) {
+        if ((int)y < app.world.map_seed_x - 1 || (int)y > app.world.map_seed_x) {
             return 0;
         }
     }
-    dy = engine_ctx().world.map_seed_x - (int)y;
-    if ((int)x < engine_ctx().world.map_seed_y + g_proj_min_col[dy] ||
-        (int)x > engine_ctx().world.map_seed_y + g_proj_max_col[dy]) {
+    dy = app.world.map_seed_x - (int)y;
+    if ((int)x < app.world.map_seed_y + app.hud.proj_min_col[dy] ||
+        (int)x > app.world.map_seed_y + app.hud.proj_max_col[dy]) {
         return 0;
     }
     return 1;
@@ -1551,9 +1550,9 @@ static u8 econ_tile_in_close_view(u8 x, u8 y)
 
 /* Computes region morale (0..100) from housing, jobs, and food
  * ratios relative to population, each capped at 200 and averaged /6. */
-u8 region_calc_morale(u8 reg_idx)
+u8 region_calc_morale(GameApp &app, u8 reg_idx)
 {
-    const Region *reg = engine_ctx().world.regions[reg_idx].get();
+    const Region *reg = app.world.regions[reg_idx].get();
     u16 pop;
     u16 housing_pct;
     u16 jobs_pct;

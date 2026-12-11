@@ -6,63 +6,61 @@
 #include <string.h>
 #include "plat_fs.hpp"
 #include "strong.hpp"
-#include "globals.hpp"
-
 namespace stronghold {
 
 /* Loads up to 6 achievement records from `<g_sav_dir>high.txt`. */
-void highscores_load(char **list)
+void highscores_load(GameApp &app, char **list)
 {
     char path[80];
     int fd;
     i16 i;
 
-    fd = plat_fs_open_read(res_sprintf(path, "%shigh.txt", g_sav_dir));
+    fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%shigh.txt", app.hud.sav_dir));
     if (fd < 0) {
         for (i = 0; i < 6; i++) {
             list[i] = NULL;
         }
     } else {
         for (i = 0; i < 6; i++) {
-            list[i] = dialog_read_line(fd);
+            list[i] = dialog_read_line(app, fd);
         }
-        plat_fs_close(fd);
+        app.plat.fs.close(fd);
     }
 }
 
 /* Writes non-NULL achievement records to `<g_sav_dir>high.txt`. */
-void highscores_save(char **list)
+void highscores_save(GameApp &app, char **list)
 {
     char path[80];
     int fd;
     i16 i;
 
-    fd = plat_fs_open_write(res_sprintf(path, "%shigh.txt", g_sav_dir));
+    fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%shigh.txt", app.hud.sav_dir));
     if (fd >= 0) {
         for (i = 0; i < 6; i++) {
             if (list[i] != NULL) {
-                dialog_write_line(fd, list[i]);
+                dialog_write_line(app, fd, list[i]);
             }
         }
-        plat_fs_close(fd);
+        app.plat.fs.close(fd);
     }
 }
 
 /* Frees each loaded achievement line and the pointer array itself. */
-void highscores_free(char **list)
+void highscores_free(GameApp &app, char **list)
 {
     i16 i;
 
     for (i = 0; i < 6; i++) {
         if (list[i] != NULL) {
-            res_free(list[i]);
+            app.assets.free(list[i]);
         }
     }
-    res_free(list);
+    app.assets.free(list);
 }
 
 /* Displays the "Great Achievements" leaderboard dialog. */
-void highscores_show(void)
+void highscores_show(GameApp &app)
 {
     const char *done_menu[10];
     char name_buf[80];
@@ -71,25 +69,25 @@ void highscores_show(void)
     i16 i;
     i16 k;
 
-    list = (char **)res_alloc((u32)(6U * sizeof(char *)));
-    highscores_load(list);
+    list = (char **)app.assets.alloc((u32)(6U * sizeof(char *)));
+    highscores_load(app, list);
 
-    dialog_clear();
-    g_vga_fb = g_screen_fb;
-    g_text_x = 0x16;
-    g_text_y = 0x0B;
-    font_draw_line("Great Achievements", engine_ctx().assets.font, 0xDE, 7);
+    dialog_clear(app);
+    app.hud.vga_fb = app.screen_fb();
+    app.hud.text_x = 0x16;
+    app.hud.text_y = 0x0B;
+    font_draw_line(app, "Great Achievements", app.assets.font, 0xDE, 7);
 
-    g_text_x = 0x16;
-    g_text_y = 0x1A;
-    font_draw_line("Name", engine_ctx().assets.font, 0xDE, 7);
+    app.hud.text_x = 0x16;
+    app.hud.text_y = 0x1A;
+    font_draw_line(app, "Name", app.assets.font, 0xDE, 7);
 
-    g_text_x = 0xAE;
-    font_draw_line("Enemies", engine_ctx().assets.font, 0xDE, 7);
+    app.hud.text_x = 0xAE;
+    font_draw_line(app, "Enemies", app.assets.font, 0xDE, 7);
 
     for (i = 0; i < 6; i++) {
-        g_text_x = 0x16;
-        g_text_y = (u16)(i * 15 + 0x2A);
+        app.hud.text_x = 0x16;
+        app.hud.text_y = (u16)(i * 15 + 0x2A);
         if (list[i] != NULL) {
             k = 0;
             p = list[i] + 1;
@@ -97,26 +95,26 @@ void highscores_show(void)
                 name_buf[k++] = *p++;
             }
             name_buf[k] = '\0';
-            font_draw_line(name_buf, engine_ctx().assets.font, 0xDE, 8);
+            font_draw_line(app, name_buf, app.assets.font, 0xDE, 8);
 
-            g_text_x = 0xC2;
+            app.hud.text_x = 0xC2;
             if (*p == '@') {
                 p++;
             }
-            font_draw_line(p, engine_ctx().assets.font, 0xDE, 8);
+            font_draw_line(app, p, app.assets.font, 0xDE, 8);
         }
     }
-    plat_video_present();
+    app.plat.video.present();
 
     memset(done_menu, 0, sizeof(done_menu));
     done_menu[7] = "Done";
-    dialog_run_menu_1(NULL, done_menu, 8);
-    highscores_free(list);
-    dialog_clear();
+    dialog_run_menu_1(app, NULL, done_menu, 8);
+    highscores_free(app, list);
+    dialog_clear(app);
 }
 
 /* Returns 1 if entry `a` ranks strictly below `b`, else 0. */
-u8 highscores_compare(u8 *a, u8 *b)
+u8 highscores_compare(GameApp &app, u8 *a, u8 *b)
 {
     u16 enemies;
 
@@ -144,7 +142,7 @@ u8 highscores_compare(u8 *a, u8 *b)
             enemies = (u16)(enemies * 10U + (u16)(*b - '0'));
         }
     }
-    if (enemies > engine_ctx().world.enemies_defeated) {
+    if (enemies > app.world.enemies_defeated) {
         return 1;
     }
     return 0;
@@ -152,50 +150,50 @@ u8 highscores_compare(u8 *a, u8 *b)
 
 /* Inserts the current player's achievement into `high.txt` if not
  * already recorded (`engine_ctx().world.victory_recorded == 0`). */
-void highscores_record(void)
+void highscores_record(GameApp &app)
 {
     char entry_buf[200];
     char **list;
     u8 reg_idx;
     i16 pos;
 
-    if (engine_ctx().world.victory_recorded != 0) {
+    if (app.world.victory_recorded != 0) {
         return;
     }
-    reg_idx = kingdom_find_player_region();
+    reg_idx = kingdom_find_player_region(app);
     if (reg_idx == 0xFFU) {
         return;
     }
 
-    list = (char **)res_alloc((u32)(6U * sizeof(char *)));
-    highscores_load(list);
+    list = (char **)app.assets.alloc((u32)(6U * sizeof(char *)));
+    highscores_load(app, list);
 
     if (list[5] != NULL) {
-        res_free(list[5]);
+        app.assets.free(list[5]);
     }
 
     snprintf(
         entry_buf,
         sizeof(entry_buf),
         "%c%s%s@%d",
-        (int)(engine_ctx().world.regions[reg_idx]->castle_rank + 0x2F),
-        lord_get_title(engine_ctx().world.regions[reg_idx].get()),
-        engine_ctx().world.regions[reg_idx]->name,
-        (int)engine_ctx().world.enemies_defeated
+        (int)(app.world.regions[reg_idx]->castle_rank + 0x2F),
+        lord_get_title(app.world.regions[reg_idx].get()),
+        app.world.regions[reg_idx]->name,
+        (int)app.world.enemies_defeated
     );
 
     pos = 5;
-    while (pos > 0 && !highscores_compare((u8 *)entry_buf, (u8 *)list[pos - 1])) {
+    while (pos > 0 && !highscores_compare(app, (u8 *)entry_buf, (u8 *)list[pos - 1])) {
         list[pos] = list[pos - 1];
         pos--;
     }
 
-    list[pos] = (char *)res_alloc((u32)strlen(entry_buf) + 1UL);
+    list[pos] = (char *)app.assets.alloc((u32)strlen(entry_buf) + 1UL);
     strcpy(list[pos], entry_buf);
 
-    highscores_save(list);
-    highscores_free(list);
-    engine_ctx().world.victory_recorded = 1;
+    highscores_save(app, list);
+    highscores_free(app, list);
+    app.world.victory_recorded = 1;
 }
 
 } // namespace stronghold

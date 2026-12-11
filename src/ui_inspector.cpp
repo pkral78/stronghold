@@ -4,34 +4,33 @@
 
 #include <string.h>
 #include "strong.hpp"
-#include "globals.hpp"
 #include "plat_input.hpp"
 
 namespace stronghold {
 
-#define COMMON_FUND    (engine_ctx().world.common_fund)
+#define COMMON_FUND    (app.world.common_fund)
 
 static const char *s_people_word[2] = { "person", "people" };
-static u8 s_train_max_lvl[3] = { 8, 12, 36 };
+static constexpr u8 s_train_max_lvl[3] = { 8, 12, 36 };
 
-void inspector_debug_expand_all(void)
+void inspector_debug_expand_all(GameApp &app)
 {
     u8 reg;
     u8 dirty;
     int i;
 
     dirty = 0;
-    for (reg = 0; reg < engine_ctx().world.region_count; reg++) {
+    for (reg = 0; reg < app.world.region_count; reg++) {
         for (i = 0; i < 10; i++) {
-            region_expand_border(reg, &dirty);
+            region_expand_border(app, reg, &dirty);
         }
     }
     if (dirty != 0) {
-        render3d_redraw_minimap();
+        render3d_redraw_minimap(app);
     }
 }
 
-void inspector_open_tab(i16 tab)
+void inspector_open_tab(GameApp &app, i16 tab)
 {
     const char *done_item[1];
     const char *confirm_items[2];
@@ -60,10 +59,10 @@ void inspector_open_tab(i16 tab)
     i16 nitems;
 
     done_item[0] = "Done";
-    orders_flush_cur_tile();
-    g_saved_active_party = g_active_party;
+    orders_flush_cur_tile(app);
+    app.hud.saved_active_party = app.hud.active_party;
     dirty = 0;
-    stronghold_draw_msg_frame();
+    stronghold_draw_msg_frame(app);
 
     slot = (i8)tab;
     if (slot > 2) {
@@ -75,17 +74,17 @@ void inspector_open_tab(i16 tab)
 
     build_slot = 0xFF;
     owner_reg = 0xFF;
-    x = (i16)(engine_ctx().world.map_seed_y + (int)slot - 2);
-    bldg_id = build_menu_find_bldg_origin(&x);
-    tile_idx = build_menu_get_tile_obj(x, engine_ctx().world.map_seed_x);
-    td = &engine_ctx().world.tile_defs[tile_idx];
+    x = (i16)(app.world.map_seed_y + (int)slot - 2);
+    bldg_id = build_menu_find_bldg_origin(app, &x);
+    tile_idx = build_menu_get_tile_obj(app, x, app.world.map_seed_x);
+    td = &app.world.tile_defs[tile_idx];
     if (td->region_idx != 0xFF) {
         owner_reg = td->region_idx;
     }
 
-    qidx = g_view_build_slots[(int)slot];
+    qidx = app.hud.view_build_slots[(int)slot];
     if (qidx != -1) {
-        q = &engine_ctx().world.build_queue[qidx];
+        q = &app.world.build_queue[qidx];
         if (q->work_total == 0) {
             q->work_total = 1;
         }
@@ -93,14 +92,14 @@ void inspector_open_tab(i16 tab)
         owner_reg = q->region_idx;
     }
 
-    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_FARM) == 0 && td->condition < 3) {
-        audio_play_music((u8)(res_rand_range(2) + 0x3FU), 0);
+    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) == 0 && td->condition < 3) {
+        app.play_music((u8)(app.assets.rand_range(2) + 0x3FU), 0);
     }
 
-    builder_res = (i8)build_menu_find_builder_party(engine_ctx().world.map_seed_y, engine_ctx().world.map_seed_x,
+    builder_res = (i8)build_menu_find_builder_party(app, app.world.map_seed_y, app.world.map_seed_x,
                                                &unit_idx, &multi, (char)owner_reg);
     if (builder_res == -1) {
-        view_refresh_panels();
+        view_refresh_panels(app);
         return;
     }
 
@@ -108,7 +107,7 @@ void inspector_open_tab(i16 tab)
         if (build_slot == 0xFF) {
             if (td->region_idx == 0xFF) {
                 if (bldg_id == 0) {
-                    water_kind = build_menu_tile_water_class(x, engine_ctx().world.map_seed_x);
+                    water_kind = build_menu_tile_water_class(app, x, app.world.map_seed_x);
                 } else {
                     water_kind = 0;
                 }
@@ -118,52 +117,52 @@ void inspector_open_tab(i16 tab)
                     strcpy(msg_buf, "Shore:");
                 } else {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s:",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name)));
+                           app.assets.fmt_temp("%s:",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
                 }
             } else if (kBldgDefs[bldg_id].durability == 'd') {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Held by %s.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
-                                      engine_ctx().world.regions[td->region_idx]->name));
+                       app.assets.fmt_temp("%s: Held by %s.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
+                                      app.world.regions[td->region_idx]->name));
             } else {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s (%u/%u): Held by %s.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s (%u/%u): Held by %s.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (unsigned)build_menu_scale_eighth(td->condition, kBldgDefs[bldg_id].durability),
                                       (unsigned)kBldgDefs[bldg_id].durability,
-                                      engine_ctx().world.regions[td->region_idx]->name));
-                if (inspector_bldg_needs_guard((i16)tile_idx) != 0) {
+                                      app.world.regions[td->region_idx]->name));
+                if (inspector_bldg_needs_guard(app, (i16)tile_idx) != 0) {
                     strcat(msg_buf, " Home a unit here to halt damage.");
                 }
             }
         } else {
-            q = &engine_ctx().world.build_queue[g_view_build_slots[build_slot]];
+            q = &app.world.build_queue[app.hud.view_build_slots[build_slot]];
             bldg_id = q->bldg_id;
             pct = 100 - (int)(((u32)q->work_rem * 100U) / (u32)q->work_total);
             strcpy(msg_buf,
-                   res_fmt_temp("%s: %d%% complete. Owned by %s.",
-                                  unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                   app.assets.fmt_temp("%s: %d%% complete. Owned by %s.",
+                                  unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                   pct,
-                                  build_menu_fit_text(owner_buf, engine_ctx().world.regions[q->region_idx]->name,
-                                                 engine_ctx().assets.font, 185, 2)));
+                                  build_menu_fit_text(owner_buf, app.world.regions[q->region_idx]->name,
+                                                 app.assets.font, 185, 2)));
         }
-        choice = menu_run_paged_0(done_item, 1, msg_buf);
+        choice = menu_run_paged_0(app, done_item, 1, msg_buf);
         (void)choice;
     } else if (build_slot == 0xFF) {
-        if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_ROCK) != 0 && tile_idx < 0xF8U) {
-            build_menu_excavate(multi, bldg_id, (i16)unit_idx, x, &dirty);
-        } else if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_TREE) != 0 && tile_idx < 0xF8U) {
-            build_menu_forest(multi, bldg_id, (i16)unit_idx, x, &dirty);
+        if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Rock)) != 0 && tile_idx < 0xF8U) {
+            build_menu_excavate(app, multi, bldg_id, (i16)unit_idx, x, &dirty);
+        } else if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0 && tile_idx < 0xF8U) {
+            build_menu_forest(app, multi, bldg_id, (i16)unit_idx, x, &dirty);
         } else if (bldg_id == 0) {
-            build_menu_open((i16)(engine_ctx().world.map_seed_y + (int)slot - 2), engine_ctx().world.map_seed_x,
+            build_menu_open(app, (i16)(app.world.map_seed_y + (int)slot - 2), app.world.map_seed_x,
                              unit_idx, (char)builder_res, multi);
         } else {
-            inspector_inspect_bldg((u8)slot, &dirty, (i16)unit_idx, x, engine_ctx().world.map_seed_x, multi);
+            inspector_inspect_bldg(app, (u8)slot, &dirty, (i16)unit_idx, x, app.world.map_seed_x, multi);
         }
     } else {
-        qidx = g_view_build_slots[build_slot];
-        q = &engine_ctx().world.build_queue[qidx];
+        qidx = app.hud.view_build_slots[build_slot];
+        q = &app.world.build_queue[qidx];
         bldg_id = q->bldg_id;
         nitems = 0;
         if (bldg_id != 0) {
@@ -182,34 +181,34 @@ void inspector_open_tab(i16 tab)
 
         done_loop = 0;
         do {
-            u8 ureg = engine_ctx().world.units[unit_idx].region_idx;
-            q = &engine_ctx().world.build_queue[g_view_build_slots[build_slot]];
+            u8 ureg = app.world.units[unit_idx].region_idx;
+            q = &app.world.build_queue[app.hud.view_build_slots[build_slot]];
             pct = 100 - (int)(((u32)q->work_rem * 100U) / (u32)q->work_total);
 
             if (bldg_id == 0) {
                 strcpy(msg_buf,
-                       res_fmt_temp("Clearing of land: %d%% complete. Owned by %s. Active party is %s the %s.",
+                       app.assets.fmt_temp("Clearing of land: %d%% complete. Owned by %s. Active party is %s the %s.",
                                       pct,
-                                      build_menu_fit_text(owner_buf, engine_ctx().world.regions[q->region_idx]->name,
-                                                     engine_ctx().assets.font, 74, 2),
-                                      build_menu_fit_text(active_buf, engine_ctx().world.regions[ureg]->name,
-                                                     engine_ctx().assets.font, 74, 3),
-                                      region_get_class_name(ureg)));
+                                      build_menu_fit_text(owner_buf, app.world.regions[q->region_idx]->name,
+                                                     app.assets.font, 74, 2),
+                                      build_menu_fit_text(active_buf, app.world.regions[ureg]->name,
+                                                     app.assets.font, 74, 3),
+                                      region_get_class_name(app, ureg)));
             } else {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: %d%% complete. Owned by %s. Active party is %s the %s.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: %d%% complete. Owned by %s. Active party is %s the %s.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       pct,
-                                      build_menu_fit_text(owner_buf, engine_ctx().world.regions[q->region_idx]->name,
-                                                     engine_ctx().assets.font, 95, 2),
-                                      build_menu_fit_text(active_buf, engine_ctx().world.regions[ureg]->name,
-                                                     engine_ctx().assets.font, 95, 3),
-                                      region_get_class_name(ureg)));
+                                      build_menu_fit_text(owner_buf, app.world.regions[q->region_idx]->name,
+                                                     app.assets.font, 95, 2),
+                                      build_menu_fit_text(active_buf, app.world.regions[ureg]->name,
+                                                     app.assets.font, 95, 3),
+                                      region_get_class_name(app, ureg)));
             }
 
-            g_menu_gold_reg = ureg;
-            choice = menu_run_paged_0(menu_items, nitems, msg_buf);
-            g_menu_gold_reg = 0xFF;
+            app.hud.menu_gold_reg = ureg;
+            choice = menu_run_paged_0(app, menu_items, nitems, msg_buf);
+            app.hud.menu_gold_reg = 0xFF;
             if (choice != 0) {
                 choice = menu_codes[choice - 1];
             }
@@ -217,16 +216,16 @@ void inspector_open_tab(i16 tab)
             if (choice == 1) {
                 confirm_items[0] = menu_items[0];
                 confirm_items[1] = "No";
-                choice = menu_run_paged_0(confirm_items, 2,
-                                                res_fmt_temp("Construction of %s will be permanently suspended. Are you sure?",
-                                                               unit_capitalize_temp(kBldgDefs[bldg_id].name)));
+                choice = menu_run_paged_0(app, confirm_items, 2,
+                                                app.assets.fmt_temp("Construction of %s will be permanently suspended. Are you sure?",
+                                                               unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
                 if (choice == 1) {
-                    build_cancel(g_view_build_slots[build_slot]);
+                    build_cancel(app, app.hud.view_build_slots[build_slot]);
                 }
                 done_loop = 1;
             } else if (choice == 2) {
-                builder_res = (i8)build_menu_choose_party((i16)(engine_ctx().world.map_seed_y + (int)slot - 2),
-                                                           engine_ctx().world.map_seed_x, &unit_idx);
+                builder_res = (i8)build_menu_choose_party(app, (i16)(app.world.map_seed_y + (int)slot - 2),
+                                                           app.world.map_seed_x, &unit_idx);
                 if (builder_res == -1) {
                     done_loop = 1;
                 }
@@ -237,29 +236,29 @@ void inspector_open_tab(i16 tab)
     }
 
     if (dirty != 0) {
-        render3d_redraw_minimap();
+        render3d_redraw_minimap(app);
     }
-    menu_redraw_world();
-    view_refresh_panels();
+    menu_redraw_world(app);
+    view_refresh_panels(app);
 }
 
-i16 inspector_arena_bonus_pct(void)
+i16 inspector_arena_bonus_pct(GameApp &app)
 {
     u8 reg;
     u8 rank;
 
-    reg = kingdom_find_player_region();
+    reg = kingdom_find_player_region(app);
     if (reg == 0xFF) {
         return 0;
     }
-    rank = engine_ctx().world.regions[reg]->castle_rank;
+    rank = app.world.regions[reg]->castle_rank;
     if (rank < 5) {
         return 20;
     }
     return (i16)((int)rank * 4 + 20);
 }
 
-void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
+void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
                         i16 map_x, i16 map_y, u8 multi)
 {
     const char *confirm_items[2];
@@ -294,44 +293,44 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
     u16 u_idx;
 
     info_mode = 0;
-    x = (i16)(engine_ctx().world.map_seed_y + (int)slot - 2);
-    bldg_id = build_menu_find_bldg_origin(&x);
-    tile_idx = build_menu_get_tile_obj(x, engine_ctx().world.map_seed_x);
+    x = (i16)(app.world.map_seed_y + (int)slot - 2);
+    bldg_id = build_menu_find_bldg_origin(app, &x);
+    tile_idx = build_menu_get_tile_obj(app, x, app.world.map_seed_x);
     u_idx = (u16)unit_idx;
     msg_buf[0] = '\0';
 
     for (;;) {
-        active_reg = engine_ctx().world.units[u_idx].region_idx;
-        td = &engine_ctx().world.tile_defs[tile_idx];
+        active_reg = app.world.units[u_idx].region_idx;
+        td = &app.world.tile_defs[tile_idx];
 
         if (info_mode == 0) {
             if (td->region_idx == 0xFF) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Active party is %s the %s.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
-                                      build_menu_fit_text(owner_buf, engine_ctx().world.regions[active_reg]->name,
-                                                     engine_ctx().assets.font, 85, 3),
-                                      region_get_class_name(active_reg)));
+                       app.assets.fmt_temp("%s: Active party is %s the %s.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
+                                      build_menu_fit_text(owner_buf, app.world.regions[active_reg]->name,
+                                                     app.assets.font, 85, 3),
+                                      region_get_class_name(app, active_reg)));
             } else if (kBldgDefs[bldg_id].durability == 'd') {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Owned by %s. Active party is %s the %s.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
-                                      build_menu_fit_text(owner_buf, engine_ctx().world.regions[td->region_idx]->name,
-                                                     engine_ctx().assets.font, 70, 2),
-                                      build_menu_fit_text(active_buf, engine_ctx().world.regions[active_reg]->name,
-                                                     engine_ctx().assets.font, 70, 3),
-                                      region_get_class_name(active_reg)));
+                       app.assets.fmt_temp("%s: Owned by %s. Active party is %s the %s.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
+                                      build_menu_fit_text(owner_buf, app.world.regions[td->region_idx]->name,
+                                                     app.assets.font, 70, 2),
+                                      build_menu_fit_text(active_buf, app.world.regions[active_reg]->name,
+                                                     app.assets.font, 70, 3),
+                                      region_get_class_name(app, active_reg)));
             } else {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s (%d/%d): Owned by %s. Active party is %s the %s.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s (%d/%d): Owned by %s. Active party is %s the %s.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)build_menu_scale_eighth(td->condition, kBldgDefs[bldg_id].durability),
                                       (int)kBldgDefs[bldg_id].durability,
-                                      build_menu_fit_text(owner_buf, engine_ctx().world.regions[td->region_idx]->name,
-                                                     engine_ctx().assets.font, 70, 2),
-                                      build_menu_fit_text(active_buf, engine_ctx().world.regions[active_reg]->name,
-                                                     engine_ctx().assets.font, 70, 3),
-                                      region_get_class_name(active_reg)));
+                                      build_menu_fit_text(owner_buf, app.world.regions[td->region_idx]->name,
+                                                     app.assets.font, 70, 2),
+                                      build_menu_fit_text(active_buf, app.world.regions[active_reg]->name,
+                                                     app.assets.font, 70, 3),
+                                      region_get_class_name(app, active_reg)));
             }
         } else {
             if (td->region_idx == 0xFF) {
@@ -339,9 +338,9 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 income_val = 0;
                 house_val = 0;
             } else {
-                food_val = econ_calc_bldg_food(bldg_id, td->region_idx,
+                food_val = econ_calc_bldg_food(app, bldg_id, td->region_idx,
                                                 td->x, td->y);
-                income_val = econ_calc_bldg_income(bldg_id, td->region_idx,
+                income_val = econ_calc_bldg_income(app, bldg_id, td->region_idx,
                                                     td->x, td->y);
                 house_val = (u16)kBldgDefs[bldg_id].housing;
             }
@@ -351,7 +350,7 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
 
             if (grp == 0x06) {
                 train_lvl = s_train_max_lvl[tier - 1];
-                cls = (u8)engine_ctx().world.regions[active_reg]->char_class;
+                cls = (u8)app.world.regions[active_reg]->char_class;
                 if (cls == 4) {
                     if (train_lvl > 12) train_lvl = 12;
                 } else if (cls == 5) {
@@ -359,122 +358,122 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 } else if (cls == 6) {
                     if (train_lvl > 8) train_lvl = 8;
                 }
-                res_sprintf(msg_buf,
+                AssetStore::sprintf(msg_buf,
                                    "%s: Costs %d gold and provides training to level %d.",
-                                   unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                                   unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                    (int)(-income_val), (int)train_lvl);
             } else if (grp == 0x01) {
                 if (tier == 1) {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: Costs %d gold of income. Replaces broken weapons.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: Costs %d gold of income. Replaces broken weapons.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           (int)(-income_val)));
                 } else {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: Costs %d gold of income. Forges +%d weapons.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: Costs %d gold of income. Forges +%d weapons.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           (int)(-income_val), (int)tier - 1));
                 }
             } else if (grp == 0x1D) {
                 if (tier == 1) {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: Costs %d gold of income. Improves armor.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: Costs %d gold of income. Improves armor.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           (int)(-income_val)));
                 }
             } else if (grp == 0x0D) {
                 if (tier == 1) {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: Costs %d gold of income. Replaces broken bows.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: Costs %d gold of income. Replaces broken bows.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           (int)(-income_val)));
                 } else {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: Costs %d gold of income. Creates +%d bow and arrows.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: Costs %d gold of income. Creates +%d bow and arrows.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           (int)(-income_val), (int)tier - 1));
                 }
             } else if (grp == 0x0E) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Increases unit size of five units by %d.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Increases unit size of five units by %d.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val), (int)tier));
             } else if (grp == 0x0F) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Increases building speed by %d0%%.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Increases building speed by %d0%%.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val), (int)tier));
             } else if (grp == 0x17) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Enhances training by %d%%.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
-                                      (int)(-income_val), (int)inspector_arena_bonus_pct()));
+                       app.assets.fmt_temp("%s: Costs %d gold. Enhances training by %d%%.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
+                                      (int)(-income_val), (int)inspector_arena_bonus_pct(app)));
             } else if (grp == 0x10) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Produces +%d rings of protection.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Produces +%d rings of protection.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val), (int)tier));
             } else if (grp == 0x11) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Produces mirrors for medusae combat. Increases tower range by 5.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Produces mirrors for medusae combat. Increases tower range by 5.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val)));
             } else if (grp == 0x12) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Attracts new units to this location.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Attracts new units to this location.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val)));
             } else if (grp == 0x13) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Provides %u units of gold storage.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Provides %u units of gold storage.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val), (unsigned)kBldgDefs[bldg_id].storage_cap));
             } else if (grp == 0x14) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Claim trees automatically.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Claim trees automatically.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val)));
             } else if (grp == 0x15) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold. Repairs buildings at season changes.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold. Repairs buildings at season changes.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val)));
             } else if (grp == 0x16) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Trades %d food for gold. Total trade is %d food.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Trades %d food for gold. Total trade is %d food.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)kBldgDefs[bldg_id].food_or_trade,
-                                      (int)engine_ctx().world.regions[active_reg]->max_trade));
+                                      (int)app.world.regions[active_reg]->max_trade));
             } else if (grp == 0x04) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Creates %d gold of income, and accesses %d%% of the market fund.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Creates %d gold of income, and accesses %d%% of the market fund.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)income_val,
-                                      (int)build_menu_get_fund_pct(td->region_idx)));
+                                      (int)build_menu_get_fund_pct(app, td->region_idx)));
             } else if (grp == 0x02) {
-                sight = vis_bldg_sight_radius((i16)tile_idx);
+                sight = vis_bldg_sight_radius(app, (i16)tile_idx);
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold of income and provides visibility of %d squares n/s, %d squares e/w.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold of income and provides visibility of %d squares n/s, %d squares e/w.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val),
-                                      (int)vis_bldg_sight_radius((i16)tile_idx),
+                                      (int)vis_bldg_sight_radius(app, (i16)tile_idx),
                                       (int)sight * 2));
             } else if (grp == 0x05) {
                 strcpy(msg_buf,
-                       res_fmt_temp("%s: Costs %d gold of income and provides storage for %u food.",
-                                      unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                       app.assets.fmt_temp("%s: Costs %d gold of income and provides storage for %u food.",
+                                      unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                       (int)(-income_val), (unsigned)kBldgDefs[bldg_id].storage_cap));
             } else if (grp == 0x00 || grp == 0x08) {
                 b = build_menu_is_plural_people((i16)house_val);
                 if (kBldgDefs[bldg_id].storage_cap == 0) {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: Provides housing for %d %s.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: Provides housing for %d %s.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           (int)house_val, s_people_word[b]));
                 } else {
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: Provides housing for %d %s and storage for %d food.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: Provides housing for %d %s and storage for %d food.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           (int)house_val, s_people_word[b],
                                           (int)kBldgDefs[bldg_id].storage_cap));
                 }
@@ -483,39 +482,39 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 if (grp == 0x09) {
                     b = build_menu_is_plural_people(food_val);
                     strcpy(msg_buf,
-                           res_fmt_temp("%s: %s %d gold. Feeds %d %s.",
-                                          unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                           app.assets.fmt_temp("%s: %s %d gold. Feeds %d %s.",
+                                          unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                           build_menu_income_label(income_val),
                                           abs_inc, (int)food_val, s_people_word[b]));
                 } else if (food_val != 0 || income_val != 0 || house_val != 0) {
                     if (food_val == 0) {
                         if (house_val == 0) {
                             strcpy(msg_buf,
-                                   res_fmt_temp("%s: %s %d gold.",
-                                                  unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                                   app.assets.fmt_temp("%s: %s %d gold.",
+                                                  unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                                   build_menu_income_label(income_val),
                                                   abs_inc));
                         } else {
                             b = build_menu_is_plural_people((i16)house_val);
                             strcpy(msg_buf,
-                                   res_fmt_temp("%s: %s %d gold. Provides housing for %d %s.",
-                                                  unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                                   app.assets.fmt_temp("%s: %s %d gold. Provides housing for %d %s.",
+                                                  unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                                   build_menu_income_label(income_val),
                                                   abs_inc, (int)house_val, s_people_word[b]));
                         }
                     } else if (house_val == 0) {
                         b = build_menu_is_plural_people(food_val);
                         strcpy(msg_buf,
-                               res_fmt_temp("%s: %s %d gold. Feeds %d %s.",
-                                              unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                               app.assets.fmt_temp("%s: %s %d gold. Feeds %d %s.",
+                                              unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                               build_menu_income_label(income_val),
                                               abs_inc, (int)food_val, s_people_word[b]));
                     } else {
                         u8 bh = build_menu_is_plural_people((i16)house_val);
                         u8 bf = build_menu_is_plural_people(food_val);
                         strcpy(msg_buf,
-                               res_fmt_temp("%s: %s %d gold. provides housing for %d %s and feeds %d %s.",
-                                              unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                               app.assets.fmt_temp("%s: %s %d gold. provides housing for %d %s and feeds %d %s.",
+                                              unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                               build_menu_income_label(income_val),
                                               abs_inc,
                                               (int)house_val, s_people_word[bh],
@@ -533,9 +532,9 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             menu_items[nitems] = kBldgDefs[bldg_id].action;
             nitems++;
         } else if (tile_idx < 0xF8U || kBldgDefs[bldg_id].cost == 0 ||
-                   (kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
-            if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 || td->region_idx == 0xFF ||
-                engine_ctx().world.regions[td->region_idx]->side != 0) {
+                   (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
+            if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 || td->region_idx == 0xFF ||
+                app.world.regions[td->region_idx]->side != 0) {
                 menu_items[nitems] = "Demolish";
                 nitems++;
             }
@@ -544,19 +543,19 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             menu_items[nitems] = "Salvage";
             nitems++;
             if (info_mode != 0) {
-                strcat(msg_buf, res_fmt_temp(" Salvage value %d gold.", (int)salvage_val));
+                strcat(msg_buf, app.assets.fmt_temp(" Salvage value %d gold.", (int)salvage_val));
             }
         }
 
-        if (build_menu_is_player_region(td->region_idx) != 0 && td->condition <= 7) {
+        if (build_menu_is_player_region(app, td->region_idx) != 0 && td->condition <= 7) {
             menu_codes[nitems] = 2;
             menu_items[nitems] = "Repair";
             nitems++;
             action_cost = (u16)(kBldgDefs[bldg_id].cost / 5U + 1U);
             if (info_mode == 0) {
-                strcat(msg_buf, res_fmt_temp(" Repair costs %d gp.", (int)action_cost));
+                strcat(msg_buf, app.assets.fmt_temp(" Repair costs %d gp.", (int)action_cost));
             }
-        } else if (build_menu_is_player_region(td->region_idx) != 0 &&
+        } else if (build_menu_is_player_region(app, td->region_idx) != 0 &&
                    kBldgDefs[bldg_id].upgrade_delta != 0) {
             menu_codes[nitems] = 3;
             menu_items[nitems] = "Upgrade";
@@ -564,20 +563,20 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             next_id = (u8)(bldg_id + kBldgDefs[bldg_id].upgrade_delta);
             action_cost = kBldgDefs[next_id].cost;
             if (info_mode == 0) {
-                strcat(msg_buf, res_fmt_temp(" Upgrade costs %d gp.", (int)action_cost));
+                strcat(msg_buf, app.assets.fmt_temp(" Upgrade costs %d gp.", (int)action_cost));
             }
         }
 
         owner_reg = td->region_idx;
-        if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_SWAMP) == 0 && owner_reg != 0xFF &&
-            engine_ctx().world.regions[owner_reg]->side == 0) {
+        if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Swamp)) == 0 && owner_reg != 0xFF &&
+            app.world.regions[owner_reg]->side == 0) {
             menu_codes[nitems] = 7;
             menu_items[nitems] = "Information";
             nitems++;
         }
 
-        if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 && tile_idx >= 0xF8U &&
-            engine_ctx().world.units[u_idx].region_idx != owner_reg) {
+        if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 && tile_idx >= 0xF8U &&
+            app.world.units[u_idx].region_idx != owner_reg) {
             menu_codes[nitems] = 6;
             menu_items[nitems] = "New Owner";
             nitems++;
@@ -593,9 +592,9 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
         menu_items[nitems] = "Done";
         nitems++;
 
-        g_menu_gold_reg = active_reg;
-        choice = menu_run_paged_0(menu_items, nitems, msg_buf);
-        g_menu_gold_reg = 0xFF;
+        app.hud.menu_gold_reg = active_reg;
+        choice = menu_run_paged_0(app, menu_items, nitems, msg_buf);
+        app.hud.menu_gold_reg = 0xFF;
         if (choice != 0) {
             choice = menu_codes[choice - 1];
         }
@@ -610,15 +609,15 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 confirm_items[0] = menu_items[0];
                 confirm_items[1] = "No";
                 if (salvage_val != 0) {
-                    choice = menu_run_paged_0(confirm_items, 2,
-                                                    res_fmt_temp("%s will be salvaged for %d gold. Are you sure?",
-                                                                   unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                    choice = menu_run_paged_0(app, confirm_items, 2,
+                                                    app.assets.fmt_temp("%s will be salvaged for %d gold. Are you sure?",
+                                                                   unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                                                    (int)salvage_val));
-                } else if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
+                } else if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
                     choice = 1;
                 } else {
-                    choice = menu_run_paged_0(confirm_items, 2,
-                                                    res_fmt_temp("Get rid of %s permanently. Are you sure?",
+                    choice = menu_run_paged_0(app, confirm_items, 2,
+                                                    app.assets.fmt_temp("Get rid of %s permanently. Are you sure?",
                                                                    kBldgDefs[bldg_id].name));
                 }
                 if (choice != 1) {
@@ -628,104 +627,104 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 action_cost = 0;
             }
 
-            if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
-                inspector_loot_stronghold(td->region_idx, (i16)u_idx);
-                build_queue(0, x, engine_ctx().world.map_seed_x, dirty_ptr, engine_ctx().world.units[u_idx].region_idx);
+            if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
+                inspector_loot_stronghold(app, td->region_idx, (i16)u_idx);
+                build_queue(app, 0, x, app.world.map_seed_x, dirty_ptr, app.world.units[u_idx].region_idx);
                 salvage_val = 0;
-            } else if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_SWAMP) != 0) {
-                build_start(0, x, engine_ctx().world.map_seed_x, dirty_ptr, engine_ctx().world.units[u_idx].region_idx, 3);
+            } else if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Swamp)) != 0) {
+                build_start(app, 0, x, app.world.map_seed_x, dirty_ptr, app.world.units[u_idx].region_idx, 3);
             } else {
-                build_queue(0, x, engine_ctx().world.map_seed_x, dirty_ptr, engine_ctx().world.units[u_idx].region_idx);
+                build_queue(app, 0, x, app.world.map_seed_x, dirty_ptr, app.world.units[u_idx].region_idx);
             }
 
-            if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
-                audio_play_music(0x30, 0);
+            if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0) {
+                app.play_music(0x30, 0);
             } else {
-                audio_play_music(0x2F, 0);
+                app.play_music(0x2F, 0);
             }
 
-            if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_SWAMP) != 0) {
-                msg_show_vga(res_fmt_temp("%s is being filled.",
-                                                  unit_capitalize_temp(kBldgDefs[bldg_id].name)));
-                wait_ticks((u32)g_msg_delay * 2U);
+            if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Swamp)) != 0) {
+                msg_show_vga(app, app.assets.fmt_temp("%s is being filled.",
+                                                  unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
+                wait_ticks(app, (u32)app.hud.msg_delay * 2U);
             } else if (salvage_val != 0) {
                 Region *regp;
                 i32 gold;
                 i32 cap;
-                msg_show_vga(res_fmt_temp("%s salvaged for %d gold.",
-                                                  unit_capitalize_temp(kBldgDefs[bldg_id].name),
+                msg_show_vga(app, app.assets.fmt_temp("%s salvaged for %d gold.",
+                                                  unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
                                                   (int)salvage_val));
-                active_reg = engine_ctx().world.units[u_idx].region_idx;
-                regp = engine_ctx().world.regions[active_reg].get();
+                active_reg = app.world.units[u_idx].region_idx;
+                regp = app.world.regions[active_reg].get();
                 gold = regp->gold + (i32)salvage_val;
                 cap = (i32)regp->vault_cap;
                 if (gold > cap) {
                     gold = cap;
                 }
                 regp->gold = gold;
-                wait_ticks((u32)g_msg_delay * 2U + 18U);
+                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
             } else {
-                msg_show_vga(res_fmt_temp("%s is demolished.",
-                                                  unit_capitalize_temp(kBldgDefs[bldg_id].name)));
-                wait_ticks((u32)g_msg_delay * 2U);
+                msg_show_vga(app, app.assets.fmt_temp("%s is demolished.",
+                                                  unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
+                wait_ticks(app, (u32)app.hud.msg_delay * 2U);
             }
 
-            if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
-                battle_offscreen_tick_events();
+            if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
+                battle_offscreen_tick_events(app);
             }
             return;
 
         case 2:
-            gold_avail = build_menu_get_avail_gold(engine_ctx().world.units[u_idx].region_idx);
+            gold_avail = build_menu_get_avail_gold(app, app.world.units[u_idx].region_idx);
             if (gold_avail < (i32)action_cost) {
-                msg_show_vga(res_fmt_temp("%s does not have enough gold.",
-                                                  unit_capitalize_temp(engine_ctx().world.regions[engine_ctx().world.units[u_idx].region_idx]->name)));
-                wait_ticks((u32)g_msg_delay * 2U + 18U);
+                msg_show_vga(app, app.assets.fmt_temp("%s does not have enough gold.",
+                                                  unit_capitalize_temp(app, app.world.regions[app.world.units[u_idx].region_idx]->name)));
+                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
                 return;
             }
-            audio_play_music(0x4D, 0);
-            msg_show_vga(res_fmt_temp("%s repaired.",
-                                              unit_capitalize_temp(kBldgDefs[bldg_id].name)));
+            app.play_music(0x4D, 0);
+            msg_show_vga(app, app.assets.fmt_temp("%s repaired.",
+                                              unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
             td->condition = 8;
-            build_menu_spend_gold(engine_ctx().world.units[u_idx].region_idx, (u32)action_cost);
+            build_menu_spend_gold(app, app.world.units[u_idx].region_idx, (u32)action_cost);
             b = td->bldg_id;
-            if (engine_ctx().assets.bldg_sprites_b[b][1] != NULL || kBldgDefs[b].wall_flags == 0x10) {
+            if (app.assets.bldg_sprites_b[b][1] != NULL || kBldgDefs[b].wall_flags == 0x10) {
                 *dirty_ptr = 1;
             }
-            wait_ticks((u32)g_msg_delay * 2U);
+            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
             return;
 
         case 3:
-            gold_avail = build_menu_get_avail_gold(engine_ctx().world.units[u_idx].region_idx);
+            gold_avail = build_menu_get_avail_gold(app, app.world.units[u_idx].region_idx);
             if (gold_avail < (i32)action_cost) {
-                msg_show_vga(res_fmt_temp("%s does not have enough gold.",
-                                                  unit_capitalize_temp(engine_ctx().world.regions[engine_ctx().world.units[u_idx].region_idx]->name)));
+                msg_show_vga(app, app.assets.fmt_temp("%s does not have enough gold.",
+                                                  unit_capitalize_temp(app, app.world.regions[app.world.units[u_idx].region_idx]->name)));
                 return;
             }
-            if (engine_ctx().world.build_queue_count >= 50) {
-                msg_show_vga("Too many construction sites.");
-                wait_ticks((u32)g_msg_delay * 2U + 18U);
+            if (app.world.build_queue_count >= 50) {
+                msg_show_vga(app, "Too many construction sites.");
+                wait_ticks(app, (u32)app.hud.msg_delay * 2U + 18U);
                 return;
             }
-            audio_play_music(0x4E, 0);
-            msg_show_vga(res_fmt_temp("%s upgraded.",
-                                              unit_capitalize_temp(kBldgDefs[bldg_id].name)));
+            app.play_music(0x4E, 0);
+            msg_show_vga(app, app.assets.fmt_temp("%s upgraded.",
+                                              unit_capitalize_temp(app, kBldgDefs[bldg_id].name)));
             next_id = (u8)(bldg_id + kBldgDefs[bldg_id].upgrade_delta);
-            build_start(next_id, x, engine_ctx().world.map_seed_x, dirty_ptr, td->region_idx, 0);
-            build_menu_spend_gold(engine_ctx().world.units[u_idx].region_idx, (u32)action_cost);
+            build_start(app, next_id, x, app.world.map_seed_x, dirty_ptr, td->region_idx, 0);
+            build_menu_spend_gold(app, app.world.units[u_idx].region_idx, (u32)action_cost);
             *dirty_ptr = 1;
-            wait_ticks((u32)g_msg_delay * 2U);
+            wait_ticks(app, (u32)app.hud.msg_delay * 2U);
             return;
 
         case 4:
-            if ((i8)build_menu_choose_party(map_x, map_y, &u_idx) == -1) {
+            if ((i8)build_menu_choose_party(app, map_x, map_y, &u_idx) == -1) {
                 return;
             }
-            active_reg = engine_ctx().world.units[u_idx].region_idx;
+            active_reg = app.world.units[u_idx].region_idx;
             break;
 
         case 6:
-            td->region_idx = engine_ctx().world.units[u_idx].region_idx;
+            td->region_idx = app.world.units[u_idx].region_idx;
             break;
 
         case 7:
@@ -738,7 +737,7 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
     }
 }
 
-void inspector_loot_stronghold(u8 fallen_reg, i16 unit_idx)
+void inspector_loot_stronghold(GameApp &app, u8 fallen_reg, i16 unit_idx)
 {
     char msg_buf[140];
     u8 victor_reg;
@@ -754,19 +753,19 @@ void inspector_loot_stronghold(u8 fallen_reg, i16 unit_idx)
     i32 cap;
     i32 gold;
 
-    victor_reg = engine_ctx().world.units[unit_idx].region_idx;
+    victor_reg = app.world.units[unit_idx].region_idx;
     if (fallen_reg == 0xFF || victor_reg == 0xFF) {
         return;
     }
 
-    mtype = engine_ctx().world.regions[fallen_reg]->unit_type;
+    mtype = app.world.regions[fallen_reg]->unit_type;
     xp_total = (i32)kUnitDefs[mtype].xp_value * 15;
     gold_total = xp_total;
 
     count = 0;
-    for (i = 0; i < engine_ctx().world.unit_count; i++) {
-        u = &engine_ctx().world.units[i];
-        if (build_tile_in_view(u->x, u->y) != 0) {
+    for (i = 0; i < app.world.unit_count; i++) {
+        u = &app.world.units[i];
+        if (build_tile_in_view(app, u->x, u->y) != 0) {
             mtype = u->unit_type;
             if (kUnitDefs[mtype].side == 0) {
                 count++;
@@ -781,12 +780,12 @@ void inspector_loot_stronghold(u8 fallen_reg, i16 unit_idx)
         xp_each = 0;
     }
 
-    msg_show_vga(res_sprintf(msg_buf,
+    msg_show_vga(app, AssetStore::sprintf(msg_buf,
                                           "%ld experience obtained. %ld experience given to each unit. %ld gold recovered.",
                                           (long)xp_total, (long)xp_each, (long)gold_total));
 
     tax_share = gold_total / 10;
-    regp = engine_ctx().world.regions[victor_reg].get();
+    regp = app.world.regions[victor_reg].get();
     gold = regp->gold + (gold_total - tax_share);
     COMMON_FUND += tax_share;
 
@@ -798,11 +797,11 @@ void inspector_loot_stronghold(u8 fallen_reg, i16 unit_idx)
 
     /* Original 1993 quirk: loop index was initialized to 0 and checked != 0,
      * skipping the per-unit XP award loop. */
-    g_msg_start_tick = plat_ticks();
-    wait_ticks(54U);
+    app.hud.msg_start_tick = app.plat.input.ticks();
+    wait_ticks(app, 54U);
 }
 
-u8 inspector_bldg_needs_guard(i16 tile_idx)
+u8 inspector_bldg_needs_guard(GameApp &app, i16 tile_idx)
 {
     TileDef *td;
     u8 owner;
@@ -811,12 +810,12 @@ u8 inspector_bldg_needs_guard(i16 tile_idx)
     u16 flags;
     int i;
 
-    td = &engine_ctx().world.tile_defs[tile_idx];
+    td = &app.world.tile_defs[tile_idx];
     owner = td->region_idx;
     if (owner == 0xFF) {
         return 0;
     }
-    if (engine_ctx().world.regions[owner]->side != 0) {
+    if (app.world.regions[owner]->side != 0) {
         return 0;
     }
 
@@ -824,7 +823,7 @@ u8 inspector_bldg_needs_guard(i16 tile_idx)
     map_y = (u16)td->y;
     flags = 0;
     for (i = 0; i < 4; i++) {
-        flags |= engine_ctx().world.map_flags[(u32)map_y * 148U + (u32)(map_x + i - 2)] & 0x1000U;
+        flags |= app.world.map_flags[(u32)map_y * 148U + (u32)(map_x + i - 2)] & 0x1000U;
     }
     return (flags == 0) ? 1 : 0;
 }

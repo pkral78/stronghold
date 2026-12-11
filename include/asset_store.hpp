@@ -30,8 +30,8 @@ public:
         3, 5, 7, 7, 0, 5, 9, 0, 4, 8, 255, 255
     };
 
-    AssetStore(IVideo &video, IFileSystem &fs);
-    AssetStore(IVideo &video, IFileSystem &fs, Rng &rng);
+    AssetStore(IVideo &video, IFileSystem &fs, IFatalHandler *fatal = nullptr);
+    AssetStore(IVideo &video, IFileSystem &fs, Rng &rng, IFatalHandler *fatal = nullptr);
     ~AssetStore();
 
     AssetStore(const AssetStore &) = delete;
@@ -175,12 +175,14 @@ public:
     void     *snd_entries[138]{};
 
 private:
+    [[noreturn]] void trigger_fatal(int err) const;
     u32 non_heap_avail_bytes(const void *ptr) const;
     void clear_named_handles();
 
-    IVideo      &video_;
-    IFileSystem &fs_;
-    Rng         *rng_ = nullptr;
+    IVideo        &video_;
+    IFileSystem   &fs_;
+    Rng           *rng_   = nullptr;
+    IFatalHandler *fatal_ = nullptr;
 
     std::vector<u8>       dat_image_;
     std::vector<DatEntry> dat_entries_;

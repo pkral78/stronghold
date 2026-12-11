@@ -46,17 +46,6 @@ constexpr unsigned long kDmaBufPrimaryBytes  = 65536UL;
 constexpr unsigned long kDmaBufFallbackBytes = 32768UL;
 constexpr unsigned      kMaxTimbreInstalls   = 256U;
 
-/* Temporary atexit safety net until Task 5 converts all fatal_error() paths to GameExit */
-Ail32Audio *s_active_ail32      = nullptr;
-bool        s_atexit_registered = false;
-
-void ail32_atexit_shutdown()
-{
-    if (s_active_ail32 != nullptr) {
-        s_active_ail32->shutdown();
-    }
-}
-
 void audio_log(const char *fmt, ...)
 {
     const char *path = std::getenv("STRONG_AUDIO_LOG");
@@ -169,9 +158,6 @@ unsigned rate_hz_to_sb_tc(u16 rate_hz)
 Ail32Audio::~Ail32Audio()
 {
     shutdown();
-    if (s_active_ail32 == this) {
-        s_active_ail32 = nullptr;
-    }
 }
 
 bool Ail32Audio::load_gtl_path(const char *path)
@@ -200,6 +186,11 @@ bool Ail32Audio::load_gtl_path(const char *path)
         return false;
     }
     std::fclose(fp);
+    if (gtl_data_ != nullptr) {
+        std::free(gtl_data_);
+        gtl_data_ = nullptr;
+        gtl_len_  = 0U;
+    }
     gtl_data_ = buf;
     gtl_len_  = (u32)sz;
     return true;
@@ -447,11 +438,6 @@ bool Ail32Audio::init(const AudioConfig &cfg)
 
     AIL_startup();
     ail_started_ = true;
-    s_active_ail32 = this;
-    if (!s_atexit_registered) {
-        std::atexit(ail32_atexit_shutdown);
-        s_atexit_registered = true;
-    }
 
     if (cfg.enable_dig) {
         (void)init_digital_driver();

@@ -1,7 +1,8 @@
 #pragma once
 
 /*
- * Audio & music manager class and transitional forwarding prototypes (src/audio.cpp).
+ * AudioEngine: digital PCM (.VOC) and XMIDI (.XMI) playback manager backed by
+ * IAudio and AssetStore.
  */
 
 #include <array>
@@ -50,7 +51,8 @@ public:
         1, 1, 1, 1, 1, 1
     };
 
-    AudioEngine(IAudio &hw, AssetStore &assets, IInput *input = nullptr, Rng *rng = nullptr);
+    AudioEngine(IAudio &hw, AssetStore &assets, IInput *input = nullptr,
+                Rng *rng = nullptr, IFatalHandler *fatal = nullptr);
     ~AudioEngine();
 
     AudioEngine(const AudioEngine &) = delete;
@@ -89,42 +91,27 @@ public:
     void set_dig_loop_track(i8 track) { dig_loop_track_ = track; }
 
 private:
+    [[noreturn]] void trigger_fatal(int err) const;
     u32 elapsed_ticks(u32 start_tick) const;
     u16 rand_range(u16 max_val);
 
-    IAudio     &hw_;
-    AssetStore &assets_;
-    IInput     *input_ = nullptr;
-    Rng        *rng_   = nullptr;
+    IAudio        &hw_;
+    AssetStore    &assets_;
+    IInput        *input_ = nullptr;
+    Rng           *rng_   = nullptr;
+    IFatalHandler *fatal_ = nullptr;
 
-    bool  initialized_     = false;
-    u8    sfx_enabled_     = 0U;
-    u8    music_enabled_   = 0U;
-    bool  sound_active_    = false;
-    bool  dig_active_      = false;
-    u8    dig_busy_lock_   = 0U;
-    u8    midi_busy_lock_  = 0U;
-    i8    midi_loop_track_ = -1;
-    i8    dig_loop_track_  = -1;
-    u8    last_dig_id_     = 0U;
-    u8    last_midi_id_    = 0U;
-    u32   ambient_tick_    = 0U;
-    u16   ambient_delay_   = 0U;
-    void *dig_pcm_buf_     = nullptr;
-    void *midi_xmi_buf_    = nullptr;
+    bool initialized_     = false;
+    u8   sfx_enabled_     = 0U;
+    u8   music_enabled_   = 0U;
+    bool sound_active_    = false;
+    bool dig_active_      = false;
+    i8   midi_loop_track_ = -1;
+    i8   dig_loop_track_  = -1;
+    u8   last_dig_id_     = 0U;
+    u8   last_midi_id_    = 0U;
+    u32  ambient_tick_    = 0U;
+    u16  ambient_delay_   = 0U;
 };
-
-/* Transitional Wave 3-4 free-function forwarding wrappers (removed in Task 5) */
-void audio_poll(void);
-u8   audio_purge(char force);
-void audio_stop_all(void);
-i16  audio_any_playing(void);
-u8   audio_midi_playing(void);
-void audio_play_sfx_pan(u8 snd_id, i16 mode, u16 pan);
-void audio_play_music(u8 track, i16 loop_flag);
-void audio_play_midi(u8 snd_id, i16 mode);
-void audio_init_dig(void);
-void audio_init_midi(void);
-i16  audio_screen_x_to_pan(i16 *screen_x);
 
 } // namespace stronghold

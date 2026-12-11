@@ -3,8 +3,6 @@
  */
 #include <string.h>
 #include "strong.hpp"
-#include "globals.hpp"
-
 namespace stronghold {
 
 static const char *s_all_well_fmt =
@@ -12,22 +10,22 @@ static const char *s_all_well_fmt =
     "We thank you for all you have done to help your people.";
 
 /* Loads and NUL-terminates help/speech text `idx` from STRONG.DAT. */
-char *advisor_load_text(u8 idx)
+char *advisor_load_text(GameApp &app, u8 idx)
 {
     void *src;
     char *dst;
     u32 sz;
 
     if (idx < 0x22U) {
-        src = res_load(engine_ctx().assets.help_entries[idx]);
-        sz = engine_ctx().assets.help_entries[idx]->size;
+        src = app.assets.load(app.assets.help_entries[idx]);
+        sz = app.assets.help_entries[idx]->size;
         if (sz == 0UL) {
             sz = 1UL;
         }
-        dst = (char *)res_alloc(sz);
+        dst = (char *)app.assets.alloc(sz);
         memcpy(dst, src, (size_t)sz);
     } else {
-        dst = (char *)res_alloc(1UL);
+        dst = (char *)app.assets.alloc(1UL);
         sz = 1UL;
     }
     dst[sz - 1UL] = '\0';
@@ -35,27 +33,27 @@ char *advisor_load_text(u8 idx)
 }
 
 /* Returns "lord" or "lady" according to the player's gender. */
-const char *advisor_lord_title(void)
+const char *advisor_lord_title(GameApp &app)
 {
     u8 reg_idx;
 
-    reg_idx = kingdom_find_player_region();
-    if (reg_idx == 0xFFU || engine_ctx().world.regions[reg_idx]->gender == 0) {
+    reg_idx = kingdom_find_player_region(app);
+    if (reg_idx == 0xFFU || app.world.regions[reg_idx]->gender == 0) {
         return "lord";
     }
     return "lady";
 }
 
 /* Scans up to 4 tiles left to locate a multi-tile building object. */
-u16 advisor_find_tile_bldg(i16 x, i16 y)
+u16 advisor_find_tile_bldg(GameApp &app, i16 x, i16 y)
 {
     u8 off;
     u8 bldg_id;
 
     for (off = 0; off <= 3U; off++) {
-        bldg_id = build_menu_get_tile_bldg((i16)(x - (i16)off), y);
+        bldg_id = build_menu_get_tile_bldg(app, (i16)(x - (i16)off), y);
         if (bldg_id != 0 && off < kBldgDefs[bldg_id].width_tiles) {
-            return build_menu_get_tile_obj((i16)(x - (i16)off), y);
+            return build_menu_get_tile_obj(app, (i16)(x - (i16)off), y);
         }
     }
     return 0;
@@ -63,7 +61,7 @@ u16 advisor_find_tile_bldg(i16 x, i16 y)
 
 /* Evaluates local neighborhood tiles and region housing/food/jobs/
  * gold deficits to display a citizen feedback message on the card. */
-void advisor_speak_neighborhood(u8 reg_idx)
+void advisor_speak_neighborhood(GameApp &app, u8 reg_idx)
 {
     char msg[701];
     char *fmt;
@@ -85,58 +83,58 @@ void advisor_speak_neighborhood(u8 reg_idx)
     i16 food;
     i32 gold;
 
-    if (reg_idx == 0xFFU || engine_ctx().world.regions[reg_idx]->side != 0) {
+    if (reg_idx == 0xFFU || app.world.regions[reg_idx]->side != 0) {
         return;
     }
 
-    map_x = offscreen_tile_to_map_x(engine_ctx().world.map_seed_y);
+    map_x = offscreen_tile_to_map_x(app.world.map_seed_y);
     for (pass = 0; pass < 4U; pass++) {
         for (dx = -2; dx < 2; dx++) {
-            if (build_find_at((i16)(map_x + dx), engine_ctx().world.map_seed_x) == -1) {
-                obj = advisor_find_tile_bldg((i16)(map_x + dx), engine_ctx().world.map_seed_x);
-                td = &engine_ctx().world.tile_defs[obj];
+            if (build_find_at(app, (i16)(map_x + dx), app.world.map_seed_x) == -1) {
+                obj = advisor_find_tile_bldg(app, (i16)(map_x + dx), app.world.map_seed_x);
+                td = &app.world.tile_defs[obj];
                 bldg_id = td->bldg_id;
                 owner = td->region_idx;
 
                 if (pass == 0 &&
                     obj > 0xF7U &&
-                    owner < engine_ctx().world.region_count &&
-                    engine_ctx().world.regions[owner]->side == 0 &&
+                    owner < app.world.region_count &&
+                    app.world.regions[owner]->side == 0 &&
                     td->condition < 8) {
-                    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_FARM) == 0) {
-                        fmt = advisor_load_text(8);
+                    if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) == 0) {
+                        fmt = advisor_load_text(app, 8);
                     } else {
-                        fmt = advisor_load_text(9);
+                        fmt = advisor_load_text(app, 9);
                     }
-                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
-                    res_free(fmt);
+                    unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
+                    app.assets.free(fmt);
                     return;
                 }
                 if (pass == 1 && obj < 0xF8U &&
-                    (kBldgDefs[bldg_id].flags & BLDG_FLAG_ROCK) != 0) {
-                    fmt = advisor_load_text(10);
-                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
-                    res_free(fmt);
+                    (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Rock)) != 0) {
+                    fmt = advisor_load_text(app, 10);
+                    unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
+                    app.assets.free(fmt);
                     return;
                 }
                 if (pass == 2 && obj < 0xF8U &&
-                    (kBldgDefs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
-                    fmt = advisor_load_text(11);
-                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
-                    res_free(fmt);
+                    (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0) {
+                    fmt = advisor_load_text(app, 11);
+                    unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
+                    app.assets.free(fmt);
                     return;
                 }
-                if (pass == 3 && build_menu_is_clear_land((i16)(map_x + dx), engine_ctx().world.map_seed_x)) {
-                    fmt = advisor_load_text(12);
-                    unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
-                    res_free(fmt);
+                if (pass == 3 && build_menu_is_clear_land(app, (i16)(map_x + dx), app.world.map_seed_x)) {
+                    fmt = advisor_load_text(app, 12);
+                    unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
+                    app.assets.free(fmt);
                     return;
                 }
             }
         }
     }
 
-    reg = engine_ctx().world.regions[reg_idx].get();
+    reg = app.world.regions[reg_idx].get();
     pop = reg->population;
     housing = reg->food_prod;
 
@@ -236,59 +234,59 @@ void advisor_speak_neighborhood(u8 reg_idx)
     }
 
     if (housing_need != 0 && housing_need >= jobs_need && housing_need >= food_need) {
-        fmt = advisor_load_text((u8)(housing_need + 18));
-        unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
-        res_free(fmt);
+        fmt = advisor_load_text(app, (u8)(housing_need + 18));
+        unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
+        app.assets.free(fmt);
     } else if (jobs_need != 0 && jobs_need >= food_need) {
-        fmt = advisor_load_text((u8)(jobs_need + 13));
-        unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
-        res_free(fmt);
+        fmt = advisor_load_text(app, (u8)(jobs_need + 13));
+        unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
+        app.assets.free(fmt);
     } else if (food_need != 0) {
-        fmt = advisor_load_text((u8)(food_need + 23));
-        unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
-        res_free(fmt);
+        fmt = advisor_load_text(app, (u8)(food_need + 23));
+        unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
+        app.assets.free(fmt);
     } else {
-        unit_card_msg(res_sprintf(msg, s_all_well_fmt, advisor_lord_title()));
+        unit_card_msg(app, AssetStore::sprintf(msg, s_all_well_fmt, advisor_lord_title(app)));
     }
 }
 
 /* --- In-game help / manual viewer --- */
 
-void help_print_text(const char *text)
+void help_print_text(GameApp &app, const char *text)
 {
     u16 n;
 
-    g_vga_fb = g_screen_fb;
-    g_text_x = 19;
-    g_text_y = 12;
-    while (g_text_y + 9U <= 199U) {
-        n = font_draw_line(text, engine_ctx().assets.font, 215, 237);
+    app.hud.vga_fb = app.screen_fb();
+    app.hud.text_x = 19;
+    app.hud.text_y = 12;
+    while (app.hud.text_y + 9U <= 199U) {
+        n = font_draw_line(app, text, app.assets.font, 215, 237);
         if (strlen(text) <= (size_t)n) {
             break;
         }
         text += n;
-        g_text_x = 19;
-        g_text_y = (u16)(g_text_y + 11U);
+        app.hud.text_x = 19;
+        app.hud.text_y = (u16)(app.hud.text_y + 11U);
     }
-    plat_video_present();
+    app.plat.video.present();
 }
 
-void help_show_page(u8 page)
+void help_show_page(GameApp &app, u8 page)
 {
     char *text;
     void *raw;
     u32 len;
 
-    raw = res_load(engine_ctx().assets.help_entries[page]);
-    len = engine_ctx().assets.help_entries[page]->size;
+    raw = app.assets.load(app.assets.help_entries[page]);
+    len = app.assets.help_entries[page]->size;
     text = (char *)raw;
     if (len != 0U) {
         text[len - 1U] = '\0';
-        help_print_text(text);
+        help_print_text(app, text);
     }
 }
 
-void help_run_menu(void)
+void help_run_menu(GameApp &app)
 {
     u8 choice;
     u8 done;
@@ -297,9 +295,9 @@ void help_run_menu(void)
 
     page = 0;
     do {
-        kingdom_enter_card_mode();
-        help_show_page(page);
-        choice = menu_run(items, 9, NULL, 0);
+        kingdom_enter_card_mode(app);
+        help_show_page(app, page);
+        choice = menu_run(app, items, 9, NULL, 0);
         if (choice == 9 || choice == 0) {
             done = 1;
         } else {

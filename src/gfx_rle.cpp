@@ -1,6 +1,7 @@
 #include "gfx.hpp"
+#include "plat_video.hpp"
 
-#include <string.h>
+#include <cstring>
 
 namespace stronghold {
 
@@ -305,12 +306,12 @@ void gfx_map_flags_and_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask
     map_flags_rect_op(flags, x1, y1, x2, y2, mask, false);
 }
 
-void gfx_set_palette_range(const u8 *pal, i16 start, i16 count)
+void gfx_set_palette_range(IVideo &video, const u8 *pal, i16 start, i16 count)
 {
-    if (pal == NULL || count <= 0) {
+    if (pal == nullptr || count <= 0) {
         return;
     }
-    plat_video_set_palette_range(pal, (u8)start, (u16)count);
+    video.set_palette_range(pal, static_cast<u8>(start), static_cast<u16>(count));
 }
 
 } // namespace stronghold

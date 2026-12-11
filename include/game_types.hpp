@@ -2,7 +2,8 @@
 
 /*
  * Stronghold (1993, Stormfront Studios / SSI)
- * Shared constants, binary-format packed structures, and runtime game types.
+ * Shared constants, strong enum class bitmasks, binary-format packed
+ * structures, and runtime game types.
  */
 
 #include <type_traits>
@@ -12,9 +13,16 @@
 
 namespace stronghold {
 
-/* Exception thrown by fatal_error() for clean RAII stack unwinding (Task 5) */
+/* Exception thrown by GameApp::fatal_error() for clean RAII stack unwinding */
 struct GameExit {
     int err_code;
+};
+
+/* Minimal fatal-error callback interface implemented by GameApp */
+class IFatalHandler {
+public:
+    virtual ~IFatalHandler() = default;
+    [[noreturn]] virtual void fatal_error(int err) = 0;
 };
 
 /* Screen / UI geometry (VGA Mode 13h: 320x200x256) */
@@ -38,7 +46,7 @@ struct GameExit {
 #define DAT_DISK_RECORD_SIZE 21U
 #define DAT_MAX_ENTRIES      0x0D93U /* 3,475 directory slots */
 
-/* Loaded LBM image handle returned by lbm_loader.c */
+/* Loaded LBM image handle returned by lbm_loader.cpp */
 typedef struct {
     u8    palette[768]; /* 256 * 3 */
     u8   *pixels;
@@ -59,13 +67,13 @@ STATIC_ASSERT(offsetof(FontData, offsets) == 1 &&
 
 /* In-RAM STRONG.DAT resource directory entry (parsed from 21-byte disk records) */
 typedef struct DatEntry {
-    u8    flag;   /* 0 = DatEntry handle in g_dat_entries, != 0 = raw resource ptr */
+    u8    flag;   /* 0 = DatEntry handle in AssetStore, != 0 = raw resource ptr */
     u32   offset; /* byte offset in STRONG.DAT */
     u32   size;   /* payload size in bytes */
     void *data;   /* cached/in-image RAM payload pointer */
 } DatEntry;
 
-/* Animation specification record (139 unit entries + 9 FX entries in data_defs.c) */
+/* Animation specification record (139 unit entries + 9 FX entries in data_defs.cpp) */
 typedef struct {
     u8  slot;        /* animation slot index in AnimTable (0..21) */
     u16 src_x1;      /* sprite sheet crop left X */
@@ -109,8 +117,27 @@ typedef struct PACKED {
 } SoundHdr;
 STATIC_ASSERT(sizeof(SoundHdr) == 13, "SoundHdr must be 13 bytes");
 
+/* BldgDef::flags strong enum class bitmask */
+enum class BldgFlag : u16 {
+    None        = 0x0000U,
+    Training    = 0x0001U, /* training hall / guild / shrine / mage school */
+    Rock        = 0x0002U, /* natural rock formation (excavatable) */
+    Stronghold  = 0x0004U, /* player keep/fortress/castle or monster lair */
+    BridgeEW    = 0x0008U, /* east-west bridge */
+    BridgeNS    = 0x0010U, /* north-south bridge */
+    Tree        = 0x0020U, /* forest tree tile */
+    Mine        = 0x0040U, /* iron, gold, or gem mine */
+    Farm        = 0x0080U, /* plot, farm, or plantation */
+    CureDisease = 0x0100U, /* shrine/church/temple that cures disease */
+    Market      = 0x0200U, /* marketplace */
+    Swamp       = 0x0400U, /* swamp tile (fillable) */
+    GroundLayer = 0x0800U, /* flat ground overlay rendered in pass 0 */
+    BuildOver   = 0x1000U  /* tile can be built over by AI placement */
+};
+ENABLE_BITMASK_OPS(BldgFlag);
+
 /* Building / terrain tile definition (248 entries in data_defs.cpp) */
-typedef struct {
+struct BldgDef {
     const char *name;        /* display name (lowercase) */
     const char *desc;        /* advisor/build-menu description format string */
     const char *action;      /* verb phrase used in status messages */
@@ -121,7 +148,7 @@ typedef struct {
     u8    wall_flags;        /* wall/road/plot orientation and placement flags */
     u8    class_mask;        /* bitmask of character classes allowed to construct */
     u8    build_time;        /* base construction work days */
-    u16   flags;             /* building attribute bitmask (farm, vault, tower, etc.) */
+    u16   flags;             /* building attribute bitmask (BldgFlag) */
     i16   income;            /* seasonal tax/production gold delta */
     u16   cost;              /* construction cost in gold pieces */
     u8    housing;           /* population housing capacity added */
@@ -136,24 +163,14 @@ typedef struct {
     i8    ambient_snd;       /* ambient sound ID (< 0 = inverted/conditional, 0 = none) */
     u8    group_id;          /* build-menu category group (0xFF = non-buildable) */
     u8    req_rank_or_level; /* minimum castle rank or lord level required */
-} BldgDef;
 
-/* BldgDef::flags bitmask */
-#define BLDG_FLAG_TRAINING     0x0001U /* training hall / guild / shrine / mage school */
-#define BLDG_FLAG_ROCK         0x0002U /* natural rock formation (excavatable) */
-#define BLDG_FLAG_STRONGHOLD   0x0004U /* player keep/fortress/castle or monster lair */
-#define BLDG_FLAG_BRIDGE_EW    0x0008U /* east-west bridge */
-#define BLDG_FLAG_BRIDGE_NS    0x0010U /* north-south bridge */
-#define BLDG_FLAG_TREE         0x0020U /* forest tree tile */
-#define BLDG_FLAG_MINE         0x0040U /* iron, gold, or gem mine */
-#define BLDG_FLAG_FARM         0x0080U /* plot, farm, or plantation */
-#define BLDG_FLAG_CURE_DISEASE 0x0100U /* shrine/church/temple that cures disease */
-#define BLDG_FLAG_MARKET       0x0200U /* marketplace */
-#define BLDG_FLAG_SWAMP        0x0400U /* swamp tile (fillable) */
-#define BLDG_FLAG_GROUND_LAYER 0x0800U /* flat ground overlay rendered in pass 0 */
-#define BLDG_FLAG_BUILD_OVER   0x1000U /* tile can be built over by AI placement */
+    constexpr bool has_flag(BldgFlag f) const noexcept
+    {
+        return (flags & to_raw(f)) != 0U;
+    }
+};
 
-/* Unit / monster definition (42 entries in data_defs.c) */
+/* Unit / monster definition (42 entries in data_defs.cpp) */
 typedef struct {
     u8        side;               /* 0=player/humanoid, 1=enemy monster */
     u8        unit_id;            /* canonical unit type ID (0..41) */
@@ -252,7 +269,7 @@ typedef struct {
 #define UDEF3_SHORT_SWORD_LABEL 0x4000U /* displays "short sword" on fighter unit card */
 #define UDEF3_CONSTRUCT         0x8000U /* construct (immune to death/petrify spells) */
 
-/* Runtime pointer arrays separated from g_unit_defs[42] for 32/64-bit portability */
+/* Runtime pointer arrays separated from kUnitDefs[42] for 32/64-bit portability */
 typedef struct {
     AnimTable *anim_base[3]; /* base animation tables (up to 3 variants) */
     AnimTable *anim_var[5];  /* alternate/female animation tables */
@@ -260,18 +277,30 @@ typedef struct {
     DatEntry  *port_pal[6];  /* loaded portrait palette handles */
 } UnitRuntime;
 
-/* Unit::status_flags bitmask */
-#define UNIT_STATUS_DISEASED 0x0001U
-#define UNIT_STATUS_MIRROR   0x0002U
+/* Unit::status_flags strong enum class bitmask */
+enum class UnitStatus : u16 {
+    None     = 0x0000U,
+    Diseased = 0x0001U,
+    Mirror   = 0x0002U
+};
+ENABLE_BITMASK_OPS(UnitStatus);
 
-/* Unit::trait_flags bitmask */
-#define UNIT_TRAIT_FEMALE    0x0001U
+/* Unit::trait_flags strong enum class bitmask */
+enum class UnitTrait : u16 {
+    None   = 0x0000U,
+    Female = 0x0001U
+};
+ENABLE_BITMASK_OPS(UnitTrait);
 
-/* Unit::order_flags bitmask */
-#define UNIT_ORDER_READY     0x01U
-#define UNIT_ORDER_HOME      0x02U
-#define UNIT_ORDER_RALLY     0x04U
-#define UNIT_ORDER_RAID_BUSY 0x08U
+/* Unit::order_flags strong enum class bitmask */
+enum class UnitOrder : u8 {
+    None     = 0x00U,
+    Ready    = 0x01U,
+    Home     = 0x02U,
+    Rally    = 0x04U,
+    RaidBusy = 0x08U
+};
+ENABLE_BITMASK_OPS(UnitOrder);
 
 /* Runtime unit record (55 = 0x37 bytes on disk in SAVE.000) */
 struct PACKED Unit {
@@ -286,8 +315,8 @@ struct PACKED Unit {
     u8  count;           /* +0x0E: number of troops/creatures in squad */
     u8  level;           /* +0x0F: current unit experience level */
     u32 xp;              /* +0x10: accumulated experience points */
-    u16 status_flags;    /* +0x14: 0x0001=diseased, 0x0002=mirrored shield */
-    u16 trait_flags;     /* +0x16: 0x0001=female/alternate sprite variant */
+    u16 status_flags;    /* +0x14: UnitStatus bitmask */
+    u16 trait_flags;     /* +0x16: UnitTrait bitmask */
     u8  in_combat;       /* +0x18: non-zero when engaged in battle */
     u8  battle_done;     /* +0x19: battle resolution flag for current tick */
     u8  region_idx;      /* +0x1A: owning region index in WorldState::regions[] */
@@ -296,18 +325,30 @@ struct PACKED Unit {
     u8  path_len;        /* +0x30: total valid steps in path_steps[] */
     u8  cur_hp;          /* +0x31: current hit points */
     u8  max_hp;          /* +0x32: maximum hit points */
-    u8  order_flags;     /* +0x33: 0x01=ready, 0x02=home/guard, 0x04=rally, 0x08=raid busy */
+    u8  order_flags;     /* +0x33: UnitOrder bitmask */
     u16 path_fail_day;   /* +0x34: WorldState::game_day of last pathfinding failure */
     u8  equip_packed;    /* +0x36: packed weapon_tier + 6 * armor_tier */
 
     /* Zero-overhead by-value helpers (never bind/return references to packed fields) */
-    bool is_ready() const noexcept { return (order_flags & UNIT_ORDER_READY) != 0U; }
-    bool is_home() const noexcept { return (order_flags & UNIT_ORDER_HOME) != 0U; }
-    bool is_rallied() const noexcept { return (order_flags & UNIT_ORDER_RALLY) != 0U; }
-    bool is_raid_busy() const noexcept { return (order_flags & UNIT_ORDER_RAID_BUSY) != 0U; }
-    bool is_diseased() const noexcept { return (status_flags & UNIT_STATUS_DISEASED) != 0U; }
-    bool has_mirror() const noexcept { return (status_flags & UNIT_STATUS_MIRROR) != 0U; }
-    bool is_female() const noexcept { return (trait_flags & UNIT_TRAIT_FEMALE) != 0U; }
+    bool has_order(UnitOrder f) const noexcept { return (order_flags & to_raw(f)) != 0U; }
+    void set_order(UnitOrder f) noexcept { order_flags = static_cast<u8>(order_flags | to_raw(f)); }
+    void clear_order(UnitOrder f) noexcept { order_flags = static_cast<u8>(order_flags & static_cast<u8>(~to_raw(f))); }
+
+    bool has_status(UnitStatus f) const noexcept { return (status_flags & to_raw(f)) != 0U; }
+    void set_status(UnitStatus f) noexcept { status_flags = static_cast<u16>(status_flags | to_raw(f)); }
+    void clear_status(UnitStatus f) noexcept { status_flags = static_cast<u16>(status_flags & static_cast<u16>(~to_raw(f))); }
+
+    bool has_trait(UnitTrait f) const noexcept { return (trait_flags & to_raw(f)) != 0U; }
+    void set_trait(UnitTrait f) noexcept { trait_flags = static_cast<u16>(trait_flags | to_raw(f)); }
+    void clear_trait(UnitTrait f) noexcept { trait_flags = static_cast<u16>(trait_flags & static_cast<u16>(~to_raw(f))); }
+
+    bool is_ready() const noexcept { return has_order(UnitOrder::Ready); }
+    bool is_home() const noexcept { return has_order(UnitOrder::Home); }
+    bool is_rallied() const noexcept { return has_order(UnitOrder::Rally); }
+    bool is_raid_busy() const noexcept { return has_order(UnitOrder::RaidBusy); }
+    bool is_diseased() const noexcept { return has_status(UnitStatus::Diseased); }
+    bool has_mirror() const noexcept { return has_status(UnitStatus::Mirror); }
+    bool is_female() const noexcept { return has_trait(UnitTrait::Female); }
 
     i8 weapon_bonus() const noexcept
     {
@@ -327,16 +368,6 @@ struct PACKED Unit {
         return v;
     }
 
-    void set_order(u8 flag) noexcept
-    {
-        order_flags = static_cast<u8>(order_flags | flag);
-    }
-
-    void clear_order(u8 flag) noexcept
-    {
-        order_flags = static_cast<u8>(order_flags & static_cast<u8>(~flag));
-    }
-
     void clear_path() noexcept
     {
         path_idx = 0U;
@@ -346,26 +377,34 @@ struct PACKED Unit {
 STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
 static_assert(std::is_trivially_copyable_v<Unit>, "Unit must stay trivially copyable");
 
-/* Region::sheet_flags bitmask */
-#define SHEET_CLASS          0x01U
-#define SHEET_NAME           0x02U
-#define SHEET_ALIGN          0x04U
-#define SHEET_XP             0x08U
-#define SHEET_HP             0x10U
-#define SHEET_STATS          0x20U
-#define SHEET_ACTIVE         0x40U
+/* Region::sheet_flags strong enum class bitmask */
+enum class SheetFlag : u8 {
+    None   = 0x00U,
+    Class  = 0x01U,
+    Name   = 0x02U,
+    Align  = 0x04U,
+    Xp     = 0x08U,
+    Hp     = 0x10U,
+    Stats  = 0x20U,
+    Active = 0x40U
+};
+ENABLE_BITMASK_OPS(SheetFlag);
 
-/* Region::flags bitmask */
-#define REG_FLAG_AT_WAR      0x01U
-#define REG_FLAG_AUTO_BUILD  0x02U
-#define REG_FLAG_AUTO_EXPAND 0x04U
-#define REG_FLAG_OBSERVATORY 0x08U
-#define REG_FLAG_START_LV5   0x10U
+/* Region::flags strong enum class bitmask */
+enum class RegionFlag : u8 {
+    None        = 0x00U,
+    AtWar       = 0x01U,
+    AutoBuild   = 0x02U,
+    AutoExpand  = 0x04U,
+    Observatory = 0x08U,
+    StartLv5    = 0x10U
+};
+ENABLE_BITMASK_OPS(RegionFlag);
 
 /* Runtime region / lord record (174 = 0xAE bytes on disk in SAVE.000) */
 struct PACKED Region {
     char name[40];          /* +0x00: lord or monster lair name */
-    u8   sheet_flags;       /* +0x28: lord sheet/setup status bitmask */
+    u8   sheet_flags;       /* +0x28: SheetFlag bitmask */
     u8   abilities[6];      /* +0x29: D&D ability scores (STR, INT, WIS, DEX, CON, CHA) */
     i8   char_class;        /* +0x2F: class index (0..6) or -1 for monster region */
     u8   level;             /* +0x30: lord experience level */
@@ -396,7 +435,7 @@ struct PACKED Region {
     i32  gold;              /* +0x56: region treasury gold */
     u8   place_mode;        /* +0x5A: stronghold placement state */
     u16  housing;           /* +0x5B: total housing capacity */
-    u8   flags;             /* +0x5D: region status bitmask */
+    u8   flags;             /* +0x5D: RegionFlag bitmask */
     i16  war_timer;         /* +0x5E: cooldown / hostility timer */
     i32  food_stored;       /* +0x60: stored grain/food reserves */
     u16  weap_prod[3];      /* +0x64: seasonal weapon production by tier */
@@ -430,11 +469,12 @@ struct PACKED Region {
     bool is_player() const noexcept { return side == 0U; }
     bool is_enemy() const noexcept { return side != 0U; }
     bool is_standing() const noexcept { return is_active != 0U; }
-    bool has_flag(u8 mask) const noexcept { return (flags & mask) != 0U; }
-    void set_flag(u8 mask) noexcept { flags = static_cast<u8>(flags | mask); }
-    void clear_flag(u8 mask) noexcept { flags = static_cast<u8>(flags & static_cast<u8>(~mask)); }
-    bool has_sheet(u8 mask) const noexcept { return (sheet_flags & mask) != 0U; }
-    void set_sheet(u8 mask) noexcept { sheet_flags = static_cast<u8>(sheet_flags | mask); }
+    bool has_flag(RegionFlag f) const noexcept { return (flags & to_raw(f)) != 0U; }
+    void set_flag(RegionFlag f) noexcept { flags = static_cast<u8>(flags | to_raw(f)); }
+    void clear_flag(RegionFlag f) noexcept { flags = static_cast<u8>(flags & static_cast<u8>(~to_raw(f))); }
+    bool has_sheet(SheetFlag f) const noexcept { return (sheet_flags & to_raw(f)) != 0U; }
+    void set_sheet(SheetFlag f) noexcept { sheet_flags = static_cast<u8>(sheet_flags | to_raw(f)); }
+    void clear_sheet(SheetFlag f) noexcept { sheet_flags = static_cast<u8>(sheet_flags & static_cast<u8>(~to_raw(f))); }
 };
 STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
 static_assert(std::is_trivially_copyable_v<Region>, "Region must stay trivially copyable");
@@ -476,6 +516,27 @@ struct PACKED TileOrderRec {
 STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
 static_assert(std::is_trivially_copyable_v<TileOrderRec>, "TileOrderRec must stay trivially copyable");
 
+/* DisplayEntity::status_flags strong enum class bitmask */
+enum class EntStatus : u16 {
+    None          = 0x0000U,
+    TurnTried     = 0x0001U, /* cleric already attempted turn undead */
+    TurnPending   = 0x0002U, /* cleric turn undead action pending */
+    Turned        = 0x0004U,
+    Healing       = 0x0008U,
+    HealLock      = 0x0010U,
+    Charmed       = 0x0020U,
+    Held          = 0x0040U,
+    Asleep        = 0x0080U,
+    Webbed        = 0x0100U,
+    Paralyzed     = 0x0200U,
+    CharmImmune   = 0x0400U,
+    Stoned        = 0x0800U,
+    Incapacitated = Turned | Charmed | Held | Asleep | Paralyzed | Stoned,
+    Immobilized   = Held | Asleep | Webbed | Paralyzed | Stoned,
+    MindAffected  = Charmed | Held | Asleep | Webbed | Paralyzed
+};
+ENABLE_BITMASK_OPS(EntStatus);
+
 /* Renderable entity / building entry in BattleScene::entities[24] (runtime-only, flat pointers) */
 struct DisplayEntity {
     i16            x;            /* world subtile X */
@@ -505,7 +566,7 @@ struct DisplayEntity {
     i16            screen_x;     /* cached screen anchor X */
     i16            screen_y;     /* cached screen anchor Y */
     u8             flee_mode;    /* disengage/flee sub-mode */
-    u16            status_flags; /* combat/spell bitmask */
+    u16            status_flags; /* EntStatus bitmask */
     u8             sync_mark;    /* in-view entity sync marker */
     u8             spell_id;     /* 1-based active spell ID (0 = none) */
     u8             side;         /* 0=player/defender, 1=enemy/attacker */
@@ -521,30 +582,10 @@ struct DisplayEntity {
 
     bool is_alive() const noexcept { return state != 2U && flee_state != 2U; }
     bool is_player_side() const noexcept { return side == 0U; }
+    bool has_status(EntStatus f) const noexcept { return (status_flags & to_raw(f)) != 0U; }
+    void set_status(EntStatus f) noexcept { status_flags = static_cast<u16>(status_flags | to_raw(f)); }
+    void clear_status(EntStatus f) noexcept { status_flags = static_cast<u16>(status_flags & static_cast<u16>(~to_raw(f))); }
 };
-
-/* DisplayEntity::status_flags bitmask */
-#define ENT_STATUS_TURN_TRIED    0x0001U /* cleric already attempted turn undead */
-#define ENT_STATUS_TURN_PENDING  0x0002U /* cleric turn undead action pending */
-#define ENT_STATUS_TURNED        0x0004U
-#define ENT_STATUS_HEALING       0x0008U
-#define ENT_STATUS_HEAL_LOCK     0x0010U
-#define ENT_STATUS_CHARMED       0x0020U
-#define ENT_STATUS_HELD          0x0040U
-#define ENT_STATUS_ASLEEP        0x0080U
-#define ENT_STATUS_WEBBED        0x0100U
-#define ENT_STATUS_PARALYZED     0x0200U
-#define ENT_STATUS_CHARM_IMMUNE  0x0400U
-#define ENT_STATUS_STONED        0x0800U
-#define ENT_STATUS_INCAPACITATED \
-    (ENT_STATUS_TURNED | ENT_STATUS_CHARMED | ENT_STATUS_HELD | \
-     ENT_STATUS_ASLEEP | ENT_STATUS_PARALYZED | ENT_STATUS_STONED)
-#define ENT_STATUS_IMMOBILIZED \
-    (ENT_STATUS_HELD | ENT_STATUS_ASLEEP | ENT_STATUS_WEBBED | \
-     ENT_STATUS_PARALYZED | ENT_STATUS_STONED)
-#define ENT_STATUS_MIND_AFFECTED \
-    (ENT_STATUS_CHARMED | ENT_STATUS_HELD | ENT_STATUS_ASLEEP | \
-     ENT_STATUS_WEBBED | ENT_STATUS_PARALYZED)
 
 /* Spell definition (15 entries in data_rules.cpp) */
 typedef struct {
@@ -553,7 +594,7 @@ typedef struct {
     u8    caster_type;        /* required caster unit/class type */
     u8    spell_level;        /* minimum caster level required */
     u8    cast_sfx;           /* sound effect ID played on cast */
-    u8    fx_anim;            /* visual FX animation slot in g_fx_anims[] */
+    u8    fx_anim;            /* visual FX animation slot in kFxAnims[] */
     u8    ground_only;        /* non-zero if target must be grounded */
     u8    cast_chance;        /* base percentage chance to cast */
     u8    max_target_lvl;     /* maximum target level affected (0 = unlimited) */
@@ -569,12 +610,16 @@ typedef struct {
     u16   req_flags3;         /* required UnitDef::flags3 bits on target */
 } SpellDef;
 
-/* BuildQueueEntry::flags bitmask */
-#define BQ_FLAG_STARTED 0x01U
-#define BQ_FLAG_REPLACE 0x02U
-#define BQ_FLAG_TIER1   0x04U
-#define BQ_FLAG_TIER2   0x08U
-#define BQ_FLAG_TIER3   0x10U
+/* BuildQueueEntry::flags strong enum class bitmask */
+enum class BuildQueueFlag : u8 {
+    None    = 0x00U,
+    Started = 0x01U,
+    Replace = 0x02U,
+    Tier1   = 0x04U,
+    Tier2   = 0x08U,
+    Tier3   = 0x10U
+};
+ENABLE_BITMASK_OPS(BuildQueueFlag);
 
 /* Construction / timed map-effect queue entry (18 = 0x12 bytes on disk in SAVE.000, 50 entries) */
 struct PACKED BuildQueueEntry {
@@ -588,24 +633,26 @@ struct PACKED BuildQueueEntry {
     u8  pad_0a;        /* +0x0A: reserved save-format byte */
     u8  work_rem;      /* +0x0B: remaining construction work days */
     u8  work_total;    /* +0x0C: total construction work days */
-    u8  flags;         /* +0x0D: construction mode flags (upgrade/demolish/etc.) */
+    u8  flags;         /* +0x0D: BuildQueueFlag bitmask */
     u8  state;         /* +0x0E: entry state (0=empty, >0=active build/effect stage) */
     u16 last_work_day; /* +0x0F..+0x10: WorldState::game_day of last progress update */
     u8  frame;         /* +0x11: current construction animation frame */
 
     /* Zero-overhead by-value helpers */
-    bool is_started() const noexcept { return (flags & BQ_FLAG_STARTED) != 0U; }
-    bool is_replace() const noexcept { return (flags & BQ_FLAG_REPLACE) != 0U; }
+    bool has_flag(BuildQueueFlag f) const noexcept { return (flags & to_raw(f)) != 0U; }
+    void set_flag(BuildQueueFlag f) noexcept { flags = static_cast<u8>(flags | to_raw(f)); }
+    void clear_flag(BuildQueueFlag f) noexcept { flags = static_cast<u8>(flags & static_cast<u8>(~to_raw(f))); }
+    bool is_started() const noexcept { return has_flag(BuildQueueFlag::Started); }
+    bool is_replace() const noexcept { return has_flag(BuildQueueFlag::Replace); }
     u8   tier_slot() const noexcept
     {
-        if ((flags & BQ_FLAG_TIER3) != 0U) return 3U;
-        if ((flags & BQ_FLAG_TIER2) != 0U) return 2U;
-        if ((flags & BQ_FLAG_TIER1) != 0U) return 1U;
+        if (has_flag(BuildQueueFlag::Tier3)) return 3U;
+        if (has_flag(BuildQueueFlag::Tier2)) return 2U;
+        if (has_flag(BuildQueueFlag::Tier1)) return 1U;
         return 0U;
     }
 };
 STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
 static_assert(std::is_trivially_copyable_v<BuildQueueEntry>, "BuildQueueEntry must stay trivially copyable");
-
 
 } // namespace stronghold

@@ -235,8 +235,8 @@ static void test_rle_roundtrip(HostVideo &video)
 
     /* Palette range forwarding */
     memset(pal_out, 0, sizeof(pal_out));
-    plat_video_set_palette(pal_out);
-    gfx_set_palette_range(pal_in, 0x20, 2);
+    video.set_palette(pal_out);
+    gfx_set_palette_range(video, pal_in, 0x20, 2);
     video.get_palette(pal_out);
     assert(pal_out[0x20 * 3 + 0] == 11 && pal_out[0x20 * 3 + 2] == 33);
     assert(pal_out[0x21 * 3 + 0] == 44 && pal_out[0x21 * 3 + 2] == 66);
@@ -470,11 +470,6 @@ static void test_planar_bswap_fli(void)
 int main(void)
 {
     HostVideo video;
-    HostInput input;
-    HostFileSystem fs;
-    NullAudio audio;
-    Platform plat{ video, input, fs, audio };
-    ScopedPlatformBridge bridge(plat);
 
     test_rng_exact();
     test_rle_roundtrip(video);

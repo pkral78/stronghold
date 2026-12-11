@@ -1,11 +1,9 @@
 /*
  * gfx_geom.c: 2D geometry, clipped filled triangles, rectangles & Cohen-Sutherland lines.
  */
-#include <stdio.h>
-#include <stdlib.h>
-#include "plat_input.hpp"
-#include "strong.hpp"
-#include "globals.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include "gfx.hpp"
 
 namespace stronghold {
 
@@ -76,8 +74,7 @@ void geom_fill_triangle(
     }
 
     if (y1 > 199) {
-        printf("y1 %d yn %d y3 %d yx %d ", (int)y1, (int)min_y, (int)y3, (int)max_y);
-        (void)plat_getkey();
+        return;
     }
 
     /* Long edge (x1,y1) -> (x3,y3) */

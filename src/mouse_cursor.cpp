@@ -1,25 +1,44 @@
 /*
  * mouse_cursor.cpp: MouseCursor class — software cursor compositing, hit testing,
- *                   save-under sync & input polling, plus Wave 3-4 wrappers.
+ *                   save-under sync & input polling.
  */
 #include <cstdio>
 #include <cstring>
 
 #include "mouse_cursor.hpp"
 #include "audio.hpp"
-#include "engine_context.hpp"
-#include "strong.hpp"
-#include "globals.hpp"
+#include "battle_scene.hpp"
+#include "hud_state.hpp"
+#include "gfx.hpp"
 
 namespace stronghold {
 
 MouseCursor::MouseCursor(IVideo &video, IInput &input, AudioEngine *audio,
-                         const BattleScene *battle)
+                         const BattleScene *battle, const HudState *hud,
+                         IFatalHandler *fatal)
     : video_(video)
     , input_(input)
     , audio_(audio)
     , battle_(battle)
+    , hud_(hud)
+    , fatal_(fatal)
 {
+}
+
+MouseCursor::~MouseCursor()
+{
+    if (mouse_initialized_) {
+        input_.mouse_shutdown();
+        mouse_initialized_ = false;
+    }
+}
+
+void MouseCursor::trigger_fatal(int err) const
+{
+    if (fatal_ != nullptr) {
+        fatal_->fatal_error(err);
+    }
+    throw GameExit{ err };
 }
 
 void MouseCursor::set_sprite_copy(size_t idx, const u8 *src289)
@@ -122,8 +141,9 @@ void MouseCursor::init()
     std::printf("\r");
     if (active != 0) {
         if (!input_.mouse_init()) {
-            fatal_error(0x84);
+            trigger_fatal(0x84);
         }
+        mouse_initialized_ = true;
         x = 0;
         y = 0;
     }
@@ -132,7 +152,7 @@ void MouseCursor::init()
 u8 MouseCursor::poll(i16 *out_x, i16 *out_y)
 {
     if (audio_ != nullptr) {
-        audio_->poll(g_suppress_msgs != 0);
+        audio_->poll(hud_ != nullptr && hud_->suppress_msgs != 0U);
     }
     if (active == 0) {
         video_.present();
@@ -188,9 +208,12 @@ void MouseCursor::reset_drawn()
 
 u8 MouseCursor::in_terrain_bounds(i16 px, i16 py) const
 {
+    if (hud_ == nullptr) {
+        return 0U;
+    }
     if (px >= 12 && px <= 200 &&
-        g_terrain_y[px - 12] > static_cast<u16>(py + 7) &&
-        g_terrain_y[px - 12] <= static_cast<u16>(py + 57)) {
+        hud_->terrain_y[static_cast<size_t>(px - 12)] > static_cast<u16>(py + 7) &&
+        hud_->terrain_y[static_cast<size_t>(px - 12)] <= static_cast<u16>(py + 57)) {
         return 1U;
     }
     return 0U;
@@ -202,14 +225,14 @@ i16 MouseCursor::hit_entity(i16 px, i16 py) const
         return -1;
     }
     for (i16 i = 0; i < static_cast<i16>(battle_->entity_count); i++) {
-        const AnimSpec *spr = battle_->entities[i].anim_spec();
+        const AnimSpec *spr = battle_->entities[static_cast<size_t>(i)].anim_spec();
         if (spr == nullptr) {
             continue;
         }
-        i16 x_min = static_cast<i16>(battle_->entities[i].screen_x - spr->half_width - 12);
-        i16 x_max = static_cast<i16>(battle_->entities[i].screen_x + spr->half_width - 12);
-        i16 y_max = static_cast<i16>(battle_->entities[i].screen_y - 7);
-        i16 y_min = static_cast<i16>(battle_->entities[i].screen_y - spr->anchor_y - 7);
+        i16 x_min = static_cast<i16>(battle_->entities[static_cast<size_t>(i)].screen_x - spr->half_width - 12);
+        i16 x_max = static_cast<i16>(battle_->entities[static_cast<size_t>(i)].screen_x + spr->half_width - 12);
+        i16 y_max = static_cast<i16>(battle_->entities[static_cast<size_t>(i)].screen_y - 7);
+        i16 y_min = static_cast<i16>(battle_->entities[static_cast<size_t>(i)].screen_y - spr->anchor_y - 7);
         if (px >= x_min && px <= x_max && py >= y_min && py <= y_max) {
             return i;
         }
@@ -224,7 +247,7 @@ u8 MouseCursor::select_cursor() const
     }
     if (view_x >= 12U && view_x <= 222U &&
         view_y >= 7U && view_y <= 150U) {
-        if (g_map_overlay_mode != 0U) {
+        if (hud_ != nullptr && hud_->map_overlay_mode != 0U) {
             return 3U;
         }
         i16 hit = hit_entity(static_cast<i16>(view_x - 12U), static_cast<i16>(view_y - 7U));
@@ -322,85 +345,6 @@ void MouseCursor::isr_update(i16 raw_x, i16 raw_y, u8 buttons)
             busy  = 0U;
         }
     }
-}
-
-/* =========================================================================
- * Transitional Wave 3-4 free-function forwarding wrappers (removed in Task 5)
- * ========================================================================= */
-
-void cursor_hide(RectBuf *rect)
-{
-    engine_ctx().cursor.hide(rect);
-}
-
-void cursor_update_save_under(u16 cx, u16 cy, RectBuf *rect)
-{
-    engine_ctx().cursor.update_save_under(cx, cy, rect);
-}
-
-void cursor_flush(void)
-{
-    engine_ctx().cursor.flush();
-}
-
-void cursor_show(RectBuf *rect)
-{
-    engine_ctx().cursor.show(rect);
-}
-
-void cursor_init(void)
-{
-    engine_ctx().cursor.init();
-}
-
-u8 cursor_poll(i16 *out_x, i16 *out_y)
-{
-    return engine_ctx().cursor.poll(out_x, out_y);
-}
-
-void mouse_clear_buttons(void)
-{
-    engine_ctx().cursor.clear_buttons();
-}
-
-u16 mouse_read_buttons(void)
-{
-    return engine_ctx().cursor.read_buttons();
-}
-
-void cursor_reset_drawn(void)
-{
-    engine_ctx().cursor.reset_drawn();
-}
-
-u8 mouse_in_terrain_bounds(i16 px, i16 py)
-{
-    return engine_ctx().cursor.in_terrain_bounds(px, py);
-}
-
-i16 mouse_hit_entity(i16 px, i16 py)
-{
-    return engine_ctx().cursor.hit_entity(px, py);
-}
-
-u8 mouse_select_cursor(void)
-{
-    return engine_ctx().cursor.select_cursor();
-}
-
-void mouse_save_under(u8 *fb, i16 px, i16 py)
-{
-    engine_ctx().cursor.save_under(fb, px, py);
-}
-
-void mouse_draw_cursor(u8 *fb, u8 *sprite, i16 px, i16 py)
-{
-    engine_ctx().cursor.draw_cursor(fb, sprite, px, py);
-}
-
-void mouse_isr_update(i16 raw_x, i16 raw_y, u8 buttons)
-{
-    engine_ctx().cursor.isr_update(raw_x, raw_y, buttons);
 }
 
 } // namespace stronghold

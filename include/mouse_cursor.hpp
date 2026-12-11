@@ -15,6 +15,7 @@ namespace stronghold {
 
 class AudioEngine;
 class BattleScene;
+class HudState;
 
 class MouseCursor {
 public:
@@ -22,8 +23,9 @@ public:
     static constexpr size_t kSaveBytes   = CURSOR_SIZE * CURSOR_SIZE;
 
     MouseCursor(IVideo &video, IInput &input, AudioEngine *audio = nullptr,
-                const BattleScene *battle = nullptr);
-    ~MouseCursor() = default;
+                const BattleScene *battle = nullptr, const HudState *hud = nullptr,
+                IFatalHandler *fatal = nullptr);
+    ~MouseCursor();
 
     MouseCursor(const MouseCursor &) = delete;
     MouseCursor &operator=(const MouseCursor &) = delete;
@@ -50,7 +52,7 @@ public:
     /* Copy a 17x17 decoded cursor bitmap into owned storage and bind sprites[idx] */
     void set_sprite_copy(size_t idx, const u8 *src289);
 
-    /* Public cursor state (accessible to HUD/UI modules during Waves 3-4) */
+    /* Public cursor state */
     i16 active       = 1;
     i16 x            = 0;
     i16 y            = 0;
@@ -78,10 +80,15 @@ public:
     std::array<u8, kSaveBytes>     save_buf{};
 
 private:
+    [[noreturn]] void trigger_fatal(int err) const;
+
     IVideo            &video_;
     IInput            &input_;
-    AudioEngine       *audio_  = nullptr;
-    const BattleScene *battle_ = nullptr;
+    AudioEngine       *audio_             = nullptr;
+    const BattleScene *battle_            = nullptr;
+    const HudState    *hud_               = nullptr;
+    IFatalHandler     *fatal_             = nullptr;
+    bool               mouse_initialized_ = false;
 
     std::array<std::array<u8, kSaveBytes>, kSpriteCount> owned_sprites_{};
 };

@@ -7,22 +7,12 @@
 #include "plat_input.hpp"
 #include "host/plat_host.hpp"
 #include "mouse_cursor.hpp"
+#include "battle_scene.hpp"
+#include "hud_state.hpp"
 #include "gfx.hpp"
 #include "strong.hpp"
-#include "globals.hpp"
 
 using namespace stronghold;
-
-/* Minimal stubs for cross-module symbols referenced by mouse_cursor.cpp / render_3d.cpp */
-static int s_fatal_count = 0;
-
-namespace stronghold {
-void fatal_error(int err)
-{
-    (void)err;
-    s_fatal_count++;
-}
-} // namespace stronghold
 
 static u8 s_cursor_spr[4][17 * 17];
 static u8 s_expected_bg[64000];
@@ -39,7 +29,7 @@ static void fill_pattern(u8 *fb, u8 seed)
     }
 }
 
-static void init_cursor_test_env(HostVideo &video, HostInput &input, MouseCursor &cursor)
+static void init_cursor_test_env(HostVideo &video, HostInput &input, HudState &hud, MouseCursor &cursor)
 {
     int s;
     int r;
@@ -79,21 +69,19 @@ static void init_cursor_test_env(HostVideo &video, HostInput &input, MouseCursor
     cursor.view_y = 0;
     cursor.clicked = 0;
     cursor.wait_aborted = 0;
-    g_map_overlay_mode = 0;
-
-    g_screen_rect.fb = video.screen_fb();
-    g_view_rect.fb = video.screen_fb();
-    g_mini_rect.fb = video.screen_fb();
+    hud.map_overlay_mode = 0;
+    hud.init_view_rects(video);
 
     assert(input.mouse_init());
 }
 
 static void test_move_and_hide_restore(HostVideo &video, HostInput &input)
 {
-    MouseCursor cursor(video, input);
-    init_cursor_test_env(video, input, cursor);
+    HudState hud;
+    MouseCursor cursor(video, input, nullptr, nullptr, &hud);
+    init_cursor_test_env(video, input, hud, cursor);
 
-    /* Step 1: Move cursor to raw (230, 70) -> screen (115, 70) inside g_view_rect */
+    /* Step 1: Move cursor to raw (230, 70) -> screen (115, 70) inside hud.view_rect */
     cursor.isr_update(230, 70, 0);
     assert(cursor.drawn == 1);
     assert(cursor.busy == 0);
@@ -102,7 +90,7 @@ static void test_move_and_hide_restore(HostVideo &video, HostInput &input)
     /* Cursor pixels must be visible at (115, 70) */
     assert(video.screen_fb()[70 * SCREEN_W + 115] == 0xFB);
 
-    /* Step 2: Move cursor to raw (241, 86) -> screen (120, 86) inside g_view_rect */
+    /* Step 2: Move cursor to raw (241, 86) -> screen (120, 86) inside hud.view_rect */
     cursor.isr_update(241, 86, 0);
     assert(cursor.drawn == 1);
     assert(cursor.x == 120);
@@ -112,13 +100,13 @@ static void test_move_and_hide_restore(HostVideo &video, HostInput &input)
     assert(video.screen_fb()[86 * SCREEN_W + 120] == 0xFB);
 
     /* Step 3: Hide cursor over full screen -> entire framebuffer matches clean background */
-    cursor.hide(&g_screen_rect);
+    cursor.hide(&hud.screen_rect);
     assert(cursor.drawn == 0);
     assert(cursor.busy == 1);
     assert(memcmp(video.screen_fb(), s_expected_bg, kScreenFbSize) == 0);
 
     /* Step 4: Show cursor on screen again -> drawn back at (120, 86) */
-    cursor.show(&g_screen_rect);
+    cursor.show(&hud.screen_rect);
     assert(cursor.drawn == 1);
     assert(cursor.busy == 0);
     assert(video.screen_fb()[86 * SCREEN_W + 120] == 0xFB);
@@ -128,36 +116,37 @@ static void test_offscreen_copy_rect_sync(HostVideo &video, HostInput &input)
 {
     i32 y;
     i32 x;
-    MouseCursor cursor(video, input);
+    HudState hud;
+    MouseCursor cursor(video, input, nullptr, nullptr, &hud);
 
-    init_cursor_test_env(video, input, cursor);
+    init_cursor_test_env(video, input, hud, cursor);
 
-    /* Draw cursor inside g_view_rect at screen (120, 86) */
+    /* Draw cursor inside hud.view_rect at screen (120, 86) */
     cursor.isr_update(230, 70, 0);
     cursor.isr_update(241, 86, 0);
     assert(cursor.drawn == 1);
     assert(cursor.x == 120 && cursor.y == 86);
 
-    /* Render a brand-new scene pattern into scratch_fb inside g_view_rect */
+    /* Render a brand-new scene pattern into scratch_fb inside hud.view_rect */
     fill_pattern(video.scratch_fb(), 99);
-    g_view_rect.fb = video.scratch_fb();
+    hud.view_rect.fb = video.scratch_fb();
 
     /* Standard Stronghold offscreen sync sequence:
      * hide(offscreen no-op) -> show(patch save_under + composite cursor into scratch)
      * -> copy_rect(scratch -> screen) -> flush
      */
-    cursor.hide(&g_view_rect);
+    cursor.hide(&hud.view_rect);
     assert(cursor.drawn == 1);
-    cursor.show(&g_view_rect);
-    gfx_blit_rect(g_view_rect.x1, g_view_rect.y1, g_view_rect.x2, g_view_rect.y2,
-                  g_view_rect.fb, video.screen_fb());
-    video.present_rect(g_view_rect.x1, g_view_rect.y1, g_view_rect.x2, g_view_rect.y2);
+    cursor.show(&hud.view_rect);
+    gfx_blit_rect(hud.view_rect.x1, hud.view_rect.y1, hud.view_rect.x2, hud.view_rect.y2,
+                  hud.view_rect.fb, video.screen_fb());
+    video.present_rect(hud.view_rect.x1, hud.view_rect.y1, hud.view_rect.x2, hud.view_rect.y2);
     cursor.flush();
-    g_view_rect.fb = video.screen_fb();
+    hud.view_rect.fb = video.screen_fb();
 
-    /* Update our expected clean background for g_view_rect */
-    for (y = g_view_rect.y1; y <= g_view_rect.y2; y++) {
-        for (x = g_view_rect.x1; x <= g_view_rect.x2; x++) {
+    /* Update our expected clean background for hud.view_rect */
+    for (y = hud.view_rect.y1; y <= hud.view_rect.y2; y++) {
+        for (x = hud.view_rect.x1; x <= hud.view_rect.x2; x++) {
             s_expected_bg[y * SCREEN_W + x] = (u8)(((x * 3 + y * 7 + 99) % 250) + 1);
         }
     }
@@ -165,10 +154,10 @@ static void test_offscreen_copy_rect_sync(HostVideo &video, HostInput &input)
     /* Cursor must still appear on top of new view pixels */
     assert(video.screen_fb()[86 * SCREEN_W + 120] == 0xFB);
 
-    /* Move cursor out of g_view_rect; old (120, 86) area must restore NEW background, not old! */
+    /* Move cursor out of hud.view_rect; old (120, 86) area must restore NEW background, not old! */
     cursor.isr_update(20, 10, 0);
     assert(cursor.x == 10 && cursor.y == 10);
-    cursor.hide(&g_screen_rect);
+    cursor.hide(&hud.screen_rect);
     assert(memcmp(video.screen_fb(), s_expected_bg, kScreenFbSize) == 0);
 }
 
@@ -177,9 +166,10 @@ static void test_poll_mouse_and_bottom_right_clip(HostVideo &video, HostInput &i
     i16 mx = 0;
     i16 my = 0;
     u8 btn;
-    MouseCursor cursor(video, input);
+    HudState hud;
+    MouseCursor cursor(video, input, nullptr, nullptr, &hud);
 
-    init_cursor_test_env(video, input, cursor);
+    init_cursor_test_env(video, input, hud, cursor);
 
     /* Synchronous polling via input.set_mouse updates cursor directly */
     input.set_mouse(150, 90, 1);
@@ -199,9 +189,39 @@ static void test_poll_mouse_and_bottom_right_clip(HostVideo &video, HostInput &i
     assert(cursor.drawn == 1);
 
     /* Hide cursor -> clean background restored with zero OOB/corruption */
-    cursor.hide(&g_screen_rect);
+    cursor.hide(&hud.screen_rect);
     assert(memcmp(video.screen_fb(), s_expected_bg, kScreenFbSize) == 0);
-    assert(s_fatal_count == 0);
+}
+
+static void test_hit_entity_and_cursor_select(HostVideo &video, HostInput &input)
+{
+    BattleScene battle;
+    HudState hud;
+    AnimSpec spec{};
+    spec.half_width = 10;
+    spec.anchor_y   = 20;
+    AnimTable tbl{};
+    tbl.specs[0] = &spec;
+
+    battle.entity_count = 1U;
+    battle.entities[0].anim_tbl  = &tbl;
+    battle.entities[0].frame_idx = 0U;
+    battle.entities[0].screen_x  = 112; /* view-relative x = 100, range [90..110] */
+    battle.entities[0].screen_y  = 87;  /* view-relative y = 80, range [60..80] */
+
+    MouseCursor cursor(video, input, nullptr, &battle, &hud);
+    cursor.enabled = 1U;
+
+    assert(cursor.hit_entity(100, 70) == 0);
+    assert(cursor.hit_entity(89, 70) == -1);
+    assert(cursor.hit_entity(100, 59) == -1);
+
+    cursor.view_x = 112U;
+    cursor.view_y = 77U;
+    assert(cursor.select_cursor() == 2U); /* entity inspect cursor */
+
+    hud.map_overlay_mode = 1U;
+    assert(cursor.select_cursor() == 3U); /* 2D map cursor */
 }
 
 int main(void)
@@ -209,10 +229,10 @@ int main(void)
     HostVideo video;
     HostInput input;
 
-    init_view_rects(video.screen_fb());
     test_move_and_hide_restore(video, input);
     test_offscreen_copy_rect_sync(video, input);
     test_poll_mouse_and_bottom_right_clip(video, input);
+    test_hit_entity_and_cursor_select(video, input);
     printf("PASS: test_cursor_sync\n");
     return 0;
 }

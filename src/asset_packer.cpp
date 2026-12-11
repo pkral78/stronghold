@@ -6,7 +6,6 @@
 #include "plat_fs.hpp"
 #include "plat_video.hpp"
 #include "strong.hpp"
-#include "globals.hpp"
 #include "endian.hpp"
 
 namespace stronghold {
@@ -46,37 +45,37 @@ void packer_remap_lbm_palette(LbmImage *lbm)
 }
 
 /* Debug dump of STRONG.DAT resident image stats (LRU removed in flat port) */
-void packer_dump_lru_lists(void)
+void packer_dump_lru_lists(GameApp &app)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     printf("DAT entries=%lu image=%lu B \r",
            (unsigned long)assets.dat_entry_count(),
            (unsigned long)assets.dat_image_size());
-    (void)input_wait_debug_key();
+    (void)input_wait_debug_key(app);
 }
 
 /* Load an LBM sprite sheet and clear chroma keys 0x14 and 0xff to 0 */
-LbmImage *packer_load_sprite_lbm(i16 res_id)
+LbmImage *packer_load_sprite_lbm(GameApp &app, i16 res_id)
 {
     LbmImage *lbm;
 
-    lbm = lbm_load(res_id, 0, 0);
+    lbm = lbm_load(app, res_id, 0, 0);
     gfx_replace_color(lbm->pixels, 0x14, 0);
     gfx_replace_color(lbm->pixels, 0xFF, 0);
     return lbm;
 }
 
 /* Free an LbmImage and its pixel buffer */
-void packer_free_lbm(LbmImage *lbm)
+void packer_free_lbm(GameApp &app, LbmImage *lbm)
 {
-    res_free(lbm->alloc);
-    res_free(lbm);
+    app.assets.free(lbm->alloc);
+    app.assets.free(lbm);
 }
 
 /* Copy a 3x3 block of building sprite pointers in assets.bldg_sprites_{a,b} */
-void packer_copy_bldg_3x3(i16 src_row, i16 dst_row)
+void packer_copy_bldg_3x3(GameApp &app, i16 src_row, i16 dst_row)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     i16 r, c;
 
     for (r = 0; r < 3; r++) {
@@ -88,9 +87,9 @@ void packer_copy_bldg_3x3(i16 src_row, i16 dst_row)
 }
 
 /* Copy a single 3-column row of building sprite pointers */
-void packer_copy_bldg_row(i16 src_row, i16 dst_row)
+void packer_copy_bldg_row(GameApp &app, i16 src_row, i16 dst_row)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     i16 c;
 
     for (c = 0; c < 3; c++) {
@@ -100,9 +99,9 @@ void packer_copy_bldg_row(i16 src_row, i16 dst_row)
 }
 
 /* Mirror center column [row][1] into left [0] and right [2] columns */
-void packer_mirror_bldg_row(i16 row)
+void packer_mirror_bldg_row(GameApp &app, i16 row)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     assets.bldg_sprites_a[row][0] = assets.bldg_sprites_a[row][1];
     assets.bldg_sprites_a[row][2] = assets.bldg_sprites_a[row][1];
     assets.bldg_sprites_b[row][0] = assets.bldg_sprites_b[row][1];
@@ -110,9 +109,9 @@ void packer_mirror_bldg_row(i16 row)
 }
 
 /* Mirror center column into left/right for 3 consecutive rows */
-void packer_mirror_bldg_3x3(i16 row)
+void packer_mirror_bldg_3x3(GameApp &app, i16 row)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     assets.bldg_sprites_a[row][0]     = assets.bldg_sprites_a[row][1];
     assets.bldg_sprites_a[row][2]     = assets.bldg_sprites_a[row][1];
     assets.bldg_sprites_a[row + 1][0] = assets.bldg_sprites_a[row + 1][1];
@@ -129,35 +128,35 @@ void packer_mirror_bldg_3x3(i16 row)
 }
 
 /* Write large buffer to file descriptor */
-void packer_write_large(int fd, void *buf, u32 len)
+void packer_write_large(GameApp &app, int fd, void *buf, u32 len)
 {
     const u8 *p = (const u8 *)buf;
 
     while (len != 0U) {
         u32 chunk = (len >= 0xC000UL) ? 0xC000UL : len;
-        (void)plat_fs_write(fd, p, chunk);
+        (void)app.plat.fs.write(fd, p, chunk);
         p += chunk;
         len -= chunk;
     }
 }
 
 /* Read large buffer from file descriptor */
-void packer_read_large(int fd, void *buf, u32 len)
+void packer_read_large(GameApp &app, int fd, void *buf, u32 len)
 {
     u8 *p = (u8 *)buf;
 
     while (len != 0U) {
         u32 chunk = (len >= 0xC000UL) ? 0xC000UL : len;
-        (void)plat_fs_read(fd, p, chunk);
+        (void)app.plat.fs.read(fd, p, chunk);
         p += chunk;
         len -= chunk;
     }
 }
 
 /* Build an AnimTable linking animation specs to DatEntry frames */
-AnimTable *packer_build_anim_table(const AnimSpec *specs, u16 count)
+AnimTable *packer_build_anim_table(GameApp &app, const AnimSpec *specs, u16 count)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     AnimTable *tbl;
     u16 i, f, slot;
 
@@ -165,7 +164,7 @@ AnimTable *packer_build_anim_table(const AnimSpec *specs, u16 count)
         tbl = &assets.anim_tables[assets.anim_table_count];
         assets.anim_table_count++;
     } else {
-        fatal_error(0x36);
+        app.fatal_error(0x36);
         return NULL;
     }
 
@@ -179,9 +178,9 @@ AnimTable *packer_build_anim_table(const AnimSpec *specs, u16 count)
         tbl->specs[slot] = &specs[i];
         for (f = 0; f < (u16)specs[i].num_frames; f++) {
             if (f == 0) {
-                tbl->frames[slot] = manifest_next_dat_entry();
+                tbl->frames[slot] = manifest_next_dat_entry(app);
             } else {
-                (void)manifest_next_dat_entry();
+                (void)manifest_next_dat_entry(app);
             }
         }
     }
@@ -189,12 +188,12 @@ AnimTable *packer_build_anim_table(const AnimSpec *specs, u16 count)
 }
 
 /* Write raw buffer into STRONG.DAT, free buffer, return DatEntry */
-DatEntry *packer_pack_raw(void *buf, u32 size)
+DatEntry *packer_pack_raw(GameApp &app, void *buf, u32 size)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     DatEntry *entry;
 
-    entry = manifest_next_dat_entry();
+    entry = manifest_next_dat_entry(app);
 
     entry->size   = size;
     entry->flag   = 0;
@@ -202,15 +201,15 @@ DatEntry *packer_pack_raw(void *buf, u32 size)
     entry->data   = NULL;
     assets.advance_dat_write_pos(size);
 
-    packer_write_large(assets.dat_out_fd(), buf, size);
-    res_free(buf);
+    packer_write_large(app, assets.dat_out_fd(), buf, size);
+    app.assets.free(buf);
     return entry;
 }
 
 /* Inspect resource type byte (0..5), pack into STRONG.DAT, free buffer */
-DatEntry *packer_pack_typed(void *buf)
+DatEntry *packer_pack_typed(GameApp &app, void *buf)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     u8 *p = (u8 *)buf;
     DatEntry *entry;
     u32 size = 0;
@@ -233,11 +232,11 @@ DatEntry *packer_pack_typed(void *buf)
     case 5:
         break;
     default:
-        fatal_error(0x18);
+        app.fatal_error(0x18);
         return (DatEntry *)buf;
     }
 
-    entry = manifest_next_dat_entry();
+    entry = manifest_next_dat_entry(app);
 
     entry->size   = size;
     entry->flag   = 0;
@@ -245,12 +244,12 @@ DatEntry *packer_pack_typed(void *buf)
     entry->data   = NULL;
     assets.advance_dat_write_pos(size);
 
-    if (g_debug_flag != 0) {
+    if (app.hud.debug_flag != 0) {
         printf("type %d len %lu \r", (int)*p, (unsigned long)size);
     }
 
-    packer_write_large(assets.dat_out_fd(), buf, size);
-    res_free(buf);
+    packer_write_large(app, assets.dat_out_fd(), buf, size);
+    app.assets.free(buf);
     return entry;
 }
 
@@ -261,10 +260,10 @@ u16 packer_voc_sample_rate(u8 sr_byte)
 }
 
 /* Load or pack all 138 (.VOC / .XMI) audio resources */
-void assets_load_sounds(char pack_mode)
+void assets_load_sounds(GameApp &app, char pack_mode)
 {
-    AssetStore &assets = engine_ctx().assets;
-    AudioEngine &audio = engine_ctx().audio;
+    AssetStore &assets = app.assets;
+    AudioEngine &audio = app.audio;
     i16 i;
     int fh;
     u8 hdr[32];
@@ -278,16 +277,16 @@ void assets_load_sounds(char pack_mode)
 
     for (i = 0; i < 0x8A; i++) {
         if (!pack_mode) {
-            assets.snd_entries[i] = manifest_next_dat_entry();
+            assets.snd_entries[i] = manifest_next_dat_entry(app);
         } else {
             const i16 file_id = AudioEngine::kSndFileIds[static_cast<size_t>(i)];
             if (AudioEngine::kSndIsVoc[static_cast<size_t>(i)] != 0U) {
-                fh = res_open_file(file_id);
-                if (res_read_file((i16)fh, hdr, 0x20UL) != 0) {
-                    fatal_error(0x20);
+                fh = app.assets.open_file(file_id);
+                if (app.assets.read_file((i16)fh, hdr, 0x20UL) != 0) {
+                    app.fatal_error(0x20);
                 }
                 len = (u32)hdr[27] + ((u32)hdr[28] << 8) + ((u32)hdr[29] << 16) - 2UL;
-                buf = (u8 *)res_alloc(len + 13UL);
+                buf = (u8 *)app.assets.alloc(len + 13UL);
                 assets.snd_entries[i] = buf;
                 buf[0] = 3;
                 wr_u32_le(buf + 1, 0UL);
@@ -295,37 +294,37 @@ void assets_load_sounds(char pack_mode)
                 if (len >= max_len) {
                     max_len = len + 13UL;
                 }
-                if (res_read_file((i16)fh, buf + 13, len) != 0) {
-                    fatal_error(0x20);
+                if (app.assets.read_file((i16)fh, buf + 13, len) != 0) {
+                    app.fatal_error(0x20);
                 }
                 wr_u16_le(buf + 11, packer_voc_sample_rate(hdr[30]));
             } else {
-                len = res_get_file_size(file_id);
-                buf = (u8 *)res_alloc(len + 13UL);
+                len = app.assets.get_file_size(file_id);
+                buf = (u8 *)app.assets.alloc(len + 13UL);
                 assets.snd_entries[i] = buf;
                 buf[0] = 3;
                 wr_u32_le(buf + 1, 0UL);
                 wr_u16_le(buf + 5, (u16)len);
-                fh = res_open_file(file_id);
-                if (res_read_file((i16)fh, buf + 13, len) != 0) {
-                    fatal_error(0x20);
+                fh = app.assets.open_file(file_id);
+                if (app.assets.read_file((i16)fh, buf + 13, len) != 0) {
+                    app.fatal_error(0x20);
                 }
                 wr_u16_le(buf + 11, 0);
             }
-            res_close_file((i16)fh);
-            assets.snd_entries[i] = packer_pack_typed(assets.snd_entries[i]);
+            app.assets.close_file((i16)fh);
+            assets.snd_entries[i] = packer_pack_typed(app, assets.snd_entries[i]);
         }
     }
     (void)max_len;
 }
 
 /* Allocate and initialize the next DatEntry slot without writing data */
-DatEntry *packer_alloc_dat_entry(u32 size)
+DatEntry *packer_alloc_dat_entry(GameApp &app, u32 size)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     DatEntry *entry;
 
-    entry = manifest_next_dat_entry();
+    entry = manifest_next_dat_entry(app);
 
     entry->size   = size;
     entry->flag   = 0;
@@ -336,19 +335,19 @@ DatEntry *packer_alloc_dat_entry(u32 size)
 }
 
 /* Write a non-empty raw blob to STRONG.DAT and allocate its DatEntry */
-DatEntry *packer_write_dat_blob(void *buf, u32 size)
+DatEntry *packer_write_dat_blob(GameApp &app, void *buf, u32 size)
 {
     if (size == 0) {
-        fatal_error(0x58);
+        app.fatal_error(0x58);
     }
-    packer_write_large(engine_ctx().assets.dat_out_fd(), buf, size);
-    return packer_alloc_dat_entry(size);
+    packer_write_large(app, app.assets.dat_out_fd(), buf, size);
+    return packer_alloc_dat_entry(app, size);
 }
 
 /* Pack a disk file (optionally +15B padded) into STRONG.DAT */
-DatEntry *packer_pack_file(const char *path, char pad_para)
+DatEntry *packer_pack_file(GameApp &app, const char *path, char pad_para)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     int fd;
     i32 sz;
     u32 rem;
@@ -356,44 +355,44 @@ DatEntry *packer_pack_file(const char *path, char pad_para)
     void *buf;
     DatEntry *entry;
 
-    fd = plat_fs_open_read(path);
+    fd = app.plat.fs.open_read(path);
     if (fd < 0) {
-        fatal_error(0x23);
+        app.fatal_error(0x23);
         return NULL;
     }
 
-    sz = plat_fs_size(fd);
+    sz = app.plat.fs.size(fd);
     rem = (sz > 0) ? (u32)sz : 0UL;
     if (pad_para != 0) {
         rem += 15UL;
     }
 
-    entry = packer_alloc_dat_entry(rem);
+    entry = packer_alloc_dat_entry(app, rem);
 
     if (rem >= 0xC000UL) {
-        buf = res_alloc(0xC000UL);
+        buf = app.assets.alloc(0xC000UL);
     } else {
-        buf = res_alloc(rem);
+        buf = app.assets.alloc(rem);
     }
 
     while (rem != 0U) {
         chunk = (rem >= 0xC000UL) ? 0xC000UL : rem;
         memset(buf, 0, (size_t)chunk);
-        (void)plat_fs_read(fd, buf, chunk);
-        packer_write_large(assets.dat_out_fd(), buf, chunk);
+        (void)app.plat.fs.read(fd, buf, chunk);
+        packer_write_large(app, assets.dat_out_fd(), buf, chunk);
         rem -= chunk;
     }
 
-    plat_fs_close(fd);
-    res_free(buf);
+    app.plat.fs.close(fd);
+    app.assets.free(buf);
     return entry;
 }
 
 /* Free cached RAM payload of a DatEntry if loaded */
-void assets_unload_entry(DatEntry *entry)
+void assets_unload_entry(GameApp &app, DatEntry *entry)
 {
     if (entry != NULL && entry->data != NULL) {
-        res_free(entry->data);
+        app.assets.free(entry->data);
         entry->data = NULL;
     }
 }
@@ -407,143 +406,143 @@ void assets_detach_entry(DatEntry *entry)
 }
 
 /* Runtime bootstrap of VGA palette, 3 bitmap fonts & 4 mouse cursors */
-void assets_init_gfx(void)
+void assets_init_gfx(GameApp &app)
 {
-    AssetStore &assets = engine_ctx().assets;
-    MouseCursor &cursor = engine_ctx().cursor;
+    AssetStore &assets = app.assets;
+    MouseCursor &cursor = app.cursor;
     u8 pal[768];
     void *p;
     u8 *fb_buf;
     i16 i;
 
-    p = res_load(assets.pal_entry);
-    assets_unload_entry(season_unpack_palette(p, pal));
-    plat_video_set_palette(pal);
-    assets_unload_entry(assets.pal_entry);
+    p = app.assets.load(assets.pal_entry);
+    assets_unload_entry(app, season_unpack_palette(app, p, pal));
+    app.plat.video.set_palette(pal);
+    assets_unload_entry(app, assets.pal_entry);
 
-    p = res_load(assets.pal_hdr_entry);
-    memcpy(g_pal_hdr, p, 8);
-    assets_unload_entry(assets.pal_hdr_entry);
+    p = app.assets.load(assets.pal_hdr_entry);
+    memcpy(app.hud.pal_hdr.data(), p, 8);
+    assets_unload_entry(app, assets.pal_hdr_entry);
 
-    fb_buf = (u8 *)res_alloc(0xFA0FUL);
-
-    gfx_fill_rect(0, 0, 319, 199, 0, fb_buf);
-    sprite_blit_rle(assets.font_entry_1, 0, fb_buf);
-    assets_unload_entry(assets.font_entry_1);
-    assets.font = font_parse(fb_buf);
+    fb_buf = (u8 *)app.assets.alloc(0xFA0FUL);
 
     gfx_fill_rect(0, 0, 319, 199, 0, fb_buf);
-    sprite_blit_rle(assets.font_entry_2, 0, fb_buf);
-    assets_unload_entry(assets.font_entry_2);
-    assets.font_2 = font_parse(fb_buf);
+    sprite_blit_rle(app, assets.font_entry_1, 0, fb_buf);
+    assets_unload_entry(app, assets.font_entry_1);
+    assets.font = font_parse(app, fb_buf);
 
     gfx_fill_rect(0, 0, 319, 199, 0, fb_buf);
-    sprite_blit_rle(assets.font_entry_3, 0, fb_buf);
-    assets_unload_entry(assets.font_entry_3);
-    assets.font_3 = font_parse(fb_buf);
+    sprite_blit_rle(app, assets.font_entry_2, 0, fb_buf);
+    assets_unload_entry(app, assets.font_entry_2);
+    assets.font_2 = font_parse(app, fb_buf);
+
+    gfx_fill_rect(0, 0, 319, 199, 0, fb_buf);
+    sprite_blit_rle(app, assets.font_entry_3, 0, fb_buf);
+    assets_unload_entry(app, assets.font_entry_3);
+    assets.font_3 = font_parse(app, fb_buf);
     assets.font_4 = assets.font_3;
 
     for (i = 0; i < 4; i++) {
         gfx_fill_rect(0, 0, 17, 17, 0, fb_buf);
-        sprite_blit_rle(assets.cursor_entries[i], 0, fb_buf);
-        assets_unload_entry(assets.cursor_entries[i]);
+        sprite_blit_rle(app, assets.cursor_entries[i], 0, fb_buf);
+        assets_unload_entry(app, assets.cursor_entries[i]);
         cursor.save_under(fb_buf, 0, 0);
         cursor.set_sprite_copy(static_cast<size_t>(i), cursor.save_buf.data());
     }
 
-    res_free(fb_buf);
+    app.assets.free(fb_buf);
 }
 
 /* Load or pack all 17 Sound/MIDI driver binaries into DatEntry tables */
-void assets_load_sound_drivers(char pack_mode)
+void assets_load_sound_drivers(GameApp &app, char pack_mode)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
 
     if (pack_mode != 0) {
-        assets.drv_midpak_ad        = packer_pack_file("midpak.ad", 0);
-        assets.drv_cmidpak          = packer_pack_file("cmidpak.com", 1);
-        assets.dig_drv_entries[0]   = packer_pack_file("ibmsnd.com", 1);
-        assets.dig_drv_entries[1]   = packer_pack_file("sblaster.com", 1);
+        assets.drv_midpak_ad        = packer_pack_file(app, "midpak.ad", 0);
+        assets.drv_cmidpak          = packer_pack_file(app, "cmidpak.com", 1);
+        assets.dig_drv_entries[0]   = packer_pack_file(app, "ibmsnd.com", 1);
+        assets.dig_drv_entries[1]   = packer_pack_file(app, "sblaster.com", 1);
         assets.dig_drv_entries[2]   = NULL;
-        assets.dig_drv_entries[3]   = packer_pack_file("fibmbak.com", 1);
-        assets.dig_drv_entries[4]   = packer_pack_file("sbpro.com", 1);
+        assets.dig_drv_entries[3]   = packer_pack_file(app, "fibmbak.com", 1);
+        assets.dig_drv_entries[4]   = packer_pack_file(app, "sbpro.com", 1);
         assets.dig_drv_entries[5]   = assets.dig_drv_entries[4];
-        assets.dig_drv_entries[6]   = packer_pack_file("paudio.com", 1);
+        assets.dig_drv_entries[6]   = packer_pack_file(app, "paudio.com", 1);
         assets.dig_drv_entries[7]   = assets.dig_drv_entries[1];
-        assets.dig_drv_entries[8]   = packer_pack_file("adlib.com", 1);
-        assets.dig_drv_entries[9]   = packer_pack_file("adlibg.com", 1);
+        assets.dig_drv_entries[8]   = packer_pack_file(app, "adlib.com", 1);
+        assets.dig_drv_entries[9]   = packer_pack_file(app, "adlibg.com", 1);
         assets.dig_drv_entries[10]  = NULL;
 
         assets.midi_drv_entries[0]  = NULL;
-        assets.midi_drv_entries[1]  = packer_pack_file("sbfm.adv", 1);
+        assets.midi_drv_entries[1]  = packer_pack_file(app, "sbfm.adv", 1);
         assets.midi_drv_entries[2]  = NULL;
         assets.midi_drv_entries[3]  = NULL;
-        assets.midi_drv_entries[4]  = packer_pack_file("sbp2fm.adv", 1);
-        assets.midi_drv_entries[5]  = packer_pack_file("sbp1fm.adv", 1);
-        assets.midi_drv_entries[6]  = packer_pack_file("pasfm.adv", 1);
-        assets.midi_drv_entries[7]  = packer_pack_file("pasopl.adv", 1);
-        assets.midi_drv_entries[8]  = packer_pack_file("adlib.adv", 1);
-        assets.midi_drv_entries[9]  = packer_pack_file("adlibg.adv", 1);
-        assets.midi_drv_entries[10] = packer_pack_file("mt32mpu.adv", 1);
+        assets.midi_drv_entries[4]  = packer_pack_file(app, "sbp2fm.adv", 1);
+        assets.midi_drv_entries[5]  = packer_pack_file(app, "sbp1fm.adv", 1);
+        assets.midi_drv_entries[6]  = packer_pack_file(app, "pasfm.adv", 1);
+        assets.midi_drv_entries[7]  = packer_pack_file(app, "pasopl.adv", 1);
+        assets.midi_drv_entries[8]  = packer_pack_file(app, "adlib.adv", 1);
+        assets.midi_drv_entries[9]  = packer_pack_file(app, "adlibg.adv", 1);
+        assets.midi_drv_entries[10] = packer_pack_file(app, "mt32mpu.adv", 1);
     } else {
-        assets.drv_midpak_ad        = manifest_next_dat_entry();
-        assets.drv_cmidpak          = manifest_next_dat_entry();
-        assets.dig_drv_entries[0]   = manifest_next_dat_entry();
-        assets.dig_drv_entries[1]   = manifest_next_dat_entry();
+        assets.drv_midpak_ad        = manifest_next_dat_entry(app);
+        assets.drv_cmidpak          = manifest_next_dat_entry(app);
+        assets.dig_drv_entries[0]   = manifest_next_dat_entry(app);
+        assets.dig_drv_entries[1]   = manifest_next_dat_entry(app);
         assets.dig_drv_entries[2]   = NULL;
-        assets.dig_drv_entries[3]   = manifest_next_dat_entry();
-        assets.dig_drv_entries[4]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[3]   = manifest_next_dat_entry(app);
+        assets.dig_drv_entries[4]   = manifest_next_dat_entry(app);
         assets.dig_drv_entries[5]   = assets.dig_drv_entries[4];
-        assets.dig_drv_entries[6]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[6]   = manifest_next_dat_entry(app);
         assets.dig_drv_entries[7]   = assets.dig_drv_entries[1];
-        assets.dig_drv_entries[8]   = manifest_next_dat_entry();
-        assets.dig_drv_entries[9]   = manifest_next_dat_entry();
+        assets.dig_drv_entries[8]   = manifest_next_dat_entry(app);
+        assets.dig_drv_entries[9]   = manifest_next_dat_entry(app);
         assets.dig_drv_entries[10]  = NULL;
 
         assets.midi_drv_entries[0]  = NULL;
-        assets.midi_drv_entries[1]  = manifest_next_dat_entry();
+        assets.midi_drv_entries[1]  = manifest_next_dat_entry(app);
         assets.midi_drv_entries[2]  = NULL;
         assets.midi_drv_entries[3]  = NULL;
-        assets.midi_drv_entries[4]  = manifest_next_dat_entry();
-        assets.midi_drv_entries[5]  = manifest_next_dat_entry();
-        assets.midi_drv_entries[6]  = manifest_next_dat_entry();
-        assets.midi_drv_entries[7]  = manifest_next_dat_entry();
-        assets.midi_drv_entries[8]  = manifest_next_dat_entry();
-        assets.midi_drv_entries[9]  = manifest_next_dat_entry();
-        assets.midi_drv_entries[10] = manifest_next_dat_entry();
+        assets.midi_drv_entries[4]  = manifest_next_dat_entry(app);
+        assets.midi_drv_entries[5]  = manifest_next_dat_entry(app);
+        assets.midi_drv_entries[6]  = manifest_next_dat_entry(app);
+        assets.midi_drv_entries[7]  = manifest_next_dat_entry(app);
+        assets.midi_drv_entries[8]  = manifest_next_dat_entry(app);
+        assets.midi_drv_entries[9]  = manifest_next_dat_entry(app);
+        assets.midi_drv_entries[10] = manifest_next_dat_entry(app);
     }
 }
 
 /* Slice and pack a 3x3 grid of anchored building sprites from 1-2 LBMs */
-void packer_pack_bldg_pair(i16 lbm1_id, i16 lbm2_id, i16 base_row)
+void packer_pack_bldg_pair(GameApp &app, i16 lbm1_id, i16 lbm2_id, i16 base_row)
 {
-    AssetStore &assets = engine_ctx().assets;
+    AssetStore &assets = app.assets;
     LbmImage *lbm;
 
-    lbm = packer_load_sprite_lbm(lbm1_id);
-    assets.bldg_sprites_a[base_row][0]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
-    assets.bldg_sprites_a[base_row][1]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
-    assets.bldg_sprites_a[base_row][2]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
-    assets.bldg_sprites_a[base_row + 1][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
-    assets.bldg_sprites_a[base_row + 1][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
-    assets.bldg_sprites_a[base_row + 1][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
-    assets.bldg_sprites_a[base_row + 2][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
-    assets.bldg_sprites_a[base_row + 2][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
-    assets.bldg_sprites_a[base_row + 2][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
-    packer_free_lbm(lbm);
+    lbm = packer_load_sprite_lbm(app, lbm1_id);
+    assets.bldg_sprites_a[base_row][0]     = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
+    assets.bldg_sprites_a[base_row][1]     = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
+    assets.bldg_sprites_a[base_row][2]     = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 1][0] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 1][1] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 1][2] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 2][0] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 2][1] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
+    assets.bldg_sprites_a[base_row + 2][2] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
+    packer_free_lbm(app, lbm);
 
     if (lbm2_id != 0) {
-        lbm = packer_load_sprite_lbm(lbm2_id);
-        assets.bldg_sprites_b[base_row][0]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
-        assets.bldg_sprites_b[base_row][1]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
-        assets.bldg_sprites_b[base_row][2]     = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
-        assets.bldg_sprites_b[base_row + 1][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
-        assets.bldg_sprites_b[base_row + 1][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
-        assets.bldg_sprites_b[base_row + 1][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
-        assets.bldg_sprites_b[base_row + 2][0] = packer_pack_typed(sprite_capture_anchored(lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
-        assets.bldg_sprites_b[base_row + 2][1] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
-        assets.bldg_sprites_b[base_row + 2][2] = packer_pack_typed(sprite_capture_anchored(lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
-        packer_free_lbm(lbm);
+        lbm = packer_load_sprite_lbm(app, lbm2_id);
+        assets.bldg_sprites_b[base_row][0]     = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels,   0, 130,  99, 194, 0x1A, -1));
+        assets.bldg_sprites_b[base_row][1]     = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 100, 130, 199, 194, 0x1A, -1));
+        assets.bldg_sprites_b[base_row][2]     = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 200, 130, 299, 194, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 1][0] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels,   0,  65,  99, 129, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 1][1] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 100,  65, 199, 129, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 1][2] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 200,  65, 299, 129, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 2][0] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels,   0,   0,  99,  64, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 2][1] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 100,   0, 199,  64, 0x1A, -1));
+        assets.bldg_sprites_b[base_row + 2][2] = packer_pack_typed(app, sprite_capture_anchored(app, lbm->pixels, 200,   0, 299,  64, 0x1A, -1));
+        packer_free_lbm(app, lbm);
     }
 }
 
