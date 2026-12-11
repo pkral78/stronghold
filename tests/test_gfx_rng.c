@@ -389,6 +389,39 @@ static void test_planar_bswap_fli(void)
     fli_decode_brun(brun_data, fb_a, 2);
     assert(fb_a[0] == 0x11 && fb_a[3] == 0x11 && fb_a[4] == 0x22 && fb_a[5] == 0x33 && fb_a[6] == 0);
 
+    /* FLI_BRUN with rows = 120 (> 103, exercising 32-bit y * 320 > 32767 offsets) */
+    {
+        u8 brun_120[128];
+        u8 *p = brun_120;
+        i16 r;
+
+        for (r = 0; r < 103; r++) {
+            *p++ = 0U;
+        }
+        /* Row 103 (offset 103 * 320 = 32960 > 32767): 1 packet: RLE(2, 0x5E) */
+        *p++ = 1U;
+        *p++ = 2U;
+        *p++ = 0x5EU;
+        for (r = 104; r < 119; r++) {
+            *p++ = 0U;
+        }
+        /* Row 119 (offset 119 * 320 = 38080 > 32767): 2 packets: RLE(4, 0x7A), Lit(2, 0x8B, 0x9C) */
+        *p++ = 2U;
+        *p++ = 4U;
+        *p++ = 0x7AU;
+        *p++ = (u8)-2;
+        *p++ = 0x8BU;
+        *p++ = 0x9CU;
+
+        memset(fb_a, 0, sizeof(fb_a));
+        fli_decode_brun(brun_120, fb_a, 120);
+        assert(fb_a[102 * 320 + 0] == 0U);
+        assert(fb_a[103 * 320 + 0] == 0x5EU && fb_a[103 * 320 + 1] == 0x5EU && fb_a[103 * 320 + 2] == 0U);
+        assert(fb_a[118 * 320 + 0] == 0U);
+        assert(fb_a[119 * 320 + 0] == 0x7AU && fb_a[119 * 320 + 3] == 0x7AU);
+        assert(fb_a[119 * 320 + 4] == 0x8BU && fb_a[119 * 320 + 5] == 0x9CU && fb_a[119 * 320 + 6] == 0U);
+    }
+
     memset(fb_a, 0, sizeof(fb_a));
     fli_decode_lc(lc_data, fb_a);
     assert(fb_a[180 * 320 + 5] == 0xA1 && fb_a[180 * 320 + 6] == 0xA2);

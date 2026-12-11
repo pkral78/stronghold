@@ -227,7 +227,7 @@ u8 path_try_breach_wall(i16 unit_idx, void *a, void *b)
     if (g_unit_defs[u->unit_type].side == 0) {
         return 0;
     }
-    if ((g_unit_defs[u->unit_type].flags1 & 0x80U) != 0) {
+    if ((g_unit_defs[u->unit_type].flags1 & UDEF1_WILD_MONSTER) != 0) {
         return 0;
     }
     if (u->in_combat != 0) {
@@ -274,8 +274,8 @@ u8 path_try_breach_wall(i16 unit_idx, void *a, void *b)
     sim_update_unit_order(unit_idx, (i16)(ux + dx), (i16)(uy + dy), b);
     u->home_x = (i16)(ux + dx);
     u->home_y = (i16)(uy + dy);
-    u->order_flags |= 2U;
-    u->order_flags &= 0xFAU;
+    u->order_flags |= UNIT_ORDER_HOME;
+    u->order_flags &= (u8)~(UNIT_ORDER_READY | UNIT_ORDER_RALLY);
     ai_add_waypoint(u->region_idx, 1, tx, ty);
     return 1;
 }

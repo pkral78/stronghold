@@ -100,9 +100,9 @@ void minimap_draw_units_filtered(void)
 
             if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((u->status_flags & 1U) != 0) {
+            } else if ((u->status_flags & UNIT_STATUS_DISEASED) != 0) {
                 col = 0xEB;
-            } else if ((u->order_flags & 1U) != 0) {
+            } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u->unit_type].side != 0) {
@@ -147,9 +147,9 @@ void minimap_draw_units(void)
 
             if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((u->status_flags & 1U) != 0) {
+            } else if ((u->status_flags & UNIT_STATUS_DISEASED) != 0) {
                 col = 0xEB;
-            } else if ((u->order_flags & 1U) != 0) {
+            } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u->unit_type].side != 0) {
@@ -360,9 +360,9 @@ void render2d_draw_overview_units(void)
 
             if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((u->status_flags & 1U) != 0) {
+            } else if ((u->status_flags & UNIT_STATUS_DISEASED) != 0) {
                 col = 0xEB;
-            } else if ((u->order_flags & 1U) != 0) {
+            } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u->unit_type].side != 0) {
@@ -421,9 +421,9 @@ void render2d_draw_overview_units_filtered(void)
 
             if (u->in_combat != 0) {
                 col = 0xEF;
-            } else if ((u->status_flags & 1U) != 0) {
+            } else if ((u->status_flags & UNIT_STATUS_DISEASED) != 0) {
                 col = 0xEB;
-            } else if ((u->order_flags & 1U) != 0) {
+            } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
                 if (g_unit_defs[u->unit_type].side != 0) {

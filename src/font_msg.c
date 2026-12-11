@@ -300,6 +300,7 @@ u8 wait_ticks(u32 ticks)
     saved_anim = g_anim_enabled;
     g_anim_enabled = 0;
     while (input_check() != 0) {
+        plat_idle();
     }
     do {
         u32 now = plat_ticks();
@@ -312,6 +313,7 @@ u8 wait_ticks(u32 ticks)
         if (inp != 0) {
             break;
         }
+        plat_idle();
     } while (sim_elapsed_ticks(g_msg_start_tick) < ticks);
 
     if (was_busy) {
@@ -339,6 +341,7 @@ u8 wait_sound(u8 fallback_ticks)
         was_busy = 1;
     }
     while (input_check() != 0) {
+        plat_idle();
     }
     do {
         u32 now;
@@ -352,6 +355,9 @@ u8 wait_sound(u8 fallback_ticks)
         }
         inp = input_check();
         plat_video_present();
+        if (inp == 0) {
+            plat_idle();
+        }
     } while (inp == 0);
     if (was_busy) {
         cursor_hide(&g_screen_rect);

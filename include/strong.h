@@ -7,6 +7,7 @@
  */
 
 #include "types.h"
+#include "keys.h"
 #include "plat_video.h"
 #include "game_types.h"
 #include "gfx.h"

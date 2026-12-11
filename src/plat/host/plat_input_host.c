@@ -135,3 +135,7 @@ void plat_host_advance_ticks(u32 delta)
 {
     s_ticks += delta;
 }
+
+void plat_idle(void)
+{
+}

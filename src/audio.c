@@ -182,6 +182,7 @@ void audio_play_sfx_pan(u8 snd_id, i16 mode, u16 pan)
 
     while (mode == 2 && plat_audio_dig_playing()) {
         /* wait for previous sound to finish */
+        plat_idle();
     }
     if (plat_audio_dig_playing()) {
         plat_audio_stop_dig();
@@ -234,6 +235,7 @@ void audio_play_midi(u8 snd_id, i16 mode)
 
     while (mode == 2 && plat_audio_midi_playing()) {
         /* wait for previous sequence */
+        plat_idle();
     }
     plat_audio_stop_midi();
 

@@ -205,7 +205,6 @@ void ai_add_waypoint(u8 reg_idx, u8 kind, i16 x, i16 y);
 u8   ai_find_passable_near(i16 *x, i16 *y);
 void ai_clear_busy_flags(u8 reg_idx);
 void ai_strategic_tick(void);
-u8   ai_tile_has_bldg(i16 x, i16 y);
 i16  ai_count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home);
 void ai_disperse_crowds(void);
 void ai_on_unit_casualty(u8 reg_idx);

@@ -105,9 +105,9 @@ i16 econ_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
         return 0;
     }
 
-    if ((g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
+    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
         val = econ_halve_for_dwarf(reg_idx, (u16)g_bldg_defs[bldg_id].food_or_trade);
-    } else if ((g_bldg_defs[bldg_id].flags & 0x80U) != 0) {
+    } else if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_FARM) != 0) {
         val = (u16)econ_scale_farm(reg_idx, (i16)g_bldg_defs[bldg_id].food_or_trade);
     } else {
         val = (u16)g_bldg_defs[bldg_id].food_or_trade;
@@ -130,7 +130,7 @@ i16 econ_calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
         return (i16)val;
     }
 
-    if ((g_bldg_defs[bldg_id].flags & 0x80U) != 0) {
+    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_FARM) != 0) {
         switch (render3d_tile_slope_class(x, y)) {
         case 1:
             val = (u16)(val << 1);
@@ -177,10 +177,10 @@ i16 econ_calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y)
         }
         return val;
     }
-    if ((g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
+    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
         return (i16)econ_halve_for_dwarf(reg_idx, (u16)val);
     }
-    if ((g_bldg_defs[bldg_id].flags & 0x80U) != 0) {
+    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_FARM) != 0) {
         val = econ_scale_farm(reg_idx, val);
         if (g_cur_season == 1) {
             val = (i16)(val + (val / 4));
@@ -237,18 +237,18 @@ void region_init_ai(u8 reg_idx)
     memset(train_bldgs, 0, sizeof(train_bldgs));
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
-        g_tile_defs[i].active_flags &= 0xFD;
+        g_tile_defs[i].active_flags &= (u8)~TILE_ACT_VISITED;
     }
 
     side_mask = (u16)(0x1000U << reg->side);
     reg->thief_count = 0;
     memset(reg->thief_tiers, 0, sizeof(reg->thief_tiers));
     if (reg->side != 0) {
-        reg->flags &= 0xF9;
+        reg->flags &= (u8)~(REG_FLAG_AUTO_BUILD | REG_FLAG_AUTO_EXPAND);
     } else {
-        reg->flags |= 4;
+        reg->flags |= REG_FLAG_AUTO_EXPAND;
     }
-    reg->flags &= 0xF7;
+    reg->flags &= (u8)~REG_FLAG_OBSERVATORY;
     reg->max_trade = 0;
     reg->mirror_prod = 0;
     reg->mason_count = 0;
@@ -283,7 +283,7 @@ void region_init_ai(u8 reg_idx)
             continue;
         }
 
-        td->active_flags |= 3;
+        td->active_flags |= (TILE_ACT_STAFFED | TILE_ACT_VISITED);
 
         switch (g_bldg_defs[bldg_id].group_id) {
         case 0x07:
@@ -299,13 +299,13 @@ void region_init_ai(u8 reg_idx)
             break;
         case 0x11:
             reg->mirror_prod++;
-            reg->flags |= 8;
+            reg->flags |= REG_FLAG_OBSERVATORY;
             break;
         case 0x12:
             reg->border_bldgs++;
             break;
         case 0x14:
-            reg->flags &= 0xFB;
+            reg->flags &= (u8)~REG_FLAG_AUTO_EXPAND;
             break;
         case 0x15:
             reg->mason_count++;
@@ -363,13 +363,13 @@ void region_init_ai(u8 reg_idx)
             income = (i16)(income + econ_calc_bldg_income(bldg_id, reg_idx, td->x, td->y));
         }
 
-        if ((g_bldg_defs[bldg_id].flags & 1U) != 0 &&
+        if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_TRAINING) != 0 &&
             (reg->char_class == -1 || ((u16)g_bldg_defs[bldg_id].class_mask & (1U << (u8)reg->char_class)) != 0) &&
             g_bldg_defs[bldg_id].tier <= 3) {
             train_bldgs[g_bldg_defs[bldg_id].tier]++;
         }
 
-        if ((g_bldg_defs[bldg_id].flags & 0x0200U) != 0) {
+        if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_MARKET) != 0) {
             farm_bonus = (u16)(farm_bonus + (u16)g_bldg_defs[bldg_id].tier);
         }
     }
@@ -473,7 +473,7 @@ static u8 econ_try_recruit(int unit_idx)
     if (reg_idx == 0xFF) {
         return 0;
     }
-    if ((g_unit_defs[u->unit_type].flags3 & 0x0800U) != 0) {
+    if ((g_unit_defs[u->unit_type].flags3 & UDEF3_BOSS_MINDARK) != 0) {
         return 0;
     }
     reg = g_regions[reg_idx];
@@ -505,7 +505,7 @@ static void econ_demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
         }
     }
     bldg_id = td->bldg_id;
-    if ((g_bldg_defs[bldg_id].flags & 4U) != 0) {
+    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
         return;
     }
     if (region_reveal_tile((u8)ox, (u8)oy)) {
@@ -611,11 +611,11 @@ static void econ_try_equip_shield(int unit_idx)
     u8 reg_idx = u->region_idx;
     Region *reg;
 
-    if (reg_idx != 0xFF && (u->status_flags & 2U) == 0) {
+    if (reg_idx != 0xFF && (u->status_flags & UNIT_STATUS_MIRROR) == 0) {
         reg = g_regions[reg_idx];
         if (reg->mirror_avail != 0) {
             reg->mirror_avail--;
-            u->status_flags |= 2U;
+            u->status_flags |= UNIT_STATUS_MIRROR;
         }
     }
 }
@@ -647,7 +647,7 @@ void econ_tick(void)
     }
 
     for (i = 0xF8U; i < g_tile_def_count; i++) {
-        g_tile_defs[i].active_flags &= 0xFC;
+        g_tile_defs[i].active_flags &= (u8)~(TILE_ACT_STAFFED | TILE_ACT_VISITED);
     }
 
     for (i = 0; i < (u16)g_region_count; i++) {
@@ -664,7 +664,7 @@ void econ_tick(void)
     /* Unoccupied building decay */
     for (j = 0xF8U; j < g_tile_def_count; j++) {
         TileDef *td = &g_tile_defs[j];
-        if ((td->active_flags & 3) == 0) {
+        if ((td->active_flags & (TILE_ACT_STAFFED | TILE_ACT_VISITED)) == 0) {
             owner = td->region_idx;
             max_roll = (owner == 0xFF || g_regions[owner]->side == 0) ? 150 : 1500;
             if (td->condition != 0) {
@@ -672,8 +672,8 @@ void econ_tick(void)
                     (int)(100 - g_bldg_defs[td->bldg_id].durability)) {
                     bldg_id = td->bldg_id;
                     td->condition--;
-                    if ((g_bldg_defs[bldg_id].flags & 4U) == 0 &&
-                        (td->condition == 0 || (g_bldg_defs[bldg_id].flags & 0x0200U) != 0)) {
+                    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 &&
+                        (td->condition == 0 || (g_bldg_defs[bldg_id].flags & BLDG_FLAG_MARKET) != 0)) {
                         econ_demolish_obj((int)j, &redraw_mini, td->region_idx);
                     } else if ((g_bldg_sprites_b[bldg_id][1] != NULL ||
                                 g_bldg_defs[bldg_id].wall_flags == 0x10) &&
@@ -712,8 +712,8 @@ void econ_tick(void)
                                 if (td->condition != 0) {
                                     td->condition--;
                                 }
-                                if ((g_bldg_defs[bldg_id].flags & 4U) == 0 &&
-                                    (td->condition == 0 || (g_bldg_defs[bldg_id].flags & 0x0200U) != 0)) {
+                                if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 &&
+                                    (td->condition == 0 || (g_bldg_defs[bldg_id].flags & BLDG_FLAG_MARKET) != 0)) {
                                     econ_demolish_obj((int)j, &redraw_mini, (u8)i);
                                 } else if ((g_bldg_sprites_b[bldg_id][1] != NULL ||
                                             g_bldg_defs[bldg_id].wall_flags == 0x10) &&
@@ -739,7 +739,7 @@ void econ_tick(void)
         }
 
         /* Food consumption / granary / market / starvation */
-        if ((g_unit_defs[reg->unit_type].flags1 & 0x0100U) == 0) {
+        if ((g_unit_defs[reg->unit_type].flags1 & UDEF1_NO_FOOD_NEED) == 0) {
             if (reg->food_prod < reg->population) {
                 deficit = (u16)(reg->population - reg->food_prod);
                 if (reg->food_stored > 0) {
@@ -812,7 +812,7 @@ void econ_tick(void)
 
         /* Overcrowding attrition */
         if (reg->housing < reg->population &&
-            (g_unit_defs[reg->unit_type].flags1 & 0x0080U) == 0) {
+            (g_unit_defs[reg->unit_type].flags1 & UDEF1_WILD_MONSTER) == 0) {
             deficit = (u16)(reg->population - reg->housing);
             for (j = 0; j < g_unit_count && deficit != 0; j++) {
                 u = &g_units[j];
@@ -910,7 +910,7 @@ void econ_tick(void)
     /* Mine depletion */
     for (j = 0xF8U; j < g_tile_def_count; j++) {
         TileDef *td = &g_tile_defs[j];
-        if ((g_bldg_defs[td->bldg_id].flags & 0x40U) != 0) {
+        if ((g_bldg_defs[td->bldg_id].flags & BLDG_FLAG_MINE) != 0) {
             if (td->mine_timer != 0) {
                 td->mine_timer--;
             }
@@ -1110,7 +1110,7 @@ static u8 econ_can_build_tile(int x, int y)
         return 0;
     }
     b = g_tile_defs[MAP_OBJ_AT(x, y)].bldg_id;
-    if (b != 0 && (g_bldg_defs[b].flags & 0x1000U) == 0) {
+    if (b != 0 && (g_bldg_defs[b].flags & BLDG_FLAG_BUILD_OVER) == 0) {
         return 0;
     }
     if (x < 4) {
@@ -1154,7 +1154,7 @@ static u16 econ_find_monster_upgrade(int x, int y)
         return 0;
     }
     b = g_tile_defs[obj].bldg_id;
-    if ((g_bldg_defs[b].flags & 2U) == 0 && (g_bldg_defs[b].flags & 0x20U) == 0) {
+    if ((g_bldg_defs[b].flags & BLDG_FLAG_ROCK) == 0 && (g_bldg_defs[b].flags & BLDG_FLAG_TREE) == 0) {
         return 0;
     }
     return (u16)b;
@@ -1165,7 +1165,7 @@ static u16 econ_find_forest_upgrade(int x, int y, u8 reg_idx)
     u16 obj;
     u8 b;
 
-    if ((g_regions[reg_idx]->flags & 4) != 0) {
+    if ((g_regions[reg_idx]->flags & REG_FLAG_AUTO_EXPAND) != 0) {
         return 0;
     }
     obj = MAP_OBJ_AT(x, y);
@@ -1173,7 +1173,7 @@ static u16 econ_find_forest_upgrade(int x, int y, u8 reg_idx)
         return 0;
     }
     b = g_tile_defs[obj].bldg_id;
-    if ((g_bldg_defs[b].flags & 0x20U) == 0) {
+    if ((g_bldg_defs[b].flags & BLDG_FLAG_TREE) == 0) {
         return 0;
     }
     if (g_bldg_defs[b].tier == 0) {
@@ -1318,7 +1318,7 @@ static u8 econ_pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_go
     }
 
     if ((mode & 1) == 0) {
-        g_regions[reg_idx]->flags |= 2;
+        g_regions[reg_idx]->flags |= REG_FLAG_AUTO_BUILD;
     }
     *px = ox;
     *py = oy;
@@ -1330,16 +1330,16 @@ static u16 econ_pick_ai_bldg(u8 reg_idx, int x, int y)
     Region *reg = g_regions[reg_idx];
     u16 b;
 
-    if ((reg->flags & 2) != 0 && (reg->flags & 4) != 0) {
+    if ((reg->flags & REG_FLAG_AUTO_BUILD) != 0 && (reg->flags & REG_FLAG_AUTO_EXPAND) != 0) {
         return 0;
     }
 
     if (reg->side == 0) {
         b = econ_find_forest_upgrade(x, y, reg_idx);
-        if ((g_bldg_defs[b].flags & 0x20U) != 0) {
+        if ((g_bldg_defs[b].flags & BLDG_FLAG_TREE) != 0) {
             return b;
         }
-        if ((reg->flags & 2) != 0) {
+        if ((reg->flags & REG_FLAG_AUTO_BUILD) != 0) {
             return 0;
         }
         if (reg->gold == 0) {
@@ -1356,12 +1356,12 @@ static u16 econ_pick_ai_bldg(u8 reg_idx, int x, int y)
     }
 
     b = econ_find_monster_upgrade(x, y);
-    if ((g_bldg_defs[b].flags & 2U) != 0) {
+    if ((g_bldg_defs[b].flags & BLDG_FLAG_ROCK) != 0) {
         if (res_rand_range(0x14) == 0) return 0x72;
         if (res_rand_range(4) == 0) return 0x71;
         return 0x70;
     }
-    if (res_rand_range(2) == 0 && (g_bldg_defs[b].flags & 0x20U) != 0) {
+    if (res_rand_range(2) == 0 && (g_bldg_defs[b].flags & BLDG_FLAG_TREE) != 0) {
         if (g_bldg_defs[b].tier == 0) {
             b = (u16)(b + 6U);
         }
@@ -1425,9 +1425,9 @@ void region_expand_border(u8 reg_idx, u8 *flag_ptr)
     }
 
     low_gold = (reg->gold < 10) ? 1 : 0;
-    mode = ((g_unit_defs[reg->unit_type].flags1 & 0x0080U) != 0) ? 3 : 0;
-    if ((reg->flags & 2) != 0) mode |= 1;
-    if ((reg->flags & 4) != 0) mode |= 2;
+    mode = ((g_unit_defs[reg->unit_type].flags1 & UDEF1_WILD_MONSTER) != 0) ? 3 : 0;
+    if ((reg->flags & REG_FLAG_AUTO_BUILD) != 0) mode |= 1;
+    if ((reg->flags & REG_FLAG_AUTO_EXPAND) != 0) mode |= 2;
 
     res = econ_pick_expand_tile(&tx, &ty, reg_idx, mode, low_gold);
     if (res != 0) {
@@ -1439,7 +1439,7 @@ void region_expand_border(u8 reg_idx, u8 *flag_ptr)
             tx = (int)reg->castle_x;
             ty = (int)reg->castle_y;
         } else {
-            if ((g_bldg_defs[b].flags & 0x60U) == 0) {
+            if ((g_bldg_defs[b].flags & (BLDG_FLAG_TREE | BLDG_FLAG_MINE)) == 0) {
                 if (reg->gold < (i32)g_bldg_defs[b].cost) {
                     reg->gold = 0;
                 } else {

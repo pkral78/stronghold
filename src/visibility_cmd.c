@@ -26,7 +26,7 @@ i16 vis_bldg_sight_radius(i16 tile_def_idx)
         radius = (i16)(radius << 1);
     }
     owner = td->region_idx;
-    if (owner != 0xFFU && (g_regions[owner]->flags & 8U) != 0) {
+    if (owner != 0xFFU && (g_regions[owner]->flags & REG_FLAG_OBSERVATORY) != 0) {
         radius = (i16)(radius + 5);
     }
     return radius;
@@ -119,27 +119,27 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
     } while (plat_kbhit());
 
     switch (key) {
-    case 0x1C0D: /* Enter */
+    case KEY_ENTER:
         *action = 1;
         return 0;
 
-    case 0x1655: /* 'U' */
-    case 0x1675: /* 'u' */
+    case KEY_UPPER_U:
+    case KEY_LOWER_U:
         *action = 2;
         return 0;
 
-    case 0x1352: /* 'R' */
-    case 0x1372: /* 'r' */
+    case KEY_UPPER_R:
+    case KEY_LOWER_R:
         *action = 3;
         return 0;
 
-    case 0x2348: /* 'H' */
-    case 0x2368: /* 'h' */
+    case KEY_UPPER_H:
+    case KEY_LOWER_H:
         *action = 4;
         return 0;
 
-    case 0x4800: /* Up */
-    case 0x4838:
+    case KEY_UP:
+    case KEY_NUM_UP:
         if (*y >= 11) {
             *y = (i16)(*y - 3);
         } else {
@@ -147,8 +147,8 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
         }
         return 0;
 
-    case 0x4B00: /* Left */
-    case 0x4B34:
+    case KEY_LEFT:
+    case KEY_NUM_LEFT:
         if (*x >= 21) {
             *x = (i16)(*x - 8);
         } else {
@@ -156,8 +156,8 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
         }
         return 0;
 
-    case 0x5000: /* Down */
-    case 0x5032:
+    case KEY_DOWN:
+    case KEY_NUM_DOWN:
         if (*y + 3 < 0x96) {
             *y = (i16)(*y + 3);
         } else {
@@ -165,8 +165,8 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
         }
         return 0;
 
-    case 0x4D00: /* Right */
-    case 0x4D36:
+    case KEY_RIGHT:
+    case KEY_NUM_RIGHT:
         if (*x + 8 < 0xDE) {
             *x = (i16)(*x + 8);
         } else {
@@ -174,8 +174,8 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
         }
         return 0;
 
-    case 0x4900: /* PgUp */
-    case 0x4939:
+    case KEY_PGUP:
+    case KEY_NUM_PGUP:
         if (*y >= 32) {
             *y = (i16)(*y - 24);
         } else {
@@ -183,8 +183,8 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
         }
         return 0;
 
-    case 0x4700: /* Home */
-    case 0x4737:
+    case KEY_HOME:
+    case KEY_NUM_HOME:
         if (*x >= 45) {
             *x = (i16)(*x - 32);
         } else {
@@ -192,8 +192,8 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
         }
         return 0;
 
-    case 0x5100: /* PgDn */
-    case 0x5133:
+    case KEY_PGDN:
+    case KEY_NUM_PGDN:
         if (*y + 24 < 0x96) {
             *y = (i16)(*y + 24);
         } else {
@@ -201,8 +201,8 @@ u8 cmd_handle_region_key(i16 *x, i16 *y, u8 *action)
         }
         return 0;
 
-    case 0x4F00: /* End */
-    case 0x4F31:
+    case KEY_END:
+    case KEY_NUM_END:
         if (*x + 32 < 0xDE) {
             *x = (i16)(*x + 32);
         } else {
@@ -275,6 +275,7 @@ void cmd_command_region(u8 party)
     );
 
     while (cursor_poll(&mx, &my)) {
+        plat_idle();
     }
     while (plat_kbhit()) {
         (void)input_wait_debug_key();
@@ -327,6 +328,9 @@ void cmd_command_region(u8 party)
             x1 = mx;
             prev_my = my;
             y1 = my;
+        }
+        if (action == 0) {
+            plat_idle();
         }
     } while (action == 0);
 
@@ -410,6 +414,9 @@ void cmd_command_region(u8 party)
                 prev_my = my;
                 x2 = mx;
                 y2 = my;
+            }
+            if (action == 0) {
+                plat_idle();
             }
         } while (action == 0);
 
@@ -555,15 +562,15 @@ void cmd_apply_unit(char cmd, i16 unit_idx, char *dirty_parties)
 {
     Unit *u = &g_units[(u16)unit_idx];
 
-    u->order_flags &= 0xF8U;
+    u->order_flags &= (u8)~(UNIT_ORDER_READY | UNIT_ORDER_HOME | UNIT_ORDER_RALLY);
     if (cmd == 3) {
-        u->order_flags |= 1U;
+        u->order_flags |= UNIT_ORDER_READY;
         sim_update_unit_order(unit_idx, 0, 0, dirty_parties);
     } else if (cmd == 4) {
-        u->order_flags |= 2U;
+        u->order_flags |= UNIT_ORDER_HOME;
         u->home_x = u->x;
         u->home_y = u->y;
-        u->order_flags &= 0xFAU;
+        u->order_flags &= (u8)~(UNIT_ORDER_READY | UNIT_ORDER_RALLY);
         sim_update_unit_order(unit_idx, 0, 0, dirty_parties);
     }
 }

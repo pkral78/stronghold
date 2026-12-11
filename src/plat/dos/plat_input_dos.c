@@ -143,3 +143,7 @@ u32 plat_ticks(void)
 {
     return (u32)_farpeekl(_dos_ds, 0x046CUL);
 }
+
+void plat_idle(void)
+{
+}

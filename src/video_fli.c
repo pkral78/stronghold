@@ -113,10 +113,10 @@ u8 video_fli_play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
         for (;;) {
             if (plat_kbhit()) {
                 key = input_wait_debug_key();
-                if (key == 0x011BU) {
+                if (key == KEY_ESC) {
                     aborted = 2;
                 }
-                if (key == 0x1C0DU) {
+                if (key == KEY_ENTER) {
                     aborted = 1;
                 }
             }
@@ -133,6 +133,7 @@ u8 video_fli_play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
                 start_tick = plat_ticks();
                 break;
             }
+            plat_idle();
         }
         if (aborted >= 1U) {
             break;

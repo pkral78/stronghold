@@ -15,7 +15,7 @@ i16 ai_find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty)
 
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if (u->region_idx == reg_idx && (u->order_flags & 2U) == 0) {
+        if (u->region_idx == reg_idx && (u->order_flags & UNIT_ORDER_HOME) == 0) {
             i16 ux_m = offscreen_tile_to_map_x(u->x);
             if ((ux_m == hx_m && u->y == hy) ||
                 (offscreen_tile_to_map_x(u->dest_x) != tx_m ||
@@ -42,7 +42,7 @@ i16 ai_dispatch_raid(u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 hy)
                  u->y == ty) ||
                 (offscreen_tile_to_map_x(u->dest_x) == offscreen_tile_to_map_x(tx) &&
                  u->dest_y == ty)) {
-                u->order_flags |= 8U;
+                u->order_flags |= UNIT_ORDER_RAID_BUSY;
             }
         }
     }
@@ -55,7 +55,7 @@ i16 ai_dispatch_raid(u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 hy)
             u->path_len = 0;
             u->dest_x = tx;
             u->dest_y = ty;
-            u->order_flags |= 8U;
+            u->order_flags |= UNIT_ORDER_RAID_BUSY;
             sent++;
         }
     }
@@ -76,8 +76,8 @@ u8 ai_find_nearest_unit(u16 *out_idx, u8 allow_busy, u8 reg_idx, i16 tx, i16 ty)
             i16 ux_m = offscreen_tile_to_map_x(u->x);
             u16 dist = (u16)(abs((int)ux_m - (int)tx_m) + abs((int)u->y - (int)ty) * 2);
             if (dist != 0 && dist < best_dist &&
-                (u->order_flags & 2U) == 0 &&
-                (allow_busy != 0 || (u->order_flags & 8U) == 0)) {
+                (u->order_flags & UNIT_ORDER_HOME) == 0 &&
+                (allow_busy != 0 || (u->order_flags & UNIT_ORDER_RAID_BUSY) == 0)) {
                 *out_idx = i;
                 best_dist = dist;
             }
@@ -107,7 +107,7 @@ void ai_dispatch_units(u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_busy)
                  u->dest_y == ty)) {
                 have++;
                 if (mark_busy != 0) {
-                    u->order_flags |= 8U;
+                    u->order_flags |= UNIT_ORDER_RAID_BUSY;
                 }
             }
         }
@@ -119,7 +119,7 @@ void ai_dispatch_units(u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_busy)
         u->dest_x = tx;
         u->dest_y = ty;
         if (mark_busy != 0) {
-            u->order_flags |= 8U;
+            u->order_flags |= UNIT_ORDER_RAID_BUSY;
         }
         have++;
     }
@@ -207,7 +207,7 @@ void ai_clear_busy_flags(u8 reg_idx)
     for (i = 0; i < g_unit_count; i++) {
         Unit *u = &g_units[i];
         if (u->region_idx == reg_idx) {
-            u->order_flags &= (u8)~8U;
+            u->order_flags &= (u8)~UNIT_ORDER_RAID_BUSY;
         }
     }
 }
@@ -318,7 +318,7 @@ void ai_strategic_tick(void)
             }
             ai_dispatch_units((u8)r, 10, rx, ry, 0);
             reg->ai_state = 1;
-        } else if (reg->target_region != 0xFFU && (reg->flags & 1U) != 0) {
+        } else if (reg->target_region != 0xFFU && (reg->flags & REG_FLAG_AT_WAR) != 0) {
             u8 tgt = reg->target_region;
             Region *tgt_reg = g_regions[tgt];
             i16 trx = tgt_reg->castle_x;
@@ -368,23 +368,6 @@ void ai_strategic_tick(void)
     ai_disperse_crowds();
 }
 
-u8 ai_tile_has_bldg(i16 x, i16 y)
-{
-    i16 mx = offscreen_tile_to_map_x(x);
-    i16 dx;
-
-    if (mx + 3 < 148 && mx >= 0 && y < 60 && y >= 0) {
-        for (dx = -2; dx < 2; dx++) {
-            u16 obj = g_map_objs[(i32)(mx + dx) * 60 + y];
-            u8 bldg_id = g_tile_defs[obj].bldg_id;
-            if (bldg_id < 0xF8U && g_bldg_defs[bldg_id].bldg_kind != 0) {
-                return 1;
-            }
-        }
-    }
-    return 0;
-}
-
 /* Counts same-side units on tile (x, y), returning 0xFF if an enemy is present. */
 i16 ai_count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home)
 {
@@ -396,7 +379,7 @@ i16 ai_count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home)
     *has_home = 0;
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
-        if ((u->order_flags & 2U) != 0 &&
+        if ((u->order_flags & UNIT_ORDER_HOME) != 0 &&
             offscreen_tile_to_map_x(u->home_x) == xm &&
             u->home_y == y) {
             *has_home = 1;
@@ -444,7 +427,7 @@ void ai_disperse_crowds(void)
             (is_enemy != 0 && reg_idx != 0xFFU && g_regions[reg_idx]->ai_state == 0)) {
             xm = offscreen_tile_to_map_x(u->x);
             if (u->dest_x == 0 && u->dest_y == 0 &&
-                (u->order_flags & 3U) == 0) {
+                (u->order_flags & (UNIT_ORDER_READY | UNIT_ORDER_HOME)) == 0) {
                 pick = i;
             } else {
                 pick = 0xFFFFU;
@@ -460,7 +443,7 @@ void ai_disperse_crowds(void)
                         u2->in_combat == 0 &&
                         (char)g_unit_defs[u2->unit_type].side == is_enemy) {
                         stack_cnt++;
-                        if ((u2->order_flags & 3U) == 0) {
+                        if ((u2->order_flags & (UNIT_ORDER_READY | UNIT_ORDER_HOME)) == 0) {
                             pick = j;
                         }
                     }
@@ -482,7 +465,7 @@ void ai_disperse_crowds(void)
                             if (is_enemy == 0 && has_home == 0) {
                                 up->home_x = nx;
                                 up->home_y = ny;
-                                up->order_flags = 2;
+                                up->order_flags = UNIT_ORDER_HOME;
                             }
                         }
                         break;
@@ -511,7 +494,7 @@ void ai_on_unit_casualty(u8 reg_idx)
         pwr = (u16)((u16)g_unit_defs[unit_id].undead_hd +
                     (u16)g_unit_defs[unit_id].base_level +
                     (u16)g_unit_defs[unit_id].power_bonus);
-        if (pwr < g_monster_threat && (reg->flags & 1U) == 0 &&
+        if (pwr < g_monster_threat && (reg->flags & REG_FLAG_AT_WAR) == 0 &&
             (i16)res_rand_range(100) < (i16)(g_monster_threat - pwr)) {
             reg->war_timer = 25;
             audio_play_music(0x52, 0);
@@ -519,7 +502,7 @@ void ai_on_unit_casualty(u8 reg_idx)
                 res_sprintf(msg_buf, "%s is attacking.",
                                    unit_capitalize_temp(reg->name)),
                 g_combat_msg_fb);
-            reg->flags |= 1U;
+            reg->flags |= REG_FLAG_AT_WAR;
         }
     }
 }
@@ -544,7 +527,7 @@ void ai_check_war_trigger(u8 reg_idx)
     if (pwr < (i16)g_monster_threat &&
         reg->war_timer == 0 &&
         reg->ai_enabled != 0 &&
-        (reg->flags & 1U) == 0 &&
+        (reg->flags & REG_FLAG_AT_WAR) == 0 &&
         reg->total_units >= 10U &&
         reg->target_region != 0xFFU) {
         target = reg->target_region;
@@ -566,7 +549,7 @@ void ai_check_war_trigger(u8 reg_idx)
                     res_sprintf(msg_buf, "Intelligence reports %s attacking.",
                                        unit_capitalize_temp(reg->name)),
                     g_combat_msg_fb);
-                reg->flags |= 1U;
+                reg->flags |= REG_FLAG_AT_WAR;
             }
         }
     }
@@ -583,9 +566,9 @@ void ai_tick_war_timer(i16 reg_idx)
         if (timer != 0) {
             timer--;
             reg->war_timer = timer;
-            if ((reg->flags & 1U) != 0 && timer == 0) {
+            if ((reg->flags & REG_FLAG_AT_WAR) != 0 && timer == 0) {
                 reg->war_timer = 10;
-                reg->flags &= (u8)~1U;
+                reg->flags &= (u8)~REG_FLAG_AT_WAR;
             }
         }
     }

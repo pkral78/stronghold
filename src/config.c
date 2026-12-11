@@ -109,15 +109,16 @@ void cfg_read_path_line(char *buf)
 
     buf[0] = '\0';
     for (;;) {
+        plat_idle();
         key = plat_getkey();
-        if (key == 0x011BU) {
+        if (key == KEY_ESC) {
             printf("\n");
             exit(0);
         }
-        if (key == 0x1C0DU) {
+        if (key == KEY_ENTER) {
             return;
         }
-        if (key == 0x0E08U && pos > 0) {
+        if (key == KEY_BACKSPACE && pos > 0) {
             printf("\x08 \x08");
             buf[--pos] = '\0';
             continue;
@@ -178,8 +179,9 @@ void cfg_detect_env(void)
         printf("ENTER: use previous configuration, SPACE: reconfigure, ESC: quit\n");
         fflush(stdout);
         for (;;) {
+            plat_idle();
             key = (u16)(plat_getkey() & 0xFFU);
-            if (key == 0x1BU) {
+            if (key == (KEY_ESC & 0xFFU)) {
                 printf("\n");
                 exit(0);
             }
@@ -198,8 +200,9 @@ void cfg_detect_env(void)
         while (plat_kbhit()) {
             (void)plat_getkey();
         }
+        plat_idle();
         key = (u16)(plat_getkey() & 0xFFU);
-        if (key == 0x1BU) {
+        if (key == (KEY_ESC & 0xFFU)) {
             printf("\n");
             exit(0);
         }

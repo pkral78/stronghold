@@ -196,7 +196,7 @@ void lord_roll_stats(void *reg)
         }
         r->abilities[i] = val;
     }
-    r->sheet_flags |= 0x20;
+    r->sheet_flags |= SHEET_STATS;
 }
 
 /* -------------------------------------------------------------------------
@@ -345,7 +345,7 @@ void lord_draw_sheet(void *reg)
     int i;
     int y;
 
-    if ((flags & 0x20) != 0) {
+    if ((flags & SHEET_STATS) != 0) {
         y = 0x1B;
         for (i = 0; i < 6; i++) {
             g_text_x = 0x15;
@@ -357,7 +357,7 @@ void lord_draw_sheet(void *reg)
     }
 
     g_text_y = 0x0C;
-    if ((flags & 2) != 0) {
+    if ((flags & SHEET_NAME) != 0) {
         g_text_x = 0x15;
         title_w = font_measure_str(lord_get_title(r), g_font_2);
         font_draw_clipped(
@@ -367,18 +367,18 @@ void lord_draw_sheet(void *reg)
             g_font_2, 222, 0x50);
     }
 
-    if ((flags & 4) != 0) {
+    if ((flags & SHEET_ALIGN) != 0) {
         font_draw_clipped(res_fmt_temp("%s ", s_align_names[r->alignment]),
                            g_font_2, 222, 0x50);
     }
 
-    if ((flags & 1) != 0) {
+    if ((flags & SHEET_CLASS) != 0) {
         font_draw_clipped(res_fmt_temp("%s", g_class_names[(u8)r->char_class]),
                            g_font_2, 222, 0x50);
     }
 
     g_text_y = (u16)(g_text_y + 10U);
-    if ((flags & 0x40) != 0 || g_debug_flag != 0) {
+    if ((flags & SHEET_ACTIVE) != 0 || g_debug_flag != 0) {
         i16 trade_amt;
 
         g_text_x = 0x37;
@@ -571,7 +571,7 @@ i16 lord_pick_alignment_ui(void *reg)
             return 0;
         }
         r->alignment = (u8)(choice - 1);
-        r->sheet_flags |= 4;
+        r->sheet_flags |= SHEET_ALIGN;
         if (g_player_party_count != 0) {
             return 1;
         }
@@ -637,7 +637,7 @@ void lord_roll_hp(void *reg)
     }
     r->cur_hp = (u8)total;
     r->max_hp = (u8)total;
-    r->sheet_flags |= 0x10;
+    r->sheet_flags |= SHEET_HP;
 }
 
 /* -------------------------------------------------------------------------
@@ -738,17 +738,17 @@ void *lord_create(void)
 
             choice--;
             if (g_difficulty < 2) {
-                reg->flags |= 4;
+                reg->flags |= REG_FLAG_AUTO_EXPAND;
             } else {
-                reg->flags |= 6;
+                reg->flags |= (REG_FLAG_AUTO_BUILD | REG_FLAG_AUTO_EXPAND);
             }
 
             reg->char_class = (i8)(choice - 1);
             reg->unit_type = lord_class_to_unit_type((u8)reg->char_class);
             reg->level = 6;
             reg->xp = g_xp_tables[(u8)reg->char_class][reg->level - 1];
-            reg->sheet_flags |= 8;
-            reg->sheet_flags |= 1;
+            reg->sheet_flags |= SHEET_XP;
+            reg->sheet_flags |= SHEET_CLASS;
 
             if (g_difficulty == 1) {
                 reg->gold = 500;
@@ -800,7 +800,7 @@ void *lord_create(void)
                         choice = (u16)menu_run(s_keep_disc, 2, NULL, 0);
                         if (choice != 0) {
                             if (choice != 2) {
-                                reg->sheet_flags |= 2;
+                                reg->sheet_flags |= SHEET_NAME;
                                 kingdom_enter_card_mode();
                                 lord_draw_sheet(reg);
                                 g_lord_roll_seed = 0U;
@@ -910,7 +910,7 @@ void kingdom_overview(void)
             g_pending_place_reg = (u8)(g_region_count + 1);
             g_region_count = g_pending_place_reg;
         }
-        reg->sheet_flags |= 0x40;
+        reg->sheet_flags |= SHEET_ACTIVE;
         reg->self_idx = (u8)(g_pending_place_reg - 1);
         g_regions[g_pending_place_reg - 1] = reg;
         if (g_player_party_count == 0) {
@@ -1059,7 +1059,7 @@ void kingdom_show_leader(u8 reg_idx)
         codes[nitems++] = 3;
 
         if (reg->side == 0) {
-            if ((reg->flags & 2) == 0) {
+            if ((reg->flags & REG_FLAG_AUTO_BUILD) == 0) {
                 items[nitems] = "Auto-build    \x7f";
             } else {
                 items[nitems] = "Auto-build";
@@ -1147,8 +1147,8 @@ void kingdom_show_leader(u8 reg_idx)
             break;
 
         case 8:
-            reg->flags ^= 2;
-            if ((reg->flags & 2) == 0) {
+            reg->flags ^= REG_FLAG_AUTO_BUILD;
+            if ((reg->flags & REG_FLAG_AUTO_BUILD) == 0) {
                 res_sprintf(prompt_buf, "%s will now build homes automatically.",
                                    unit_format_lord_name(name_buf, reg));
             } else {

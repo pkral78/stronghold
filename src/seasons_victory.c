@@ -119,7 +119,7 @@ void victory_count_player_buildings(void)
         td = &g_tile_defs[i];
         owner = td->region_idx;
         bldg_flags = g_bldg_defs[td->bldg_id].flags;
-        if ((bldg_flags & 0x60U) == 0 && owner != 0xFFU &&
+        if ((bldg_flags & (BLDG_FLAG_TREE | BLDG_FLAG_MINE)) == 0 && owner != 0xFFU &&
             g_regions[owner]->side == 0) {
             i16 ty = td->y;
             mx = offscreen_tile_to_map_x(td->x);

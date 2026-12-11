@@ -91,7 +91,7 @@ void inspector_open_tab(i16 tab)
         owner_reg = q->region_idx;
     }
 
-    if ((g_bldg_defs[bldg_id].flags & 0x0080U) == 0 && td->condition < 3) {
+    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_FARM) == 0 && td->condition < 3) {
         audio_play_music((u8)(res_rand_range(2) + 0x3FU), 0);
     }
 
@@ -149,9 +149,9 @@ void inspector_open_tab(i16 tab)
         choice = menu_run_paged_0(done_item, 1, msg_buf);
         (void)choice;
     } else if (build_slot == 0xFF) {
-        if ((g_bldg_defs[bldg_id].flags & 0x0002U) != 0 && tile_idx < 0xF8U) {
+        if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_ROCK) != 0 && tile_idx < 0xF8U) {
             build_menu_excavate(multi, bldg_id, (i16)unit_idx, x, &dirty);
-        } else if ((g_bldg_defs[bldg_id].flags & 0x0020U) != 0 && tile_idx < 0xF8U) {
+        } else if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_TREE) != 0 && tile_idx < 0xF8U) {
             build_menu_forest(multi, bldg_id, (i16)unit_idx, x, &dirty);
         } else if (bldg_id == 0) {
             build_menu_open((i16)(g_map_seed_y + (int)slot - 2), g_map_seed_x,
@@ -531,8 +531,8 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             menu_items[nitems] = g_bldg_defs[bldg_id].action;
             nitems++;
         } else if (tile_idx < 0xF8U || g_bldg_defs[bldg_id].cost == 0 ||
-                   (g_bldg_defs[bldg_id].flags & 0x0004U) != 0) {
-            if ((g_bldg_defs[bldg_id].flags & 0x0004U) == 0 || td->region_idx == 0xFF ||
+                   (g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
+            if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 || td->region_idx == 0xFF ||
                 g_regions[td->region_idx]->side != 0) {
                 menu_items[nitems] = "Demolish";
                 nitems++;
@@ -567,14 +567,14 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
         }
 
         owner_reg = td->region_idx;
-        if ((g_bldg_defs[bldg_id].flags & 0x0400U) == 0 && owner_reg != 0xFF &&
+        if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_SWAMP) == 0 && owner_reg != 0xFF &&
             g_regions[owner_reg]->side == 0) {
             menu_codes[nitems] = 7;
             menu_items[nitems] = "Information";
             nitems++;
         }
 
-        if ((g_bldg_defs[bldg_id].flags & 0x0004U) == 0 && tile_idx >= 0xF8U &&
+        if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) == 0 && tile_idx >= 0xF8U &&
             g_units[u_idx].region_idx != owner_reg) {
             menu_codes[nitems] = 6;
             menu_items[nitems] = "New Owner";
@@ -612,7 +612,7 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                                                     res_fmt_temp("%s will be salvaged for %d gold. Are you sure?",
                                                                    unit_capitalize_temp(g_bldg_defs[bldg_id].name),
                                                                    (int)salvage_val));
-                } else if ((g_bldg_defs[bldg_id].flags & 0x0004U) != 0) {
+                } else if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
                     choice = 1;
                 } else {
                     choice = menu_run_paged_0(confirm_items, 2,
@@ -626,23 +626,23 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 action_cost = 0;
             }
 
-            if ((g_bldg_defs[bldg_id].flags & 0x0004U) != 0) {
+            if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
                 inspector_loot_stronghold(td->region_idx, (i16)u_idx);
                 build_queue(0, x, g_map_seed_x, dirty_ptr, g_units[u_idx].region_idx);
                 salvage_val = 0;
-            } else if ((g_bldg_defs[bldg_id].flags & 0x0400U) != 0) {
+            } else if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_SWAMP) != 0) {
                 build_start(0, x, g_map_seed_x, dirty_ptr, g_units[u_idx].region_idx, 3);
             } else {
                 build_queue(0, x, g_map_seed_x, dirty_ptr, g_units[u_idx].region_idx);
             }
 
-            if ((g_bldg_defs[bldg_id].flags & 0x0020U) != 0) {
+            if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
                 audio_play_music(0x30, 0);
             } else {
                 audio_play_music(0x2F, 0);
             }
 
-            if ((g_bldg_defs[bldg_id].flags & 0x0400U) != 0) {
+            if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_SWAMP) != 0) {
                 msg_show_vga(res_fmt_temp("%s is being filled.",
                                                   unit_capitalize_temp(g_bldg_defs[bldg_id].name)));
                 wait_ticks((u32)g_msg_delay * 2U);
@@ -668,7 +668,7 @@ void inspector_inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 wait_ticks((u32)g_msg_delay * 2U);
             }
 
-            if ((g_bldg_defs[bldg_id].flags & 0x0004U) != 0) {
+            if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_STRONGHOLD) != 0) {
                 battle_offscreen_tick_events();
             }
             return;

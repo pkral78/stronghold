@@ -101,7 +101,7 @@ void advisor_speak_neighborhood(u8 reg_idx)
                     owner < g_region_count &&
                     g_regions[owner]->side == 0 &&
                     td->condition < 8) {
-                    if ((g_bldg_defs[bldg_id].flags & 0x80U) == 0) {
+                    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_FARM) == 0) {
                         fmt = advisor_load_text(8);
                     } else {
                         fmt = advisor_load_text(9);
@@ -111,14 +111,14 @@ void advisor_speak_neighborhood(u8 reg_idx)
                     return;
                 }
                 if (pass == 1 && obj < 0xF8U &&
-                    (g_bldg_defs[bldg_id].flags & 0x02U) != 0) {
+                    (g_bldg_defs[bldg_id].flags & BLDG_FLAG_ROCK) != 0) {
                     fmt = advisor_load_text(10);
                     unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
                     return;
                 }
                 if (pass == 2 && obj < 0xF8U &&
-                    (g_bldg_defs[bldg_id].flags & 0x20U) != 0) {
+                    (g_bldg_defs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
                     fmt = advisor_load_text(11);
                     unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);

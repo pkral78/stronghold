@@ -135,7 +135,7 @@ char *unit_card_format_weapon(char *dst, u8 unit_id, i8 bonus,
     char *wpn = g_unit_defs[unit_id].weapon;
 
     if (wpn != NULL) {
-        if ((e->unit_def->flags3 & 0x4000U) != 0) {
+        if ((e->unit_def->flags3 & UDEF3_SHORT_SWORD_LABEL) != 0) {
             strcpy(dst, "short sword");
         } else {
             unit_card_pick_csv_item(weapon_idx, dst, wpn);
@@ -260,7 +260,7 @@ void unit_card_draw(void *card, u8 *pal)
     }
 
     is_female = 0;
-    if ((u->trait_flags & 1U) != 0) {
+    if ((u->trait_flags & UNIT_TRAIT_FEMALE) != 0) {
         port_slot = 1;
         is_female = 1;
     } else {
@@ -281,7 +281,7 @@ void unit_card_draw(void *card, u8 *pal)
     if (!g_suppress_msgs && (def->side == 0 || g_debug_flag)) {
         g_text_y = 0xB5;
         g_text_x = 0x13;
-        if ((u->order_flags & 1U) != 0) {
+        if ((u->order_flags & UNIT_ORDER_READY) != 0) {
             sprite_blit(g_res_dialog_btns[3], 0x10, 0xB3, &g_screen_rect, 16, 0);
             g_text_x = 0x47;
             font_draw_clipped("\x7f", g_font_3, 222, 0xE0);
@@ -305,7 +305,7 @@ void unit_card_draw(void *card, u8 *pal)
 
         g_text_y = 0xB5;
         g_text_x = 0x9B;
-        if (!unit_card_is_home(e->unit_idx) && (u->order_flags & 1U) == 0) {
+        if (!unit_card_is_home(e->unit_idx) && (u->order_flags & UNIT_ORDER_READY) == 0) {
             sprite_blit(g_res_dialog_btns[3], 0x98, 0xB3, &g_screen_rect, 16, 0);
             g_text_x = 0xCF;
             font_draw_clipped("\x7f", g_font_3, 222, 0xE0);
@@ -454,7 +454,7 @@ void unit_card_draw(void *card, u8 *pal)
     }
 
     /* Mirror Image status */
-    if ((u->status_flags & 2U) != 0) {
+    if ((u->status_flags & UNIT_STATUS_MIRROR) != 0) {
         g_text_y = 0x68;
         g_text_x = 135;
         font_draw_clipped("Mirror", g_font_2, 222, 0xE0);
@@ -473,7 +473,7 @@ char *unit_card_format_ready_status(u8 ent_idx, char *dst)
     Unit *u = e->unit;
     UnitDef *def = e->unit_def;
 
-    if ((u->order_flags & 1U) != 0) {
+    if ((u->order_flags & UNIT_ORDER_READY) != 0) {
         return res_sprintf(dst, "  %s is ready.",
                                   unit_capitalize_temp(def->name));
     }
@@ -490,7 +490,7 @@ void unit_card_clear_region_ready(i8 reg_idx)
     for (i = 0; i < g_unit_count; i++) {
         u = &g_units[i];
         if ((i8)u->region_idx == reg_idx) {
-            u->order_flags &= (u8)~0x04U;
+            u->order_flags &= (u8)~UNIT_ORDER_RALLY;
         }
     }
 }
@@ -506,20 +506,20 @@ void unit_card_toggle_ready(u8 ent_idx)
     Unit *u = e->unit;
     UnitDef *def = e->unit_def;
 
-    u->order_flags ^= 1U;
-    if ((u->order_flags & 1U) != 0) {
+    u->order_flags ^= UNIT_ORDER_READY;
+    if ((u->order_flags & UNIT_ORDER_READY) != 0) {
         unit_card_clear_region_ready((i8)u->region_idx);
-        u->order_flags |= 4U;
+        u->order_flags |= UNIT_ORDER_RALLY;
         unit_idx = e->unit_idx;
         sim_update_unit_order(unit_idx, 0, 0, tmp);
     } else {
-        u->order_flags &= (u8)~0x04U;
+        u->order_flags &= (u8)~UNIT_ORDER_RALLY;
     }
-    u->order_flags &= (u8)~0x02U;
+    u->order_flags &= (u8)~UNIT_ORDER_HOME;
 
     unit_card_draw(e, NULL);
 
-    if ((u->order_flags & 1U) != 0) {
+    if ((u->order_flags & UNIT_ORDER_READY) != 0) {
         unit_card_msg(
             res_sprintf(msg_buf,
                                "Ready characters are the first to come when attracted.%s",
@@ -536,7 +536,7 @@ u8 unit_card_is_home(i16 unit_idx)
 {
     Unit *u = &g_units[(u16)unit_idx];
 
-    if ((u->order_flags & 2U) == 0) {
+    if ((u->order_flags & UNIT_ORDER_HOME) == 0) {
         return 0;
     }
     if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(g_map_seed_y)) {
@@ -580,8 +580,8 @@ void unit_card_set_home(u8 ent_idx)
     u->y = g_map_seed_x;
     u->home_x = wx;
     u->home_y = g_map_seed_x;
-    u->order_flags |= 2U;
-    u->order_flags &= (u8)~0x05U;
+    u->order_flags |= UNIT_ORDER_HOME;
+    u->order_flags &= (u8)~(UNIT_ORDER_READY | UNIT_ORDER_RALLY);
 
     sim_update_unit_order(unit_idx, 0, 0, tmp);
     unit_card_msg(
@@ -613,7 +613,7 @@ void unit_card_clear_home(u8 ent_idx)
     u->y = g_map_seed_x;
     u->home_x = wx;
     u->home_y = g_map_seed_x;
-    u->order_flags &= (u8)~0x02U;
+    u->order_flags &= (u8)~UNIT_ORDER_HOME;
 
     sim_update_unit_order(unit_idx, 0, 0, tmp);
     unit_card_msg(
@@ -694,7 +694,7 @@ void unit_card_open(i16 ent_idx)
         } else {
             g_midi_loop_track = 0x0C;
         }
-    } else if ((def->flags3 & 8U) != 0) {
+    } else if ((def->flags3 & UDEF3_STR_DMG_BONUS) != 0) {
         g_midi_loop_track = 0x59;
     } else {
         g_midi_loop_track = 0x29;
@@ -812,7 +812,7 @@ void unit_card_inspect_entity(u8 ent_idx)
 
             case 1:
             case 0xFC:
-                if ((g_entities[ent_idx].unit->order_flags & 1U) == 0) {
+                if ((g_entities[ent_idx].unit->order_flags & UNIT_ORDER_READY) == 0) {
                     unit_card_toggle_ready(ent_idx);
                 }
                 break;
@@ -826,7 +826,7 @@ void unit_card_inspect_entity(u8 ent_idx)
                 break;
 
             case 0xFE:
-                if ((g_entities[ent_idx].unit->order_flags & 1U) != 0) {
+                if ((g_entities[ent_idx].unit->order_flags & UNIT_ORDER_READY) != 0) {
                     unit_card_toggle_ready(ent_idx);
                 }
                 if (unit_card_is_home(g_entities[ent_idx].unit_idx)) {

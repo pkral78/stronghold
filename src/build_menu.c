@@ -169,7 +169,7 @@ u8 build_menu_tile_is_water_or_bridge(i16 x, i16 y)
     {
         u16 obj = build_menu_get_tile_obj(x, y);
         u8 bid = g_tile_defs[obj].bldg_id;
-        return (g_bldg_defs[bid].flags & 0x18U) != 0 ? 1 : 0;
+        return (g_bldg_defs[bid].flags & (BLDG_FLAG_BRIDGE_EW | BLDG_FLAG_BRIDGE_NS)) != 0 ? 1 : 0;
     }
 }
 
@@ -187,7 +187,7 @@ u8 build_menu_check_bridge_placement(u8 bldg_id, i16 x, i16 y)
 {
     u16 bflags = g_bldg_defs[bldg_id].flags;
 
-    if ((bflags & 0x10U) != 0) {
+    if ((bflags & BLDG_FLAG_BRIDGE_NS) != 0) {
         if (!build_menu_tile_is_water_or_bridge(x, (i16)(y + 1)) &&
             !build_menu_tile_is_water_or_bridge(x, y) &&
             !build_menu_tile_is_water_or_bridge(x, (i16)(y - 1))) {
@@ -205,7 +205,7 @@ u8 build_menu_check_bridge_placement(u8 bldg_id, i16 x, i16 y)
         }
     }
 
-    if ((bflags & 0x08U) != 0) {
+    if ((bflags & BLDG_FLAG_BRIDGE_EW) != 0) {
         if (!build_menu_tile_is_water_or_bridge(x, y) &&
             !build_menu_tile_is_water_or_bridge((i16)(x - 1), y) &&
             !build_menu_tile_is_water_or_bridge((i16)(x + 1), y)) {
@@ -416,7 +416,7 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                    !sim_tile_has_water(x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
-        } else if (!render3d_tile_flat(x, y) && (bflags & 0x20U) == 0 &&
+        } else if (!render3d_tile_flat(x, y) && (bflags & BLDG_FLAG_TREE) == 0 &&
                    g_bldg_defs[bldg_id].wall_flags == 0) {
             strcpy(prompt_buf, "This location is unsuitable for buildings.");
             blocked = 1;
@@ -430,7 +430,7 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
         }
 
         if (blocked == 0 &&
-            (render3d_tile_flat(x, y) || (bflags & 0x20U) != 0 ||
+            (render3d_tile_flat(x, y) || (bflags & BLDG_FLAG_TREE) != 0 ||
              g_bldg_defs[bldg_id].wall_flags != 0)) {
             items[n_items] = "Place";
             actions[n_items++] = 1;
@@ -480,7 +480,7 @@ void build_menu_open(i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
                 if (g_bldg_defs[bldg_id].width_tiles == 4) {
                     x = (i16)(x - (int)sub_x);
                 }
-                if ((bflags & 0x20U) != 0) {
+                if ((bflags & BLDG_FLAG_TREE) != 0) {
                     audio_play_music(0x56, 0);
                 } else {
                     audio_play_music(0x4F, 0);

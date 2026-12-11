@@ -365,61 +365,61 @@ u16 input_wait_debug_key(void)
 
     key = plat_getkey();
 
-    if (key == 0x320DU) { /* Ctrl+M: toggle music */
+    if (key == KEY_CTRL_M) { /* Ctrl+M: toggle music */
         if (g_music_enabled) {
             audio_stop_all();
         }
         g_music_enabled = (u8)!g_music_enabled;
-    } else if (key == 0x1F13U) { /* Ctrl+S: toggle SFX */
+    } else if (key == KEY_CTRL_S) { /* Ctrl+S: toggle SFX */
         if (g_sfx_enabled) {
             audio_stop_all();
         }
         g_sfx_enabled = (u8)!g_sfx_enabled;
     } else if (g_anim_enabled) {
-        if (key == 0x1000U) { /* Alt+Q */
+        if (key == KEY_ALT_Q) {
             enemy_debug_spawn(g_map_seed_y, g_map_seed_x);
-        } else if (key == 0x1300U && !g_promo_reentry) { /* Alt+R */
+        } else if (key == KEY_ALT_R && !g_promo_reentry) {
             g_promo_reentry = 1;
             cursor_show(&g_screen_rect);
             cutscene_show_promotion(0, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
                                  "Archduchess", 0);
             cursor_hide(&g_screen_rect);
             g_promo_reentry = 0;
-        } else if (key == 0x1500U) { /* Alt+Y */
+        } else if (key == KEY_ALT_Y) {
             combat_debug_petrify();
-        } else if (key == 0x1900U && !g_promo_reentry) { /* Alt+P */
+        } else if (key == KEY_ALT_P && !g_promo_reentry) {
             g_promo_reentry = 1;
             cursor_show(&g_screen_rect);
             victory_promote_castle((u8)res_rand_range(2));
             cursor_hide(&g_screen_rect);
             g_promo_reentry = 0;
-        } else if (key == 0x1F00U) { /* Alt+S */
+        } else if (key == KEY_ALT_S) {
             g_force_season_flag = 1;
-        } else if (key == 0x2000U) { /* Alt+D */
+        } else if (key == KEY_ALT_D) {
             g_debug_flag = (u8)!g_debug_flag;
-        } else if (key == 0x2100U) { /* Alt+F */
+        } else if (key == KEY_ALT_F) {
             combat_debug_add_gold(10);
-        } else if (key == 0x2200U) { /* Alt+G */
+        } else if (key == KEY_ALT_G) {
             g_debug_kill_player = 1;
-        } else if (key == 0x2300U) { /* Alt+H */
+        } else if (key == KEY_ALT_H) {
             msg_show_vga(res_sprintf(buf, "The seed is %lx.", (unsigned long)g_world_seed));
-        } else if (key == 0x2400U) { /* Alt+J */
+        } else if (key == KEY_ALT_J) {
             inspector_debug_expand_all();
-        } else if (key == 0x2500U) { /* Alt+K */
+        } else if (key == KEY_ALT_K) {
             g_debug_kill_enemy = 1;
-        } else if (key == 0x2600U) { /* Alt+L */
+        } else if (key == KEY_ALT_L) {
             g_debug_level_up++;
             msg_show_vga(
                 res_sprintf(buf,
                                    "Increase by %d levels.  Click on character for higher levels.",
                                    (int)g_debug_level_up));
-        } else if (key == 0x2C00U) { /* Alt+Z */
+        } else if (key == KEY_ALT_Z) {
             view_debug_reveal_map();
-        } else if (key == 0x2E00U) { /* Alt+C */
+        } else if (key == KEY_ALT_C) {
             combat_debug_spawn_all();
-        } else if (key == 0x3000U) { /* Alt+B */
+        } else if (key == KEY_ALT_B) {
             combat_debug_add_gold(1);
-        } else if (key == 0x3200U) { /* Alt+M */
+        } else if (key == KEY_ALT_M) {
             packer_dump_lru_lists();
         }
     }
@@ -497,6 +497,7 @@ i16 input_poll_event(void)
             }
             return -1;
         }
+        plat_idle();
     }
 }
 
@@ -886,10 +887,10 @@ u8 input_check(void)
     }
     if (plat_kbhit()) {
         key = input_wait_debug_key();
-        if (key == 0x011BU) {
+        if (key == KEY_ESC) {
             return 2;
         }
-        if (key == 0x1C0DU) {
+        if (key == KEY_ENTER) {
             return 1;
         }
     }

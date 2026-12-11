@@ -14,7 +14,7 @@
 
 static bool unit_can_fly(u8 uid)
 {
-    return (g_unit_defs[uid].flags2 & 0x4000U) != 0;
+    return (g_unit_defs[uid].flags2 & UDEF2_FLYING) != 0;
 }
 
 static u8 sim_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty);
@@ -145,7 +145,7 @@ u16 orders_get_max_priority(u8 party)
             ((u16)u->x < (u16)(g_map_seed_y - 2) ||
              (u16)u->x > (u16)(g_map_seed_y + 1) ||
              u->y != g_map_seed_x) &&
-            (u->order_flags & 2U) == 0) {
+            (u->order_flags & UNIT_ORDER_HOME) == 0) {
             count++;
         }
     }
@@ -280,7 +280,7 @@ i16 sim_missing_view_ents(i16 unit_idx)
         ent = &g_entities[i];
         if (ent->unit_idx == unit_idx &&
             ent->flee_state != 2 &&
-            (ent->status_flags & 0x0AE4U) == 0) {
+            (ent->status_flags & ENT_STATUS_INCAPACITATED) == 0) {
             active++;
         }
     }
@@ -702,11 +702,11 @@ static u8 sim_find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i1
             if (dist != 0 && dist < best_dist) {
                 if ((offscreen_tile_to_map_x(u->dest_x) != t_sx ||
                      u->dest_y != ty) &&
-                    ((mode == 0 && (u->order_flags & 2U) == 0) ||
+                    ((mode == 0 && (u->order_flags & UNIT_ORDER_HOME) == 0) ||
                      (mode == 1 && u->dest_x == 0 &&
-                      u->dest_y == 0 && (u->order_flags & 2U) == 0) ||
-                     (mode == 2 && (u->order_flags & 1U) != 0) ||
-                     (mode == 3 && (u->order_flags & 4U) != 0))) {
+                      u->dest_y == 0 && (u->order_flags & UNIT_ORDER_HOME) == 0) ||
+                     (mode == 2 && (u->order_flags & UNIT_ORDER_READY) != 0) ||
+                     (mode == 3 && (u->order_flags & UNIT_ORDER_RALLY) != 0))) {
                     *out_idx = i;
                     best_dist = dist;
                 }
@@ -788,7 +788,7 @@ void orders_apply_to_tile(TileOrderRec *order_rec)
                 u->path_len = 0;
                 u->dest_x = dst_x;
                 u->dest_y = dst_y;
-                u->order_flags &= 0xFBU;
+                u->order_flags &= (u8)~UNIT_ORDER_RALLY;
                 cnt++;
             }
             while ((i16)cnt < (i16)order_rec->priority[party] &&
@@ -1033,7 +1033,7 @@ static void sim_sum_ent_hp(u32 *friendly_out, u32 *enemy_out)
     *friendly_out = 0;
     for (i = 0; i < (i16)g_entity_count; i++) {
         ent = &g_entities[i];
-        if ((ent->status_flags & 0x0AE4U) == 0) {
+        if ((ent->status_flags & ENT_STATUS_INCAPACITATED) == 0) {
             if (ent->side == 0) {
                 *friendly_out += (u32)ent->cur_hp;
             } else {

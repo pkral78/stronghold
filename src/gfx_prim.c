@@ -9,9 +9,9 @@ typedef struct {
     i32 x;
     i32 step_x;
     i32 sgn;
-    i16 rem;
-    i16 dy;
-    i16 err;
+    i32 rem;
+    i32 dy;
+    i32 err;
 } TriEdge;
 
 static void swap_i16(i16 *a, i16 *b)
@@ -70,19 +70,19 @@ static u8 slope_base_shade(u8 e1, u8 e2, u8 e3, u8 base_offset)
 static void tri_edge_init(TriEdge *e, i16 x_start, i16 y_start, i16 x_end, i16 y_end)
 {
     i32 dx = (i32)x_end - (i32)x_start;
-    i16 dy = (i16)((i32)y_end - (i32)y_start);
+    i32 dy = (i32)y_end - (i32)y_start;
 
     e->x = (i32)x_start;
     e->sgn = (dx < 0) ? -1 : 1;
     e->dy = dy;
-    e->err = (i16)(dy >> 1);
+    e->err = dy >> 1;
     if (dy == 0) {
         e->step_x = 0;
         e->rem = 0;
     } else {
-        i32 rem = dx % (i32)dy;
-        e->step_x = dx / (i32)dy;
-        e->rem = (i16)(rem < 0 ? -rem : rem);
+        i32 rem = dx % dy;
+        e->step_x = dx / dy;
+        e->rem = (rem < 0) ? -rem : rem;
     }
 }
 
@@ -91,9 +91,9 @@ static void tri_edge_step(TriEdge *e)
     e->x += e->step_x;
     if (e->err < e->rem) {
         e->x += e->sgn;
-        e->err = (i16)(e->err - e->rem + e->dy);
+        e->err = e->err - e->rem + e->dy;
     } else {
-        e->err = (i16)(e->err - e->rem);
+        e->err = e->err - e->rem;
     }
 }
 
@@ -286,7 +286,7 @@ void gfx_fill_tri_fast(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u8 color,
 {
     TriEdge long_edge;
     TriEdge short_edge;
-    i16 y;
+    i32 y;
 
     if (dst_fb == NULL) {
         return;
@@ -316,7 +316,7 @@ void gfx_fill_tri_fast(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u8 color,
 
     tri_edge_init(&short_edge, x2, y2, x3, y3);
     /* ASM L_098a reloads initial long_err = dy_long >> 1 on lower-half entry. */
-    long_edge.err = (i16)(long_edge.dy >> 1);
+    long_edge.err = long_edge.dy >> 1;
 
     for (y = y2; y <= y3; y++) {
         tri_draw_span(dst_fb, y, short_edge.x, long_edge.x, color);

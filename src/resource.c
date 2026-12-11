@@ -15,6 +15,8 @@
 
 #define FILE_TABLE_COUNT 544
 
+static bool s_files_initialized = false;
+
 static u32 range_avail_bytes(const void *ptr, const u8 *buf, u32 buf_size)
 {
     uintptr_t p;
@@ -141,11 +143,7 @@ void res_init_files(void)
     i32 fsize;
     u32 total;
 
-    if (g_dat_image != NULL) {
-        free(g_dat_image);
-        g_dat_image = NULL;
-    }
-    g_dat_image_size = 0U;
+    res_shutdown();
 
     for (i = 0; i < FILE_TABLE_COUNT; i++) {
         g_file_handles[i] = -1;
@@ -252,11 +250,12 @@ void res_shutdown(void)
     int i;
 
     for (i = 0; i < FILE_TABLE_COUNT; i++) {
-        if (g_file_handles[i] >= 0) {
+        if (s_files_initialized && g_file_handles[i] >= 0) {
             plat_fs_close(g_file_handles[i]);
-            g_file_handles[i] = -1;
         }
+        g_file_handles[i] = -1;
     }
+    s_files_initialized = true;
 
     res_flush_msg();
 
@@ -384,6 +383,7 @@ char *res_fmt_temp(const char *fmt, ...)
     size_t len;
     char *slot;
 
+    buf[0] = '\0';
     g_temp_str_idx = (u8)((g_temp_str_idx + 1U) & 7U);
     va_start(ap, fmt);
     (void)vsnprintf(buf, sizeof(buf), fmt, ap);
@@ -475,7 +475,8 @@ void *res_load(DatEntry *entry)
     }
     if (entry->data == NULL) {
         if (g_dat_image == NULL ||
-            entry->offset > g_dat_image_size ||
+            entry->size == 0U ||
+            entry->offset >= g_dat_image_size ||
             entry->size > g_dat_image_size - entry->offset) {
             fatal_error(0x47);
             return NULL;
