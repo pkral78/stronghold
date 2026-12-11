@@ -116,17 +116,35 @@ void app_load_config(GameApp &app)
     u8 err;
     int fd;
 
-    fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir));
-    if (fd < 0) {
+    struct ScopedCfgFd {
+        IFileSystem &fs;
+        int          fd = -1;
+        ~ScopedCfgFd()
+        {
+            if (fd >= 0) {
+                fs.close(fd);
+            }
+        }
+        void close()
+        {
+            if (fd >= 0) {
+                fs.close(fd);
+                fd = -1;
+            }
+        }
+    };
+
+    ScopedCfgFd cfg_fd{ app.plat.fs, app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir)) };
+    if (cfg_fd.fd < 0) {
         strcpy(app.hud.sav_dir, "strong.sav\\");
-        fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir));
+        cfg_fd.fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir));
     }
-    if (fd < 0) {
+    if (cfg_fd.fd < 0) {
         app.fatal_error(0x80);
     }
 
     /* Line 1: DIGPAK sound card ('1'..'9', 'A'..'B') */
-    ch = cfg_read_char(app, fd);
+    ch = cfg_read_char(app, cfg_fd.fd);
     if (ch == '\0') app.fatal_error(0x80);
     if ((ch >= '1' && ch <= '9') || (ch >= 'A' && ch <= 'B')) {
         app.hud.cfg_dig_char = ch;
@@ -137,7 +155,7 @@ void app_load_config(GameApp &app)
     }
 
     /* Line 2: MIDPAK music card ('1'..'9', 'A'..'B') */
-    ch = cfg_read_char(app, fd);
+    ch = cfg_read_char(app, cfg_fd.fd);
     if (ch == '\0') app.fatal_error(0x80);
     if ((ch >= '1' && ch <= '9') || (ch >= 'A' && ch <= 'B')) {
         app.hud.cfg_midi_char = ch;
@@ -148,7 +166,7 @@ void app_load_config(GameApp &app)
     }
 
     /* Line 3: IRQ hex digit ('0'..'9', 'A'..'F') */
-    ch = cfg_read_char(app, fd);
+    ch = cfg_read_char(app, cfg_fd.fd);
     if (ch == '\0') app.fatal_error(0x80);
     if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F')) {
         app.hud.cfg_irq_char = ch;
@@ -157,7 +175,7 @@ void app_load_config(GameApp &app)
     }
 
     /* Line 4: Mouse ('1' = enabled, '2' = disabled) */
-    mouse_ch = cfg_read_char(app, fd);
+    mouse_ch = cfg_read_char(app, cfg_fd.fd);
     if (mouse_ch < '1' || mouse_ch > '2') {
         app_enable_mouse(app);
         rewrite = 1;
@@ -167,7 +185,7 @@ void app_load_config(GameApp &app)
     } else {
         app.cursor.active = 0;
     }
-    app.plat.fs.close(fd);
+    cfg_fd.close();
 
     if (rewrite != 0) {
         fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%sgame.cfg", app.hud.sav_dir));

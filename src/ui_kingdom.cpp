@@ -20,9 +20,9 @@ typedef struct {
 
 static constexpr const char *s_align_names[3] = { "Lawful", "Neutral", "Chaotic" };
 static constexpr const char *s_sex_names[2]   = { "Male", "Female" };
-static const char *s_stat_names[6]  = { "STR", "INT", "WIS", "DEX", "CON", "CHA" };
+static constexpr const char *s_stat_names[6]  = { "STR", "INT", "WIS", "DEX", "CON", "CHA" };
 
-static const char *s_class_titles[7][2] = {
+static constexpr const char *s_class_titles[7][2] = {
     { "Lord ",         "Lady "         },
     { "Wizard ",       "Maga "         },
     { "Patriarch ",    "Matriarch "    },
@@ -36,13 +36,13 @@ static constexpr u8 s_prime1[7]      = { 0, 1, 2, 3, 0, 0, 0 };
 static constexpr i8 s_prime2[7]      = { -1, -1, -1, -1, -1, 1, 3 };
 static constexpr u8 s_hd_by_class[7] = { 8, 4, 6, 4, 8, 6, 6 };
 
-static const char *s_align_desc[3] = {
+static constexpr const char *s_align_desc[3] = {
     "A LAWFUL leader must achieve the rank of EMPEROR.",
     "A NEUTRAL leader must destroy all enemies and achieve the rank of EMPEROR.",
     "A CHAOTIC leader must destroy all enemies."
 };
 
-static const char *s_align_win[3] = {
+static constexpr const char *s_align_win[3] = {
     "has achieved the rank of EMPEROR.  Congratulations!",
     "has destroyed all enemies and has achieved EMPEROR. Congratulations!",
     "has destroyed all enemies.  Congratulations!"
@@ -85,23 +85,23 @@ static constexpr PropGroupInfo s_prop_groups[30] = {
     { 19, 1, "vaults"        }
 };
 
-static const char *s_prop_fixed[5] = {
+static constexpr const char *s_prop_fixed[5] = {
     "Done", "Summary 1", "Summary 2", "Summary 3", "Damage"
 };
 
 static constexpr u8 s_band_min[12] = { 0, 2, 3, 4, 5,  6, 11, 16, 20, 26, 31,  36 };
 static constexpr u8 s_band_max[12] = { 1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 255 };
 
-static const char *s_std_bands[12] = {
+static constexpr const char *s_std_bands[12] = {
     "level 1",      "level 2",      "level 3",      "level 4",
     "level 5",      "levels 6-10",  "levels 11-15", "levels 16-20",
     "levels 20-25", "levels 26-30", "levels 31-35", "level 36"
 };
 
-static const char *s_demi_bands[3][4] = {
+static constexpr const char *s_demi_bands[3][4] = {
     { "levels 6-10", "levels 11-12f", "levels 12g-12k", "levels 12l-12m" },
-    { "levels 6-10c", "levels 10d-10h", "levels 10i- 10m", NULL },
-    { "levels 6-8c",  "levels 8d-8h",   "levels 8i-8k",   NULL }
+    { "levels 6-10c", "levels 10d-10h", "levels 10i- 10m", nullptr },
+    { "levels 6-8c",  "levels 8d-8h",   "levels 8i-8k",   nullptr }
 };
 
 static constexpr u8 s_band_counts[7] = { 12, 12, 12, 12, 9, 8, 8 };

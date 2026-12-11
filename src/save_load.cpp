@@ -176,7 +176,9 @@ u8 save_load_from_fd(GameApp &app, int fd)
     }
 
 load_fail:
-    app.world.reset_session();
+    if (fd >= 0) {
+        app.world.reset_session();
+    }
     if (!app.world.loading_flag) {
         msg_show(app, "Load Error", app.screen_fb());
     }

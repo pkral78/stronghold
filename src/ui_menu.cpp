@@ -333,8 +333,9 @@ void menu_draw_sparkle(GameApp &app)
         app.battle.sel_ent_y = 0xB0;
     }
 
-    if (app.hud.sparkle_save_buf != NULL) {
+    if (app.hud.sparkle_save_buf != nullptr) {
         app.assets.free(app.hud.sparkle_save_buf);
+        app.hud.sparkle_save_buf = nullptr;
     }
     app.hud.sparkle_save_buf = sprite_capture_rle(app, 
         app.screen_fb(),

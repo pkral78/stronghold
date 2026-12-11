@@ -94,8 +94,9 @@ void dialog_draw_sparkle(GameApp &app)
         app.battle.sel_ent_y = (i16)((i16)app.hud.active_party * 15 + 11);
     }
 
-    if (app.hud.sparkle_save_buf != NULL) {
+    if (app.hud.sparkle_save_buf != nullptr) {
         app.assets.free(app.hud.sparkle_save_buf);
+        app.hud.sparkle_save_buf = nullptr;
     }
     app.hud.sparkle_save_buf = sprite_capture_rle(app, 
         app.screen_fb(),

@@ -10,7 +10,7 @@ namespace stronghold {
 
 #define COMMON_FUND    (app.world.common_fund)
 
-static const char *s_people_word[2] = { "person", "people" };
+static constexpr const char *s_people_word[2] = { "person", "people" };
 static constexpr u8 s_train_max_lvl[3] = { 8, 12, 36 };
 
 void inspector_debug_expand_all(GameApp &app)

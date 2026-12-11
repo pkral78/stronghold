@@ -722,11 +722,13 @@ void ent_notify_unit_moved(GameApp &app, void *unit)
 /* Captures viewport backdrop strips, syncs visible entities, and renders them. */
 void ent_draw_all(GameApp &app)
 {
-    if (app.hud.view_save_top != NULL) {
+    if (app.hud.view_save_top != nullptr) {
         app.assets.free(app.hud.view_save_top);
+        app.hud.view_save_top = nullptr;
     }
-    if (app.hud.view_save_bot != NULL) {
+    if (app.hud.view_save_bot != nullptr) {
         app.assets.free(app.hud.view_save_bot);
+        app.hud.view_save_bot = nullptr;
     }
 
     app.hud.sub_err = 0x28;
