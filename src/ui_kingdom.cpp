@@ -729,8 +729,7 @@ std::unique_ptr<Region> lord_create(void)
                     choice = (u16)codes[choice - 1];
                 }
                 if (choice == 0) {
-                    res_free(reg);
-                    return NULL;
+                    return nullptr;
                 }
                 if (choice != 1) {
                     break;
@@ -786,8 +785,7 @@ std::unique_ptr<Region> lord_create(void)
                                 if (g_dialog_cancelled == 0) {
                                     goto pick_gender;
                                 }
-                                res_free(reg);
-                                return NULL;
+                                return nullptr;
                             }
                             kingdom_clear_input_area();
                             unit_card_msg("Please type your character's name. Esc go back.");
