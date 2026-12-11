@@ -1,35 +1,10 @@
-#include "../plat_input.hpp"
 #include "plat_host.hpp"
 
 namespace stronghold {
 
-#define HOST_KEY_QUEUE_CAP 256U
+namespace {
 
-static u16 s_key_queue[HOST_KEY_QUEUE_CAP];
-static u16 s_key_head = 0;
-static u16 s_key_tail = 0;
-static u16 s_key_count = 0;
-
-static i16 s_mouse_x = 0;
-static i16 s_mouse_y = 0;
-static u16 s_mouse_buttons = 0;
-static bool s_mouse_active = false;
-
-static u32 s_ticks = 0;
-
-static PlatHostHook s_hook = NULL;
-static bool s_in_hook = false;
-
-static void fire_hook(PlatHostEvent evt)
-{
-    if (s_hook != NULL && !s_in_hook) {
-        s_in_hook = true;
-        s_hook(evt);
-        s_in_hook = false;
-    }
-}
-
-static i16 clamp_i16(i16 val, i16 lo, i16 hi)
+i16 clamp_i16(i16 val, i16 lo, i16 hi)
 {
     if (val < lo) {
         return lo;
@@ -40,105 +15,111 @@ static i16 clamp_i16(i16 val, i16 lo, i16 hi)
     return val;
 }
 
-void plat_host_set_hook(PlatHostHook hook)
+struct ScopeFlagReset {
+    bool &flag;
+    ~ScopeFlagReset() noexcept { flag = false; }
+};
+
+} // namespace
+
+void HostInput::fire_hook(HostEvent evt)
 {
-    s_hook = hook;
+    if (hook_ != nullptr && !in_hook_) {
+        in_hook_ = true;
+        ScopeFlagReset guard{ in_hook_ };
+        hook_->on_host_event(evt);
+    }
 }
 
-void plat_host_push_key(u16 key)
+void HostInput::set_hook(IHostHook *hook)
 {
-    if (s_key_count >= HOST_KEY_QUEUE_CAP) {
+    hook_ = hook;
+}
+
+void HostInput::push_key(u16 key)
+{
+    if (key_count_ >= kKeyQueueCap) {
         return;
     }
-    s_key_queue[s_key_tail] = key;
-    s_key_tail = (u16)((s_key_tail + 1U) % HOST_KEY_QUEUE_CAP);
-    s_key_count++;
+    key_queue_[key_tail_] = key;
+    key_tail_ = (u16)((key_tail_ + 1U) % kKeyQueueCap);
+    key_count_++;
 }
 
-bool plat_kbhit(void)
+bool HostInput::kbhit()
 {
-    if (s_key_count == 0U) {
-        fire_hook(PLAT_HOST_EVT_KBHIT);
+    if (key_count_ == 0U) {
+        fire_hook(HostEvent::KbHit);
     }
-    return s_key_count > 0U;
+    return key_count_ > 0U;
 }
 
-u16 plat_getkey(void)
+u16 HostInput::getkey()
 {
-    u16 key;
-
-    if (s_key_count == 0U) {
-        fire_hook(PLAT_HOST_EVT_GETKEY);
+    if (key_count_ == 0U) {
+        fire_hook(HostEvent::GetKey);
     }
-    if (s_key_count == 0U) {
+    if (key_count_ == 0U) {
         return 0U;
     }
-    key = s_key_queue[s_key_head];
-    s_key_head = (u16)((s_key_head + 1U) % HOST_KEY_QUEUE_CAP);
-    s_key_count--;
+    u16 key = key_queue_[key_head_];
+    key_head_ = (u16)((key_head_ + 1U) % kKeyQueueCap);
+    key_count_--;
     return key;
 }
 
-bool plat_mouse_init(void)
+bool HostInput::mouse_init()
 {
-    s_mouse_active = true;
-    s_mouse_x = 0;
-    s_mouse_y = 0;
-    s_mouse_buttons = 0;
+    mouse_active_ = true;
+    mouse_x_ = 0;
+    mouse_y_ = 0;
+    mouse_buttons_ = 0;
     return true;
 }
 
-void plat_mouse_shutdown(void)
+void HostInput::mouse_shutdown()
 {
-    s_mouse_active = false;
+    mouse_active_ = false;
 }
 
-u16 plat_mouse_poll(i16 *out_x, i16 *out_y)
+u16 HostInput::mouse_poll(i16 &out_x, i16 &out_y)
 {
-    fire_hook(PLAT_HOST_EVT_MOUSE_POLL);
-    if (!s_mouse_active) {
-        if (out_x != NULL) {
-            *out_x = 0;
-        }
-        if (out_y != NULL) {
-            *out_y = 0;
-        }
+    fire_hook(HostEvent::MousePoll);
+    if (!mouse_active_) {
+        out_x = 0;
+        out_y = 0;
         return 0U;
     }
-    if (out_x != NULL) {
-        *out_x = s_mouse_x;
-    }
-    if (out_y != NULL) {
-        *out_y = s_mouse_y;
-    }
-    return (u16)(s_mouse_buttons & 0x0007U);
+    out_x = mouse_x_;
+    out_y = mouse_y_;
+    return (u16)(mouse_buttons_ & 0x0007U);
 }
 
-void plat_mouse_set_pos(i16 x, i16 y)
+void HostInput::mouse_set_pos(i16 x, i16 y)
 {
-    s_mouse_x = clamp_i16(x, 0, 319);
-    s_mouse_y = clamp_i16(y, 0, 199);
+    mouse_x_ = clamp_i16(x, 0, 319);
+    mouse_y_ = clamp_i16(y, 0, 199);
 }
 
-void plat_host_set_mouse(i16 x, i16 y, u16 buttons)
+void HostInput::set_mouse(i16 x, i16 y, u16 buttons)
 {
-    s_mouse_x = clamp_i16(x, 0, 319);
-    s_mouse_y = clamp_i16(y, 0, 199);
-    s_mouse_buttons = (u16)(buttons & 0x0007U);
+    mouse_x_ = clamp_i16(x, 0, 319);
+    mouse_y_ = clamp_i16(y, 0, 199);
+    mouse_buttons_ = (u16)(buttons & 0x0007U);
 }
 
-u32 plat_ticks(void)
+u32 HostInput::ticks()
 {
-    fire_hook(PLAT_HOST_EVT_TICKS);
-    return s_ticks;
+    fire_hook(HostEvent::Ticks);
+    return ticks_;
 }
 
-void plat_host_advance_ticks(u32 delta)
+void HostInput::advance_ticks(u32 delta)
 {
-    s_ticks += delta;
+    ticks_ += delta;
 }
 
-void plat_idle(void)
+void HostInput::idle()
 {
 }
 

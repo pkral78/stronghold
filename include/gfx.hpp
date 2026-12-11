@@ -6,6 +6,7 @@
 
 #include "types.hpp"
 #include "plat_video.hpp"
+#include "platform_bridge.hpp"
 #include "game_types.hpp"
 
 namespace stronghold {

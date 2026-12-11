@@ -21,6 +21,7 @@ extern RectBuf  g_screen_rect;         /* full-screen clip rect (0,0)-(319,199) 
 extern RectBuf  g_mini_rect;           /* minimap clip rect (239,7)-(308,54) */
 extern RectBuf  g_msg_rect;            /* bottom message box clip rect (29,156)-(207,199) */
 extern RectBuf  g_side_panel_rect;     /* right side panel clip rect (230,57)-(319,199) */
+void            init_view_rects(u8 *screen_fb);
 extern void    *g_view_save_top;       /* saved viewport top half for entity erase/redraw */
 extern void    *g_view_save_bot;       /* saved viewport bottom half for entity erase/redraw */
 extern void    *g_fli_buf;             /* scratch buffer for FLI cutscene decoding */

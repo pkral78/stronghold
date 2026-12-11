@@ -14,13 +14,24 @@ namespace stronghold {
  * ========================================================================= */
 
 /* Active framebuffers and clipping rectangles */
-u8      *g_vga_fb          = g_screen_fb;
-u8      *g_combat_msg_fb   = g_screen_fb;
-RectBuf  g_view_rect       = {  12,   7, 222, 150, g_screen_fb };
-RectBuf  g_screen_rect     = {   0,   0, 319, 199, g_screen_fb };
-RectBuf  g_mini_rect       = { 239,   7, 308,  54, g_screen_fb };
-RectBuf  g_msg_rect        = {  29, 156, 207, 199, g_screen_fb };
-RectBuf  g_side_panel_rect = { 230,  57, 319, 199, g_screen_fb };
+u8      *g_vga_fb          = nullptr;
+u8      *g_combat_msg_fb   = nullptr;
+RectBuf  g_view_rect       = {  12,   7, 222, 150, nullptr };
+RectBuf  g_screen_rect     = {   0,   0, 319, 199, nullptr };
+RectBuf  g_mini_rect       = { 239,   7, 308,  54, nullptr };
+RectBuf  g_msg_rect        = {  29, 156, 207, 199, nullptr };
+RectBuf  g_side_panel_rect = { 230,  57, 319, 199, nullptr };
+
+void init_view_rects(u8 *screen_fb)
+{
+    g_vga_fb             = screen_fb;
+    g_combat_msg_fb      = screen_fb;
+    g_view_rect.fb       = screen_fb;
+    g_screen_rect.fb     = screen_fb;
+    g_mini_rect.fb       = screen_fb;
+    g_msg_rect.fb        = screen_fb;
+    g_side_panel_rect.fb = screen_fb;
+}
 void    *g_view_save_top   = NULL;
 void    *g_view_save_bot   = NULL;
 void    *g_fli_buf;

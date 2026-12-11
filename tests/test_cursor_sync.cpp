@@ -110,8 +110,8 @@ static void init_cursor_test_env(void)
     }
 
     fill_pattern(s_expected_bg, 11);
-    memcpy(g_screen_fb, s_expected_bg, sizeof(g_screen_fb));
-    memset(g_scratch_fb, 0, sizeof(g_scratch_fb));
+    memcpy(g_screen_fb, s_expected_bg, kScreenFbSize);
+    memset(g_scratch_fb, 0, kScreenFbSize);
     memset(g_cursor_save_buf, 0, sizeof(g_cursor_save_buf));
 
     g_mouse_active = 1;
@@ -161,7 +161,7 @@ static void test_move_and_hide_restore(void)
     cursor_hide(&g_screen_rect);
     assert(g_cursor_drawn == 0);
     assert(g_cursor_busy == 1);
-    assert(memcmp(g_screen_fb, s_expected_bg, sizeof(g_screen_fb)) == 0);
+    assert(memcmp(g_screen_fb, s_expected_bg, kScreenFbSize) == 0);
 
     /* Step 4: Show cursor on screen again -> drawn back at (120, 86) */
     cursor_show(&g_screen_rect);
@@ -212,10 +212,10 @@ static void test_offscreen_copy_rect_sync(void)
     mouse_isr_update(20, 10, 0);
     assert(g_mouse_x == 10 && g_mouse_y == 10);
     cursor_hide(&g_screen_rect);
-    assert(memcmp(g_screen_fb, s_expected_bg, sizeof(g_screen_fb)) == 0);
+    assert(memcmp(g_screen_fb, s_expected_bg, kScreenFbSize) == 0);
 }
 
-static void test_poll_mouse_and_bottom_right_clip(void)
+static void test_poll_mouse_and_bottom_right_clip(HostInput &input)
 {
     i16 mx = 0;
     i16 my = 0;
@@ -223,8 +223,8 @@ static void test_poll_mouse_and_bottom_right_clip(void)
 
     init_cursor_test_env();
 
-    /* Synchronous polling via plat_host_set_mouse updates cursor directly */
-    plat_host_set_mouse(150, 90, 1);
+    /* Synchronous polling via input.set_mouse updates cursor directly */
+    input.set_mouse(150, 90, 1);
     btn = cursor_poll(&mx, &my);
     assert(btn == 1);
     assert(mx == 150 && my == 90);
@@ -233,7 +233,7 @@ static void test_poll_mouse_and_bottom_right_clip(void)
     assert(g_screen_fb[90 * SCREEN_W + 150] == 0xFB);
 
     /* Bottom-right corner clipping (y >= 103 exercises y*320 > 32767, w < 17, h < 17) */
-    plat_host_set_mouse(315, 195, 2);
+    input.set_mouse(315, 195, 2);
     btn = cursor_poll(&mx, &my);
     assert(btn == 0);
     assert(g_wait_aborted == 1);
@@ -242,15 +242,23 @@ static void test_poll_mouse_and_bottom_right_clip(void)
 
     /* Hide cursor -> clean background restored with zero OOB/corruption */
     cursor_hide(&g_screen_rect);
-    assert(memcmp(g_screen_fb, s_expected_bg, sizeof(g_screen_fb)) == 0);
+    assert(memcmp(g_screen_fb, s_expected_bg, kScreenFbSize) == 0);
     assert(s_fatal_count == 0);
 }
 
 int main(void)
 {
+    HostVideo video;
+    HostInput input;
+    HostFileSystem fs;
+    NullAudio audio;
+    Platform plat{ video, input, fs, audio };
+    ScopedPlatformBridge bridge(plat);
+
+    init_view_rects(video.screen_fb());
     test_move_and_hide_restore();
     test_offscreen_copy_rect_sync();
-    test_poll_mouse_and_bottom_right_clip();
+    test_poll_mouse_and_bottom_right_clip(input);
     printf("PASS: test_cursor_sync\n");
     return 0;
 }

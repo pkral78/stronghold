@@ -2,37 +2,37 @@
 
 namespace stronghold {
 
-bool plat_audio_init(const PlatAudioConfig *cfg)
+bool NullAudio::init(const AudioConfig &cfg)
 {
     (void)cfg;
     return true;
 }
 
-void plat_audio_shutdown(void)
+void NullAudio::shutdown()
 {
 }
 
-bool plat_audio_has_dig(void)
-{
-    return false;
-}
-
-bool plat_audio_has_midi(void)
+bool NullAudio::has_dig() const
 {
     return false;
 }
 
-bool plat_audio_dig_playing(void)
+bool NullAudio::has_midi() const
 {
     return false;
 }
 
-bool plat_audio_midi_playing(void)
+bool NullAudio::dig_playing()
 {
     return false;
 }
 
-void plat_audio_play_pcm(const u8 *pcm, u32 len, u16 rate_hz, u8 pan)
+bool NullAudio::midi_playing()
+{
+    return false;
+}
+
+void NullAudio::play_pcm(const u8 *pcm, u32 len, u16 rate_hz, u8 pan)
 {
     (void)pcm;
     (void)len;
@@ -40,27 +40,27 @@ void plat_audio_play_pcm(const u8 *pcm, u32 len, u16 rate_hz, u8 pan)
     (void)pan;
 }
 
-void plat_audio_stop_dig(void)
+void NullAudio::stop_dig()
 {
 }
 
-void plat_audio_set_pan(u8 pan)
+void NullAudio::set_pan(u8 pan)
 {
     (void)pan;
 }
 
-void plat_audio_play_xmi(const u8 *xmi, u32 len, u8 vol)
+void NullAudio::play_xmi(const u8 *xmi, u32 len, u8 vol)
 {
     (void)xmi;
     (void)len;
     (void)vol;
 }
 
-void plat_audio_stop_midi(void)
+void NullAudio::stop_midi()
 {
 }
 
-void plat_audio_set_midi_vol(u8 vol)
+void NullAudio::set_midi_vol(u8 vol)
 {
     (void)vol;
 }

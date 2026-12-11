@@ -8,6 +8,7 @@
 #include "types.hpp"
 #include "keys.hpp"
 #include "plat_video.hpp"
+#include "platform_bridge.hpp"
 #include "game_types.hpp"
 #include "gfx.hpp"
 #include "audio.hpp"

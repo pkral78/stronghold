@@ -3,11 +3,15 @@
  */
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include "plat_audio.hpp"
 #include "plat_input.hpp"
 #include "plat_video.hpp"
 #include "strong.hpp"
 #include "globals.hpp"
+#ifndef STRONGHOLD_HOST_DRIVER
+#include "dos/dos_platform.hpp"
+#endif
 
 namespace stronghold {
 
@@ -23,6 +27,7 @@ int stronghold_main(int argc, char **argv)
         g_argv1 = "";
     }
 
+    init_view_rects(g_screen_fb);
     app_init();
     do {
     } while (!title_run_screen());
@@ -315,6 +320,21 @@ void fatal_error(int err)
 #ifndef STRONGHOLD_HOST_DRIVER
 int main(int argc, char **argv)
 {
-    return stronghold::stronghold_main(argc, argv);
+    auto video = std::make_unique<stronghold::DosVideo>();
+    stronghold::DosInput input;
+    stronghold::DosFileSystem fs;
+#ifdef STRONGHOLD_DOS32_NULL_AUDIO
+    stronghold::NullAudio audio;
+#else
+    stronghold::Ail32Audio audio;
+#endif
+    stronghold::Platform plat{ *video, input, fs, audio };
+    stronghold::ScopedPlatformBridge bridge(plat);
+
+    try {
+        return stronghold::stronghold_main(argc, argv);
+    } catch (const stronghold::GameExit &e) {
+        return e.err_code != 0 ? 0x80 : 0;
+    }
 }
 #endif

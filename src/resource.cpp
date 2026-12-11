@@ -39,11 +39,11 @@ static u32 non_heap_avail_bytes(const void *ptr)
 {
     u32 avail;
 
-    avail = range_avail_bytes(ptr, g_scratch_fb, (u32)sizeof(g_scratch_fb));
+    avail = range_avail_bytes(ptr, g_scratch_fb, kScreenFbSize);
     if (avail != 0U) {
         return avail;
     }
-    avail = range_avail_bytes(ptr, g_screen_fb, (u32)sizeof(g_screen_fb));
+    avail = range_avail_bytes(ptr, g_screen_fb, kScreenFbSize);
     if (avail != 0U) {
         return avail;
     }

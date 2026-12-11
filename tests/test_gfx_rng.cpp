@@ -91,7 +91,7 @@ static void check_rle_row(const u8 *src, i16 w)
     assert(memcmp(dec, expected_flip_t, (size_t)w) == 0);
 }
 
-static void test_rle_roundtrip(void)
+static void test_rle_roundtrip(HostVideo &video)
 {
     u8 row_solid[64];
     u8 row_lit[64];
@@ -225,7 +225,7 @@ static void test_rle_roundtrip(void)
     memset(pal_out, 0, sizeof(pal_out));
     plat_video_set_palette(pal_out);
     gfx_set_palette_range(pal_in, 0x20, 2);
-    plat_host_get_palette(pal_out);
+    video.get_palette(pal_out);
     assert(pal_out[0x20 * 3 + 0] == 11 && pal_out[0x20 * 3 + 2] == 33);
     assert(pal_out[0x21 * 3 + 0] == 44 && pal_out[0x21 * 3 + 2] == 66);
 }
@@ -457,8 +457,15 @@ static void test_planar_bswap_fli(void)
 
 int main(void)
 {
+    HostVideo video;
+    HostInput input;
+    HostFileSystem fs;
+    NullAudio audio;
+    Platform plat{ video, input, fs, audio };
+    ScopedPlatformBridge bridge(plat);
+
     test_rng_exact();
-    test_rle_roundtrip();
+    test_rle_roundtrip(video);
     test_prim_bounds_and_bottom();
     test_planar_bswap_fli();
     printf("PASS\n");

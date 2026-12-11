@@ -6,6 +6,7 @@
 #include "types.hpp"
 #include "plat_video.hpp"
 #include "plat_fs.hpp"
+#include "host/plat_host.hpp"
 #include "gfx.hpp"
 #include "strong.hpp"
 #include "globals.hpp"
@@ -100,7 +101,7 @@ static void test_struct_layouts_and_globals(void)
     memset(ent, 0, sizeof(*ent));
 }
 
-static void test_dat_load_and_resources(void)
+static void test_dat_load_and_resources(HostFileSystem &fs)
 {
     u32 count;
     u32 i;
@@ -115,7 +116,7 @@ static void test_dat_load_and_resources(void)
     u32 dir_off_read;
     u32 shortfall;
 
-    plat_fs_set_root("original");
+    fs.set_root("original");
     res_init_files();
     assert(s_fatal_count == 0);
     assert(g_dat_image != NULL);
@@ -278,8 +279,16 @@ static void test_alloc_realloc_free_and_fmt(void)
 
 int main(void)
 {
+    HostVideo video;
+    HostInput input;
+    HostFileSystem fs;
+    NullAudio audio;
+    Platform plat{ video, input, fs, audio };
+    ScopedPlatformBridge bridge(plat);
+
+    init_view_rects(video.screen_fb());
     test_struct_layouts_and_globals();
-    test_dat_load_and_resources();
+    test_dat_load_and_resources(fs);
     test_alloc_realloc_free_and_fmt();
     printf("PASS\n");
     return 0;

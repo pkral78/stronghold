@@ -30,6 +30,7 @@ DOS32_NULL_AUDIO ?= 0
 ifeq ($(DOS32_NULL_AUDIO),1)
 DOS32_AUDIO_SRC ?= src/plat/host/plat_audio_null.cpp
 DOS_AIL32_OBJS  :=
+DOS_CXXFLAGS    += -DSTRONGHOLD_DOS32_NULL_AUDIO
 else
 DOS32_AUDIO_SRC ?= src/plat/dos/plat_audio_ail32.cpp
 DOS_AIL32_OBJS  := build/dos32/obj/ail32/ail32.o build/dos32/obj/ail32/dllload.o
@@ -169,33 +170,35 @@ verify: host dos32 test
 play32: dos32
 	tools/run_dosbox32.sh
 
-build/tests/test_plat: tests/test_plat.cpp src/plat/host/plat_video_host.cpp src/plat/host/plat_input_host.cpp src/plat/host/plat_fs_host.cpp src/plat/host/plat_audio_null.cpp $(HEADERS)
+HOST_PLAT_SRCS := \
+	src/plat/host/plat_video_host.cpp \
+	src/plat/host/plat_input_host.cpp \
+	src/plat/host/plat_fs_host.cpp \
+	src/plat/host/plat_audio_null.cpp
+
+build/tests/test_plat: tests/test_plat.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_plat.cpp \
-		src/plat/host/plat_video_host.cpp \
-		src/plat/host/plat_input_host.cpp \
-		src/plat/host/plat_fs_host.cpp \
-		src/plat/host/plat_audio_null.cpp
+		$(HOST_PLAT_SRCS)
 
-build/tests/test_gfx_rng: tests/test_gfx_rng.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp src/plat/host/plat_video_host.cpp $(HEADERS)
+build/tests/test_gfx_rng: tests/test_gfx_rng.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_gfx_rng.cpp \
 		src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp \
-		src/plat/host/plat_video_host.cpp
+		$(HOST_PLAT_SRCS)
 
-build/tests/test_dat_load: tests/test_dat_load.cpp src/resource.cpp src/globals.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp src/plat/host/plat_video_host.cpp src/plat/host/plat_fs_host.cpp $(HEADERS)
+build/tests/test_dat_load: tests/test_dat_load.cpp src/resource.cpp src/globals.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_dat_load.cpp \
 		src/resource.cpp src/globals.cpp \
 		src/data_defs.cpp src/data_files.cpp src/data_rules.cpp \
 		src/rng.cpp src/gfx_prim.cpp \
-		src/plat/host/plat_video_host.cpp \
-		src/plat/host/plat_fs_host.cpp
+		$(HOST_PLAT_SRCS)
 
-build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp src/render_3d.cpp src/globals.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/plat/host/plat_video_host.cpp src/plat/host/plat_input_host.cpp $(HEADERS)
+build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp src/render_3d.cpp src/globals.cpp src/data_defs.cpp src/data_files.cpp src/data_rules.cpp src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp $(HOST_PLAT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_cursor_sync.cpp \
@@ -203,8 +206,7 @@ build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp sr
 		src/globals.cpp \
 		src/data_defs.cpp src/data_files.cpp src/data_rules.cpp \
 		src/rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp \
-		src/plat/host/plat_video_host.cpp \
-		src/plat/host/plat_input_host.cpp
+		$(HOST_PLAT_SRCS)
 
 clean:
 	rm -rf build

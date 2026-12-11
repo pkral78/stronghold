@@ -4,24 +4,28 @@
 
 namespace stronghold {
 
+constexpr u32 kScreenFbSize = 64000U;
+
 /* Screen/target rectangle + flat framebuffer pointer (replaces 16-bit RectSeg) */
-typedef struct {
+struct RectBuf {
     i16 x1;
     i16 y1;
     i16 x2;
     i16 y2;
     u8 *fb;
-} RectBuf;
+};
 
-extern u8 g_screen_fb[64000];
-extern u8 g_scratch_fb[64000];
-
-void plat_video_set_mode(u8 mode);
-void plat_video_set_palette(const u8 *rgb768);
-void plat_video_set_palette_range(const u8 *rgb, u8 start, u16 count);
-void plat_video_wait_vsync(void);
-void plat_video_present(void);
-void plat_video_present_rect(i16 x1, i16 y1, i16 x2, i16 y2);
-
+class IVideo {
+public:
+    virtual ~IVideo() = default;
+    virtual void set_mode(u8 mode) = 0;
+    virtual void set_palette(const u8 *rgb768) = 0;
+    virtual void set_palette_range(const u8 *rgb, u8 start, u16 count) = 0;
+    virtual void wait_vsync() = 0;
+    virtual void present() = 0;
+    virtual void present_rect(i16 x1, i16 y1, i16 x2, i16 y2) = 0;
+    virtual u8  *screen_fb() = 0;
+    virtual u8  *scratch_fb() = 0;
+};
 
 } // namespace stronghold
