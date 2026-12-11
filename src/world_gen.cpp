@@ -1042,10 +1042,25 @@ void app_normalize_answer(char *str)
 /* Original manual word lookup check */
 void app_check_manual(GameApp &app)
 {
+    struct ScopedAssetStr {
+        AssetStore &assets;
+        char       *ptr = nullptr;
+
+        ScopedAssetStr(AssetStore &a, char *p) noexcept : assets(a), ptr(p) {}
+        ScopedAssetStr(const ScopedAssetStr &)            = delete;
+        ScopedAssetStr &operator=(const ScopedAssetStr &) = delete;
+
+        ~ScopedAssetStr()
+        {
+            if (ptr != nullptr) {
+                assets.free(ptr);
+            }
+        }
+    };
+
     char msg[80];
     u8 idx, tries;
     char *hint;
-    char *input;
 
     if (app.hud.cp_passed != 0) {
         return;
@@ -1079,8 +1094,8 @@ void app_check_manual(GameApp &app)
         hint[0] = HudState::kCpWords[idx][0];
         hint[1] = '\0';
 
-        input = dialog_prompt_text(app, NULL, 6, hint);
-        app_normalize_answer(input);
+        ScopedAssetStr input{ app.assets, dialog_prompt_text(app, NULL, 6, hint) };
+        app_normalize_answer(input.ptr);
 
         if (app.hud.dialog_cancelled != 0) {
             if (app.world.game_in_progress != 0) {
@@ -1089,8 +1104,7 @@ void app_check_manual(GameApp &app)
             app.fatal_error(0);
         }
 
-        if (input != NULL && ascii_stricmp(input, HudState::kCpWords[idx]) == 0) {
-            app.assets.free(input);
+        if (input.ptr != NULL && ascii_stricmp(input.ptr, HudState::kCpWords[idx]) == 0) {
             dialog_clear(app);
             app.hud.cp_passed = 1;
             return;
