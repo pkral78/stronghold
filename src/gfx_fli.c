@@ -1,15 +1,11 @@
 #include "gfx.h"
+#include "endian.h"
 
 #include <string.h>
 
 #define FB_W 320
 
-static u16 read_le16(const u8 *p)
-{
-    return (u16)p[0] | (u16)((u16)p[1] << 8);
-}
-
-void ovr00_fn_0aac(const u8 *src, u8 *dst, i16 rows)
+void fli_decode_brun(const u8 *src, u8 *dst, i16 rows)
 {
     i16 r;
 
@@ -41,7 +37,7 @@ void ovr00_fn_0aac(const u8 *src, u8 *dst, i16 rows)
     }
 }
 
-void ovr00_fn_0af7(const u8 *src, u8 *dst)
+void fli_decode_lc(const u8 *src, u8 *dst)
 {
     u16 skip_lines;
     u16 change_lines;
@@ -52,9 +48,9 @@ void ovr00_fn_0af7(const u8 *src, u8 *dst)
         return;
     }
 
-    skip_lines = read_le16(src);
+    skip_lines = rd_u16_le(src);
     src += 2;
-    change_lines = read_le16(src);
+    change_lines = rd_u16_le(src);
     src += 2;
     row_off = (u32)skip_lines * FB_W;
 
@@ -87,7 +83,7 @@ void ovr00_fn_0af7(const u8 *src, u8 *dst)
     }
 }
 
-void ovr00_fn_0bad(const void *src, void *dst, u16 words)
+void fli_copy_words(const void *src, void *dst, u16 words)
 {
     if (src == NULL || dst == NULL || words == 0U) {
         return;
@@ -95,7 +91,7 @@ void ovr00_fn_0bad(const void *src, void *dst, u16 words)
     memmove(dst, src, (size_t)words * 2U);
 }
 
-void ovr00_fn_0bc8(void *dst, u16 words)
+void fli_clear_words(void *dst, u16 words)
 {
     if (dst == NULL || words == 0U) {
         return;
@@ -103,7 +99,7 @@ void ovr00_fn_0bc8(void *dst, u16 words)
     memset(dst, 0, (size_t)words * 2U);
 }
 
-void ovr00_fn_0bde(const u8 *src, u8 *pal)
+void fli_decode_color(const u8 *src, u8 *pal)
 {
     u16 packets;
     u16 idx = 0U;
@@ -113,7 +109,7 @@ void ovr00_fn_0bde(const u8 *src, u8 *pal)
         return;
     }
 
-    packets = read_le16(src);
+    packets = rd_u16_le(src);
     src += 2;
 
     for (p = 0; p < packets; p++) {

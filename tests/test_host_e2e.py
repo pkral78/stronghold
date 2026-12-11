@@ -10,10 +10,10 @@ and verifies 5 complete scenarios:
   3. Toggle 2D overhead map (100.00% match), scroll N/E/S/W (scrolled 100.00% match),
      open F5-F8 info tabs, exercise Party 1 RECRUIT/TRAIN/BUILD UI & priority bar,
      and sweep mouse over viewport/minimap/compass rose (zero cursor corruption)
-  4. SAVE.000 -> Save SAVE.001 (ovr19_auto_save) -> Reload SAVE.001 round-trip
+  4. SAVE.000 -> Save SAVE.001 (save_write_slot) -> Reload SAVE.001 round-trip
      (exact file size, 40-byte header/trailer magic, byte-exact map/unit/queue/full file,
      and 100.00% pixel/palette match after reload)
-  5. New Game procedural world generation (rng_seed + ovr09_new_game_world) and
+  5. New Game procedural world generation (rng_seed + world_new_game) and
      120 frames/ticks of live simulation under ASan/UBSan with 0 errors
 """
 
@@ -151,7 +151,7 @@ def rect_diff_count(fb_a: bytes, fb_b: bytes, x1: int, y1: int, x2: int, y2: int
 
 
 def parse_save_sections(blob: bytes) -> dict[str, bytes | int]:
-    """Parse Stronghold v1.0 SAVE.xxx binary format matching ovr19_load_from_fd()."""
+    """Parse Stronghold v1.0 SAVE.xxx binary format matching save_load_from_fd()."""
     pos = 0
 
     def take(n: int) -> bytes:
@@ -175,13 +175,13 @@ def parse_save_sections(blob: bytes) -> dict[str, bytes | int]:
 
     (seg11_count,) = struct.unpack("<H", take(2))
     sections["seg11_count"] = seg11_count
-    sections["g_seg11_items"] = take(seg11_count * 0x13)
+    sections["g_tile_orders"] = take(seg11_count * 0x13)
 
     (temp_alloc_count,) = struct.unpack("<B", take(1))
     sections["temp_alloc_count"] = temp_alloc_count
-    sections["g_temp_allocs"] = take(temp_alloc_count * 0xAE)
+    sections["g_regions"] = take(temp_alloc_count * 0xAE)
 
-    sections["pre_queue_state"] = take(6)  # g_state_4a12(4) + 90e5(1) + 90e4(1)
+    sections["pre_queue_state"] = take(6)  # g_lord_roll_seed(4) + 90e5(1) + 90e4(1)
 
     (queue_count,) = struct.unpack("<H", take(2))
     sections["queue_count"] = queue_count
@@ -362,7 +362,7 @@ def test_scenarios_1_2_3() -> None:
 
 
 def test_scenario_4_save_roundtrip() -> None:
-    print("\n=== Scenario 4: SAVE.000 -> Save SAVE.001 (ovr19_auto_save) -> Reload Round-Trip ===")
+    print("\n=== Scenario 4: SAVE.000 -> Save SAVE.001 (save_write_slot) -> Reload Round-Trip ===")
     stage_dir, dump_dir = stage_workdir(STAGE_ROOT / "s4")
 
     script = """
@@ -379,14 +379,14 @@ def test_scenario_4_save_roundtrip() -> None:
     wait 4
     key enter
     wait 6
-    # Slot 1 -> name "e2etest" -> ovr19_auto_save(1)
+    # Slot 1 -> name "e2etest" -> save_write_slot(1)
     key enter
     wait 6
     type e2etest
     wait 4
     key enter
     wait 20
-    # Main Menu: item 3 = Load Game -> Slot 1 -> ovr19_load_save(1)
+    # Main Menu: item 3 = Load Game -> Slot 1 -> save_load_slot(1)
     key down
     wait 4
     key down
@@ -413,7 +413,7 @@ def test_scenario_4_save_roundtrip() -> None:
         p for p in (stage_dir / "STRONG.SAV").iterdir() if p.name.lower() == "save.001"
     ]
     if not sav1_candidates:
-        raise AssertionError("SAVE.001 was not created by ovr19_auto_save(1)")
+        raise AssertionError("SAVE.001 was not created by save_write_slot(1)")
     sav1_path = sav1_candidates[0]
 
     orig_bytes = orig_path.read_bytes()
@@ -438,9 +438,9 @@ def test_scenario_4_save_roundtrip() -> None:
         "unit_count",
         "g_units",
         "seg11_count",
-        "g_seg11_items",
+        "g_tile_orders",
         "temp_alloc_count",
-        "g_temp_allocs",
+        "g_regions",
         "queue_count",
         "g_build_queue",
         "tile_def_count",
@@ -471,7 +471,7 @@ def test_scenario_4_save_roundtrip() -> None:
 
 
 def test_scenario_5_new_game_sim() -> None:
-    print("\n=== Scenario 5: New Game World Generation (ovr09_new_game_world) & 120-Tick Sim ===")
+    print("\n=== Scenario 5: New Game World Generation (world_new_game) & 120-Tick Sim ===")
     stage_dir, dump_dir = stage_workdir(STAGE_ROOT / "s5")
 
     script = """
@@ -493,7 +493,7 @@ def test_scenario_5_new_game_sim() -> None:
     wait 4
     key enter
     wait 8
-    # Which new world: World 1 (seed 100 -> rng_seed(100) + ovr09_new_game_world)
+    # Which new world: World 1 (seed 100 -> rng_seed(100) + world_new_game)
     key down
     wait 4
     key enter
@@ -511,7 +511,7 @@ def test_scenario_5_new_game_sim() -> None:
     key enter
     wait 20
     dump newworld_start
-    # Run 120 frames/ticks of live simulation (>90 ticks triggers ovr14_sim_tick)
+    # Run 120 frames/ticks of live simulation (>90 ticks triggers sim_tick)
     wait 120
     dump newworld_sim120
     # Exercise Space ("Time passes..."), scrolling, and 2D overhead map toggle

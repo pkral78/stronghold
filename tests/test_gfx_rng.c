@@ -55,12 +55,12 @@ static void check_rle_row(const u8 *src, i16 w)
 
     assert(w > 0 && w <= 320);
     memset(rle, 0xAA, sizeof(rle));
-    enc_len = ovr00_fn_032d(src, rle, w);
+    enc_len = rle_encode_row(src, rle, w);
     assert(enc_len > 0);
 
     /* Raw decode */
     memset(dec, 0x55, sizeof(dec));
-    dec_len = ovr00_fn_0203(rle, dec, w);
+    dec_len = rle_decode_row(rle, dec, w);
     assert(dec_len == enc_len);
     assert(memcmp(dec, src, (size_t)w) == 0);
 
@@ -72,19 +72,19 @@ static void check_rle_row(const u8 *src, i16 w)
         expected_flip_t[i] = (expected_flip[i] == 0) ? bg[i] : expected_flip[i];
     }
     memcpy(dec, bg, (size_t)w);
-    dec_len = ovr00_fn_0241(rle, dec, w);
+    dec_len = rle_decode_row_transparent(rle, dec, w);
     assert(dec_len == enc_len);
     assert(memcmp(dec, expected_t, (size_t)w) == 0);
 
     /* Flipped raw decode */
     memset(dec, 0x55, sizeof(dec));
-    dec_len = ovr00_fn_03b6(rle, dec, w);
+    dec_len = rle_decode_row_flipped(rle, dec, w);
     assert(dec_len == enc_len);
     assert(memcmp(dec, expected_flip, (size_t)w) == 0);
 
     /* Flipped transparent decode */
     memcpy(dec, bg, (size_t)w);
-    dec_len = ovr00_fn_03fc(rle, dec, w);
+    dec_len = rle_decode_row_flipped_transparent(rle, dec, w);
     assert(dec_len == enc_len);
     assert(memcmp(dec, expected_flip_t, (size_t)w) == 0);
 }
@@ -157,20 +157,20 @@ static void test_rle_roundtrip(void)
 
     /* Verify 0x80 PackBits NOP byte handling */
     memset(out_nop, 0xCC, sizeof(out_nop));
-    assert(ovr00_fn_0203(nop_rle, out_nop, 5) == 6);
+    assert(rle_decode_row(nop_rle, out_nop, 5) == 6);
     assert(out_nop[0] == 0x11 && out_nop[1] == 0x22 &&
            out_nop[2] == 0x00 && out_nop[3] == 0x00 && out_nop[4] == 0x00);
 
     /* Run-length helper 02fe */
     {
         const u8 run_src[6] = { 9, 9, 9, 9, 5, 9 };
-        assert(ovr00_fn_02fe(run_src, 6, 10) == 4);
-        assert(ovr00_fn_02fe(run_src, 2, 6) == 2);
+        assert(rle_count_run(run_src, 6, 10) == 4);
+        assert(rle_count_run(run_src, 2, 6) == 2);
     }
 
     /* Scaled transparent blit 02b5: mask 0x5555 picks even source indices 0,2,4,6,8 */
     memset(scaled_dst, 0xAA, sizeof(scaled_dst));
-    ovr00_fn_02b5(scaled_dst, scaled_row, 1, 10, 4, 0x5555U);
+    gfx_blit_scaled_row(scaled_dst, scaled_row, 1, 10, 4, 0x5555U);
     /* Kept pixels are indices 0(1), 2(2), 4(4), 6(5), 8(7); skip=1 drops index 0 */
     assert(scaled_dst[0] == 2 && scaled_dst[1] == 4 &&
            scaled_dst[2] == 5 && scaled_dst[3] == 7 && scaled_dst[4] == 0xAA);
@@ -183,12 +183,12 @@ static void test_rle_roundtrip(void)
         u8 d1[6];
         u8 d2[6];
         memcpy(d1, dither_row, sizeof(d1));
-        ovr00_fn_044e(d1, 6, 0x77, 100, noise, 0);
+        gfx_dither_row(d1, 6, 0x77, 100, noise, 0);
         /* Seed increments before lookup: indices 1(200>=100->0), 2(50<100->0x77), 3(200->0), 4(50->0x77) */
         assert(d1[0] == 0 && d1[1] == 0 && d1[2] == 0x77 && d1[3] == 0 && d1[4] == 0 && d1[5] == 0x77);
 
         memcpy(d2, dither_row, sizeof(d2));
-        ovr00_fn_044e(d2, 6, 0, 100, noise, 0);
+        gfx_dither_row(d2, 6, 0, 100, noise, 0);
         /* Color=0 looks up before increment: idx 0(50->keep 10), 1(200->0), 2(50->keep 30), 3(200->0) */
         assert(d2[0] == 0 && d2[1] == 10 && d2[2] == 0 && d2[3] == 30 && d2[4] == 0 && d2[5] == 0);
     }
@@ -196,33 +196,33 @@ static void test_rle_roundtrip(void)
     /* Replace color & 2x3 diagonal markers & map flags */
     memset(fb, 0x14, sizeof(fb));
     fb[63999] = 0xFF;
-    ovr00_replace_color(fb, 0x14, 0x00);
+    gfx_replace_color(fb, 0x14, 0x00);
     assert(fb[0] == 0x00 && fb[32000] == 0x00 && fb[63999] == 0xFF);
 
     memset(fb, 0, sizeof(fb));
-    ovr00_fn_0652(10, 190, 0x11, 0x22, fb);
+    gfx_draw_map_slash(10, 190, 0x11, 0x22, fb);
     assert(fb[190 * 320 + 10] == 0x11 && fb[190 * 320 + 11] == 0x11);
     assert(fb[191 * 320 + 10] == 0x11 && fb[191 * 320 + 11] == 0x22);
     assert(fb[192 * 320 + 10] == 0x22 && fb[192 * 320 + 11] == 0x22);
 
-    ovr00_fn_0687(20, 190, 0x33, 0x44, fb);
+    gfx_draw_map_backslash(20, 190, 0x33, 0x44, fb);
     assert(fb[190 * 320 + 20] == 0x33 && fb[190 * 320 + 21] == 0x33);
     assert(fb[191 * 320 + 20] == 0x44 && fb[191 * 320 + 21] == 0x33);
     assert(fb[192 * 320 + 20] == 0x44 && fb[192 * 320 + 21] == 0x44);
 
     memset(flags, 0, sizeof(flags));
-    ovr00_fn_0a24(flags, 10, 20, 12, 22, 0x0008U);
+    gfx_map_flags_or_rect(flags, 10, 20, 12, 22, 0x0008U);
     assert(flags[20 * 148 + 10] == 0x0008U);
     assert(flags[22 * 148 + 12] == 0x0008U);
     assert(flags[19 * 148 + 10] == 0x0000U);
-    ovr00_fn_0a67(flags, 10, 20, 11, 21, 0xFFF7U);
+    gfx_map_flags_and_rect(flags, 10, 20, 11, 21, 0xFFF7U);
     assert(flags[20 * 148 + 10] == 0x0000U);
     assert(flags[22 * 148 + 12] == 0x0008U);
 
     /* Palette range forwarding */
     memset(pal_out, 0, sizeof(pal_out));
     plat_video_set_palette(pal_out);
-    ovr00_fn_01bf(pal_in, 0x20, 2);
+    gfx_set_palette_range(pal_in, 0x20, 2);
     plat_host_get_palette(pal_out);
     assert(pal_out[0x20 * 3 + 0] == 11 && pal_out[0x20 * 3 + 2] == 33);
     assert(pal_out[0x21 * 3 + 0] == 44 && pal_out[0x21 * 3 + 2] == 66);
@@ -239,7 +239,7 @@ static void test_prim_bounds_and_bottom(void)
     memset(dst, 0, sizeof(dst));
 
     /* Bottom-of-screen fill_rect (y = 150..199, y * 320 > 32767) */
-    ovr00_fill_rect(300, 199, 10, 150, 0x42, src);
+    gfx_fill_rect(300, 199, 10, 150, 0x42, src);
     for (y = 150; y <= 199; y++) {
         assert(src[(i32)y * 320 + 9] == 0);
         assert(src[(i32)y * 320 + 10] == 0x42);
@@ -248,14 +248,14 @@ static void test_prim_bounds_and_bottom(void)
     }
 
     /* Bottom-of-screen vga_blit_rect */
-    ovr00_vga_blit_rect(10, 150, 300, 199, src, dst);
+    gfx_blit_rect(10, 150, 300, 199, src, dst);
     assert(dst[199 * 320 + 10] == 0x42);
     assert(dst[199 * 320 + 300] == 0x42);
     assert(dst[149 * 320 + 10] == 0);
 
     /* Unclipped hline at bottom row 199 */
     memset(dst, 0, sizeof(dst));
-    ovr00_fn_05a9(50, 40, 199, 0x77, dst);
+    gfx_hline(50, 40, 199, 0x77, dst);
     for (x = 40; x <= 50; x++) {
         assert(dst[199 * 320 + x] == 0x77);
     }
@@ -263,29 +263,29 @@ static void test_prim_bounds_and_bottom(void)
 
     /* Clipped hline: negative coords, out-of-range y, bottom row 199 */
     memset(dst, 0, sizeof(dst));
-    ovr00_hline_clip(-50, 20, 199, 0x99, &clip);
+    gfx_hline_clip(-50, 20, 199, 0x99, &clip);
     assert(dst[199 * 320 + 9] == 0);
     for (x = 10; x <= 20; x++) {
         assert(dst[199 * 320 + x] == 0x99);
     }
-    ovr00_hline_clip(290, 350, 199, 0x88, &clip);
+    gfx_hline_clip(290, 350, 199, 0x88, &clip);
     for (x = 290; x <= 309; x++) {
         assert(dst[199 * 320 + x] == 0x88);
     }
     assert(dst[199 * 320 + 310] == 0);
-    ovr00_hline_clip(10, 50, -1, 0xAA, &clip);
-    ovr00_hline_clip(10, 50, -100, 0xAA, &clip);
-    ovr00_hline_clip(10, 50, 200, 0xAA, &clip);
-    ovr00_hline_clip(-20, -1, 160, 0xAA, &clip);
-    ovr00_hline_clip(310, 319, 160, 0xAA, &clip);
+    gfx_hline_clip(10, 50, -1, 0xAA, &clip);
+    gfx_hline_clip(10, 50, -100, 0xAA, &clip);
+    gfx_hline_clip(10, 50, 200, 0xAA, &clip);
+    gfx_hline_clip(-20, -1, 160, 0xAA, &clip);
+    gfx_hline_clip(310, 319, 160, 0xAA, &clip);
 
     /* draw_line_raw: vertical, horizontal, shallow, steep, reversed at y = 150..199 */
     memset(dst, 0, sizeof(dst));
-    ovr00_draw_line_raw(5, 199, 5, 150, 0x11, dst);     /* vertical */
-    ovr00_draw_line_raw(20, 199, 10, 199, 0x22, dst);   /* horizontal reversed */
-    ovr00_draw_line_raw(100, 199, 50, 175, 0x33, dst);  /* shallow reversed */
-    ovr00_draw_line_raw(200, 155, 210, 199, 0x44, dst); /* steep */
-    ovr00_draw_line_raw(-10, -10, 330, 210, 0x55, dst); /* OOB clipped safely */
+    gfx_draw_line_raw(5, 199, 5, 150, 0x11, dst);     /* vertical */
+    gfx_draw_line_raw(20, 199, 10, 199, 0x22, dst);   /* horizontal reversed */
+    gfx_draw_line_raw(100, 199, 50, 175, 0x33, dst);  /* shallow reversed */
+    gfx_draw_line_raw(200, 155, 210, 199, 0x44, dst); /* steep */
+    gfx_draw_line_raw(-10, -10, 330, 210, 0x55, dst); /* OOB clipped safely */
     assert(dst[150 * 320 + 5] == 0x11 && dst[199 * 320 + 5] == 0x11);
     assert(dst[199 * 320 + 10] == 0x22 && dst[199 * 320 + 20] == 0x22);
     assert(dst[175 * 320 + 50] == 0x33 && dst[199 * 320 + 100] == 0x33);
@@ -293,7 +293,7 @@ static void test_prim_bounds_and_bottom(void)
 
     /* fill_tri_fast at bottom of screen y = 150..199 */
     memset(dst, 0, sizeof(dst));
-    ovr00_fill_tri_fast(160, 150, 120, 199, 200, 199, 0x61, dst);
+    gfx_fill_tri_fast(160, 150, 120, 199, 200, 199, 0x61, dst);
     assert(dst[150 * 320 + 160] == 0x61);
     assert(dst[199 * 320 + 120] == 0x61);
     assert(dst[199 * 320 + 160] == 0x61);
@@ -302,20 +302,20 @@ static void test_prim_bounds_and_bottom(void)
     assert(dst[199 * 320 + 201] == 0);
 
     /* Slope shaders 0107 / 014b */
-    assert(ovr00_fn_014b(0, 0, 0) == 0xF2);
-    assert(ovr00_fn_014b(64, 64, 64) == 0xF7);
-    assert(ovr00_fn_014b(100, 100, 100) == 0xFC);
-    assert(ovr00_fn_014b(128, 128, 128) == 0xF7); /* exact ASM add dl,bh wrap */
-    assert(ovr00_fn_0107(10, 10, 10) == 0xF2);
-    assert(ovr00_fn_0107(10, 2, 10) == 0xF4);
+    assert(gfx_slope_shade_b(0, 0, 0) == 0xF2);
+    assert(gfx_slope_shade_b(64, 64, 64) == 0xF7);
+    assert(gfx_slope_shade_b(100, 100, 100) == 0xFC);
+    assert(gfx_slope_shade_b(128, 128, 128) == 0xF7); /* exact ASM add dl,bh wrap */
+    assert(gfx_slope_shade_a(10, 10, 10) == 0xF2);
+    assert(gfx_slope_shade_a(10, 2, 10) == 0xF4);
 
     /* Flat-top / flat-bottom / degenerate triangles at bottom of screen */
     memset(dst, 0, sizeof(dst));
-    ovr00_fill_tri_fast(10, 180, 30, 180, 20, 195, 0x2A, dst);
+    gfx_fill_tri_fast(10, 180, 30, 180, 20, 195, 0x2A, dst);
     assert(dst[180 * 320 + 10] == 0x2A && dst[180 * 320 + 30] == 0x2A && dst[195 * 320 + 20] == 0x2A);
-    ovr00_fill_tri_fast(20, 160, 10, 175, 30, 175, 0x2B, dst);
+    gfx_fill_tri_fast(20, 160, 10, 175, 30, 175, 0x2B, dst);
     assert(dst[160 * 320 + 20] == 0x2B && dst[175 * 320 + 10] == 0x2B && dst[175 * 320 + 30] == 0x2B);
-    ovr00_fill_tri_fast(50, 199, 60, 199, 70, 199, 0x2C, dst);
+    gfx_fill_tri_fast(50, 199, 60, 199, 70, 199, 0x2C, dst);
     assert(dst[199 * 320 + 50] == 0x2C && dst[199 * 320 + 60] == 0x2C);
 }
 
@@ -347,12 +347,12 @@ static void test_planar_bswap_fli(void)
     /* FLI_COLOR: 1 packet, skip=2, count=2, RGB=(1,2,3), (4,5,6) */
     const u8 color_data[10] = { 1, 0, 2, 2, 1, 2, 3, 4, 5, 6 };
 
-    assert(ovr00_bswap16(0x1234U) == 0x3412U);
-    assert(ovr00_bswap32(0x12345678UL) == 0x78563412UL);
+    assert(gfx_bswap16(0x1234U) == 0x3412U);
+    assert(gfx_bswap32(0x12345678UL) == 0x78563412UL);
 
     /* Planar-to-chunky 4 planes x 10 pixels */
     memset(chunky, 0xEE, sizeof(chunky));
-    ovr00_planar_to_chunky(planar, chunky, 10, 4, 2);
+    gfx_planar_to_chunky(planar, chunky, 10, 4, 2);
     /* Bit 7 (x=0): p0=1,p1=1,p2=1,p3=0 -> 0x07 */
     /* Bit 6 (x=1): p0=0,p1=1,p2=1,p3=0 -> 0x06 */
     /* Bit 0 (x=7): p0=0,p1=0,p2=0,p3=0 -> 0x00 */
@@ -366,37 +366,37 @@ static void test_planar_bswap_fli(void)
         u8 p8[8] = { 0x80, 0x00, 0x80, 0x00, 0x00, 0x80, 0x00, 0x80 };
         u8 c8[8];
         memset(c8, 0, sizeof(c8));
-        ovr00_planar_to_chunky(p8, c8, 8, 8, 1);
+        gfx_planar_to_chunky(p8, c8, 8, 8, 1);
         /* Pixel 0 (bit 7): planes 0,2,5,7 set -> 0xA5 */
         assert(c8[0] == 0xA5 && c8[1] == 0x00);
     }
 
-    /* blit_transparent_row */
-    blit_transparent_row(bdst, bsrc, 8);
+    /* gfx_blit_transparent_row */
+    gfx_blit_transparent_row(bdst, bsrc, 8);
     assert(bdst[0] == 0x10 && bdst[1] == 0xAA && bdst[2] == 0x12 && bdst[3] == 0xBB &&
            bdst[4] == 0xCC && bdst[5] == 0x15 && bdst[6] == 0x16 && bdst[7] == 0xDD);
 
     /* FLI_BLACK, FLI_COPY, FLI_BRUN, FLI_LC, FLI_COLOR */
     memset(fb_a, 0x5A, sizeof(fb_a));
-    ovr00_fn_0bc8(fb_a, 32000U);
+    fli_clear_words(fb_a, 32000U);
     assert(fb_a[0] == 0 && fb_a[63999] == 0);
 
     memset(fb_a, 0x3E, sizeof(fb_a));
-    ovr00_fn_0bad(fb_a, fb_b, 32000U);
+    fli_copy_words(fb_a, fb_b, 32000U);
     assert(fb_b[0] == 0x3E && fb_b[63999] == 0x3E);
 
     memset(fb_a, 0, sizeof(fb_a));
-    ovr00_fn_0aac(brun_data, fb_a, 2);
+    fli_decode_brun(brun_data, fb_a, 2);
     assert(fb_a[0] == 0x11 && fb_a[3] == 0x11 && fb_a[4] == 0x22 && fb_a[5] == 0x33 && fb_a[6] == 0);
 
     memset(fb_a, 0, sizeof(fb_a));
-    ovr00_fn_0af7(lc_data, fb_a);
+    fli_decode_lc(lc_data, fb_a);
     assert(fb_a[180 * 320 + 5] == 0xA1 && fb_a[180 * 320 + 6] == 0xA2);
     assert(fb_a[180 * 320 + 10] == 0xB3 && fb_a[180 * 320 + 13] == 0xB3);
     assert(fb_a[180 * 320 + 14] == 0);
 
     memset(fli_pal, 0, sizeof(fli_pal));
-    ovr00_fn_0bde(color_data, fli_pal);
+    fli_decode_color(color_data, fli_pal);
     assert(fli_pal[2 * 3 + 0] == 1 && fli_pal[2 * 3 + 1] == 2 && fli_pal[2 * 3 + 2] == 3);
     assert(fli_pal[3 * 3 + 0] == 4 && fli_pal[3 * 3 + 1] == 5 && fli_pal[3 * 3 + 2] == 6);
 
@@ -414,7 +414,7 @@ static void test_planar_bswap_fli(void)
             full_color[4 + k * 3 + 2] = 0x2A;
         }
         memset(fli_pal, 0, sizeof(fli_pal));
-        ovr00_fn_0bde(full_color, fli_pal);
+        fli_decode_color(full_color, fli_pal);
         assert(fli_pal[0] == 0 && fli_pal[1] == 255 && fli_pal[2] == 0x2A);
         assert(fli_pal[255 * 3 + 0] == 255 && fli_pal[255 * 3 + 1] == 0 && fli_pal[255 * 3 + 2] == 0x2A);
     }

@@ -38,66 +38,58 @@ HEADERS := $(wildcard include/*.h src/plat/*.h src/plat/host/*.h src/plat/dos/*.
 
 COMMON_SRCS := \
 	src/main.c \
-	src/res03.c \
 	src/globals.c \
-	src/farbss.c \
-	src/dat12.c \
-	src/dat13.c \
-	src/dat15.c \
-	src/dat16.c \
-	src/dat18.c \
+	src/data_defs.c \
+	src/data_files.c \
+	src/data_rules.c \
 	src/rng.c \
 	src/gfx_prim.c \
 	src/gfx_rle.c \
 	src/gfx_fli.c \
-	src/ovr01.c \
-	src/ovr02.c \
-	src/ovr03.c \
-	src/ovr04.c \
-	src/ovr06.c \
-	src/ovr07.c \
-	src/ovr08.c \
-	src/ovr09.c \
-	src/ovr10.c \
-	src/ovr11.c \
-	src/ovr12.c \
-	src/ovr13.c \
-	src/ovr14.c \
-	src/ovr15.c \
-	src/ovr16.c \
-	src/ovr17.c \
-	src/ovr18.c \
-	src/ovr19.c \
-	src/ovr20.c \
-	src/ovr21.c \
-	src/ovr22.c \
-	src/ovr23.c \
-	src/ovr24.c \
-	src/ovr25.c \
-	src/ovr26.c \
-	src/ovr27.c \
-	src/ovr28.c \
-	src/ovr29.c \
-	src/ovr30.c \
-	src/ovr31.c \
-	src/ovr33.c \
-	src/ovr34.c \
-	src/ovr35.c \
-	src/ovr36.c \
-	src/ovr37.c \
-	src/ovr38.c \
-	src/ovr39.c \
-	src/ovr40.c \
-	src/ovr41.c \
-	src/ovr42.c \
-	src/ovr43.c \
-	src/ovr44.c \
-	src/ovr45.c \
-	src/ovr46.c \
-	src/ovr47.c \
-	src/ovr48.c \
-	src/ovr49.c \
-	src/ovr50.c
+	src/gfx_geom.c \
+	src/mouse_cursor.c \
+	src/font_msg.c \
+	src/lbm_loader.c \
+	src/sprite_blit.c \
+	src/render_3d.c \
+	src/render_2d.c \
+	src/cutscene_fade.c \
+	src/video_fli.c \
+	src/audio.c \
+	src/resource.c \
+	src/save_load.c \
+	src/config.c \
+	src/asset_packer.c \
+	src/manifest_core.c \
+	src/manifest_bldg.c \
+	src/manifest_ui.c \
+	src/world_gen.c \
+	src/sim_orders.c \
+	src/unit_mgr.c \
+	src/entity_anim.c \
+	src/stronghold_place.c \
+	src/economy.c \
+	src/construction.c \
+	src/battle_offscreen.c \
+	src/ai_strategy.c \
+	src/pathfind.c \
+	src/spells.c \
+	src/enemy_spawn.c \
+	src/visibility_cmd.c \
+	src/seasons_victory.c \
+	src/combat_hud.c \
+	src/battle_ai.c \
+	src/hud_input.c \
+	src/ui_dialog.c \
+	src/ui_kingdom.c \
+	src/ui_menu.c \
+	src/ui_unit_card.c \
+	src/build_select.c \
+	src/build_menu.c \
+	src/highscores.c \
+	src/advisor_help.c \
+	src/title_demo.c \
+	src/ui_inspector.c
 
 HOST_SRCS := $(COMMON_SRCS) \
 	src/plat/host/plat_video_host.c \
@@ -192,23 +184,23 @@ build/tests/test_gfx_rng: tests/test_gfx_rng.c src/rng.c src/gfx_prim.c src/gfx_
 		src/rng.c src/gfx_prim.c src/gfx_rle.c src/gfx_fli.c \
 		src/plat/host/plat_video_host.c
 
-build/tests/test_dat_load: tests/test_dat_load.c src/ovr17.c src/globals.c src/farbss.c src/dat12.c src/dat13.c src/dat15.c src/dat16.c src/dat18.c src/rng.c src/gfx_prim.c src/plat/host/plat_video_host.c src/plat/host/plat_fs_host.c $(HEADERS)
+build/tests/test_dat_load: tests/test_dat_load.c src/resource.c src/globals.c src/data_defs.c src/data_files.c src/data_rules.c src/rng.c src/gfx_prim.c src/plat/host/plat_video_host.c src/plat/host/plat_fs_host.c $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ \
 		tests/test_dat_load.c \
-		src/ovr17.c src/globals.c src/farbss.c \
-		src/dat12.c src/dat13.c src/dat15.c src/dat16.c src/dat18.c \
+		src/resource.c src/globals.c \
+		src/data_defs.c src/data_files.c src/data_rules.c \
 		src/rng.c src/gfx_prim.c \
 		src/plat/host/plat_video_host.c \
 		src/plat/host/plat_fs_host.c
 
-build/tests/test_cursor_sync: tests/test_cursor_sync.c src/res03.c src/ovr08.c src/ovr10.c src/globals.c src/farbss.c src/dat12.c src/dat13.c src/dat15.c src/dat16.c src/dat18.c src/rng.c src/gfx_prim.c src/gfx_rle.c src/plat/host/plat_video_host.c src/plat/host/plat_input_host.c $(HEADERS)
+build/tests/test_cursor_sync: tests/test_cursor_sync.c src/mouse_cursor.c src/render_3d.c src/globals.c src/data_defs.c src/data_files.c src/data_rules.c src/rng.c src/gfx_prim.c src/gfx_rle.c src/plat/host/plat_video_host.c src/plat/host/plat_input_host.c $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ \
 		tests/test_cursor_sync.c \
-		src/res03.c src/ovr08.c src/ovr10.c \
-		src/globals.c src/farbss.c \
-		src/dat12.c src/dat13.c src/dat15.c src/dat16.c src/dat18.c \
+		src/mouse_cursor.c src/render_3d.c \
+		src/globals.c \
+		src/data_defs.c src/data_files.c src/data_rules.c \
 		src/rng.c src/gfx_prim.c src/gfx_rle.c \
 		src/plat/host/plat_video_host.c \
 		src/plat/host/plat_input_host.c
