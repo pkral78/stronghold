@@ -14,7 +14,7 @@ u16 enemy_wave2_unit_count(void)
     u16 cnt;
     u8 div_val;
 
-    div_val = engine_ctx().assets.anim_counts[28 + g_difficulty];
+    div_val = engine_ctx().assets.anim_counts[28 + engine_ctx().world.difficulty];
     if (div_val == 0) {
         return 10;
     }
@@ -34,35 +34,35 @@ void enemy_spawn_wave(u8 flags)
     char msg[121];
     u8 n;
 
-    if (g_enemy_wave >= 2) {
+    if (engine_ctx().world.enemy_wave >= 2) {
         return;
     }
-    g_enemy_wave++;
+    engine_ctx().world.enemy_wave++;
 
-    if (g_enemy_wave == 1) {
-        n = (u8)(engine_ctx().assets.anim_counts[3 + g_difficulty] +
-                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[7 + g_difficulty] + 1)));
+    if (engine_ctx().world.enemy_wave == 1) {
+        n = (u8)(engine_ctx().assets.anim_counts[3 + engine_ctx().world.difficulty] +
+                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[7 + engine_ctx().world.difficulty] + 1)));
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(0), 1, 1, 25);
         }
 
-        n = (u8)(engine_ctx().assets.anim_counts[11 + g_difficulty] +
-                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[7 + g_difficulty] + 1)));
+        n = (u8)(engine_ctx().assets.anim_counts[11 + engine_ctx().world.difficulty] +
+                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[7 + engine_ctx().world.difficulty] + 1)));
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(1), 1, 1, 25);
         }
 
-        n = (u8)(engine_ctx().assets.anim_counts[19 + g_difficulty] +
-                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[23 + g_difficulty] + 1)));
+        n = (u8)(engine_ctx().assets.anim_counts[19 + engine_ctx().world.difficulty] +
+                 (u8)res_rand_range((i16)(engine_ctx().assets.anim_counts[23 + engine_ctx().world.difficulty] + 1)));
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(2), 1, 1, 0);
         }
     } else {
-        n = engine_ctx().assets.anim_counts[27 + g_difficulty];
+        n = engine_ctx().assets.anim_counts[27 + engine_ctx().world.difficulty];
         while (n--) {
             enemy_create_lord(enemy_pick_monster_type(3), 1, 1, 0);
         }
-        if (g_difficulty > 1) {
+        if (engine_ctx().world.difficulty > 1) {
             enemy_create_lord(enemy_pick_monster_type(4), 1, 1, 0);
         }
         if (flags & 1U) {
@@ -106,9 +106,9 @@ u8 enemy_pick_monster_type(u8 tier)
             m = (u8)res_rand_range(42);
         } while (m == 0x29U);
 
-        if (g_unit_defs[m].side != 0 &&
-            g_unit_defs[m].monster_tier >= min_hd[tier] &&
-            g_unit_defs[m].monster_tier <= max_hd[tier]) {
+        if (kUnitDefs[m].side != 0 &&
+            kUnitDefs[m].monster_tier >= min_hd[tier] &&
+            kUnitDefs[m].monster_tier <= max_hd[tier]) {
             return m;
         }
     }
@@ -133,27 +133,28 @@ u8 enemy_init_region(u8 monster_id, i16 x, i16 y)
     u16 slot;
 
     slot = 0;
-    while (slot < (u16)g_region_count &&
-           g_regions[slot]->sheet_flags != 0) {
+    while (slot < (u16)engine_ctx().world.region_count &&
+           engine_ctx().world.regions[slot]->sheet_flags != 0) {
         slot++;
     }
 
-    if (slot < (u16)g_region_count) {
-        reg = g_regions[slot];
+    if (slot < (u16)engine_ctx().world.region_count) {
+        reg = engine_ctx().world.regions[slot].get();
     } else {
-        if (g_region_count >= 80) {
+        if (engine_ctx().world.region_count >= 80) {
             fatal_error(0x21);
         }
         if (!g_suppress_msgs) {
             audio_purge(1);
         }
-        reg = (Region *)res_alloc((u32)sizeof(Region));
-        slot = g_region_count;
-        g_regions[g_region_count++] = reg;
+        slot = engine_ctx().world.region_count;
+        engine_ctx().world.regions[slot] = std::make_unique<Region>();
+        reg = engine_ctx().world.regions[slot].get();
+        engine_ctx().world.region_count++;
     }
 
     memset(reg, 0, sizeof(Region));
-    strcpy(reg->name, g_unit_defs[monster_id].name);
+    strcpy(reg->name, kUnitDefs[monster_id].name);
     reg->is_active = 1;
     reg->castle_x = x;
     reg->castle_y = y;
@@ -163,15 +164,15 @@ u8 enemy_init_region(u8 monster_id, i16 x, i16 y)
     reg->gender = (u8)res_rand_range(1);
     lord_roll_stats(reg);
 
-    if ((i8)g_unit_defs[monster_id].monster_tier != -1) {
-        reg->abilities[1] = g_unit_defs[monster_id].monster_tier;
+    if ((i8)kUnitDefs[monster_id].monster_tier != -1) {
+        reg->abilities[1] = kUnitDefs[monster_id].monster_tier;
     }
-    if ((g_unit_defs[monster_id].flags3 & UDEF3_BOSS_MINDARK) != 0) {
+    if ((kUnitDefs[monster_id].flags3 & UDEF3_BOSS_MINDARK) != 0) {
         reg->abilities[4] = 18;
     }
-    reg->side = g_unit_defs[monster_id].side;
-    reg->alignment = g_unit_defs[monster_id].alignment;
-    reg->cur_hp = g_unit_defs[monster_id].base_hp;
+    reg->side = kUnitDefs[monster_id].side;
+    reg->alignment = kUnitDefs[monster_id].alignment;
+    reg->cur_hp = kUnitDefs[monster_id].base_hp;
     reg->max_hp = reg->cur_hp;
     reg->sheet_flags |= (SHEET_NAME | SHEET_ALIGN | SHEET_HP);
     reg->ai_enabled = 1;
@@ -209,18 +210,18 @@ u8 enemy_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
 
     while (count > 0) {
         if (mode == 2) {
-            x = g_spawn_y;
-            y = g_spawn_x;
+            x = engine_ctx().world.spawn_y;
+            y = engine_ctx().world.spawn_x;
             mode = 1;
         } else if (mode == 0) {
-            lo = (i16)(g_spawn_y - tries * 8);
-            hi = (i16)(g_spawn_y + tries * 8);
+            lo = (i16)(engine_ctx().world.spawn_y - tries * 8);
+            hi = (i16)(engine_ctx().world.spawn_y + tries * 8);
             if (lo < 8) lo = 8;
             if (hi > 0x8C) hi = 0x8C;
             x = (i16)(((i16)res_rand_range((i16)(hi - lo + 1)) + lo) & ~3);
 
-            lo = (i16)(g_spawn_x - tries * 4);
-            hi = (i16)(g_spawn_x + tries * 4);
+            lo = (i16)(engine_ctx().world.spawn_x - tries * 4);
+            hi = (i16)(engine_ctx().world.spawn_x + tries * 4);
             if (lo < 8) lo = 8;
             if (hi > 0x34) hi = 0x34;
             y = (i16)((i16)res_rand_range((i16)(hi - lo + 1)) + lo);
@@ -230,8 +231,8 @@ u8 enemy_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
                 overlap = 0;
                 x = (i16)(((i16)res_rand_range(0x8C) + 4) & ~3);
                 y = (i16)res_rand_range(0x3A);
-                for (i = 0; i < (i16)g_region_count; i++) {
-                    reg = g_regions[i];
+                for (i = 0; i < (i16)engine_ctx().world.region_count; i++) {
+                    reg = engine_ctx().world.regions[i].get();
                     if (reg->is_active != 0 && reg->side != 0 &&
                         abs((int)reg->castle_x - (int)x) / 2 +
                         abs((int)reg->castle_y - (int)y) < 10) {
@@ -254,13 +255,13 @@ u8 enemy_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
             render3d_tile_flat(x, y) &&
             !place_tile_occupied(x, y)) {
             reg_idx = enemy_init_region(unit_id, x, y);
-            reg = g_regions[reg_idx];
-            if (g_enemy_wave > 1) {
+            reg = engine_ctx().world.regions[reg_idx].get();
+            if (engine_ctx().world.enemy_wave > 1) {
                 reg->flags |= REG_FLAG_START_LV5;
             }
 
-            if ((g_unit_defs[unit_id].flags3 & UDEF3_BOSS_MINDARK) == 0) {
-                if (g_enemy_wave < 2) {
+            if ((kUnitDefs[unit_id].flags3 & UDEF3_BOSS_MINDARK) == 0) {
+                if (engine_ctx().world.enemy_wave < 2) {
                     unit_spawn(x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
                 } else {
                     for (k = 0; k < (i16)enemy_wave2_unit_count(); k++) {
@@ -274,20 +275,20 @@ u8 enemy_create_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct)
                 }
             }
 
-            if ((g_unit_defs[unit_id].flags3 & UDEF3_SPAWN_MINIONS) != 0) {
+            if ((kUnitDefs[unit_id].flags3 & UDEF3_SPAWN_MINIONS) != 0) {
                 enemy_debug_spawn(x, y);
             }
 
             reg->place_mode = 0;
-            bldg_id = g_unit_defs[unit_id].stronghold_bldg_id;
-            g_map_objs[(i32)(x - 1) * 60 + y] = bldg_id;
+            bldg_id = kUnitDefs[unit_id].stronghold_bldg_id;
+            engine_ctx().world.map_objs[(i32)(x - 1) * 60 + y] = bldg_id;
             build_finish((i16)(x - 1), y, bldg_id, reg_idx);
             build_finish(x, y, 0, reg_idx);
-            g_map_objs[(i32)x * 60 + y] = 0;
+            engine_ctx().world.map_objs[(i32)x * 60 + y] = 0;
 
             count--;
-            g_spawn_x = y;
-            g_spawn_y = x;
+            engine_ctx().world.spawn_x = y;
+            engine_ctx().world.spawn_y = x;
             mode = ((u8)res_rand_range(100) < scatter_pct) ? 1 : 0;
             tries = 0;
         } else {
@@ -312,7 +313,7 @@ void enemy_debug_spawn(i16 x, i16 y)
         for (dy = -8; dy <= 8; dy++) {
             if (res_rand_range(2) == 0 &&
                 build_menu_is_clear_land((i16)(x + dx), (i16)(y + dy))) {
-                g_map_objs[(i32)(x + dx) * 60 + (y + dy)] = (u16)(res_rand_range(9) + 0xEFU);
+                engine_ctx().world.map_objs[(i32)(x + dx) * 60 + (y + dy)] = (u16)(res_rand_range(9) + 0xEFU);
             }
         }
     }

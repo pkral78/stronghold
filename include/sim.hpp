@@ -67,7 +67,7 @@ i8    ent_get_ac_bonus(void *unit);
 i8    ent_get_armor_bonus(void *ent);
 u8    ent_can_act(void *ent);
 u8    ent_facing_other(void *other, void *ent);
-void  ent_step_projectile(void *ent, AnimSpec *spec, void *frame);
+void  ent_step_projectile(void *ent, const AnimSpec *spec, void *frame);
 void  ent_draw_fx(u8 ent_idx, RectBuf *clip);
 void  ent_refresh_fx(void *ent);
 void  ent_reorder_grid(i16 old_idx, i16 new_idx);
@@ -113,9 +113,9 @@ void          sim_tick(void);
 void          sim_on_entity_stoned(void);
 void          sim_refresh_bottom_bar(void);
 
-/* Unit animation table loader, unit/entity manager & D&D level/XP rules (src/unit_mgr.c) */
-AnimTable *unit_slice_anim_table(u8 *pixels, AnimSpec *specs, u16 count);
-AnimTable *unit_load_anim_table(i16 lbm_id, AnimSpec *specs, u8 count, char pack_mode);
+/* Unit animation table loader, unit/entity manager & D&D level/XP rules (src/unit_mgr.cpp) */
+AnimTable *unit_slice_anim_table(u8 *pixels, const AnimSpec *specs, u16 count);
+AnimTable *unit_load_anim_table(i16 lbm_id, const AnimSpec *specs, u8 count, char pack_mode);
 void       unit_alloc_anim_tables(void);
 void       unit_load_anims(char pack_mode);
 void       unit_clear_entities(void);
@@ -129,7 +129,7 @@ void       unit_promote(i16 unit_idx, u8 new_type, char region_idx);
 void       unit_split(i16 unit_idx);
 char      *unit_capitalize_temp(const char *src);
 char      *unit_format_lord_name(char *dst, const void *lord);
-void       unit_pack_anim_table(AnimTable *tbl, AnimSpec *specs, i16 count);
+void       unit_pack_anim_table(AnimTable *tbl, const AnimSpec *specs, i16 count);
 u8         unit_ent_grid_valid(u8 ent_idx);
 i16        unit_calc_ent_y(DisplayEntity *ent);
 u8         unit_place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y);
@@ -176,7 +176,7 @@ u8   build_edge_steep(i16 x, i16 y, u8 dir);
 void build_update_wall_tile(i16 x, i16 y);
 void build_finish(i16 x, i16 y, u8 bldg_id, u8 reg_idx);
 void build_cancel(i16 queue_idx);
-void build_start(u8 bldg_id, i16 x, i16 y, void *a, u8 reg_idx, char flag);
+void build_start(u8 bldg_id, i16 x, i16 y, void *a, u8 reg_idx, char flag, u8 build_time_override = 0);
 void build_queue(u8 bldg_id, i16 x, i16 y, void *a, u8 reg_idx);
 i16  build_find_at(i16 x, i16 y);
 void build_update_state(void);
@@ -223,7 +223,7 @@ void  spell_draw_lightning(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 pha
 void  spell_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase);
 u8    spell_can_cast_at(void *caster, i16 target_idx);
 u8    spell_roll_cast_stat(void *ent, u8 stat_idx);
-u8    spell_is_valid(void *caster, SpellDef *sp, i16 target_idx);
+u8    spell_is_valid(void *caster, const SpellDef *sp, i16 target_idx);
 u8    spell_level_cast_check(u8 level, u8 min_lvl);
 u8    spell_should_cast(void *caster, i16 target_idx);
 u8    spell_pick(void *caster);

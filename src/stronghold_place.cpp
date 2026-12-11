@@ -36,12 +36,12 @@ void stronghold_update_nav_nodes(void)
     g_overview_unlocked = 0;
     if (!g_suppress_nav_msg && !g_suppress_msgs) {
         memset(counts, 0, sizeof(counts));
-        for (i = 0; i < (i16)g_region_count; i++) {
-            reg = g_regions[i];
+        for (i = 0; i < (i16)engine_ctx().world.region_count; i++) {
+            reg = engine_ctx().world.regions[i].get();
             if (reg->is_active != 0) {
                 counts[reg->side]++;
-                if (reg->castle_x == g_map_seed_y &&
-                    reg->castle_y == g_map_seed_x) {
+                if (reg->castle_x == engine_ctx().world.map_seed_y &&
+                    reg->castle_y == engine_ctx().world.map_seed_x) {
                     if (!hud_can_toggle_view()) {
                         return;
                     }
@@ -55,8 +55,8 @@ void stronghold_update_nav_nodes(void)
             }
         }
 
-        if (g_pending_place_reg != 0) {
-            name = g_regions[g_pending_place_reg - 1]->name;
+        if (engine_ctx().world.pending_place_reg != 0) {
+            name = engine_ctx().world.regions[engine_ctx().world.pending_place_reg - 1]->name;
             if (stronghold_can_place()) {
                 msg_show_vga(res_fmt_temp("Place %s.", name));
             } else {
@@ -67,9 +67,9 @@ void stronghold_update_nav_nodes(void)
             return;
         }
 
-        if (g_player_party_count < g_max_party_members) {
+        if (engine_ctx().world.player_party_count < engine_ctx().world.max_party_members) {
             if (!g_suppress_msgs) {
-                if (g_player_party_count == 0) {
+                if (engine_ctx().world.player_party_count == 0) {
                     msg_show_vga("Create baron or baroness.");
                 } else {
                     msg_show_vga("Create party member.");
@@ -93,8 +93,8 @@ void stronghold_spawn_undead_minion(
     u8 lord_type;
     u8 unit_type = 0x1A;
 
-    lord_type = g_regions[reg_idx]->unit_type;
-    if ((g_unit_defs[lord_type].flags3 & UDEF3_BOSS_MINDARK) != 0) {
+    lord_type = engine_ctx().world.regions[reg_idx]->unit_type;
+    if ((kUnitDefs[lord_type].flags3 & UDEF3_BOSS_MINDARK) != 0) {
         switch (res_rand_range(5)) {
         case 0: unit_type = 0x13; break;
         case 1: unit_type = 0x19; break;
@@ -108,7 +108,7 @@ void stronghold_spawn_undead_minion(
         } else {
             unit_spawn(
                 sx, sy, tx, ty, unit_type,
-                g_regions[reg_idx]->unit_size_cap,
+                engine_ctx().world.regions[reg_idx]->unit_size_cap,
                 reg_idx
             );
         }
@@ -122,7 +122,7 @@ void stronghold_spawn_undead_minion(
         }
         unit_spawn(
             sx, sy, tx, ty, unit_type,
-            g_regions[reg_idx]->unit_size_cap,
+            engine_ctx().world.regions[reg_idx]->unit_size_cap,
             reg_idx
         );
     }
@@ -136,7 +136,7 @@ void stronghold_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
     i16 sy;
     u8 lord_type;
 
-    reg = g_regions[reg_idx];
+    reg = engine_ctx().world.regions[reg_idx].get();
     sx = reg->castle_x;
     sy = reg->castle_y;
 
@@ -174,7 +174,7 @@ void stronghold_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
         break;
     case 0xFF: /* Monster lord */
         lord_type = reg->unit_type;
-        if ((g_unit_defs[lord_type].flags3 & UDEF3_BOSS_MINDARK) == 0) {
+        if ((kUnitDefs[lord_type].flags3 & UDEF3_BOSS_MINDARK) == 0) {
             if ((u8)mode != 0) {
                 unit_spawn(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
             } else {
@@ -184,7 +184,7 @@ void stronghold_spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
         break;
     }
 
-    if ((g_unit_defs[reg->unit_type].flags2 & UDEF2_SPAWN_UNDEAD) != 0) {
+    if ((kUnitDefs[reg->unit_type].flags2 & UDEF2_SPAWN_UNDEAD) != 0) {
         stronghold_spawn_undead_minion(sx, sy, tx, ty, 1, reg_idx, (u8)mode);
     }
 }
@@ -207,11 +207,11 @@ void place_stronghold(char mode)
     Unit *u;
     Region *reg;
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
-        if (g_unit_defs[u->unit_type].side != 0 &&
-            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(g_map_seed_y) &&
-            u->y == g_map_seed_x) {
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
+        if (kUnitDefs[u->unit_type].side != 0 &&
+            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(engine_ctx().world.map_seed_y) &&
+            u->y == engine_ctx().world.map_seed_x) {
             unit_card_close();
             msg_show_vga("A fortress cannot be placed among enemy units.");
             g_suppress_nav_msg = 1;
@@ -219,11 +219,11 @@ void place_stronghold(char mode)
         }
     }
 
-    for (r = 0; r < (i16)g_region_count; r++) {
-        reg = g_regions[r];
+    for (r = 0; r < (i16)engine_ctx().world.region_count; r++) {
+        reg = engine_ctx().world.regions[r].get();
         if (reg->is_active != 0 &&
-            reg->castle_x == g_map_seed_y &&
-            reg->castle_y == g_map_seed_x) {
+            reg->castle_x == engine_ctx().world.map_seed_y &&
+            reg->castle_y == engine_ctx().world.map_seed_x) {
             unit_card_close();
             msg_show_vga("Cannot place another fortress here.");
             g_suppress_nav_msg = 1;
@@ -232,28 +232,28 @@ void place_stronghold(char mode)
     }
 
     if (mode == 2) {
-        if (!render3d_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
-            !render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
-            !render3d_tile_flat(g_map_seed_y,           g_map_seed_x) ||
-            !render3d_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x)) {
+        if (!render3d_tile_flat((i16)(engine_ctx().world.map_seed_y - 2), engine_ctx().world.map_seed_x) ||
+            !render3d_tile_flat((i16)(engine_ctx().world.map_seed_y - 1), engine_ctx().world.map_seed_x) ||
+            !render3d_tile_flat(engine_ctx().world.map_seed_y,           engine_ctx().world.map_seed_x) ||
+            !render3d_tile_flat((i16)(engine_ctx().world.map_seed_y + 1), engine_ctx().world.map_seed_x)) {
             unit_card_close();
             msg_show_vga(
                 res_fmt_temp(
                     "This location is unsuitable for a main stronghold.  %s",
-                    reasons[g_flat_fail_reason - 1]
+                    reasons[engine_ctx().world.flat_fail_reason - 1]
                 )
             );
             g_suppress_nav_msg = 1;
             return;
         }
     } else {
-        if (!render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
-            !render3d_tile_flat(g_map_seed_y,           g_map_seed_x)) {
+        if (!render3d_tile_flat((i16)(engine_ctx().world.map_seed_y - 1), engine_ctx().world.map_seed_x) ||
+            !render3d_tile_flat(engine_ctx().world.map_seed_y,           engine_ctx().world.map_seed_x)) {
             unit_card_close();
             msg_show_vga(
                 res_fmt_temp(
                     "This location is unsuitable.  %s",
-                    reasons[g_flat_fail_reason - 1]
+                    reasons[engine_ctx().world.flat_fail_reason - 1]
                 )
             );
             g_suppress_nav_msg = 1;
@@ -268,13 +268,13 @@ void place_stronghold(char mode)
         return;
     }
 
-    if (g_player_party_count > 1) {
+    if (engine_ctx().world.player_party_count > 1) {
         min_dist = 0xFFFFU;
-        for (r = 0; r < (i16)g_region_count; r++) {
-            reg = g_regions[r];
+        for (r = 0; r < (i16)engine_ctx().world.region_count; r++) {
+            reg = engine_ctx().world.regions[r].get();
             if (reg->is_active != 0 && reg->side == 0) {
-                dist = (u16)(abs((int)reg->castle_x - (int)g_map_seed_y) +
-                             abs((int)reg->castle_y - (int)g_map_seed_x));
+                dist = (u16)(abs((int)reg->castle_x - (int)engine_ctx().world.map_seed_y) +
+                             abs((int)reg->castle_y - (int)engine_ctx().world.map_seed_x));
                 if (dist < min_dist) {
                     min_dist = dist;
                 }
@@ -288,45 +288,45 @@ void place_stronghold(char mode)
         }
     }
 
-    reg_idx = (u8)(g_pending_place_reg - 1);
-    reg = g_regions[reg_idx];
-    reg->castle_x = g_map_seed_y;
-    reg->castle_y = g_map_seed_x;
+    reg_idx = (u8)(engine_ctx().world.pending_place_reg - 1);
+    reg = engine_ctx().world.regions[reg_idx].get();
+    reg->castle_x = engine_ctx().world.map_seed_y;
+    reg->castle_y = engine_ctx().world.map_seed_x;
     reg->is_active = 1;
-    reg->party_idx = (u8)(g_player_party_count - 1);
+    reg->party_idx = (u8)(engine_ctx().world.player_party_count - 1);
 
     if (mode == 2) {
         reg->place_mode = 1;
-        build_queue(0x89, (i16)(g_map_seed_y - 2), g_map_seed_x, &flag, reg_idx);
-        stronghold_spawn_wave_unit(reg_idx, g_map_seed_y, g_map_seed_x, 0);
+        build_queue(0x89, (i16)(engine_ctx().world.map_seed_y - 2), engine_ctx().world.map_seed_x, &flag, reg_idx);
+        stronghold_spawn_wave_unit(reg_idx, engine_ctx().world.map_seed_y, engine_ctx().world.map_seed_x, 0);
         region_expand_border(reg_idx, &flag);
     } else {
         reg->place_mode = (u8)mode;
         build_queue(
-            g_unit_defs[reg->unit_type].stronghold_bldg_id,
-            (i16)(g_map_seed_y - 1),
-            g_map_seed_x,
+            kUnitDefs[reg->unit_type].stronghold_bldg_id,
+            (i16)(engine_ctx().world.map_seed_y - 1),
+            engine_ctx().world.map_seed_x,
             &flag,
             reg_idx
         );
-        stronghold_spawn_wave_unit(reg_idx, g_map_seed_y, g_map_seed_x, 0);
+        stronghold_spawn_wave_unit(reg_idx, engine_ctx().world.map_seed_y, engine_ctx().world.map_seed_x, 0);
     }
 
-    if (g_difficulty > 2) {
+    if (engine_ctx().world.difficulty > 2) {
         region_expand_border(reg_idx, &flag);
     }
     region_init_ai(reg_idx);
-    g_pending_place_reg = 0;
+    engine_ctx().world.pending_place_reg = 0;
     kingdom_reset_ui();
     unit_card_close();
     cmd_clear_mode();
     msg_show_vga("");
-    if (g_enemy_wave == 0) {
+    if (engine_ctx().world.enemy_wave == 0) {
         enemy_spawn_wave(2);
     }
 }
 
-/* Places or clears a building instance in `g_tile_defs` & map grids. */
+/* Places or clears a building instance in `engine_ctx().world.tile_defs` & map grids. */
 u16 place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
 {
     u16 slot = 0;
@@ -337,37 +337,37 @@ u16 place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
     u8 terrain;
 
     if (bldg_id == 0) {
-        if (g_map_objs[(i32)x * 60 + y] < 0xF8U) {
-            g_map_objs[(i32)x * 60 + y] = 0;
+        if (engine_ctx().world.map_objs[(i32)x * 60 + y] < 0xF8U) {
+            engine_ctx().world.map_objs[(i32)x * 60 + y] = 0;
         } else {
-            slot = g_map_objs[(i32)x * 60 + y];
-            td = &g_tile_defs[slot];
+            slot = engine_ctx().world.map_objs[(i32)x * 60 + y];
+            td = &engine_ctx().world.tile_defs[slot];
             td->bldg_id = 0;
             td->condition = 8;
             td->region_idx = 0xFF;
-            g_map_objs[(i32)x * 60 + y] = 0;
+            engine_ctx().world.map_objs[(i32)x * 60 + y] = 0;
         }
-        g_map_flags[(i32)y * 148 + x] &= 0x3FFFU;
+        engine_ctx().world.map_flags[(i32)y * 148 + x] &= 0x3FFFU;
         return slot;
     }
 
-    if (g_map_objs[(i32)x * 60 + y] < 0xF8U) {
+    if (engine_ctx().world.map_objs[(i32)x * 60 + y] < 0xF8U) {
         slot = 0xF8U;
-        while (slot < g_tile_def_count && g_tile_defs[slot].bldg_id != 0) {
+        while (slot < engine_ctx().world.tile_def_count && engine_ctx().world.tile_defs[slot].bldg_id != 0) {
             slot++;
         }
-        if (slot >= g_tile_def_count) {
-            if ((u32)g_tile_def_count + 1U < 0x4B0U) {
-                g_tile_def_count++;
+        if (slot >= engine_ctx().world.tile_def_count) {
+            if ((u32)engine_ctx().world.tile_def_count + 1U < 0x4B0U) {
+                engine_ctx().world.tile_def_count++;
             } else {
                 start = (u16)(res_rand_range(0x3B8) + 0xF8U);
                 slot = start;
                 do {
-                    u8 cur_bldg = g_tile_defs[slot].bldg_id;
+                    u8 cur_bldg = engine_ctx().world.tile_defs[slot].bldg_id;
                     if (cur_bldg < 248U &&
-                        ((g_bldg_defs[cur_bldg].flags & (BLDG_FLAG_TREE | BLDG_FLAG_FARM)) != 0 ||
-                         g_bldg_defs[cur_bldg].group_id == 0 ||
-                         g_bldg_defs[cur_bldg].group_id == 7)) {
+                        ((kBldgDefs[cur_bldg].flags & (BLDG_FLAG_TREE | BLDG_FLAG_FARM)) != 0 ||
+                         kBldgDefs[cur_bldg].group_id == 0 ||
+                         kBldgDefs[cur_bldg].group_id == 7)) {
                         break;
                     }
                     slot++;
@@ -378,29 +378,29 @@ u16 place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
 
                 for (mx = 0; mx < 0x94U; mx++) {
                     for (my = 0; my < 0x3CU; my++) {
-                        if (g_map_objs[(u32)mx * 60U + my] == slot) {
-                            g_map_objs[(u32)mx * 60U + my] = 0;
+                        if (engine_ctx().world.map_objs[(u32)mx * 60U + my] == slot) {
+                            engine_ctx().world.map_objs[(u32)mx * 60U + my] = 0;
                         }
                     }
                 }
             }
         }
     } else {
-        slot = g_map_objs[(i32)x * 60 + y];
+        slot = engine_ctx().world.map_objs[(i32)x * 60 + y];
     }
 
-    td = &g_tile_defs[slot];
+    td = &engine_ctx().world.tile_defs[slot];
     td->bldg_id = bldg_id;
     td->condition = 8;
     td->region_idx = region_idx;
     td->x = x;
     td->y = y;
-    g_map_objs[(i32)x * 60 + y] = slot;
-    g_map_flags[(i32)y * 148 + x] =
-        (u16)((g_map_flags[(i32)y * 148 + x] & 0x3FFFU) |
-              ((u16)g_bldg_defs[bldg_id].wall_flags << 14));
+    engine_ctx().world.map_objs[(i32)x * 60 + y] = slot;
+    engine_ctx().world.map_flags[(i32)y * 148 + x] =
+        (u16)((engine_ctx().world.map_flags[(i32)y * 148 + x] & 0x3FFFU) |
+              ((u16)kBldgDefs[bldg_id].wall_flags << 14));
 
-    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_MINE) == 0) {
+    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_MINE) == 0) {
         td->mine_timer = 0;
     } else {
         terrain = render3d_tile_slope_class(x, y);
@@ -423,8 +423,8 @@ u8 place_tile_occupied(i16 x, i16 y)
     Unit *u;
 
     mx = offscreen_tile_to_map_x(x);
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         if (offscreen_tile_to_map_x(u->x) == mx && u->y == y) {
             return 1;
         }
@@ -446,42 +446,42 @@ u8 stronghold_can_place(void)
         return 0;
     }
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
-        if (g_unit_defs[u->unit_type].side != 0 &&
-            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(g_map_seed_y) &&
-            u->y == g_map_seed_x) {
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
+        if (kUnitDefs[u->unit_type].side != 0 &&
+            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(engine_ctx().world.map_seed_y) &&
+            u->y == engine_ctx().world.map_seed_x) {
             return 0;
         }
     }
 
-    for (r = 0; r < (i16)g_region_count; r++) {
-        reg = g_regions[r];
+    for (r = 0; r < (i16)engine_ctx().world.region_count; r++) {
+        reg = engine_ctx().world.regions[r].get();
         if (reg->is_active != 0 &&
-            reg->castle_x == g_map_seed_y &&
-            reg->castle_y == g_map_seed_x) {
+            reg->castle_x == engine_ctx().world.map_seed_y &&
+            reg->castle_y == engine_ctx().world.map_seed_x) {
             return 0;
         }
     }
 
-    if (!render3d_tile_flat((i16)(g_map_seed_y - 1), g_map_seed_x) ||
-        !render3d_tile_flat(g_map_seed_y,           g_map_seed_x)) {
+    if (!render3d_tile_flat((i16)(engine_ctx().world.map_seed_y - 1), engine_ctx().world.map_seed_x) ||
+        !render3d_tile_flat(engine_ctx().world.map_seed_y,           engine_ctx().world.map_seed_x)) {
         return 0;
     }
 
-    if (g_player_party_count == 1 &&
-        (!render3d_tile_flat((i16)(g_map_seed_y - 2), g_map_seed_x) ||
-         !render3d_tile_flat((i16)(g_map_seed_y + 1), g_map_seed_x))) {
+    if (engine_ctx().world.player_party_count == 1 &&
+        (!render3d_tile_flat((i16)(engine_ctx().world.map_seed_y - 2), engine_ctx().world.map_seed_x) ||
+         !render3d_tile_flat((i16)(engine_ctx().world.map_seed_y + 1), engine_ctx().world.map_seed_x))) {
         return 0;
     }
 
-    if (g_player_party_count > 1) {
+    if (engine_ctx().world.player_party_count > 1) {
         min_dist = 0xFFFFU;
-        for (r = 0; r < (i16)g_region_count; r++) {
-            reg = g_regions[r];
+        for (r = 0; r < (i16)engine_ctx().world.region_count; r++) {
+            reg = engine_ctx().world.regions[r].get();
             if (reg->is_active != 0 && reg->side == 0) {
-                dist = (u16)(abs((int)reg->castle_x - (int)g_map_seed_y) +
-                             abs((int)reg->castle_y - (int)g_map_seed_x));
+                dist = (u16)(abs((int)reg->castle_x - (int)engine_ctx().world.map_seed_y) +
+                             abs((int)reg->castle_y - (int)engine_ctx().world.map_seed_x));
                 if (dist < min_dist) {
                     min_dist = dist;
                 }

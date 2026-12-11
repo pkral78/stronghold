@@ -5,6 +5,8 @@
  * high scores, advisor/help, title/demo & inspector prototypes.
  */
 
+#include <memory>
+
 #include "types.hpp"
 #include "plat_video.hpp"
 #include "game_types.hpp"
@@ -80,7 +82,7 @@ i16   lord_pick_gender_ui(void *reg);
 i8    lord_wisdom_save_mod(u8 stat_val);
 void  lord_roll_hp(void *reg);
 u8    lord_class_to_unit_type(u8 cls);
-void *lord_create(void);
+std::unique_ptr<Region> lord_create(void);
 void  kingdom_click_lord_row(u8 reg_idx);
 void  kingdom_overview(void);
 u8    kingdom_find_player_region(void);
@@ -115,7 +117,7 @@ char  unit_card_rank_letter(void *ent);
 u8    unit_card_capped_level(void *ent);
 void  unit_card_draw_bg(void);
 u8    unit_card_has_rank_letter(void *ent);
-void  unit_card_draw_portrait(void *unit_def, u8 slot, u8 *pal_out);
+void  unit_card_draw_portrait(const void *unit_def, u8 slot, u8 *pal_out);
 char *unit_card_pick_csv_item(u8 idx, char *dst, const char *csv);
 char *unit_card_format_weapon(char *dst, u8 unit_id, i8 bonus, u8 weapon_idx, void *ent);
 char *unit_card_format_armor(char *dst, u8 unit_id, i8 base_ac, i8 ac_bonus);

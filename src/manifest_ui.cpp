@@ -657,7 +657,7 @@ void manifest_load_assets(char pack_mode)
     unit_load_anims(pack_mode);
     manifest_load_help_texts(pack_mode);
     if (pack_mode) {
-        engine_ctx().assets.intro_assets[2] = packer_pack_file(g_file_names[0x19f], 0);
+        engine_ctx().assets.intro_assets[2] = packer_pack_file(kFileNames[0x19f], 0);
     } else {
         engine_ctx().assets.intro_assets[2] = manifest_next_dat_entry();
     }

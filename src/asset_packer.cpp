@@ -155,7 +155,7 @@ void packer_read_large(int fd, void *buf, u32 len)
 }
 
 /* Build an AnimTable linking animation specs to DatEntry frames */
-AnimTable *packer_build_anim_table(AnimSpec *specs, u16 count)
+AnimTable *packer_build_anim_table(const AnimSpec *specs, u16 count)
 {
     AssetStore &assets = engine_ctx().assets;
     AnimTable *tbl;

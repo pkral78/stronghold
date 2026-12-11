@@ -220,9 +220,9 @@ void spell_draw_web_beam(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase
 u8 spell_can_cast_at(void *caster, i16 target_idx)
 {
     DisplayEntity *ce = (DisplayEntity *)caster;
-    UnitDef *cdef = ce->unit_def;
+    const UnitDef *cdef = ce->unit_def;
     Unit *cunit = ce->unit;
-    UnitDef *tdef = g_entities[target_idx].unit_def;
+    const UnitDef *tdef = engine_ctx().battle.entities[target_idx].unit_def;
     u16 cflags = cdef->flags1;
 
     if ((cflags & UDEF1_MAGE) != 0) {
@@ -253,21 +253,21 @@ u8 spell_roll_cast_stat(void *ent, u8 stat_idx)
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *unit = e->unit;
     u8 reg_idx = unit->region_idx;
-    u8 stat_val = (reg_idx == 0xFFU) ? 6 : g_regions[reg_idx]->abilities[stat_idx];
+    u8 stat_val = (reg_idx == 0xFFU) ? 6 : engine_ctx().world.regions[reg_idx]->abilities[stat_idx];
 
     return (u8)((u16)stat_val >= (u16)(res_rand_range(40) + 1U));
 }
 
 /* Checks caster class/level, target immunities/flags, and spell probability. */
-u8 spell_is_valid(void *caster, SpellDef *sp, i16 target_idx)
+u8 spell_is_valid(void *caster, const SpellDef *sp, i16 target_idx)
 {
     static const u8 mage_lvl[10]   = { 0, 1, 3, 5, 7, 9, 11, 15, 18, 21 };
     static const u8 cleric_lvl[12] = { 0, 2, 4, 6, 8, 10, 12, 17, 17, 17, 17, 0 };
     DisplayEntity *ce = (DisplayEntity *)caster;
-    UnitDef *cdef = ce->unit_def;
+    const UnitDef *cdef = ce->unit_def;
     Unit *cunit = ce->unit;
-    DisplayEntity *te = &g_entities[target_idx];
-    UnitDef *tdef = te->unit_def;
+    DisplayEntity *te = &engine_ctx().battle.entities[target_idx];
+    const UnitDef *tdef = te->unit_def;
     Unit *tunit = te->unit;
     u16 cflags = cdef->flags1;
     u16 req;
@@ -354,10 +354,10 @@ u8 spell_level_cast_check(u8 level, u8 min_lvl)
 u8 spell_should_cast(void *caster, i16 target_idx)
 {
     DisplayEntity *ce = (DisplayEntity *)caster;
-    UnitDef *cdef = ce->unit_def;
+    const UnitDef *cdef = ce->unit_def;
     Unit *cunit = ce->unit;
-    DisplayEntity *te = &g_entities[target_idx];
-    UnitDef *tdef = te->unit_def;
+    DisplayEntity *te = &engine_ctx().battle.entities[target_idx];
+    const UnitDef *tdef = te->unit_def;
     u16 cflags = cdef->flags1;
 
     if ((cflags & UDEF1_MAGE) != 0) {
@@ -372,9 +372,9 @@ u8 spell_should_cast(void *caster, i16 target_idx)
 
     if ((cflags & UDEF1_CLERIC) != 0) {
         u8 min_lvl;
-        if (spell_is_valid(caster, &g_spells[8], target_idx)) {
+        if (spell_is_valid(caster, &kSpells[8], target_idx)) {
             min_lvl = 4;
-        } else if (spell_is_valid(caster, &g_spells[10], target_idx)) {
+        } else if (spell_is_valid(caster, &kSpells[10], target_idx)) {
             min_lvl = 10;
         } else {
             return 0;
@@ -409,7 +409,7 @@ u8 spell_pick(void *caster)
 
     memset(valid, 0, 15);
     for (i = 0; i < 15; i++) {
-        if (spell_is_valid(caster, &g_spells[i], (i16)ce->target_idx)) {
+        if (spell_is_valid(caster, &kSpells[i], (i16)ce->target_idx)) {
             valid[count++] = (u8)(i + 1U);
         }
     }
@@ -422,10 +422,10 @@ u8 spell_pick(void *caster)
 /* Picks and launches a spell for entity caster_idx. */
 u8 spell_begin_cast(i16 caster_idx)
 {
-    DisplayEntity *ce = &g_entities[caster_idx];
-    UnitDef *cdef = ce->unit_def;
+    DisplayEntity *ce = &engine_ctx().battle.entities[caster_idx];
+    const UnitDef *cdef = ce->unit_def;
     DisplayEntity *te;
-    UnitDef *tdef;
+    const UnitDef *tdef;
     u8 spell_id;
     char msg_buf[151];
 
@@ -436,7 +436,7 @@ u8 spell_begin_cast(i16 caster_idx)
         return 0;
     }
 
-    te = &g_entities[ce->target_idx];
+    te = &engine_ctx().battle.entities[ce->target_idx];
     tdef = te->unit_def;
 
     if ((cdef->flags1 & UDEF1_PREFER_BOW) != 0 &&
@@ -456,26 +456,26 @@ u8 spell_begin_cast(i16 caster_idx)
     msg_show_modal(
         res_sprintf(msg_buf, "%s casts a %s spell %s %s.",
                            unit_capitalize_temp(cdef->name),
-                           g_spells[spell_id - 1].name,
-                           g_spells[spell_id - 1].prep,
+                           kSpells[spell_id - 1].name,
+                           kSpells[spell_id - 1].prep,
                            tdef->name),
         g_combat_msg_fb);
 
     ce->spell_id = spell_id;
-    if (g_spells[spell_id - 1].cast_sfx == 0x39U) {
+    if (kSpells[spell_id - 1].cast_sfx == 0x39U) {
         u16 pan = (u16)audio_screen_x_to_pan(&ce->x);
         audio_play_sfx_pan((u8)(res_rand_range(2) + 0x39U), 0, pan);
     } else {
         u16 pan = (u16)audio_screen_x_to_pan(&ce->x);
-        audio_play_sfx_pan(g_spells[spell_id - 1].cast_sfx, 0, pan);
+        audio_play_sfx_pan(kSpells[spell_id - 1].cast_sfx, 0, pan);
     }
 
-    if (g_spells[spell_id - 1].fx_anim == 0) {
+    if (kSpells[spell_id - 1].fx_anim == 0) {
         ce->proj_frame = 0xF5;
         return 1;
     } else {
         AnimTable *at = ce->anim_tbl;
-        AnimSpec *sp = at->specs[ce->frame_idx];
+        const AnimSpec *sp = at->specs[ce->frame_idx];
         if (sp == NULL) {
             fatal_error(0x42);
             return 0;
@@ -495,12 +495,12 @@ u8 spell_begin_cast(i16 caster_idx)
 /* Steps instant-beam spell animations (Lightning Bolt = 1, Web = 8). */
 void spell_step_beam(i16 caster_idx, RectBuf *clip)
 {
-    DisplayEntity *ce = &g_entities[caster_idx];
+    DisplayEntity *ce = &engine_ctx().battle.entities[caster_idx];
     u8 tgt_idx = ce->target_idx;
     DisplayEntity *te;
     AnimTable *at;
-    AnimSpec *sp;
-    AnimSpec *tspr;
+    const AnimSpec *sp;
+    const AnimSpec *tspr;
     i16 sx;
 
     if (ce->state != 0 || (i8)tgt_idx == -1 || (i8)ce->proj_frame == -1) {
@@ -509,7 +509,7 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
         return;
     }
 
-    te = &g_entities[tgt_idx];
+    te = &engine_ctx().battle.entities[tgt_idx];
     at = ce->anim_tbl;
     sp = (ce->is_flying == 0) ? at->specs[3] : at->specs[4];
 
@@ -580,7 +580,7 @@ void spell_step_beam(i16 caster_idx, RectBuf *clip)
 u8 spell_save_vs_spell_half(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    UnitDef *udef = e->unit_def;
+    const UnitDef *udef = e->unit_def;
     Unit *unit = e->unit;
     char name_buf[80];
     char msg_buf[120];
@@ -600,7 +600,7 @@ u8 spell_save_vs_spell_half(void *ent)
 u8 spell_save_vs_breath(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    UnitDef *udef = e->unit_def;
+    const UnitDef *udef = e->unit_def;
     Unit *unit = e->unit;
     char name_buf[80];
     char msg_buf[120];
@@ -621,10 +621,10 @@ u8 spell_save_vs_breath(void *ent)
 void spell_resolve_hit(void *atk, i16 def_idx)
 {
     DisplayEntity *ae = (DisplayEntity *)atk;
-    UnitDef *audef = ae->unit_def;
+    const UnitDef *audef = ae->unit_def;
     Unit *aunit = ae->unit;
-    DisplayEntity *de = &g_entities[def_idx];
-    UnitDef *dudef = de->unit_def;
+    DisplayEntity *de = &engine_ctx().battle.entities[def_idx];
+    const UnitDef *dudef = de->unit_def;
     Unit *dunit = de->unit;
     u8 spell = ae->spell_id;
     char buf_a[80];
@@ -842,14 +842,14 @@ void *spell_find_mass_target(void *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
 {
     DisplayEntity *ce = (DisplayEntity *)caster;
 
-    while (*cursor < (i16)g_entity_count) {
+    while (*cursor < (i16)engine_ctx().battle.entity_count) {
         i16 idx = *cursor;
-        DisplayEntity *te = &g_entities[idx];
+        DisplayEntity *te = &engine_ctx().battle.entities[idx];
         Unit *tunit = te->unit;
-        UnitDef *tdef = te->unit_def;
+        const UnitDef *tdef = te->unit_def;
         if (tunit->level <= max_hd &&
             tdef->side != ce->side &&
-            spell_is_valid(caster, &g_spells[spell_idx], idx)) {
+            spell_is_valid(caster, &kSpells[spell_idx], idx)) {
             (*cursor)++;
             return te;
         }
@@ -863,7 +863,7 @@ u8 spell_saving_throw(void *ent, i16 save_type)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     Unit *unit = e->unit;
-    UnitDef *udef = e->unit_def;
+    const UnitDef *udef = e->unit_def;
     u8 lvl = unit->level;
     u8 cls = (u8)udef->char_class;
     const u8 *row;
@@ -883,7 +883,7 @@ u8 spell_saving_throw(void *ent, i16 save_type)
 
     target = (i8)row[save_type + 1];
     if (save_type == 3 && unit->region_idx != 0xFFU) {
-        target = (i8)(target - lord_wisdom_save_mod(g_regions[unit->region_idx]->abilities[2]));
+        target = (i8)(target - lord_wisdom_save_mod(engine_ctx().world.regions[unit->region_idx]->abilities[2]));
     }
     return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
 }
@@ -895,13 +895,13 @@ u8 spell_unit_saving_throw(void *unit, u8 save_type)
     Unit *u = (Unit *)unit;
     u8 lvl = u->level;
     u8 uid = u->unit_type;
-    u8 cls = (u8)g_unit_defs[uid].char_class;
+    u8 cls = (u8)kUnitDefs[uid].char_class;
     const u8 *row;
     i8 target;
 
     if (cls == 0xFFU) {
         cls = 0;
-        if (g_unit_defs[uid].monster_tier < 4) {
+        if (kUnitDefs[uid].monster_tier < 4) {
             lvl >>= 1;
         }
     }
@@ -913,8 +913,8 @@ u8 spell_unit_saving_throw(void *unit, u8 save_type)
 
     target = (i8)row[save_type + 1];
     if (save_type == 3 && u->region_idx != 0xFFU) {
-        g_regions[u->region_idx]->abilities[2] = 18;
-        target = (i8)(target - lord_wisdom_save_mod(g_regions[u->region_idx]->abilities[2]));
+        engine_ctx().world.regions[u->region_idx]->abilities[2] = 18;
+        target = (i8)(target - lord_wisdom_save_mod(engine_ctx().world.regions[u->region_idx]->abilities[2]));
     }
     return (u8)((i16)(res_rand_range(20) + 1U) >= (i16)target);
 }
@@ -952,11 +952,11 @@ u8 spell_drain_unit_levels(void *unit, u8 levels)
         u->cur_hp = u->max_hp;
     }
 
-    cls = (u8)g_unit_defs[u->unit_type].char_class;
+    cls = (u8)kUnitDefs[u->unit_type].char_class;
     if (cls == 0xFFU) {
         cls = 0;
     }
-    u->xp = g_xp_tables[cls][u->level - 1];
+    u->xp = kXpTables[cls][u->level - 1];
     return killed;
 }
 
@@ -972,8 +972,8 @@ u8 spell_drain_levels(void *atk, void *def, i16 levels)
         return 0;
     }
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        DisplayEntity *oe = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        DisplayEntity *oe = &engine_ctx().battle.entities[i];
         if (oe->unit_idx == de->unit_idx) {
             if (unit->max_hp < oe->max_hp) {
                 oe->max_hp = unit->max_hp;

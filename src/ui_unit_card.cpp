@@ -13,7 +13,7 @@ namespace stronghold {
 char unit_card_rank_letter(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
     if (def->char_class == 4 && u->level > 11) {
@@ -30,7 +30,7 @@ char unit_card_rank_letter(void *ent)
 u8 unit_card_capped_level(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
     if (def->char_class == 4 && u->level > 12) {
@@ -55,7 +55,7 @@ void unit_card_draw_bg(void)
 u8 unit_card_has_rank_letter(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
     if (def->char_class == 4 && u->level > 11) {
@@ -69,10 +69,10 @@ u8 unit_card_has_rank_letter(void *ent)
 }
 
 /* Load card base palette + portrait sub-palette and blit the unit portrait. */
-void unit_card_draw_portrait(void *unit_def, u8 slot, u8 *pal_out)
+void unit_card_draw_portrait(const void *unit_def, u8 slot, u8 *pal_out)
 {
-    UnitDef *def = (UnitDef *)unit_def;
-    u8 uid = (u8)(def - g_unit_defs);
+    const UnitDef *def = (const UnitDef *)unit_def;
+    u8 uid = (u8)(def - kUnitDefs);
     void *pal_res;
     DatEntry *spr;
     DatEntry *pal_ent;
@@ -134,7 +134,7 @@ char *unit_card_format_weapon(char *dst, u8 unit_id, i8 bonus,
                           u8 weapon_idx, void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    const char *wpn = g_unit_defs[unit_id].weapon;
+    const char *wpn = kUnitDefs[unit_id].weapon;
 
     if (wpn != NULL) {
         if ((e->unit_def->flags3 & UDEF3_SHORT_SWORD_LABEL) != 0) {
@@ -206,7 +206,7 @@ i8 unit_card_calc_ac(void *unit)
 {
     Unit *u = (Unit *)unit;
     u8 uid = u->unit_type;
-    UnitDef *def = &g_unit_defs[uid];
+    const UnitDef *def = &kUnitDefs[uid];
 
     if (def->char_class == -1) {
         return def->base_ac;
@@ -242,7 +242,7 @@ void unit_card_draw(void *card, u8 *pal)
     u8 port_slot;
     i8 bonus;
     Unit *u;
-    UnitDef *def;
+    const UnitDef *def;
     u8 reg_idx;
     char *lord_name;
 
@@ -330,7 +330,7 @@ void unit_card_draw(void *card, u8 *pal)
     g_text_x = 135;
     reg_idx = u->region_idx;
     if (reg_idx != 0xFFU) {
-        lord_name = g_regions[reg_idx]->name;
+        lord_name = engine_ctx().world.regions[reg_idx]->name;
         if (font_measure_str(lord_name, (u8 *)engine_ctx().assets.font_2) < 48) {
             font_draw_clipped(
                 build_menu_fit_text(line_buf,
@@ -368,10 +368,10 @@ void unit_card_draw(void *card, u8 *pal)
 
     if (def->char_class != -1 && u->region_idx != 0xFFU) {
         font_draw_clipped(
-            g_align_names[g_regions[u->region_idx]->alignment],
+            kAlignNames[engine_ctx().world.regions[u->region_idx]->alignment],
             engine_ctx().assets.font_2, 222, 0xE0);
     } else {
-        font_draw_clipped(g_align_names[def->alignment], engine_ctx().assets.font_2, 222, 0xE0);
+        font_draw_clipped(kAlignNames[def->alignment], engine_ctx().assets.font_2, 222, 0xE0);
     }
 
     /* Experience points (player) or XP value (monster) */
@@ -382,11 +382,11 @@ void unit_card_draw(void *card, u8 *pal)
         font_draw_clipped("Experience points", engine_ctx().assets.font_2, 222, 0xE0);
         g_text_y = 0x36;
         g_text_x = 135;
-        if (g_xp_tables[cls_idx][u->level] != 0UL) {
+        if (kXpTables[cls_idx][u->level] != 0UL) {
             font_draw_clipped(
                 res_sprintf(line_buf, "%s/%s",
                                    unit_card_fmt_xp(tmp1, (i32)u->xp),
-                                   unit_card_fmt_xp(tmp2, (i32)g_xp_tables[cls_idx][u->level])),
+                                   unit_card_fmt_xp(tmp2, (i32)kXpTables[cls_idx][u->level])),
                 engine_ctx().assets.font_2, 222, 0xE0);
         } else {
             font_draw_clipped(
@@ -413,7 +413,7 @@ void unit_card_draw(void *card, u8 *pal)
     /* Weapon */
     g_text_y = 0x4A;
     g_text_x = 135;
-    if (g_unit_defs[def->unit_id].weapon != NULL) {
+    if (kUnitDefs[def->unit_id].weapon != NULL) {
         bonus = ent_get_weapon_bonus(card);
         if (bonus == 0) {
             font_draw_clipped(
@@ -471,9 +471,9 @@ void unit_card_draw(void *card, u8 *pal)
 /* Format the ready-state suffix string for entity ent_idx into dst. */
 char *unit_card_format_ready_status(u8 ent_idx, char *dst)
 {
-    DisplayEntity *e = &g_entities[ent_idx];
+    DisplayEntity *e = &engine_ctx().battle.entities[ent_idx];
     Unit *u = e->unit;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
 
     if ((u->order_flags & UNIT_ORDER_READY) != 0) {
         return res_sprintf(dst, "  %s is ready.",
@@ -489,8 +489,8 @@ void unit_card_clear_region_ready(i8 reg_idx)
     u16 i;
     Unit *u;
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         if ((i8)u->region_idx == reg_idx) {
             u->order_flags &= (u8)~UNIT_ORDER_RALLY;
         }
@@ -504,9 +504,9 @@ void unit_card_toggle_ready(u8 ent_idx)
     char msg_buf[120];
     u8 tmp[6];
     i16 unit_idx;
-    DisplayEntity *e = &g_entities[ent_idx];
+    DisplayEntity *e = &engine_ctx().battle.entities[ent_idx];
     Unit *u = e->unit;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
 
     u->order_flags ^= UNIT_ORDER_READY;
     if ((u->order_flags & UNIT_ORDER_READY) != 0) {
@@ -536,21 +536,21 @@ void unit_card_toggle_ready(u8 ent_idx)
 /* Return 1 if unit_idx has the Home flag set and is stationed at the current tile. */
 u8 unit_card_is_home(i16 unit_idx)
 {
-    Unit *u = &g_units[(u16)unit_idx];
+    Unit *u = &engine_ctx().world.units[(u16)unit_idx];
 
     if ((u->order_flags & UNIT_ORDER_HOME) == 0) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(g_map_seed_y)) {
+    if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(engine_ctx().world.map_seed_y)) {
         return 0;
     }
-    if (u->y != g_map_seed_x) {
+    if (u->y != engine_ctx().world.map_seed_x) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->home_x) != offscreen_tile_to_map_x(g_map_seed_y)) {
+    if (offscreen_tile_to_map_x(u->home_x) != offscreen_tile_to_map_x(engine_ctx().world.map_seed_y)) {
         return 0;
     }
-    if (u->home_y != g_map_seed_x) {
+    if (u->home_y != engine_ctx().world.map_seed_x) {
         return 0;
     }
     if (u->dest_x != 0) {
@@ -566,22 +566,22 @@ u8 unit_card_is_home(i16 unit_idx)
 void unit_card_set_home(u8 ent_idx)
 {
     char msg_buf[200];
-    UnitDef *def;
+    const UnitDef *def;
     u8 tmp[6];
     i16 unit_idx;
-    DisplayEntity *e = &g_entities[ent_idx];
+    DisplayEntity *e = &engine_ctx().battle.entities[ent_idx];
     Unit *u;
     i16 wx;
 
     unit_idx = e->unit_idx;
     def = e->unit_def;
-    u = &g_units[(u16)unit_idx];
+    u = &engine_ctx().world.units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(g_map_seed_y, g_map_seed_x);
+    wx = build_wrap_map_x(engine_ctx().world.map_seed_y, engine_ctx().world.map_seed_x);
     u->x = wx;
-    u->y = g_map_seed_x;
+    u->y = engine_ctx().world.map_seed_x;
     u->home_x = wx;
-    u->home_y = g_map_seed_x;
+    u->home_y = engine_ctx().world.map_seed_x;
     u->order_flags |= UNIT_ORDER_HOME;
     u->order_flags &= (u8)~(UNIT_ORDER_READY | UNIT_ORDER_RALLY);
 
@@ -590,8 +590,8 @@ void unit_card_set_home(u8 ent_idx)
         res_sprintf(msg_buf,
                            "%s is now based at (%d, %d). This unit will remain home when attracted.",
                            unit_capitalize_temp(def->name),
-                           (int)offscreen_tile_to_map_x(g_map_seed_y),
-                           (int)g_map_seed_x));
+                           (int)offscreen_tile_to_map_x(engine_ctx().world.map_seed_y),
+                           (int)engine_ctx().world.map_seed_x));
     unit_card_draw(e, NULL);
 }
 
@@ -599,22 +599,22 @@ void unit_card_set_home(u8 ent_idx)
 void unit_card_clear_home(u8 ent_idx)
 {
     char msg_buf[200];
-    UnitDef *def;
+    const UnitDef *def;
     u8 tmp[6];
     i16 unit_idx;
-    DisplayEntity *e = &g_entities[ent_idx];
+    DisplayEntity *e = &engine_ctx().battle.entities[ent_idx];
     Unit *u;
     i16 wx;
 
     unit_idx = e->unit_idx;
     def = e->unit_def;
-    u = &g_units[(u16)unit_idx];
+    u = &engine_ctx().world.units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(g_map_seed_y, g_map_seed_x);
+    wx = build_wrap_map_x(engine_ctx().world.map_seed_y, engine_ctx().world.map_seed_x);
     u->x = wx;
-    u->y = g_map_seed_x;
+    u->y = engine_ctx().world.map_seed_x;
     u->home_x = wx;
-    u->home_y = g_map_seed_x;
+    u->home_y = engine_ctx().world.map_seed_x;
     u->order_flags &= (u8)~UNIT_ORDER_HOME;
 
     sim_update_unit_order(unit_idx, 0, 0, tmp);
@@ -630,12 +630,12 @@ u8 unit_card_next_entity(u8 ent_idx)
 {
     u8 best = 0xFF;
     i16 best_uid = 0x7FFF;
-    i16 cur_uid = g_entities[ent_idx].unit_idx;
+    i16 cur_uid = engine_ctx().battle.entities[ent_idx].unit_idx;
     i16 i;
     i16 uid;
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        uid = g_entities[i].unit_idx;
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        uid = engine_ctx().battle.entities[i].unit_idx;
         if (uid > cur_uid && uid < best_uid) {
             best_uid = uid;
             best = (u8)i;
@@ -649,12 +649,12 @@ u8 unit_card_prev_entity(u8 ent_idx)
 {
     u8 best = 0xFF;
     i16 best_uid = -1;
-    i16 cur_uid = g_entities[ent_idx].unit_idx;
+    i16 cur_uid = engine_ctx().battle.entities[ent_idx].unit_idx;
     i16 i;
     i16 uid;
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        uid = g_entities[i].unit_idx;
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        uid = engine_ctx().battle.entities[i].unit_idx;
         if (uid < cur_uid && uid > best_uid) {
             best_uid = uid;
             best = (u8)i;
@@ -666,16 +666,16 @@ u8 unit_card_prev_entity(u8 ent_idx)
 /* Split the unit stack represented by display entity ent_idx. */
 void unit_card_split_entity(u8 ent_idx)
 {
-    unit_split(g_entities[ent_idx].unit_idx);
+    unit_split(engine_ctx().battle.entities[ent_idx].unit_idx);
 }
 
 /* Enter card view for entity ent_idx, draw card, and start class/monster theme. */
 void unit_card_open(i16 ent_idx)
 {
-    DisplayEntity *e = &g_entities[ent_idx];
+    DisplayEntity *e = &engine_ctx().battle.entities[ent_idx];
     i16 unit_idx = e->unit_idx;
-    u8 uid = g_units[(u16)unit_idx].unit_type;
-    UnitDef *def = &g_unit_defs[uid];
+    u8 uid = engine_ctx().world.units[(u16)unit_idx].unit_type;
+    const UnitDef *def = &kUnitDefs[uid];
 
     kingdom_enter_card_mode();
     g_card_mode = 2;
@@ -720,9 +720,9 @@ void unit_card_inspect_entity(u8 ent_idx)
     i16 unit_idx;
     DisplayEntity *e;
     Unit *u;
-    UnitDef *def;
+    const UnitDef *def;
 
-    if (ent_idx >= g_entity_count) {
+    if (ent_idx >= engine_ctx().battle.entity_count) {
         return;
     }
 
@@ -738,27 +738,27 @@ void unit_card_inspect_entity(u8 ent_idx)
 
     do {
         while (g_debug_level_up) {
-            e = &g_entities[ent_idx];
+            e = &engine_ctx().battle.entities[ent_idx];
             def = e->unit_def;
             u = e->unit;
             cls = (u8)def->char_class;
             if (cls == 0xFFU) {
                 cls = 0;
             }
-            if (g_xp_tables[cls][u->level] != 0UL) {
-                u->xp = g_xp_tables[cls][u->level];
+            if (kXpTables[cls][u->level] != 0UL) {
+                u->xp = kXpTables[cls][u->level];
                 combat_level_up_unit(u);
             }
             g_debug_level_up--;
         }
 
-        e = &g_entities[ent_idx];
+        e = &engine_ctx().battle.entities[ent_idx];
         unit_idx = e->unit_idx;
         unit_card_open((i16)ent_idx);
 
-        u = &g_units[(u16)unit_idx];
-        if (u->home_y == g_map_seed_x &&
-            offscreen_tile_to_map_x(u->home_x) == offscreen_tile_to_map_x(g_map_seed_y)) {
+        u = &engine_ctx().world.units[(u16)unit_idx];
+        if (u->home_y == engine_ctx().world.map_seed_x &&
+            offscreen_tile_to_map_x(u->home_x) == offscreen_tile_to_map_x(engine_ctx().world.map_seed_y)) {
             advisor_speak_neighborhood(e->unit->region_idx);
         }
 
@@ -780,7 +780,7 @@ void unit_card_inspect_entity(u8 ent_idx)
             }
 
             menu_ids[count] = 7;
-            if (g_entities[ent_idx].unit->region_idx != 0xFFU) {
+            if (engine_ctx().battle.entities[ent_idx].unit->region_idx != 0xFFU) {
                 menu_items[count++] = "Leader";
             } else {
                 menu_items[count++] = NULL;
@@ -792,7 +792,7 @@ void unit_card_inspect_entity(u8 ent_idx)
             menu_ids[count] = 6;
             menu_items[count++] = "Done";
 
-            if (g_entities[ent_idx].unit_def->side == 0) {
+            if (engine_ctx().battle.entities[ent_idx].unit_def->side == 0) {
                 g_unit_card_hotkeys = 1;
             }
             choice = menu_run(menu_items, count, NULL, 0);
@@ -814,7 +814,7 @@ void unit_card_inspect_entity(u8 ent_idx)
 
             case 1:
             case 0xFC:
-                if ((g_entities[ent_idx].unit->order_flags & UNIT_ORDER_READY) == 0) {
+                if ((engine_ctx().battle.entities[ent_idx].unit->order_flags & UNIT_ORDER_READY) == 0) {
                     unit_card_toggle_ready(ent_idx);
                 }
                 break;
@@ -822,16 +822,16 @@ void unit_card_inspect_entity(u8 ent_idx)
             case 2:
             case 8:
             case 0xFD:
-                if (!unit_card_is_home(g_entities[ent_idx].unit_idx)) {
+                if (!unit_card_is_home(engine_ctx().battle.entities[ent_idx].unit_idx)) {
                     unit_card_set_home(ent_idx);
                 }
                 break;
 
             case 0xFE:
-                if ((g_entities[ent_idx].unit->order_flags & UNIT_ORDER_READY) != 0) {
+                if ((engine_ctx().battle.entities[ent_idx].unit->order_flags & UNIT_ORDER_READY) != 0) {
                     unit_card_toggle_ready(ent_idx);
                 }
-                if (unit_card_is_home(g_entities[ent_idx].unit_idx)) {
+                if (unit_card_is_home(engine_ctx().battle.entities[ent_idx].unit_idx)) {
                     unit_card_clear_home(ent_idx);
                 }
                 break;
@@ -852,20 +852,20 @@ void unit_card_inspect_entity(u8 ent_idx)
                 break;
 
             case 7:
-                if (g_entities[ent_idx].unit->region_idx != 0xFFU) {
+                if (engine_ctx().battle.entities[ent_idx].unit->region_idx != 0xFFU) {
                     audio_stop_all();
                     engine_ctx().audio.set_midi_loop_track(-1);
-                    kingdom_show_leader(g_entities[ent_idx].unit->region_idx);
+                    kingdom_show_leader(engine_ctx().battle.entities[ent_idx].unit->region_idx);
                     if (g_force_exit_card) {
                         done = 1;
                     } else {
-                        e = &g_entities[ent_idx];
+                        e = &engine_ctx().battle.entities[ent_idx];
                         unit_idx = e->unit_idx;
                         unit_card_open((i16)ent_idx);
-                        u = &g_units[(u16)unit_idx];
-                        if (u->home_y == g_map_seed_x &&
+                        u = &engine_ctx().world.units[(u16)unit_idx];
+                        if (u->home_y == engine_ctx().world.map_seed_x &&
                             offscreen_tile_to_map_x(u->home_x) ==
-                            offscreen_tile_to_map_x(g_map_seed_y)) {
+                            offscreen_tile_to_map_x(engine_ctx().world.map_seed_y)) {
                             advisor_speak_neighborhood(e->unit->region_idx);
                         }
                     }

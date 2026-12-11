@@ -89,11 +89,11 @@ void dialog_draw_sparkle(void)
     g_sparkle_frame = 1;
 
     if (g_active_party == 0) {
-        g_sel_ent_x = 3;
-        g_sel_ent_y = 0xB0;
+        engine_ctx().battle.sel_ent_x = 3;
+        engine_ctx().battle.sel_ent_y = 0xB0;
     } else {
-        g_sel_ent_x = 0x16;
-        g_sel_ent_y = (i16)((i16)g_active_party * 15 + 11);
+        engine_ctx().battle.sel_ent_x = 0x16;
+        engine_ctx().battle.sel_ent_y = (i16)((i16)g_active_party * 15 + 11);
     }
 
     if (g_sparkle_save_buf != NULL) {
@@ -101,20 +101,20 @@ void dialog_draw_sparkle(void)
     }
     g_sparkle_save_buf = sprite_capture_rle(
         g_screen_fb,
-        g_sel_ent_x,
-        g_sel_ent_y,
-        (i16)(g_sel_ent_x + 13),
-        (i16)(g_sel_ent_y + 9)
+        engine_ctx().battle.sel_ent_x,
+        engine_ctx().battle.sel_ent_y,
+        (i16)(engine_ctx().battle.sel_ent_x + 13),
+        (i16)(engine_ctx().battle.sel_ent_y + 9)
     );
     sprite_blit_rle(
         engine_ctx().assets.star_sparkle[0],
-        (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x),
+        (u16)((i32)engine_ctx().battle.sel_ent_y * 320 + engine_ctx().battle.sel_ent_x),
         g_screen_fb
     );
-    plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
-                            (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
+    plat_video_present_rect(engine_ctx().battle.sel_ent_x, engine_ctx().battle.sel_ent_y,
+                            (i16)(engine_ctx().battle.sel_ent_x + 13), (i16)(engine_ctx().battle.sel_ent_y + 9));
     if (!engine_ctx().cursor.drag) {
-        audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, hud_x_to_pan(engine_ctx().battle.sel_ent_x));
     }
 }
 
@@ -677,8 +677,8 @@ void dialog_run_system_menu(void)
     done = 0;
 
     do {
-        main_items[1] = g_game_in_progress ? "Save Game" : NULL;
-        main_items[7] = (!g_hud_dirty && g_game_in_progress) ? "Begin Play" : NULL;
+        main_items[1] = engine_ctx().world.game_in_progress ? "Save Game" : NULL;
+        main_items[7] = (!g_hud_dirty && engine_ctx().world.game_in_progress) ? "Begin Play" : NULL;
 
         choice = dialog_run_menu_1("Select an option:", main_items, 8);
         msg_show_vga("");
@@ -687,7 +687,7 @@ void dialog_run_system_menu(void)
         case 1: /* New Game */
             dialog_clear();
             confirmed = 0;
-            if (g_game_in_progress && g_game_unsaved) {
+            if (engine_ctx().world.game_in_progress && engine_ctx().world.game_unsaved) {
                 if (dialog_run_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                     confirmed = 1;
                 }
@@ -744,7 +744,7 @@ void dialog_run_system_menu(void)
 
                 if (save_list[slot - 1] != NULL) {
                     if (save_write_slot(slot)) {
-                        g_game_unsaved = 0;
+                        engine_ctx().world.game_unsaved = 0;
                     } else {
                         save_list[slot - 1] = NULL;
                     }
@@ -771,7 +771,7 @@ void dialog_run_system_menu(void)
             ui_clear_msg_bar();
             if (slot != 0) {
                 confirmed = 0;
-                if (g_game_in_progress && g_game_unsaved) {
+                if (engine_ctx().world.game_in_progress && engine_ctx().world.game_unsaved) {
                     dialog_clear();
                     if (dialog_run_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                         confirmed = 1;
@@ -782,7 +782,7 @@ void dialog_run_system_menu(void)
                 dialog_clear();
                 if (confirmed) {
                     save_load_slot(slot);
-                    g_game_unsaved = 0;
+                    engine_ctx().world.game_unsaved = 0;
                 }
             }
             dialog_clear();
@@ -814,7 +814,7 @@ void dialog_run_system_menu(void)
 
         case 5: /* Quit Game */
             dialog_clear();
-            if (g_game_in_progress) {
+            if (engine_ctx().world.game_in_progress) {
                 save_write_slot(0);
             }
             fatal_error(0);
@@ -831,12 +831,12 @@ void dialog_run_system_menu(void)
 
         case 0:
         case 8: /* Begin Play / Cancel */
-            if (!g_hud_dirty && g_game_in_progress) {
+            if (!g_hud_dirty && engine_ctx().world.game_in_progress) {
                 done = 1;
             }
             break;
         }
-    } while (!g_game_in_progress || !done);
+    } while (!engine_ctx().world.game_in_progress || !done);
 
     dialog_free_save_list(save_list, save_count);
     res_free(save_list);
@@ -867,15 +867,15 @@ void dialog_new_world(void)
         return;
     }
     if (choice == 7) {
-        g_world_seed = plat_ticks();
+        engine_ctx().world.world_seed = plat_ticks();
     } else if (choice == 1) {
         save_load_demo_world();
         return;
     } else {
-        g_world_seed = world_seeds[choice - 2];
+        engine_ctx().world.world_seed = world_seeds[choice - 2];
     }
 
-    rng_seed(g_world_seed);
+    rng_seed(engine_ctx().world.world_seed);
     world_idx = (u8)(choice - 1);
 
     choice = dialog_run_menu_1("Hostility level:", hostility_items, 5);
@@ -927,8 +927,8 @@ void dialog_new_world(void)
         engine_ctx().assets.anim_counts[31] = (u8)wave2_cnt;
     }
 
-    g_difficulty = choice;
-    g_world_id = world_idx;
+    engine_ctx().world.difficulty = choice;
+    engine_ctx().world.world_id = world_idx;
     msg_show_vga("Resetting game...");
     world_new_game();
     msg_show_vga("New world complete.");

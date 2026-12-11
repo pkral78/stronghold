@@ -1,15 +1,13 @@
 /*
- * data_defs.c: Static building/tile definitions, unit/monster definitions,
- *              animation specs, and runtime building sprite pointer tables.
+ * data_defs.cpp: Immutable static building/tile definitions, unit/monster
+ *                definitions, and animation specifications.
  */
-#include <stdio.h>
-#include "strong.hpp"
-#include "globals.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
-/* Unit animation specification records (139 entries referenced by g_unit_defs) */
-static AnimSpec s_unit_anims[139] = {
+/* Unit animation specification records (139 entries referenced by kUnitDefs) */
+const AnimSpec kAnimSpecs[139] = {
     {  0,   8,   1,  27,  21,  0, 25,  8, 23,  1,  0,  0,   0,  5, 0xFF,  0,  8, 1, 0xFF }, /*   0 */
     {  1,  44,   1,  63,  21,  0, 25,  7, 23,  1,  1,  0,   0,  5, 0xFF,  0,  8, 1, 0xFF }, /*   1 */
     {  2,  80,   1,  94,  21,  0, 25,  6, 23,  1,  1,  0,   0,  5, 0xFF,  0,  8, 1, 0xFF }, /*   2 */
@@ -152,7 +150,7 @@ static AnimSpec s_unit_anims[139] = {
 };
 
 /* Shared combat and spell FX animation specifications */
-AnimSpec g_fx_anims[9] = {
+const AnimSpec kFxAnims[9] = {
     {  9,  42,   0,  54,  19, 22, 27,  0,  7, 15, 15,  0,   0,  5, 0xFF,  4,  5, 2, 0xFF }, /* 0 */
     { 10,   4,   0,  34,  19,  0, 27, 15,  7,  0,  0,  0,   0,  5, 0xFF, -1,  7, 0, 0xFF }, /* 1 */
     { 11, 111,   0, 132,  19,  0, 27, 12,  7,  0,  0,  0,   0,  5, 0xFF, -1,  6, 0, 0xFF }, /* 2 */
@@ -164,7 +162,7 @@ AnimSpec g_fx_anims[9] = {
     {  6,  48, 142,  51, 142,  0, 25,  0,  0,  7, 13,  0,   0,  0, 0xFF,  0,  1, 2, 0xFF } /* 8 */
 };
 
-BldgDef g_bldg_defs[248] = {
+const BldgDef kBldgDefs[248] = {
     { "undeveloped land", NULL, NULL, 0, 1, 0, 0, 0x00, 0x00, 1, 0, 8, 1, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0xFF, 0x01 }, /* 0 */
     { "plot", "%s: creates food and income.", NULL, 1, 1, 1, 0, 0x10, 0xFF, 1, 0x0880, 1, 10, 0, 5, 0, 0, 1, 0, 0, 10, 1, -122, 0x03, 0x01 }, /* 1 */
     { "farm", "%s: creates food and income.", NULL, 1, 1, 1, 0, 0x10, 0xFF, 2, 0x0880, 5, 500, 0, 15, 0, 0, 1, 1, 0, 20, 2, -122, 0x03, 0x01 }, /* 2 */
@@ -415,10 +413,10 @@ BldgDef g_bldg_defs[248] = {
     { "ruin", NULL, "Remove", 0, 1, 1, 0, 0x00, 0x00, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0xFF, 0x01 } /* 247 */
 };
 
-UnitDef g_unit_defs[42] = {
+const UnitDef kUnitDefs[42] = {
     { /*  0: fighter */
         0, 0, 4, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "fighter", &s_unit_anims[0],
+        "fighter", &kAnimSpecs[0],
         { 16, 167, 168 }, { 0, 0, 0 },
         1, 6, 0, 5, 0xA004, 0x1000, 0x4008,
         0, 1, 0, 0, 0, 5, 100,
@@ -429,7 +427,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  1: mage */
         0, 1, 4, 0, 0, 0, 20, 120, 10, 0, 0, 0,
-        "mage", &s_unit_anims[11],
+        "mage", &kAnimSpecs[11],
         { 147, 149, 151 }, { 148, 150, 152 },
         1, 6, 0, 4, 0x040E, 0, 0x0018,
         0, 1, 1, 0, 1, 9, 100,
@@ -440,7 +438,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  2: cleric */
         0, 2, 5, 6, 12, 4, 20, 120, 10, 0, 0, 0,
-        "cleric", &s_unit_anims[15],
+        "cleric", &kAnimSpecs[15],
         { 27, 189, 191 }, { 164, 190, 192 },
         1, 4, 0, 5, 0x2405, 0, 0x0008,
         0, 1, 1, 0, 2, 9, 100,
@@ -451,7 +449,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  3: thief */
         0, 3, 4, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "thief", &s_unit_anims[24],
+        "thief", &kAnimSpecs[24],
         { 180, 182, 184 }, { 181, 183, 185 },
         1, 4, 0, 5, 0xA004, 0, 0x0008,
         0, 1, 0, 1, 3, 7, 100,
@@ -462,7 +460,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  4: red dragon */
         1, 4, 3, 0, 0, 0, 0, 0, 0, 7, 46, 6,
-        "red dragon", &s_unit_anims[8],
+        "red dragon", &kAnimSpecs[8],
         { 7, 0, 0 }, { 0, 0, 0 },
         4, 8, 0, 40, 0x0290, 0x4200, 0x2404,
         0, 10, 0, 2, -1, -1, 2500,
@@ -473,7 +471,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  5: archer */
         0, 5, 4, 0, 0, 0, 0, 0, 0, 15, 120, 10,
-        "archer", &s_unit_anims[4],
+        "archer", &kAnimSpecs[4],
         { 60, 165, 166 }, { 0, 0, 0 },
         1, 6, 0, 6, 0x3004, 0x2021, 0x0018,
         0, 1, 0, 0, 0, 7, 100,
@@ -484,7 +482,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  6: skeleton */
         1, 6, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "skeleton", &s_unit_anims[20],
+        "skeleton", &kAnimSpecs[20],
         { 28, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 8, 0x81A0, 0, 0x1000,
         1, 1, 0, 2, -1, 7, 10,
@@ -495,7 +493,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  7: orc */
         1, 7, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "orc", &s_unit_anims[28],
+        "orc", &kAnimSpecs[28],
         { 33, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 6, 0x8004, 0, 0x0008,
         0, 1, 0, 2, -1, 6, 10,
@@ -506,7 +504,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  8: elf */
         0, 8, 5, 0, 0, 0, 20, 120, 10, 20, 120, 10,
-        "elf", &s_unit_anims[32],
+        "elf", &kAnimSpecs[32],
         { 141, 143, 0 }, { 142, 144, 0 },
         1, 6, 0, 4, 0x3406, 0x00A1, 0x0018,
         0, 1, 1, 0, 5, 9, 6,
@@ -517,7 +515,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /*  9: evil fighter */
         1, 9, 4, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "evil fighter", &s_unit_anims[0],
+        "evil fighter", &kAnimSpecs[0],
         { 36, 169, 170 }, { 0, 0, 0 },
         1, 8, 0, 5, 0x8004, 0x1000, 0x0008,
         0, 1, 0, 2, 0, 9, 100,
@@ -528,7 +526,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 10: dwarf */
         0, 10, 4, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "dwarf", &s_unit_anims[37],
+        "dwarf", &kAnimSpecs[37],
         { 196, 198, 0 }, { 197, 199, 0 },
         1, 8, 0, 5, 0xA004, 0x0080, 0x000C,
         0, 1, 0, 0, 4, 5, 100,
@@ -539,7 +537,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 11: halfling */
         0, 11, 4, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "halfling", &s_unit_anims[41],
+        "halfling", &kAnimSpecs[41],
         { 200, 202, 0 }, { 201, 203, 0 },
         1, 8, 0, 5, 0xA004, 0x0080, 0x000C,
         0, 1, 0, 0, 6, 9, 100,
@@ -550,7 +548,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 12: carrion crawler */
         1, 12, 2, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "carrion crawler", &s_unit_anims[45],
+        "carrion crawler", &kAnimSpecs[45],
         { 40, 0, 0 }, { 0, 0, 0 },
         0, 0, 1, 16, 0x02C0, 0, 0,
         0, 3, 0, 1, -1, 7, 75,
@@ -561,7 +559,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 13: giant ant */
         1, 13, 2, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "giant ant", &s_unit_anims[47],
+        "giant ant", &kAnimSpecs[47],
         { 41, 0, 0 }, { 0, 0, 0 },
         2, 6, 0, 24, 0x0380, 0, 0x0004,
         0, 4, 0, 1, -1, 3, 125,
@@ -572,7 +570,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 14: harpy */
         1, 14, 3, 0, 12, 4, 12, 80, 10, 0, 0, 0,
-        "harpy", &s_unit_anims[49],
+        "harpy", &kAnimSpecs[49],
         { 50, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 18, 0x0D00, 0x6000, 0x1000,
         0, 3, 5, 2, -1, 7, 50,
@@ -583,7 +581,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 15: dire wolf */
         1, 15, 5, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "dire wolf", &s_unit_anims[52],
+        "dire wolf", &kAnimSpecs[52],
         { 55, 0, 0 }, { 0, 0, 0 },
         2, 4, 0, 21, 0x4080, 0, 0,
         0, 4, 0, 1, -1, 6, 125,
@@ -594,7 +592,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 16: giant bat */
         1, 16, 3, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "giant bat", &s_unit_anims[57],
+        "giant bat", &kAnimSpecs[57],
         { 58, 0, 0 }, { 0, 0, 0 },
         1, 4, 0, 6, 0x0080, 0x4000, 0,
         0, 1, 0, 1, -1, 6, 20,
@@ -605,7 +603,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 17: blast spore */
         1, 17, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "blast spore", &s_unit_anims[60],
+        "blast spore", &kAnimSpecs[60],
         { 61, 0, 0 }, { 0, 0, 0 },
         0, 1, 0, 1, 0x0080, 0x0004, 0x0004,
         0, 1, 0, 1, -1, 9, 13,
@@ -616,7 +614,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 18: kobold */
         1, 18, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "kobold", &s_unit_anims[64],
+        "kobold", &kAnimSpecs[64],
         { 62, 0, 0 }, { 0, 0, 0 },
         1, 4, 0, 4, 0x8004, 0x0080, 0x0008,
         0, 1, 0, 2, -1, 7, 5,
@@ -627,7 +625,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 19: obsidian statue */
         1, 19, 5, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "obsidian statue", &s_unit_anims[68],
+        "obsidian statue", &kAnimSpecs[68],
         { 77, 0, 0 }, { 0, 0, 0 },
         2, 4, 0, 30, 0x0180, 0x0008, 0xB084,
         0, 6, 0, 2, -1, 7, 500,
@@ -638,7 +636,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 20: giant toad */
         1, 20, 3, 0, 4, 3, 18, 65, 6, 0, 0, 0,
-        "giant toad", &s_unit_anims[73],
+        "giant toad", &kAnimSpecs[73],
         { 81, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 7, 0x0080, 0x0040, 0,
         0, 2, 0, 1, -1, 7, 25,
@@ -649,7 +647,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 21: hobgoblin */
         1, 21, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "hobgoblin", &s_unit_anims[76],
+        "hobgoblin", &kAnimSpecs[76],
         { 85, 0, 0 }, { 0, 0, 0 },
         1, 10, 0, 6, 0x8004, 0x0080, 0x000C,
         0, 1, 0, 2, -1, 6, 15,
@@ -660,7 +658,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 22: goblin */
         1, 22, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "goblin", &s_unit_anims[80],
+        "goblin", &kAnimSpecs[80],
         { 86, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 4, 0x8004, 0x0080, 0x000C,
         0, 1, 0, 2, -1, 6, 5,
@@ -671,7 +669,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 23: manscorpion */
         1, 23, 3, 0, 8, 4, 0, 0, 0, 15, 120, 10,
-        "manscorpion", &s_unit_anims[84],
+        "manscorpion", &kAnimSpecs[84],
         { 125, 0, 0 }, { 0, 0, 0 },
         3, 6, 0, 40, 0, 0x1003, 0x1400,
         0, 8, 0, 2, -1, 1, 1750,
@@ -682,7 +680,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 24: giant scorpion */
         1, 24, 2, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "giant scorpion", &s_unit_anims[87],
+        "giant scorpion", &kAnimSpecs[87],
         { 126, 0, 0 }, { 0, 0, 0 },
         1, 10, 0, 16, 0x0080, 0x0002, 0x0004,
         0, 4, 1, 1, -1, 2, 125,
@@ -693,7 +691,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 25: wood golem */
         1, 25, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "wood golem", &s_unit_anims[89],
+        "wood golem", &kAnimSpecs[89],
         { 128, 0, 0 }, { 0, 0, 0 },
         1, 8, 0, 8, 0x0080, 0x0018, 0x8084,
         0, 2, 5, 1, -1, 7, 35,
@@ -704,7 +702,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 26: evil mage */
         1, 26, 4, 0, 0, 0, 20, 120, 10, 0, 0, 0,
-        "evil mage", &s_unit_anims[11],
+        "evil mage", &kAnimSpecs[11],
         { 153, 154, 155 }, { 0, 0, 0 },
         1, 6, 0, 4, 0x040E, 0x9000, 0x0018,
         0, 1, 0, 2, 1, 9, 100,
@@ -715,7 +713,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 27: medusa */
         1, 27, 4, 0, 0, 0, 0, 80, 10, 0, 0, 0,
-        "medusa", &s_unit_anims[93],
+        "medusa", &kAnimSpecs[93],
         { 162, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 12, 0, 0x2100, 0x1010,
         0, 4, 4, 2, -1, 8, 175,
@@ -726,7 +724,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 28: evil cleric */
         1, 28, 5, 6, 12, 4, 20, 120, 10, 0, 0, 0,
-        "evil cleric", &s_unit_anims[15],
+        "evil cleric", &kAnimSpecs[15],
         { 193, 194, 195 }, { 0, 0, 0 },
         1, 4, 0, 5, 0x2405, 0x9000, 0x0008,
         0, 1, 0, 2, 2, 9, 100,
@@ -737,7 +735,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 29: evil thief */
         1, 29, 4, 0, 6, 4, 0, 0, 0, 0, 0, 0,
-        "evil thief", &s_unit_anims[24],
+        "evil thief", &kAnimSpecs[24],
         { 187, 188, 186 }, { 0, 0, 0 },
         1, 4, 0, 16, 0xA004, 0x9000, 0x0008,
         0, 1, 0, 2, 3, 9, 100,
@@ -748,7 +746,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 30: wight */
         1, 30, 4, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "wight", &s_unit_anims[97],
+        "wight", &kAnimSpecs[97],
         { 301, 0, 0 }, { 0, 0, 0 },
         1, 1, 0, 9, 0x01A0, 0x0408, 0x1000,
         4, 3, 0, 2, -1, 5, 50,
@@ -759,7 +757,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 31: blue dragon */
         1, 31, 3, 0, 0, 0, 0, 0, 0, 20, 120, 6,
-        "blue dragon", &s_unit_anims[101],
+        "blue dragon", &kAnimSpecs[101],
         { 302, 0, 0 }, { 0, 0, 0 },
         4, 8, 0, 40, 0x0290, 0x4000, 0x2011,
         0, 10, 0, 1, -1, 0, 2300,
@@ -770,7 +768,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 32: purple worm */
         1, 32, 3, 0, 12, 3, 0, 0, 0, 0, 0, 0,
-        "purple worm", &s_unit_anims[104],
+        "purple worm", &kAnimSpecs[104],
         { 304, 0, 0 }, { 0, 0, 0 },
         2, 8, 0, 60, 0x0180, 0, 0x2006,
         0, 15, 0, 1, -1, 6, 2700,
@@ -781,7 +779,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 33: griffon */
         1, 33, 3, 0, 12, 3, 0, 0, 0, 0, 0, 0,
-        "griffon", &s_unit_anims[107],
+        "griffon", &kAnimSpecs[107],
         { 324, 0, 0 }, { 0, 0, 0 },
         1, 4, 0, 28, 0x0080, 0x4000, 0x0004,
         0, 7, 0, 1, -1, 5, 450,
@@ -792,7 +790,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 34: stone giant */
         1, 34, 4, 0, 10, 3, 0, 0, 0, 0, 0, 0,
-        "stone giant", &s_unit_anims[110],
+        "stone giant", &kAnimSpecs[110],
         { 322, 0, 0 }, { 0, 0, 0 },
         3, 6, 0, 36, 0x0100, 0, 0x2004,
         0, 9, 0, 1, -1, 4, 900,
@@ -803,7 +801,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 35: troll */
         1, 35, 5, 0, 6, 3, 0, 0, 0, 0, 0, 0,
-        "troll", &s_unit_anims[114],
+        "troll", &kAnimSpecs[114],
         { 323, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 27, 0, 0, 0x0204,
         0, 6, 0, 2, -1, 4, 650,
@@ -814,7 +812,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 36: fire giant */
         1, 36, 5, 0, 0, 0, 0, 0, 0, 15, 120, 10,
-        "fire giant", &s_unit_anims[119],
+        "fire giant", &kAnimSpecs[119],
         { 382, 0, 0 }, { 0, 0, 0 },
         5, 6, 0, 44, 0, 0x0021, 0x2030,
         0, 11, 0, 2, -1, 4, 2125,
@@ -825,7 +823,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 37: lesser phoenix */
         1, 37, 4, 0, 10, 3, 0, 0, 0, 0, 0, 0,
-        "lesser phoenix", &s_unit_anims[124],
+        "lesser phoenix", &kAnimSpecs[124],
         { 383, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 36, 0x0180, 0x4000, 0x20E4,
         0, 9, 0, 1, -1, 2, 4400,
@@ -836,7 +834,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 38: minotaur */
         1, 38, 4, 0, 10, 3, 0, 0, 0, 0, 0, 0,
-        "minotaur", &s_unit_anims[128],
+        "minotaur", &kAnimSpecs[128],
         { 384, 0, 0 }, { 0, 0, 0 },
         1, 8, 2, 24, 0x8000, 0, 0x3004,
         0, 6, 0, 2, -1, 6, 275,
@@ -847,7 +845,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 39: cockatrice */
         1, 39, 3, 0, 10, 3, 0, 0, 0, 0, 0, 0,
-        "cockatrice", &s_unit_anims[132],
+        "cockatrice", &kAnimSpecs[132],
         { 385, 0, 0 }, { 0, 0, 0 },
         0, 0, 1, 20, 0x0180, 0x4000, 0x0104,
         0, 5, 0, 1, -1, 6, 425,
@@ -858,7 +856,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 40: vampire */
         1, 40, 4, 0, 12, 6, 19, 80, 10, 0, 0, 0,
-        "vampire", &s_unit_anims[135],
+        "vampire", &kAnimSpecs[135],
         { 386, 0, 0 }, { 0, 0, 0 },
         1, 10, 0, 28, 0x0DA0, 0x0808, 0x1284,
         8, 7, 0, 2, -1, 2, 1250,
@@ -869,7 +867,7 @@ UnitDef g_unit_defs[42] = {
     },
     { /* 41: Mindark */
         1, 41, 4, 20, 120, 4, 20, 120, 10, 0, 0, 0,
-        "Mindark", &s_unit_anims[11],
+        "Mindark", &kAnimSpecs[11],
         { 445, 0, 0 }, { 0, 0, 0 },
         1, 6, 0, 87, 0x040E, 0x9000, 0x0818,
         0, 36, 4, 2, 1, -2, 2500,

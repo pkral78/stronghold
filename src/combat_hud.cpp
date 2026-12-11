@@ -44,11 +44,11 @@ const char *combat_plural_s_alt(i16 count)
     return (count == 1) ? "" : "s";
 }
 
-/* Check a unit's XP against g_xp_tables and apply level-up + rolled HP gain. */
+/* Check a unit's XP against kXpTables and apply level-up + rolled HP gain. */
 void combat_level_up_unit(void *unit)
 {
     Unit *u = (Unit *)unit;
-    u8 cls = (u8)g_unit_defs[u->unit_type].char_class;
+    u8 cls = (u8)kUnitDefs[u->unit_type].char_class;
     u32 next_xp;
     u8 hp_gain;
 
@@ -56,9 +56,9 @@ void combat_level_up_unit(void *unit)
         cls = 0;
     }
 
-    next_xp = g_xp_tables[cls][u->level];
+    next_xp = kXpTables[cls][u->level];
     if (next_xp == 0UL) {
-        u->xp = g_xp_tables[cls][u->level - 1] + 1UL;
+        u->xp = kXpTables[cls][u->level - 1] + 1UL;
     } else if (u->xp >= next_xp) {
         u->xp = next_xp + 1UL;
         u->level++;
@@ -77,7 +77,7 @@ void combat_award_kill_xp(void *victim, u8 count, void *killer)
     if (count == 0) {
         return;
     }
-    if (g_unit_defs[k->unit_type].char_class != -1) {
+    if (kUnitDefs[k->unit_type].char_class != -1) {
         xp = combat_get_monster_xp(victim) * (u32)count;
         xp = unit_apply_prime_req_xp(k, xp);
         k->xp += xp;
@@ -97,7 +97,7 @@ void combat_dec_unit_count(void *ent)
     if (u->count != 0) {
         u->count--;
     }
-    g_combat_dirty = 1;
+    engine_ctx().battle.combat_dirty = 1;
 }
 
 /* Decrement member count only if entity is not paralyzed/stoned/charmed/turned. */
@@ -116,10 +116,10 @@ void combat_inc_unit_count(void *ent)
     e->unit->count++;
 }
 
-/* Remove display entity ent_idx from g_entities[], fixing target indices & grid. */
+/* Remove display entity ent_idx from engine_ctx().battle.entities[], fixing target indices & grid. */
 void combat_remove_entity(i16 ent_idx, i16 flag)
 {
-    DisplayEntity *e = &g_entities[ent_idx];
+    DisplayEntity *e = &engine_ctx().battle.entities[ent_idx];
     Unit *u = e->unit;
     i16 unit_idx = e->unit_idx;
     u8 still_present = 0;
@@ -127,8 +127,8 @@ void combat_remove_entity(i16 ent_idx, i16 flag)
 
     ent_clear_from_grid((i16)(ent_idx + 1));
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        DisplayEntity *other = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        DisplayEntity *other = &engine_ctx().battle.entities[i];
         if (i != ent_idx && other->unit_idx == unit_idx) {
             still_present = 1;
         }
@@ -141,15 +141,15 @@ void combat_remove_entity(i16 ent_idx, i16 flag)
         }
     }
 
-    if (ent_idx + 1 < (i16)g_entity_count) {
-        memmove(&g_entities[ent_idx], &g_entities[ent_idx + 1],
-                (size_t)((i16)g_entity_count - ent_idx - 1) * sizeof(DisplayEntity));
+    if (ent_idx + 1 < (i16)engine_ctx().battle.entity_count) {
+        memmove(&engine_ctx().battle.entities[ent_idx], &engine_ctx().battle.entities[ent_idx + 1],
+                (size_t)((i16)engine_ctx().battle.entity_count - ent_idx - 1) * sizeof(DisplayEntity));
     }
-    g_entity_count--;
+    engine_ctx().battle.entity_count--;
 
     if (flag && !still_present &&
-        u->y == g_map_seed_x &&
-        (u16)(g_map_seed_y - 2) <= (u16)u->x) {
+        u->y == engine_ctx().world.map_seed_x &&
+        (u16)(engine_ctx().world.map_seed_y - 2) <= (u16)u->x) {
         u->dest_x = u->home_x;
         u->dest_y = u->home_y;
         sim_on_unit_exit_view(u, u->move_dir);
@@ -161,11 +161,11 @@ const char *combat_party_class_name(u8 party, i16 singular)
 {
     u8 cls;
 
-    if (g_party_exists[party] == -1) {
+    if (engine_ctx().world.party_exists[party] == -1) {
         return "";
     }
-    cls = (u8)g_regions[(u8)g_party_exists[party]]->char_class;
-    return singular ? g_class_singular[cls] : g_class_plural[cls];
+    cls = (u8)engine_ctx().world.regions[(u8)engine_ctx().world.party_exists[party]]->char_class;
+    return singular ? kClassSingular[cls] : kClassPlural[cls];
 }
 
 /* Return "is" for singular (count == 1) or "are" for plural. */
@@ -185,13 +185,13 @@ void view_update_party_ui(u8 party)
     i16 i;
     i8 reg_id;
 
-    reg_id = g_party_exists[party];
+    reg_id = engine_ctx().world.party_exists[party];
     if (reg_id == -1) {
         return;
     }
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        if ((i8)g_entities[i].unit->region_idx == reg_id) {
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        if ((i8)engine_ctx().battle.entities[i].unit->region_idx == reg_id) {
             count++;
         }
     }
@@ -203,7 +203,7 @@ void view_update_party_ui(u8 party)
             "The %d unit%s loyal to %s %s %d%% recruiting, %d%% training, and %d%% building.",
             (int)count,
             combat_plural_s(count),
-            g_regions[(u8)reg_id]->name,
+            engine_ctx().world.regions[(u8)reg_id]->name,
             combat_is_or_are(count),
             (int)recruit, (int)train, (int)build),
         g_screen_fb);
@@ -219,12 +219,12 @@ void combat_debug_draw_grids(void)
     }
     for (r = 0; r < 10; r++) {
         for (c = 0; c < 105; c++) {
-            g_screen_fb[0xED80U + (u32)r * 320U + (u32)c] = (u8)(g_ent_grid_gnd[r][c] + 0x40U);
+            g_screen_fb[0xED80U + (u32)r * 320U + (u32)c] = (u8)(engine_ctx().battle.ent_grid_gnd[r][c] + 0x40U);
         }
     }
     for (r = 0; r < 10; r++) {
         for (c = 0; c < 105; c++) {
-            g_screen_fb[0xEDF3U + (u32)r * 320U + (u32)c] = (u8)(g_ent_grid_air[r][c] + 0x40U);
+            g_screen_fb[0xEDF3U + (u32)r * 320U + (u32)c] = (u8)(engine_ctx().battle.ent_grid_air[r][c] + 0x40U);
         }
     }
     plat_video_present();
@@ -236,7 +236,7 @@ u8 combat_kill_entity(void *killer, void *victim)
 {
     DisplayEntity *v = (DisplayEntity *)victim;
     Unit *vu = v->unit;
-    UnitDef *vd = v->unit_def;
+    const UnitDef *vd = v->unit_def;
 
     if (v->state == 2) {
         return 0;
@@ -264,7 +264,7 @@ u8 combat_kill_entity(void *killer, void *victim)
     }
 
     ent_reset_anim(v);
-    ai_on_unit_casualty(g_units[(u16)v->unit_idx].region_idx);
+    ai_on_unit_casualty(engine_ctx().world.units[(u16)v->unit_idx].region_idx);
 
     if ((v->status_flags & ENT_STATUS_INCAPACITATED) == 0) {
         combat_dec_unit_count(v);
@@ -278,11 +278,11 @@ void combat_debug_petrify(void)
 {
     i16 i;
 
-    if (!g_view_ents_synced) {
+    if (!engine_ctx().battle.view_ents_synced) {
         return;
     }
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        DisplayEntity *e = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        DisplayEntity *e = &engine_ctx().battle.entities[i];
         if ((e->status_flags & ENT_STATUS_STONED) == 0) {
             combat_dec_if_active(e);
             e->status_flags |= ENT_STATUS_STONED;
@@ -296,7 +296,7 @@ void combat_debug_petrify(void)
 /* Blast spore / explosive death AoE (6d6 damage, save vs. death/breath for half). */
 void combat_blast_spore_aoe(i16 ent_idx)
 {
-    DisplayEntity *src = &g_entities[ent_idx];
+    DisplayEntity *src = &engine_ctx().battle.entities[ent_idx];
     i16 i;
     i16 dmg;
 
@@ -304,8 +304,8 @@ void combat_blast_spore_aoe(i16 ent_idx)
         return;
     }
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        DisplayEntity *dst = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        DisplayEntity *dst = &engine_ctx().battle.entities[i];
         if (i != ent_idx && abs((int)src->x - (int)dst->x) < 50) {
             dmg = (i16)lord_roll_dice(6, 6);
             if (spell_saving_throw(dst, 1)) {
@@ -319,8 +319,8 @@ void combat_blast_spore_aoe(i16 ent_idx)
 /* Position target entity relative to attacker during a lunge/knockback animation. */
 void combat_position_lunge(i16 ent_idx)
 {
-    DisplayEntity *src = &g_entities[ent_idx];
-    DisplayEntity *tgt = &g_entities[src->target_idx];
+    DisplayEntity *src = &engine_ctx().battle.entities[ent_idx];
+    DisplayEntity *tgt = &engine_ctx().battle.entities[src->target_idx];
     i16 step;
 
     step = (i16)src->frame_num;
@@ -401,7 +401,7 @@ u8 combat_try_turn_undead(void *ent)
         return 0;
     }
 
-    tgt = &g_entities[e->target_idx];
+    tgt = &engine_ctx().battle.entities[e->target_idx];
     target_hd = tgt->unit_def->undead_hd;
     if (target_hd == 0) {
         return 0;
@@ -421,8 +421,8 @@ u8 combat_try_turn_undead(void *ent)
     destroys = combat_turn_undead_destroys(target_hd, e->unit->level);
     turned_cnt = 0;
 
-    for (i = 0; i < (i16)g_entity_count && budget != 0; i++) {
-        cand = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count && budget != 0; i++) {
+        cand = &engine_ctx().battle.entities[i];
         if (cand->unit_def->undead_hd != 0 &&
             cand->side != e->side &&
             (cand->status_flags & ENT_STATUS_TURNED) == 0 &&
@@ -488,16 +488,16 @@ void combat_debug_add_gold(i16 step)
     u16 tile_idx;
     u8 bldg;
 
-    tile_idx = g_map_objs[(i32)(g_map_seed_y - 1) * 60 + g_map_seed_x];
+    tile_idx = engine_ctx().world.map_objs[(i32)(engine_ctx().world.map_seed_y - 1) * 60 + engine_ctx().world.map_seed_x];
     if (tile_idx > 247U) {
-        bldg = (u8)(g_tile_defs[tile_idx].bldg_id + (u8)step);
+        bldg = (u8)(engine_ctx().world.tile_defs[tile_idx].bldg_id + (u8)step);
         if (bldg > 247U) {
             bldg = 0;
         }
-        g_tile_defs[tile_idx].bldg_id = bldg;
+        engine_ctx().world.tile_defs[tile_idx].bldg_id = bldg;
         render3d_redraw_minimap();
         msg_show_vga(
-            res_sprintf(buf, "Building %d %s.", (int)bldg, g_bldg_defs[bldg].name));
+            res_sprintf(buf, "Building %d %s.", (int)bldg, kBldgDefs[bldg].name));
     }
 }
 
@@ -508,21 +508,21 @@ void combat_debug_spawn_all(void)
     u16 i;
     Unit *u;
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
-        if ((u16)u->x >= (u16)(g_map_seed_y - 2) &&
-            (u16)u->x <= (u16)(g_map_seed_y + 1) &&
-            u->y == g_map_seed_x) {
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
+        if ((u16)u->x >= (u16)(engine_ctx().world.map_seed_y - 2) &&
+            (u16)u->x <= (u16)(engine_ctx().world.map_seed_y + 1) &&
+            u->y == engine_ctx().world.map_seed_x) {
             u->unit_type++;
             if (u->unit_type > 41) {
                 u->unit_type = 0;
             }
             msg_show_vga(
-                res_sprintf(buf, "Enemy %s.", g_unit_defs[u->unit_type].name));
+                res_sprintf(buf, "Enemy %s.", kUnitDefs[u->unit_type].name));
         }
     }
     g_msg_active = 0;
-    g_view_ents_synced = 0;
+    engine_ctx().battle.view_ents_synced = 0;
     view_rebuild_screen(1);
 }
 
@@ -598,7 +598,7 @@ void view_rebuild_screen(i16 play_sfx)
 
     g_sub_err = 20;
     if (g_debug_flag) printf("%d \r", 20);
-    if (g_paused && !g_map_overlay_mode) {
+    if (engine_ctx().world.paused && !g_map_overlay_mode) {
         menu_update_pause_btn();
     }
     plat_video_present();
@@ -640,38 +640,38 @@ void view_scroll_map(i16 dir, i16 fast)
     if (fast) {
         switch (d) {
         case 0:
-            if (g_map_seed_x > 8) {
+            if (engine_ctx().world.map_seed_x > 8) {
                 g_compass_dir = 0;
                 hud_redraw_panel();
                 orders_flush_cur_tile();
-                g_map_seed_x = (i16)(g_map_seed_x - 8);
+                engine_ctx().world.map_seed_x = (i16)(engine_ctx().world.map_seed_x - 8);
                 d = 0xFF;
             }
             break;
         case 1:
-            if (g_map_seed_y + 17 < 148) {
+            if (engine_ctx().world.map_seed_y + 17 < 148) {
                 g_compass_dir = 2;
                 hud_redraw_panel();
                 orders_flush_cur_tile();
-                g_map_seed_y = (i16)(g_map_seed_y + 16);
+                engine_ctx().world.map_seed_y = (i16)(engine_ctx().world.map_seed_y + 16);
                 d = 0xFF;
             }
             break;
         case 2:
-            if (g_map_seed_x + 8 <= 57) {
+            if (engine_ctx().world.map_seed_x + 8 <= 57) {
                 g_compass_dir = 4;
                 hud_redraw_panel();
                 orders_flush_cur_tile();
-                g_map_seed_x = (i16)(g_map_seed_x + 8);
+                engine_ctx().world.map_seed_x = (i16)(engine_ctx().world.map_seed_x + 8);
                 d = 0xFF;
             }
             break;
         case 3:
-            if (g_map_seed_y - 17 >= 0) {
+            if (engine_ctx().world.map_seed_y - 17 >= 0) {
                 g_compass_dir = 6;
                 hud_redraw_panel();
                 orders_flush_cur_tile();
-                g_map_seed_y = (i16)(g_map_seed_y - 16);
+                engine_ctx().world.map_seed_y = (i16)(engine_ctx().world.map_seed_y - 16);
                 d = 0xFF;
             }
             break;
@@ -680,32 +680,32 @@ void view_scroll_map(i16 dir, i16 fast)
 
     switch (d) {
     case 0:
-        if (g_map_seed_x <= 1) return;
+        if (engine_ctx().world.map_seed_x <= 1) return;
         g_compass_dir = 0;
         hud_redraw_panel();
         orders_flush_cur_tile();
-        g_map_seed_x--;
+        engine_ctx().world.map_seed_x--;
         break;
     case 1:
-        if (g_map_seed_y + 5 >= 148) return;
+        if (engine_ctx().world.map_seed_y + 5 >= 148) return;
         g_compass_dir = 2;
         hud_redraw_panel();
         orders_flush_cur_tile();
-        g_map_seed_y = (i16)(g_map_seed_y + 4);
+        engine_ctx().world.map_seed_y = (i16)(engine_ctx().world.map_seed_y + 4);
         break;
     case 2:
-        if (g_map_seed_x + 1 > 57) return;
+        if (engine_ctx().world.map_seed_x + 1 > 57) return;
         g_compass_dir = 4;
         hud_redraw_panel();
         orders_flush_cur_tile();
-        g_map_seed_x++;
+        engine_ctx().world.map_seed_x++;
         break;
     case 3:
-        if (g_map_seed_y - 6 < 0) return;
+        if (engine_ctx().world.map_seed_y - 6 < 0) return;
         g_compass_dir = 6;
         hud_redraw_panel();
         orders_flush_cur_tile();
-        g_map_seed_y = (i16)(g_map_seed_y - 4);
+        engine_ctx().world.map_seed_y = (i16)(engine_ctx().world.map_seed_y - 4);
         break;
     }
 
@@ -713,7 +713,7 @@ void view_scroll_map(i16 dir, i16 fast)
         msg_show_vga("");
     }
     g_msg_active = 0;
-    g_view_ents_synced = 0;
+    engine_ctx().battle.view_ents_synced = 0;
 
     g_sub_err = 0x33;
     if (g_debug_flag) printf("%d \r", 0x33);
@@ -756,7 +756,7 @@ void view_redraw_all(void)
     if (g_active_party > 5) {
         g_active_party = 5;
     }
-    while (g_active_party != 5 && g_party_exists[g_active_party] == -1) {
+    while (g_active_party != 5 && engine_ctx().world.party_exists[g_active_party] == -1) {
         if (g_active_party == 0) {
             g_active_party = 5;
         } else {
@@ -768,7 +768,7 @@ void view_redraw_all(void)
         hud_redraw_panel();
     }
     hud_redraw_view();
-    g_sim_last_tick = plat_ticks();
+    engine_ctx().world.sim_last_tick = plat_ticks();
 }
 
 /* Open the bottom-left main menu dialog with button press/release animation. */
@@ -833,7 +833,7 @@ void view_redraw_party_slider(i16 party)
     }
     g_vga_fb = g_screen_fb;
     if ((i16)g_active_party == party) {
-        hud_set_priority((i16)g_party_priority[g_active_party], g_screen_fb);
+        hud_set_priority((i16)engine_ctx().world.cur_stance.priority[g_active_party], g_screen_fb);
     }
     hud_draw_party_btn(party, g_screen_fb);
     if (need_hide) {
@@ -852,8 +852,8 @@ u8 combat_apply_damage(void *atk, void *def, i16 dmg)
     u8 killed = 0;
     DisplayEntity *a = (DisplayEntity *)atk;
     DisplayEntity *d = (DisplayEntity *)def;
-    UnitDef *ad = a->unit_def;
-    UnitDef *dd = d->unit_def;
+    const UnitDef *ad = a->unit_def;
+    const UnitDef *dd = d->unit_def;
 
     if ((d->status_flags & ENT_STATUS_ASLEEP) != 0) {
         dmg = (i16)d->cur_hp;
@@ -946,7 +946,7 @@ void combat_cast_cure_spell(void *caster, i16 target_idx)
     char target_title[80];
     char caster_title[80];
     char msg[120];
-    DisplayEntity *tgt = &g_entities[target_idx];
+    DisplayEntity *tgt = &engine_ctx().battle.entities[target_idx];
     DisplayEntity *c = (DisplayEntity *)caster;
     u8 prev_hp;
     i16 heal = 0;
@@ -1017,19 +1017,19 @@ void combat_resolve_attack(void *atk, i16 target_idx)
     char msg[120];
     DisplayEntity *a = (DisplayEntity *)atk;
     DisplayEntity *t;
-    UnitDef *ad;
-    UnitDef *td;
+    const UnitDef *ad;
+    const UnitDef *td;
     i16 dmg;
     u8 killed;
 
     if (combat_try_turn_undead(a)) {
         return;
     }
-    if (target_idx < 0 || target_idx >= (i16)g_entity_count) {
+    if (target_idx < 0 || target_idx >= (i16)engine_ctx().battle.entity_count) {
         return;
     }
 
-    t = &g_entities[target_idx];
+    t = &engine_ctx().battle.entities[target_idx];
     if (t->is_flying == 0) {
         t->dx = 0;
         t->dy = 0;
@@ -1170,9 +1170,9 @@ void view_debug_reveal_map(void)
 {
     i16 i;
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        if (g_entities[i].side != 0) {
-            combat_kill_entity(NULL, &g_entities[i]);
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        if (engine_ctx().battle.entities[i].side != 0) {
+            combat_kill_entity(NULL, &engine_ctx().battle.entities[i]);
         }
     }
 }
@@ -1182,7 +1182,7 @@ u32 combat_get_monster_xp(void *unit)
 {
     Unit *u = (Unit *)unit;
     u8 uid = u->unit_type;
-    UnitDef *def = &g_unit_defs[uid];
+    const UnitDef *def = &kUnitDefs[uid];
     u8 lv;
 
     if (def->char_class == -1) {

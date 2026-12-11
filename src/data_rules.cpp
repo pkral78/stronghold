@@ -1,12 +1,11 @@
 /*
- * data_rules.c: AD&D character class XP progression tables and spell definitions.
+ * data_rules.cpp: Immutable AD&D character class XP progression tables and spell definitions.
  */
-#include "strong.hpp"
-#include "globals.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
-u32 g_xp_tables[7][37] = {
+const u32 kXpTables[7][37] = {
     { /* Fighter */
         0UL, 2000UL, 4000UL, 8000UL, 16000UL, 32000UL, 64000UL, 120000UL,
         240000UL, 360000UL, 480000UL, 600000UL, 720000UL, 840000UL, 960000UL, 1080000UL,
@@ -59,7 +58,7 @@ u32 g_xp_tables[7][37] = {
 };
 
 /* Spell definitions table (15 entries) */
-SpellDef g_spells[15] = {
+const SpellDef kSpells[15] = {
     { "lightning bolt", "towards", 0, 3, 0x5D, 0, 0, 100, 255, 0, 0, 0x00, 0x00, 0, 0, 0, 0, 0, 0 },
     { "magic missile", "towards", 0, 1, 0x39, 8, 0, 100, 255, 0, 0, 0x00, 0x00, 0, 0, UDEF2_MISSILE_IMMUNE, 0, 0, 0 },
     { "charm person", "on", 0, 1, 0x39, 14, 0, 100, 255, ENT_STATUS_MIND_AFFECTED, 0, 0x00, 0x00, UDEF1_UNDEAD, UDEF1_HUMANOID, 0, 0, UDEF3_MIND_IMMUNE, 0 },

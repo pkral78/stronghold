@@ -1,9 +1,7 @@
 /*
- * globals.c: Shared global state definitions, organized by subsystem to mirror
- *            include/globals.h. Static lookup tables live in data_defs.c,
- *            data_files.c, data_rules.c, and audio.c.
+ * globals.cpp: Remaining HUD, UI, camera, projection, input, menu, config & debug
+ *              globals (scheduled for Task 5 HudState + GameApp).
  */
-#include <stdio.h>
 #include "strong.hpp"
 #include "globals.hpp"
 
@@ -32,9 +30,9 @@ void init_view_rects(u8 *screen_fb)
     g_msg_rect.fb        = screen_fb;
     g_side_panel_rect.fb = screen_fb;
 }
-void    *g_view_save_top   = NULL;
-void    *g_view_save_bot   = NULL;
-void    *g_fli_buf;
+void    *g_view_save_top   = nullptr;
+void    *g_view_save_bot   = nullptr;
+void    *g_fli_buf         = nullptr;
 
 /* Palette, scaling masks & dithering */
 u16 g_scale_masks[17] = {
@@ -42,7 +40,7 @@ u16 g_scale_masks[17] = {
     0x5555U, 0xAAD5U, 0xB5B5U, 0xDB6DU, 0xDDDDU, 0xDEF7U, 0xEFEFU, 0xFEFFU,
     0xFFFFU
 };
-u8      *g_remap_lut        = NULL;
+u8      *g_remap_lut        = nullptr;
 u8       g_pal_hdr[8];
 u32      g_pal_cycle_tick;
 u8       g_pal_cycle_toggle;
@@ -53,7 +51,6 @@ u8       g_proj_y_tbl[10]   = { 78, 73, 71, 69, 67, 65, 64, 63, 62, 61 };
 u8       g_elev_scale[10]   = { 16, 12,  6,  4,  2,  1,  1,  1,  1,  1 };
 u8       g_bldg_y_bias[6]   = { 13, 10,  5,  3,  2,  1 };
 i16      g_cam_base_elev    = 0;
-u8       g_season_idx       = 0;
 u8       g_row_scales[6]    = { 16, 12,  6,  4,  2,  1 };
 u8       g_mini_y_tbl[10]   = { 31, 28, 25, 22, 16, 12,  6,  4,  2,  1 };
 i16      g_proj_max_col[9];
@@ -85,7 +82,7 @@ i16      g_terrain_slope[211];
 u16      g_terrain_y[211];
 
 /* Camera, view mode & ambient HUD animations */
-u8       g_compass_dir      = 0;
+u8       g_compass_dir       = 0;
 u8       g_view_2d_pref;
 u8       g_map_overlay_mode;
 i16      g_mini_2d_x;
@@ -95,23 +92,33 @@ i16      g_view_2d_y;
 i16      g_saved_map_x;
 i16      g_saved_map_y;
 u8       g_overview_unlocked;
-u8       g_anim_enabled     = 0;
+u8       g_anim_enabled      = 0;
 u8       g_anim_dirty;
-u8       g_in_tick_anim     = 0;
+u8       g_in_tick_anim      = 0;
 u32      g_last_anim_tick;
 u8       g_sun_anim_suppress = 0;
 u8       g_sun_anim_frame;
 u32      g_sun_anim_tick;
-u8       g_sparkle_frame    = 0;
+u8       g_sparkle_frame     = 0;
 u8       g_sparkle_tick;
 u8       g_sparkle_suppress;
-void    *g_sparkle_save_buf = NULL;
+void    *g_sparkle_save_buf  = nullptr;
+
+/* Viewport scaffolding animation slots */
+u8       g_scaffold_anim_active;
+i16      g_view_build_slots[4];
+u8       g_view_build_cont[4];
+u8       g_slot_frame[4];
 
 /* =========================================================================
- * 2. Dialog / HUD Keyboard Focus & Modal Input
+ * 2. Dialog / HUD Keyboard Focus, Party UI & Modal Input
  * ========================================================================= */
 
 u8       g_input_cancelled;
+u8       g_active_party;
+u8       g_party_mode;
+u8       g_saved_party_mode;
+u8       g_saved_active_party;
 
 /* Dialog / HUD keyboard focus links */
 u8       g_nav_up[12];
@@ -120,170 +127,7 @@ u8       g_nav_left[12];
 u8       g_nav_right[12];
 
 /* =========================================================================
- * 3. World & Map State
- * ========================================================================= */
-
-/* Map grids & generation state */
-u32      g_world_seed       = 0;
-u8       g_world_id;
-u8       g_difficulty;
-i16      g_map_seed_x;
-i16      g_map_seed_y;
-u8       g_river_count;
-i8      *g_map_elev;
-u16     *g_map_flags;
-u16     *g_map_objs;
-TileDef *g_tile_defs;
-u16      g_tile_def_count;
-i8       g_dir_dx[4]        = {  0,  1,  0, -1 };
-i8       g_dir_dy[4]        = { -1,  0,  1,  0 };
-void    *g_pathfind_grid;
-u16      g_path_fail_cnt;
-u16      g_path_req_cnt;
-
-/* Simulation clock, seasons & campaign state */
-u32      g_sim_tick_count;
-u32      g_sim_last_tick;
-u16      g_game_day;
-u16      g_game_year;
-u8       g_cur_season       = 0;
-u16      g_season_day;
-u8       g_econ_tick_timer;
-u8       g_season_tick_timer;
-u8       g_ai_tick_timer;
-u8       g_paused           = 0;
-u8       g_pass_time_flag   = 0;
-u8       g_force_season_flag = 0;
-u8       g_game_in_progress = 0;
-u8       g_game_started;
-u8       g_game_unsaved;
-u8       g_loading_flag     = 0;
-u16      g_events_dirty;
-u16      g_monster_threat;
-u8       g_enemy_wave;
-u16      g_enemies_defeated = 0;
-u16      g_victory_recorded = 0;
-u8       g_enemy_tier_defeated[2];
-u8       g_growth_promotions;
-i16      g_promo_reentry    = 0;
-
-/* =========================================================================
- * 4. Units, Entities, Regions & Battle
- * ========================================================================= */
-
-/* Units, classes & lord tables */
-Unit    *g_units;
-u16      g_unit_count;
-u8       g_units_dirty      = 0;
-u8       g_unit_lvl_min[12] = {
-    0, 2, 3, 4, 5, 6, 11, 16, 20, 26, 31, 36
-};
-u8       g_unit_lvl_max[12] = {
-    1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 255
-};
-const char *g_class_names[7] = {
-    "Fighter", "Mage", "Cleric", "Thief", "Dwarf", "Elf", "Halfling"
-};
-const char *g_class_plural[7] = {
-    "fighters", "mages", "clerics", "thieves", "dwarves", "elves", "halflings"
-};
-const char *g_class_singular[7] = {
-    "fighter", "mage", "cleric", "thief", "dwarf", "elf", "halfling"
-};
-const char *g_class_unit_names[7] = {
-    "fighter unit", "mage unit", "clerical unit", "thief unit",
-    "dwarf unit", "elf unit", "halfling unit"
-};
-const char *g_align_names[3] = {
-    "Lawful", "Neutral", "Chaotic"
-};
-const char *g_castle_titles[10][2] = {
-    { "CON",       "CHA"          },
-    { "Baron ",    "Baroness "    },
-    { "Viscount ", "Viscountess " },
-    { "Count ",    "Countess "    },
-    { "Marquis ",  "Marquise "    },
-    { "Duke ",     "Duchess "     },
-    { "Archduke ", "Archduchess " },
-    { "Prince ",   "Princess "    },
-    { "King ",     "Queen "       },
-    { "Emperor ",  "Emperess "    }
-};
-u32      g_lord_roll_seed   = 0;
-
-/* Regions & player parties */
-Region  *g_regions[80];
-u8       g_region_count;
-i8       g_party_exists[5];
-u8       g_max_party_members;
-u8       g_player_party_count;
-u8       g_active_party;
-u8       g_party_mode;
-u8       g_saved_party_mode;
-u8       g_saved_active_party;
-u8       g_pending_place_reg;
-i16      g_spawn_x          = 0;
-i16      g_spawn_y          = 0;
-
-/* Tile orders & tactical stances */
-TileOrderRec g_default_stance = {
-    0, 0,
-    { 28, 28, 28, 28, 28 },
-    { 14, 14, 14, 14, 14 },
-    {  0,  0,  0,  0,  0 }
-};
-TileOrderRec g_cur_stance;
-TileOrderRec g_tile_orders[300];
-u16      g_tile_order_count   = 0;
-u16      g_tile_order_cur_idx = 0;
-u16      g_focus_last_prio;
-u16      g_focus_max_prio;
-
-/* On-screen entities & real-time battle state */
-DisplayEntity g_entities[24];
-u8       g_entity_count;
-u8       g_ent_grid_air[10][105];
-u8       g_ent_grid_gnd[10][105];
-u8       g_entities_dirty     = 0;
-u8       g_ent_map_dirty;
-u8       g_ent_anim_active;
-u8       g_ent_step_flag      = 0;
-u8       g_ent_frame_skip     = 0;
-u8       g_view_ents_synced;
-u8       g_clear_ents_on_draw = 0;
-u8       g_battle_both_sides;
-u8       g_combat_dirty;
-u8       g_sel_slot;
-u8       g_sel_entity;
-i16      g_sel_ent_x;
-i16      g_sel_ent_y;
-
-/* =========================================================================
- * 5. Economy & Construction
- * ========================================================================= */
-
-/* Kingdom economy & totals */
-i32      g_common_fund;
-u16      g_econ_unit_cursor = 0;
-u16      g_player_bldg_count;
-u16      g_outpost_objs[5];
-u16      g_outpost_count;
-u8       g_has_xp_bldg;
-
-/* Construction queue & scaffolding animations */
-BuildQueueEntry g_build_queue[50];
-u16      g_build_queue_count;
-u32      g_build_last_tick;
-u8       g_last_build_reg   = 0xFF;
-u16      g_tile_bldg_stage;
-u16      g_flat_fail_reason;
-u8       g_scaffold_anim_active;
-i16      g_view_build_slots[4];
-u8       g_view_build_cont[4];
-u8       g_slot_frame[4];
-
-/* =========================================================================
- * 6. GAME.CFG Audio Selectors
+ * 3. GAME.CFG Audio Selectors
  * ========================================================================= */
 
 char     g_cfg_irq_char;
@@ -291,7 +135,7 @@ char     g_cfg_midi_char;
 char     g_cfg_dig_char;
 
 /* =========================================================================
- * 7. UI, Dialogs, Paths & Debug
+ * 4. UI, Dialogs, Paths & Debug
  * ========================================================================= */
 
 /* Text rendering, message ticker & HUD/menu state */
@@ -319,7 +163,7 @@ i8       g_bldg_filter_type     = -1;
 i8       g_bldg_filter_reg      = -1;
 i8       g_unit_filter_mode     = -1;
 i8       g_unit_filter_reg      = -1;
-void    *g_capitalize_buf       = NULL;
+void    *g_capitalize_buf       = nullptr;
 u16      g_crlf_word            = 0x0A0DU;
 const char *g_err_msgs[5] = {
     "Bad 'game.cfg' file. Please reconfigure.",

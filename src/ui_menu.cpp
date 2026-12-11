@@ -40,7 +40,7 @@ void menu_clear_bar(void)
 void menu_update_pause_btn(void)
 {
     g_vga_fb = g_screen_fb;
-    if (!g_paused || (unit_battle_active() && !g_map_overlay_mode)) {
+    if (!engine_ctx().world.paused || (unit_battle_active() && !g_map_overlay_mode)) {
         sprite_blit(engine_ctx().assets.dialog_btns[0], 0xEB, 0x74, &g_screen_rect, 16, 0);
         g_text_x = 0xF0;
         g_text_y = 0x76;
@@ -91,14 +91,14 @@ void menu_redraw_world(void)
         sprite_blit_rle(engine_ctx().assets.hud_buttons[6], 0xE249U, g_screen_fb);
         g_vga_fb = g_screen_fb;
         for (i = 0; i < 5; i++) {
-            if (g_party_exists[i] != -1) {
+            if (engine_ctx().world.party_exists[i] != -1) {
                 g_text_x = 0xEA;
                 g_text_y = (u16)(i * 13 + 0x87);
-                cls = (u8)g_regions[(u8)g_party_exists[i]]->char_class;
+                cls = (u8)engine_ctx().world.regions[(u8)engine_ctx().world.party_exists[i]]->char_class;
                 if (cls == 0xFFU) {
                     cls_ch = 'F';
                 } else {
-                    cls_ch = g_class_names[cls][0];
+                    cls_ch = kClassNames[cls][0];
                 }
                 font_draw_line(
                     res_sprintf(
@@ -106,7 +106,7 @@ void menu_redraw_world(void)
                         "%s-%c",
                         build_menu_fit_text(
                             fit_buf,
-                            g_regions[(u8)g_party_exists[i]]->name,
+                            engine_ctx().world.regions[(u8)engine_ctx().world.party_exists[i]]->name,
                             engine_ctx().assets.font,
                             0x2A,
                             3
@@ -130,8 +130,8 @@ void menu_redraw_world(void)
 void menu_toggle_pause(void)
 {
     if (!unit_battle_active() || g_map_overlay_mode) {
-        g_paused = (u8)(!g_paused);
-        if (g_paused) {
+        engine_ctx().world.paused = (u8)(!engine_ctx().world.paused);
+        if (engine_ctx().world.paused) {
             msg_show(
                 "Pause. Select 'Resume' to enable game events. Press SPACE for a single game event.",
                 g_screen_fb
@@ -145,7 +145,7 @@ void menu_toggle_pause(void)
         menu_update_pause_btn();
     } else {
         msg_show("Sorry, you may not pause during a battle.", g_screen_fb);
-        g_paused = 0;
+        engine_ctx().world.paused = 0;
     }
 }
 
@@ -213,7 +213,7 @@ void menu_draw_gold_box(u8 reg_idx)
     g_text_y = 0x9C;
     font_draw_line("Gold", engine_ctx().assets.font, 0x13F, 0xED);
 
-    gold = (u32)g_regions[reg_idx]->gold;
+    gold = (u32)engine_ctx().world.regions[reg_idx]->gold;
     kingdom_fmt_commas(buf, gold);
     g_text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)engine_ctx().assets.font) >> 1));
     g_text_y = 0xA7;
@@ -325,14 +325,14 @@ void menu_draw_sparkle(void)
     g_sparkle_frame = 1;
 
     if (g_active_party == 0) {
-        g_sel_ent_x = 3;
-        g_sel_ent_y = 0xB0;
+        engine_ctx().battle.sel_ent_x = 3;
+        engine_ctx().battle.sel_ent_y = 0xB0;
     } else if (g_active_party < 0x7FU || !g_unit_card_hotkeys) {
-        g_sel_ent_x = 0xE7;
-        g_sel_ent_y = (i16)((u16)g_active_party * 14U + 0x2BU);
+        engine_ctx().battle.sel_ent_x = 0xE7;
+        engine_ctx().battle.sel_ent_y = (i16)((u16)g_active_party * 14U + 0x2BU);
     } else {
-        g_sel_ent_x = (i16)(((i16)g_active_party - 0xFC) * 0x44 + 10);
-        g_sel_ent_y = 0xB0;
+        engine_ctx().battle.sel_ent_x = (i16)(((i16)g_active_party - 0xFC) * 0x44 + 10);
+        engine_ctx().battle.sel_ent_y = 0xB0;
     }
 
     if (g_sparkle_save_buf != NULL) {
@@ -340,19 +340,19 @@ void menu_draw_sparkle(void)
     }
     g_sparkle_save_buf = sprite_capture_rle(
         g_screen_fb,
-        g_sel_ent_x,
-        g_sel_ent_y,
-        (i16)(g_sel_ent_x + 13),
-        (i16)(g_sel_ent_y + 9)
+        engine_ctx().battle.sel_ent_x,
+        engine_ctx().battle.sel_ent_y,
+        (i16)(engine_ctx().battle.sel_ent_x + 13),
+        (i16)(engine_ctx().battle.sel_ent_y + 9)
     );
     sprite_blit_rle(
         engine_ctx().assets.star_sparkle[0],
-        (u16)(g_sel_ent_x + g_sel_ent_y * 320),
+        (u16)(engine_ctx().battle.sel_ent_x + engine_ctx().battle.sel_ent_y * 320),
         g_screen_fb
     );
     plat_video_present();
     if (!engine_ctx().cursor.drag) {
-        audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, hud_x_to_pan(engine_ctx().battle.sel_ent_x));
     }
 }
 

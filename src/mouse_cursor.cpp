@@ -13,10 +13,12 @@
 
 namespace stronghold {
 
-MouseCursor::MouseCursor(IVideo &video, IInput &input, AudioEngine *audio)
+MouseCursor::MouseCursor(IVideo &video, IInput &input, AudioEngine *audio,
+                         const BattleScene *battle)
     : video_(video)
     , input_(input)
     , audio_(audio)
+    , battle_(battle)
 {
 }
 
@@ -196,16 +198,18 @@ u8 MouseCursor::in_terrain_bounds(i16 px, i16 py) const
 
 i16 MouseCursor::hit_entity(i16 px, i16 py) const
 {
-    for (i16 i = 0; i < static_cast<i16>(g_entity_count); i++) {
-        if (g_entities[i].anim_tbl == nullptr ||
-            g_entities[i].anim_tbl->specs[g_entities[i].frame_idx] == nullptr) {
+    if (battle_ == nullptr) {
+        return -1;
+    }
+    for (i16 i = 0; i < static_cast<i16>(battle_->entity_count); i++) {
+        const AnimSpec *spr = battle_->entities[i].anim_spec();
+        if (spr == nullptr) {
             continue;
         }
-        AnimSpec *spr = g_entities[i].anim_tbl->specs[g_entities[i].frame_idx];
-        i16 x_min = static_cast<i16>(g_entities[i].screen_x - spr->half_width - 12);
-        i16 x_max = static_cast<i16>(g_entities[i].screen_x + spr->half_width - 12);
-        i16 y_max = static_cast<i16>(g_entities[i].screen_y - 7);
-        i16 y_min = static_cast<i16>(g_entities[i].screen_y - spr->anchor_y - 7);
+        i16 x_min = static_cast<i16>(battle_->entities[i].screen_x - spr->half_width - 12);
+        i16 x_max = static_cast<i16>(battle_->entities[i].screen_x + spr->half_width - 12);
+        i16 y_max = static_cast<i16>(battle_->entities[i].screen_y - 7);
+        i16 y_min = static_cast<i16>(battle_->entities[i].screen_y - spr->anchor_y - 7);
         if (px >= x_min && px <= x_max && py >= y_min && py <= y_max) {
             return i;
         }

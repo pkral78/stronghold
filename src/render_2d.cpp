@@ -40,7 +40,7 @@ void render2d_tick_fx(void)
         gfx_set_palette_range(pal_eb[g_pal_cycle_toggle], 0xEB, 1);
     }
 
-    if (g_sun_anim_suppress == 0 && g_paused == 0 && g_bottom_bar_mode == 1 &&
+    if (g_sun_anim_suppress == 0 && engine_ctx().world.paused == 0 && g_bottom_bar_mode == 1 &&
         sim_elapsed_ticks(g_sun_anim_tick) >= 4UL) {
         cursor_hide(&sun_rect);
         render2d_step_sun_anim();
@@ -59,7 +59,7 @@ i16 render2d_get_elev(i16 dx, i16 dy)
     i16 my = (i16)(g_view_2d_y + dy);
 
     if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H) {
-        return (i16)g_map_elev[(i32)my * MAP_W + mx];
+        return (i16)engine_ctx().world.map_elev[(i32)my * MAP_W + mx];
     }
     return 0;
 }
@@ -70,7 +70,7 @@ u16 render2d_get_flags(i16 dx, i16 dy)
     i16 my = (i16)(g_view_2d_y + dy);
 
     if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H) {
-        return g_map_flags[(i32)my * MAP_W + mx];
+        return engine_ctx().world.map_flags[(i32)my * MAP_W + mx];
     }
     return 0;
 }
@@ -84,15 +84,15 @@ void minimap_draw_units_filtered(void)
     u8 col;
     Unit *u;
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         ux = u->x;
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
+        if ((u->in_combat != 0 || kUnitDefs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
-             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+             (engine_ctx().world.map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             render2d_unit_matches_filter((i16)i) != 0 &&
             ux >= g_mini_2d_x && ux <= g_mini_2d_x + 34 &&
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
@@ -107,7 +107,7 @@ void minimap_draw_units_filtered(void)
             } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].side != 0) {
+                if (kUnitDefs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -133,14 +133,14 @@ void minimap_draw_units(void)
         return;
     }
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         ux = u->x;
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
-             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+        if ((u->in_combat != 0 || kUnitDefs[unit_type].side == 0 ||
+             (engine_ctx().world.map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_mini_2d_x && ux <= g_mini_2d_x + 34 &&
             uy >= g_mini_2d_y && uy <= g_mini_2d_y + 15) {
             sy = (i16)((uy - g_mini_2d_y) * 3 + 7);
@@ -154,7 +154,7 @@ void minimap_draw_units(void)
             } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].side != 0) {
+                if (kUnitDefs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -175,13 +175,13 @@ void minimap_draw_castles(void)
     Region *reg;
 
     player_reg = kingdom_find_player_region();
-    for (i = 0; i < g_region_count; i++) {
-        reg = g_regions[i];
+    for (i = 0; i < engine_ctx().world.region_count; i++) {
+        reg = engine_ctx().world.regions[i].get();
         if (reg->is_active != 0) {
             cx = reg->castle_x;
             cy = reg->castle_y;
             if ((reg->side == 0 || g_debug_flag != 0 ||
-                 (g_map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
+                 (engine_ctx().world.map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= g_mini_2d_x && cx <= g_mini_2d_x + 34 &&
                 cy + 1 >= g_mini_2d_y && cy <= g_mini_2d_y + 15) {
                 sy = (i16)((cy - g_mini_2d_y) * 3);
@@ -236,8 +236,8 @@ void minimap_draw_2d(void)
 
     dst_fb = g_mini_rect.fb;
 
-    g_mini_2d_x = (i16)(g_map_seed_y - 17);
-    g_mini_2d_y = (i16)(g_map_seed_x - 8);
+    g_mini_2d_x = (i16)(engine_ctx().world.map_seed_y - 17);
+    g_mini_2d_y = (i16)(engine_ctx().world.map_seed_x - 8);
     if (g_mini_2d_x < 0) {
         g_mini_2d_x = 0;
     }
@@ -255,9 +255,9 @@ void minimap_draw_2d(void)
     for (row = 0; row < 16; row++) {
         i16 my = (i16)(g_mini_2d_y + row);
         px = 0xEF;
-        elev_top = g_map_elev + (i32)my * MAP_W + g_mini_2d_x;
+        elev_top = engine_ctx().world.map_elev.data() + (i32)my * MAP_W + g_mini_2d_x;
         elev_bot = elev_top + MAP_W;
-        fl_cur   = g_map_flags + (i32)my * MAP_W + g_mini_2d_x;
+        fl_cur   = engine_ctx().world.map_flags.data() + (i32)my * MAP_W + g_mini_2d_x;
         fl_above = (my > 0) ? (fl_cur - MAP_W) : fl_cur;
 
         e_br = *elev_bot++;
@@ -291,8 +291,8 @@ void minimap_draw_2d(void)
 
     minimap_draw_castles();
 
-    bx = (i16)((g_map_seed_y - g_mini_2d_x) * 2 + 0xEA);
-    by = (i16)((g_map_seed_x - g_mini_2d_y) * 3 + 8);
+    bx = (i16)((engine_ctx().world.map_seed_y - g_mini_2d_x) * 2 + 0xEA);
+    by = (i16)((engine_ctx().world.map_seed_x - g_mini_2d_y) * 3 + 8);
     gfx_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_mini_rect);
     gfx_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_mini_rect);
     geom_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_mini_rect);
@@ -345,15 +345,15 @@ void render2d_draw_overview_units(void)
         return;
     }
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         ux = u->x;
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
+        if ((u->in_combat != 0 || kUnitDefs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
-             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+             (engine_ctx().world.map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             ux >= g_view_2d_x && ux <= g_view_2d_x + 105 &&
             uy >= g_view_2d_y && uy <= g_view_2d_y + 47) {
             sy = (i16)((uy - g_view_2d_y) * 3 + 7);
@@ -367,7 +367,7 @@ void render2d_draw_overview_units(void)
             } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].side != 0) {
+                if (kUnitDefs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -381,17 +381,17 @@ void render2d_draw_overview_units(void)
 
 u8 render2d_unit_matches_filter(i16 unit_idx)
 {
-    Unit *u = &g_units[unit_idx];
+    Unit *u = &engine_ctx().world.units[unit_idx];
 
     if (g_unit_filter_mode != -2) {
-        if (u->level < g_unit_lvl_min[(u8)g_unit_filter_mode] ||
-            u->level > g_unit_lvl_max[(u8)g_unit_filter_mode]) {
+        if (u->level < kUnitLvlMin[(u8)g_unit_filter_mode] ||
+            u->level > kUnitLvlMax[(u8)g_unit_filter_mode]) {
             return 0;
         }
     }
 
     if (g_unit_filter_reg == -1) {
-        return (u8)(g_unit_defs[u->unit_type].side == 0);
+        return (u8)(kUnitDefs[u->unit_type].side == 0);
     }
     return (u8)((i8)u->region_idx == g_unit_filter_reg);
 }
@@ -405,15 +405,15 @@ void render2d_draw_overview_units_filtered(void)
     u8 col;
     Unit *u;
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         ux = u->x;
         uy = (i16)(u->y + 1);
         unit_type = (i16)u->unit_type;
 
-        if ((u->in_combat != 0 || g_unit_defs[unit_type].side == 0 ||
+        if ((u->in_combat != 0 || kUnitDefs[unit_type].side == 0 ||
              g_debug_flag != 0 ||
-             (g_map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
+             (engine_ctx().world.map_flags[(i32)(uy - 1) * MAP_W + ux] & 8U) != 0) &&
             render2d_unit_matches_filter((i16)i) != 0 &&
             ux >= g_view_2d_x && ux <= g_view_2d_x + 105 &&
             uy >= g_view_2d_y && uy <= g_view_2d_y + 47) {
@@ -428,7 +428,7 @@ void render2d_draw_overview_units_filtered(void)
             } else if ((u->order_flags & UNIT_ORDER_READY) != 0) {
                 col = 0xEE;
             } else if (col != 0xEF && col != 0xEE && col != 0xEB) {
-                if (g_unit_defs[u->unit_type].side != 0) {
+                if (kUnitDefs[u->unit_type].side != 0) {
                     col = 0xEA;
                 } else {
                     col = 0xFF;
@@ -453,13 +453,13 @@ void render2d_draw_overview_castles(void)
     }
 
     player_reg = kingdom_find_player_region();
-    for (i = 0; i < g_region_count; i++) {
-        reg = g_regions[i];
+    for (i = 0; i < engine_ctx().world.region_count; i++) {
+        reg = engine_ctx().world.regions[i].get();
         if (reg->is_active != 0) {
             cx = reg->castle_x;
             cy = reg->castle_y;
             if ((reg->side == 0 || g_debug_flag != 0 ||
-                 (g_map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
+                 (engine_ctx().world.map_flags[(i32)cy * MAP_W + cx] & 8U) != 0) &&
                 cx >= g_view_2d_x && cx <= g_view_2d_x + 105 &&
                 cy >= g_view_2d_y && cy <= g_view_2d_y + 47) {
                 sy = (i16)((cy - g_view_2d_y) * 3);
@@ -494,8 +494,8 @@ void render2d_draw_overview_map(void)
     i16 bx, by;
     char coord_buf[80];
 
-    g_view_2d_x = (i16)(g_map_seed_y - 53);
-    g_view_2d_y = (i16)(g_map_seed_x - 24);
+    g_view_2d_x = (i16)(engine_ctx().world.map_seed_y - 53);
+    g_view_2d_y = (i16)(engine_ctx().world.map_seed_x - 24);
     if (g_view_2d_x < 0) {
         g_view_2d_x = 0;
     }
@@ -514,9 +514,9 @@ void render2d_draw_overview_map(void)
     for (row = 0; row < 48; row++) {
         i16 my = (i16)(g_view_2d_y + row);
         px = 12;
-        elev_top = g_map_elev + (i32)my * MAP_W + g_view_2d_x;
+        elev_top = engine_ctx().world.map_elev.data() + (i32)my * MAP_W + g_view_2d_x;
         elev_bot = elev_top + MAP_W;
-        fl_cur   = g_map_flags + (i32)my * MAP_W + g_view_2d_x;
+        fl_cur   = engine_ctx().world.map_flags.data() + (i32)my * MAP_W + g_view_2d_x;
         fl_above = (my > 0) ? (fl_cur - MAP_W) : fl_cur;
 
         e_br = *elev_bot++;
@@ -552,8 +552,8 @@ void render2d_draw_overview_map(void)
     render2d_draw_overview_castles();
     render2d_draw_overview_bldgs();
 
-    bx = (i16)((g_map_seed_y - g_view_2d_x) * 2 + 7);
-    by = (i16)((g_map_seed_x - g_view_2d_y) * 3 + 8);
+    bx = (i16)((engine_ctx().world.map_seed_y - g_view_2d_x) * 2 + 7);
+    by = (i16)((engine_ctx().world.map_seed_x - g_view_2d_y) * 3 + 8);
     gfx_hline_clip(bx, (i16)(bx + 9), by,     0xE0, &g_view_rect);
     gfx_hline_clip(bx, (i16)(bx + 9), (i16)(by + 4), 0xE0, &g_view_rect);
     geom_fill_rect(bx,     by, bx,     (i16)(by + 4), 0xE0, &g_view_rect);
@@ -568,8 +568,8 @@ void render2d_draw_overview_map(void)
     if (g_suppress_msgs == 0) {
         font_draw_line(
             res_sprintf(coord_buf, "(%d, %d)",
-                               (int)offscreen_tile_to_map_x(g_map_seed_y),
-                               (int)g_map_seed_x),
+                               (int)offscreen_tile_to_map_x(engine_ctx().world.map_seed_y),
+                               (int)engine_ctx().world.map_seed_x),
             engine_ctx().assets.font_2, 0x13F, 0xE0);
     }
     g_vga_fb = saved_fb;
@@ -593,13 +593,13 @@ void render2d_click_overview(i16 x, i16 y, i16 btn)
         ny = 57;
     }
 
-    if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
+    if (btn != 0 || engine_ctx().world.map_seed_y != nx || engine_ctx().world.map_seed_x != ny) {
         sprite_blit_rle(engine_ctx().assets.msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
         orders_flush_cur_tile();
-        g_view_ents_synced = 0;
-        g_map_seed_x = ny;
-        g_map_seed_y = nx;
+        engine_ctx().battle.view_ents_synced = 0;
+        engine_ctx().world.map_seed_x = ny;
+        engine_ctx().world.map_seed_y = nx;
         view_rebuild_screen(1);
     }
 }
@@ -622,13 +622,13 @@ void minimap_click(i16 x, i16 y, i16 btn)
         ny = 57;
     }
 
-    if (btn != 0 || g_map_seed_y != nx || g_map_seed_x != ny) {
+    if (btn != 0 || engine_ctx().world.map_seed_y != nx || engine_ctx().world.map_seed_x != ny) {
         sprite_blit_rle(engine_ctx().assets.msg_box_sprite, 0xC31DU, g_screen_fb);
         plat_video_present_rect(0x1D, 0x9C, 0xCF, 199);
         orders_flush_cur_tile();
-        g_view_ents_synced = 0;
-        g_map_seed_x = ny;
-        g_map_seed_y = nx;
+        engine_ctx().battle.view_ents_synced = 0;
+        engine_ctx().world.map_seed_x = ny;
+        engine_ctx().world.map_seed_y = nx;
         view_rebuild_screen(1);
     }
 }
@@ -665,22 +665,22 @@ void render2d_draw_overview_bldgs(void)
         return;
     }
 
-    for (i = 0xF8; i < g_tile_def_count; i++) {
-        td = &g_tile_defs[i];
+    for (i = 0xF8; i < engine_ctx().world.tile_def_count; i++) {
+        td = &engine_ctx().world.tile_defs[i];
         reg_idx = td->region_idx;
         if (reg_idx != 0xFF &&
-            g_regions[reg_idx]->side == 0 &&
+            engine_ctx().world.regions[reg_idx]->side == 0 &&
             ((i8)reg_idx == g_bldg_filter_reg || g_bldg_filter_reg == -1)) {
             bx = td->x;
             by = td->y;
             bldg_id = td->bldg_id;
             if (((g_bldg_filter_type == -2 && td->condition < 8) ||
-                 (i8)g_bldg_defs[bldg_id].group_id == g_bldg_filter_type) &&
+                 (i8)kBldgDefs[bldg_id].group_id == g_bldg_filter_type) &&
                 bx >= g_view_2d_x && bx <= g_view_2d_x + 105 &&
                 by >= g_view_2d_y && by <= g_view_2d_y + 47) {
                 sy = (i16)((by - g_view_2d_y) * 3);
                 sx = (i16)((bx - g_view_2d_x) * 2 + 12);
-                w  = (i16)((i16)g_bldg_defs[bldg_id].width_tiles * 2 - 1);
+                w  = (i16)((i16)kBldgDefs[bldg_id].width_tiles * 2 - 1);
                 gfx_hline_clip(sx, (i16)(sx + w), (i16)(sy + 9),  0x75, &g_view_rect);
                 gfx_hline_clip(sx, (i16)(sx + w), (i16)(sy + 10), 0x75, &g_view_rect);
                 gfx_hline_clip(sx, (i16)(sx + w), (i16)(sy + 11), 0x75, &g_view_rect);

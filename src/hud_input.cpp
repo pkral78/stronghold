@@ -20,7 +20,7 @@ void hud_draw_party_btn(i16 party, u8 *fb)
     u16 px;
     i16 y;
 
-    if (party < 5 && g_party_exists[party] != -1) {
+    if (party < 5 && engine_ctx().world.party_exists[party] != -1) {
         px = (u16)(((u16)orders_get_priority_px((u8)party) * 23U) / 81U);
         y = (i16)(party * 13 + 0x91);
         if (px != 0) {
@@ -45,7 +45,7 @@ void hud_set_priority(i16 level, u8 *fb)
             hud_clear_sparkle();
         }
         max_lvl = orders_get_max_priority(g_active_party);
-        if (build_tile_region_owner(g_map_seed_y, g_map_seed_x) < 0) {
+        if (build_tile_region_owner(engine_ctx().world.map_seed_y, engine_ctx().world.map_seed_x) < 0) {
             max_lvl = 0;
         }
         if (level < 0) {
@@ -53,7 +53,7 @@ void hud_set_priority(i16 level, u8 *fb)
         } else if ((u16)level > max_lvl) {
             level = (i16)max_lvl;
         }
-        g_party_priority[g_active_party] = (u8)level;
+        engine_ctx().world.cur_stance.priority[g_active_party] = (u8)level;
 
         px = (u16)orders_get_priority_px(g_active_party);
         if (px != 0) {
@@ -74,8 +74,8 @@ void hud_set_priority(i16 level, u8 *fb)
  */
 i16 hud_mini_tri_x(i16 party)
 {
-    i16 sy = (i16)(((i16)g_party_stance_y[party] * 18) / 57);
-    i16 sx = (i16)(((i16)g_party_stance_x[party] * 18) / 57);
+    i16 sy = (i16)(((i16)engine_ctx().world.cur_stance.stance_y[party] * 18) / 57);
+    i16 sx = (i16)(((i16)engine_ctx().world.cur_stance.stance_x[party] * 18) / 57);
 
     if (sx >= 9 && sx - 8 > sy) {
         sx--;
@@ -90,7 +90,7 @@ i16 hud_mini_tri_x(i16 party)
  */
 i16 hud_mini_tri_y(i16 party)
 {
-    return (i16)(g_party_bar_y[party] + ((i16)g_party_stance_y[party] * 18) / 57);
+    return (i16)(g_party_bar_y[party] + ((i16)engine_ctx().world.cur_stance.stance_y[party] * 18) / 57);
 }
 
 /*
@@ -98,8 +98,8 @@ i16 hud_mini_tri_y(i16 party)
  */
 void hud_calc_sparkle_pos(void)
 {
-    g_sel_ent_x = (i16)((i16)g_sel_slot * 0x34 + 0x26);
-    g_sel_ent_y = (i16)((i16)g_terrain_y[g_sel_ent_x - 12] - 15);
+    engine_ctx().battle.sel_ent_x = (i16)((i16)engine_ctx().battle.sel_slot * 0x34 + 0x26);
+    engine_ctx().battle.sel_ent_y = (i16)((i16)g_terrain_y[engine_ctx().battle.sel_ent_x - 12] - 15);
 }
 
 /*
@@ -131,46 +131,46 @@ void hud_redraw_view(void)
     if (g_party_mode == 1) {
         if (g_active_party == 5) {
             switch (g_compass_dir) {
-                case 0: g_sel_ent_x = 0x108; g_sel_ent_y = 0x46; break;
-                case 2: g_sel_ent_x = 0x10C; g_sel_ent_y = 0x49; break;
-                case 4: g_sel_ent_x = 0x108; g_sel_ent_y = 0x4D; break;
-                case 6: g_sel_ent_x = 0x103; g_sel_ent_y = 0x49; break;
+                case 0: engine_ctx().battle.sel_ent_x = 0x108; engine_ctx().battle.sel_ent_y = 0x46; break;
+                case 2: engine_ctx().battle.sel_ent_x = 0x10C; engine_ctx().battle.sel_ent_y = 0x49; break;
+                case 4: engine_ctx().battle.sel_ent_x = 0x108; engine_ctx().battle.sel_ent_y = 0x4D; break;
+                case 6: engine_ctx().battle.sel_ent_x = 0x103; engine_ctx().battle.sel_ent_y = 0x49; break;
             }
         } else if (g_active_party <= 4) {
-            g_sel_ent_x = (i16)((i16)g_party_stance_x[g_active_party] + 0xED);
-            g_sel_ent_y = (i16)((i16)g_party_stance_y[g_active_party] + 0x3B - 5);
+            engine_ctx().battle.sel_ent_x = (i16)((i16)engine_ctx().world.cur_stance.stance_x[g_active_party] + 0xED);
+            engine_ctx().battle.sel_ent_y = (i16)((i16)engine_ctx().world.cur_stance.stance_y[g_active_party] + 0x3B - 5);
         }
     } else if (g_party_mode == 2) {
         if (g_active_party == 5) {
-            g_sel_ent_x = 0x128;
-            g_sel_ent_y = 0x73;
+            engine_ctx().battle.sel_ent_x = 0x128;
+            engine_ctx().battle.sel_ent_y = 0x73;
         } else {
-            g_sel_ent_x = (i16)((i16)orders_get_priority_px(g_active_party) + 0xE4);
-            g_sel_ent_y = 0x68;
+            engine_ctx().battle.sel_ent_x = (i16)((i16)orders_get_priority_px(g_active_party) + 0xE4);
+            engine_ctx().battle.sel_ent_y = 0x68;
         }
     } else {
         if (g_active_party == 5) {
-            g_sel_ent_x = 0x128;
-            g_sel_ent_y = 0x73;
+            engine_ctx().battle.sel_ent_x = 0x128;
+            engine_ctx().battle.sel_ent_y = 0x73;
         } else if (g_active_party <= 4) {
-            g_sel_ent_x = (i16)(hud_mini_tri_x((i16)g_active_party) - 6);
-            g_sel_ent_y = (i16)(hud_mini_tri_y((i16)g_active_party) - 5);
+            engine_ctx().battle.sel_ent_x = (i16)(hud_mini_tri_x((i16)g_active_party) - 6);
+            engine_ctx().battle.sel_ent_y = (i16)(hud_mini_tri_y((i16)g_active_party) - 5);
         }
     }
 
     if (!g_sparkle_suppress) {
         g_sparkle_save_buf = sprite_capture_rle(
             g_screen_fb,
-            g_sel_ent_x, g_sel_ent_y,
-            (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
+            engine_ctx().battle.sel_ent_x, engine_ctx().battle.sel_ent_y,
+            (i16)(engine_ctx().battle.sel_ent_x + 13), (i16)(engine_ctx().battle.sel_ent_y + 9));
         sprite_blit_rle(engine_ctx().assets.star_sparkle[0],
-                       (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
-        plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
-                                (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
+                       (u16)((i32)engine_ctx().battle.sel_ent_y * 320 + engine_ctx().battle.sel_ent_x), g_screen_fb);
+        plat_video_present_rect(engine_ctx().battle.sel_ent_x, engine_ctx().battle.sel_ent_y,
+                                (i16)(engine_ctx().battle.sel_ent_x + 13), (i16)(engine_ctx().battle.sel_ent_y + 9));
     }
 
     if (!engine_ctx().cursor.drag) {
-        audio_play_sfx_pan(0, 1, hud_x_to_pan(g_sel_ent_x));
+        audio_play_sfx_pan(0, 1, hud_x_to_pan(engine_ctx().battle.sel_ent_x));
     }
 }
 
@@ -189,18 +189,18 @@ void hud_tick_anim(void)
         if (g_sparkle_tick > 2) {
             g_sparkle_tick = 0;
             if (g_sparkle_frame != 0 && g_sparkle_frame < 5) {
-                rect.x1 = g_sel_ent_x;
-                rect.y1 = g_sel_ent_y;
-                rect.x2 = (i16)(g_sel_ent_x + rd_i16_le((const u8 *)g_sparkle_save_buf + 5) - 1);
-                rect.y2 = (i16)(g_sel_ent_y + rd_i16_le((const u8 *)g_sparkle_save_buf + 7) - 1);
+                rect.x1 = engine_ctx().battle.sel_ent_x;
+                rect.y1 = engine_ctx().battle.sel_ent_y;
+                rect.x2 = (i16)(engine_ctx().battle.sel_ent_x + rd_i16_le((const u8 *)g_sparkle_save_buf + 5) - 1);
+                rect.y2 = (i16)(engine_ctx().battle.sel_ent_y + rd_i16_le((const u8 *)g_sparkle_save_buf + 7) - 1);
                 rect.fb = g_screen_fb;
 
                 cursor_hide(&rect);
                 sprite_blit_rle(g_sparkle_save_buf,
-                               (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
+                               (u16)((i32)engine_ctx().battle.sel_ent_y * 320 + engine_ctx().battle.sel_ent_x), g_screen_fb);
                 if (g_sparkle_frame < 4) {
                     sprite_blit_rle(engine_ctx().assets.star_sparkle[g_sparkle_frame],
-                                   (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
+                                   (u16)((i32)engine_ctx().battle.sel_ent_y * 320 + engine_ctx().battle.sel_ent_x), g_screen_fb);
                 }
                 cursor_show(&rect);
                 g_sparkle_frame++;
@@ -217,9 +217,9 @@ void hud_clear_sparkle(void)
     if (g_sparkle_frame != 0 && g_sparkle_save_buf != NULL) {
         g_sparkle_frame = 0;
         sprite_blit_rle(g_sparkle_save_buf,
-                       (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x), g_screen_fb);
-        plat_video_present_rect(g_sel_ent_x, g_sel_ent_y,
-                                (i16)(g_sel_ent_x + 13), (i16)(g_sel_ent_y + 9));
+                       (u16)((i32)engine_ctx().battle.sel_ent_y * 320 + engine_ctx().battle.sel_ent_x), g_screen_fb);
+        plat_video_present_rect(engine_ctx().battle.sel_ent_x, engine_ctx().battle.sel_ent_y,
+                                (i16)(engine_ctx().battle.sel_ent_x + 13), (i16)(engine_ctx().battle.sel_ent_y + 9));
         res_free(g_sparkle_save_buf);
         g_sparkle_save_buf = NULL;
     }
@@ -237,16 +237,16 @@ void hud_step_build_queue(void)
     u16 i;
     BuildQueueEntry *q;
 
-    if (sim_elapsed_ticks(g_build_last_tick) < 2UL) {
+    if (sim_elapsed_ticks(engine_ctx().world.build_last_tick) < 2UL) {
         return;
     }
 
-    g_build_last_tick = plat_ticks();
+    engine_ctx().world.build_last_tick = plat_ticks();
     need_minimap = 0;
     need_sprites = 0;
 
-    for (i = 0; i < g_build_queue_count; i++) {
-        q = &g_build_queue[i];
+    for (i = 0; i < engine_ctx().world.build_queue_count; i++) {
+        q = &engine_ctx().world.build_queue[i];
         q->timer++;
         if (q->timer > 20000U) {
             q->timer = 20;
@@ -279,12 +279,12 @@ void hud_step_build_queue(void)
                 q->timer = 0;
             }
         } else if (q->state == 2 && q->timer > 9U) {
-            if (i + 1U < g_build_queue_count) {
-                memmove(&g_build_queue[i], &g_build_queue[i + 1U],
-                        (size_t)(g_build_queue_count - i - 1U) * sizeof(BuildQueueEntry));
+            if (i + 1U < engine_ctx().world.build_queue_count) {
+                memmove(&engine_ctx().world.build_queue[i], &engine_ctx().world.build_queue[i + 1U],
+                        (size_t)(engine_ctx().world.build_queue_count - i - 1U) * sizeof(BuildQueueEntry));
                 i--;
             }
-            g_build_queue_count--;
+            engine_ctx().world.build_queue_count--;
             need_sprites = 1;
         }
     }
@@ -317,9 +317,9 @@ void hud_step_anim_tick(void)
     }
     ent_step_all();
 
-    if (g_pass_time_flag ||
-        ((!g_paused || (unit_battle_active() && !g_map_overlay_mode)) &&
-         sim_elapsed_ticks(g_sim_last_tick) > 90UL)) {
+    if (engine_ctx().world.pass_time_flag ||
+        ((!engine_ctx().world.paused || (unit_battle_active() && !g_map_overlay_mode)) &&
+         sim_elapsed_ticks(engine_ctx().world.sim_last_tick) > 90UL)) {
         sim_tick();
     }
 
@@ -340,7 +340,7 @@ void hud_step_anim_tick(void)
         if (g_debug_flag) {
             printf("%d \r", 8);
         }
-        if ((u8)g_events_dirty) {
+        if ((u8)engine_ctx().world.events_dirty) {
             battle_offscreen_tick_events();
         }
     }
@@ -381,24 +381,24 @@ u16 input_wait_debug_key(void)
         audio.set_sfx_enabled(static_cast<u8>(!audio.sfx_enabled()));
     } else if (g_anim_enabled) {
         if (key == KEY_ALT_Q) {
-            enemy_debug_spawn(g_map_seed_y, g_map_seed_x);
-        } else if (key == KEY_ALT_R && !g_promo_reentry) {
-            g_promo_reentry = 1;
+            enemy_debug_spawn(engine_ctx().world.map_seed_y, engine_ctx().world.map_seed_x);
+        } else if (key == KEY_ALT_R && !engine_ctx().world.promo_reentry) {
+            engine_ctx().world.promo_reentry = 1;
             cursor_show(&g_screen_rect);
             cutscene_show_promotion(0, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
                                  "Archduchess", 0);
             cursor_hide(&g_screen_rect);
-            g_promo_reentry = 0;
+            engine_ctx().world.promo_reentry = 0;
         } else if (key == KEY_ALT_Y) {
             combat_debug_petrify();
-        } else if (key == KEY_ALT_P && !g_promo_reentry) {
-            g_promo_reentry = 1;
+        } else if (key == KEY_ALT_P && !engine_ctx().world.promo_reentry) {
+            engine_ctx().world.promo_reentry = 1;
             cursor_show(&g_screen_rect);
             victory_promote_castle((u8)res_rand_range(2));
             cursor_hide(&g_screen_rect);
-            g_promo_reentry = 0;
+            engine_ctx().world.promo_reentry = 0;
         } else if (key == KEY_ALT_S) {
-            g_force_season_flag = 1;
+            engine_ctx().world.force_season_flag = 1;
         } else if (key == KEY_ALT_D) {
             g_debug_flag = (u8)!g_debug_flag;
         } else if (key == KEY_ALT_F) {
@@ -406,7 +406,7 @@ u16 input_wait_debug_key(void)
         } else if (key == KEY_ALT_G) {
             g_debug_kill_player = 1;
         } else if (key == KEY_ALT_H) {
-            msg_show_vga(res_sprintf(buf, "The seed is %lx.", (unsigned long)g_world_seed));
+            msg_show_vga(res_sprintf(buf, "The seed is %lx.", (unsigned long)engine_ctx().world.world_seed));
         } else if (key == KEY_ALT_J) {
             inspector_debug_expand_all();
         } else if (key == KEY_ALT_K) {
@@ -514,7 +514,7 @@ void hud_update_party_slot(i16 party)
     i16 tx;
     i16 ty;
 
-    if (g_party_exists[party] != -1) {
+    if (engine_ctx().world.party_exists[party] != -1) {
         base_y = g_party_bar_y[party];
         sprite_blit_rle(engine_ctx().assets.mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), g_vga_fb);
         tx = (i16)(hud_mini_tri_x(party) + 2);
@@ -544,15 +544,15 @@ void hud_set_stance(i16 x, i16 y)
     if (y > 0x1C) y = 0x1C;
 
     if (x >= 0x1D && x - 0x1C > y) {
-        x = (i16)g_party_stance_x[g_active_party];
-        y = (i16)g_party_stance_y[g_active_party];
+        x = (i16)engine_ctx().world.cur_stance.stance_x[g_active_party];
+        y = (i16)engine_ctx().world.cur_stance.stance_y[g_active_party];
     } else if (x < 0x1C && y < 0x1C - x) {
-        x = (i16)g_party_stance_x[g_active_party];
-        y = (i16)g_party_stance_y[g_active_party];
+        x = (i16)engine_ctx().world.cur_stance.stance_x[g_active_party];
+        y = (i16)engine_ctx().world.cur_stance.stance_y[g_active_party];
     }
 
-    g_party_stance_x[g_active_party] = (i8)x;
-    g_party_stance_y[g_active_party] = (i8)y;
+    engine_ctx().world.cur_stance.stance_x[g_active_party] = (i8)x;
+    engine_ctx().world.cur_stance.stance_y[g_active_party] = (i8)y;
 
     gfx_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, g_pal_hdr[0], g_vga_fb);
     gfx_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0x12B, 0x57, g_pal_hdr[1], g_vga_fb);
@@ -591,7 +591,7 @@ void hud_redraw_panel(void)
         g_text_x = 0xEA;
         g_text_y = 0x62;
         font_draw_line("Movement", engine_ctx().assets.font, 0x13F, 0x0E);
-    } else if (g_active_party <= 4 && g_party_exists[g_active_party] != -1) {
+    } else if (g_active_party <= 4 && engine_ctx().world.party_exists[g_active_party] != -1) {
         sprite_blit_rle(engine_ctx().assets.panel_bgs[1], 0x482AU, g_vga_fb);
 
         g_text_x = 0xE6;
@@ -610,13 +610,13 @@ void hud_redraw_panel(void)
         g_text_y = 0x62;
         font_draw_line(
             build_menu_fit_text(name_buf,
-                           g_regions[(u8)g_party_exists[g_active_party]]->name,
+                           engine_ctx().world.regions[(u8)engine_ctx().world.party_exists[g_active_party]]->name,
                            engine_ctx().assets.font, 0x54, 3),
             engine_ctx().assets.font, 0x13F, 0x0E);
 
-        hud_set_stance((i16)g_party_stance_x[g_active_party],
-                         (i16)g_party_stance_y[g_active_party]);
-        hud_set_priority((i16)g_party_priority[g_active_party], g_vga_fb);
+        hud_set_stance((i16)engine_ctx().world.cur_stance.stance_x[g_active_party],
+                         (i16)engine_ctx().world.cur_stance.stance_y[g_active_party]);
+        hud_set_priority((i16)engine_ctx().world.cur_stance.priority[g_active_party], g_vga_fb);
     }
 
     gfx_blit_rect(0xE6, 0x39, 0x13A, 0x71, g_vga_fb, g_screen_fb);
@@ -635,14 +635,14 @@ u8 hud_can_toggle_view(void)
     if (g_debug_flag) {
         return 1;
     }
-    if (g_player_party_count == 0) {
+    if (engine_ctx().world.player_party_count == 0) {
         return 1;
     }
-    if (g_player_party_count == 1 && g_pending_place_reg != 0) {
+    if (engine_ctx().world.player_party_count == 1 && engine_ctx().world.pending_place_reg != 0) {
         return 1;
     }
     for (i = 0; i < 3; i++) {
-        if (g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y + i - 2] & 8U) {
+        if (engine_ctx().world.map_flags[(i32)engine_ctx().world.map_seed_x * 148 + engine_ctx().world.map_seed_y + i - 2] & 8U) {
             return 1;
         }
     }
@@ -808,7 +808,7 @@ void input_handle_click(void)
             ((x <= 0x12E && 0x12E - x <= rem) ||
              (x > 0x12E && x - 0x12E <= rem))) {
             row = (i16)((y - 0x86) / 13);
-            if (row < 5 && g_party_exists[row] != -1) {
+            if (row < 5 && engine_ctx().world.party_exists[row] != -1) {
                 if (g_active_party != (u8)row) {
                     g_active_party = (u8)row;
                     g_party_mode = 1;
@@ -830,7 +830,7 @@ void input_handle_click(void)
         }
         if (rem == 11) {
             row = (i16)((y - 0x86) / 13);
-            if (g_party_exists[row] == -1) {
+            if (engine_ctx().world.party_exists[row] == -1) {
                 return;
             }
             g_active_party = (u8)row;
@@ -846,8 +846,8 @@ void input_handle_click(void)
     if (x >= 0xEA && x <= 0x123 && y >= 0x86 && y <= 199) {
         row = (i16)((y - 0x86) / 13);
         rem = (i16)((y - 0x86) % 13);
-        if (rem <= 8 && row < 5 && g_party_exists[row] != -1) {
-            kingdom_click_lord_row((u8)g_party_exists[row]);
+        if (rem <= 8 && row < 5 && engine_ctx().world.party_exists[row] != -1) {
+            kingdom_click_lord_row((u8)engine_ctx().world.party_exists[row]);
             return;
         }
     }

@@ -144,7 +144,7 @@ int AssetStore::open_file(i16 file_id)
         fs_.close(file_handles[idx]);
         file_handles[idx] = -1;
     }
-    file_handles[idx] = fs_.open_read(g_file_names[idx]);
+    file_handles[idx] = fs_.open_read(kFileNames[idx]);
     file_pos[idx]     = 0U;
     if (file_handles[idx] >= 0 &&
         (file_sizes[idx] == 0U || file_sizes[idx] == 0x7FFFFFFFUL)) {
@@ -226,7 +226,7 @@ void AssetStore::init_files()
     file_pos.fill(0U);
     file_aux.fill(0U);
 
-    int fd = fs_.open_read(g_file_names[0]);
+    int fd = fs_.open_read(kFileNames[0]);
     if (fd < 0) {
         fatal_error(0x47);
         return;
@@ -535,7 +535,7 @@ u32 AssetStore::get_file_size(i16 file_id)
         return file_sizes[0];
     }
     if (file_sizes[idx] == 0x7FFFFFFFUL) {
-        int fd = fs_.open_read(g_file_names[idx]);
+        int fd = fs_.open_read(kFileNames[idx]);
         if (fd < 0) {
             file_sizes[idx] = 0U;
         } else {

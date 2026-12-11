@@ -66,7 +66,7 @@ void       packer_mirror_bldg_row(i16 row);
 void       packer_mirror_bldg_3x3(i16 row);
 void       packer_write_large(int fd, void *buf, u32 len);
 void       packer_read_large(int fd, void *buf, u32 len);
-AnimTable *packer_build_anim_table(AnimSpec *specs, u16 count);
+AnimTable *packer_build_anim_table(const AnimSpec *specs, u16 count);
 DatEntry  *packer_pack_raw(void *buf, u32 size);
 DatEntry  *packer_pack_typed(void *buf);
 u16        packer_voc_sample_rate(u8 sr_byte);

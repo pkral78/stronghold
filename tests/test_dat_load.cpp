@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <type_traits>
 
 #include "types.hpp"
 #include "plat_video.hpp"
@@ -10,18 +11,43 @@
 #include "rng.hpp"
 #include "asset_store.hpp"
 #include "audio.hpp"
+#include "world_state.hpp"
+#include "battle_scene.hpp"
+#include "data_tables.hpp"
 #include "gfx.hpp"
 #include "strong.hpp"
 #include "globals.hpp"
 
 using namespace stronghold;
 
-STATIC_ASSERT(sizeof(SoundHdr) == 13, "SoundHdr must be 13 bytes");
-STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
-STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
-STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
-STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
-STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
+static_assert(sizeof(SoundHdr) == 13, "SoundHdr must be 13 bytes");
+static_assert(sizeof(Unit) == 55 &&
+              sizeof(Region) == 174 &&
+              sizeof(TileDef) == 9 &&
+              sizeof(TileOrderRec) == 19 &&
+              sizeof(BuildQueueEntry) == 18,
+              "Packed savegame record sizes must stay binary compatible");
+static_assert(std::is_trivially_copyable_v<Unit> &&
+              std::is_trivially_copyable_v<Region> &&
+              std::is_trivially_copyable_v<TileDef> &&
+              std::is_trivially_copyable_v<TileOrderRec> &&
+              std::is_trivially_copyable_v<BuildQueueEntry>,
+              "Packed savegame records must stay trivially copyable");
+
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kBldgDefs[0])>>,
+              "kBldgDefs must be immutable");
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kUnitDefs[0])>>,
+              "kUnitDefs must be immutable");
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kSpells[0])>>,
+              "kSpells must be immutable");
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kXpTables[0][0])>>,
+              "kXpTables must be immutable");
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kFileNames[0])>>,
+              "kFileNames must be immutable");
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kAnimSpecs[0])>>,
+              "kAnimSpecs must be immutable");
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kFxAnims[0])>>,
+              "kFxAnims must be immutable");
 
 STATIC_ASSERT(offsetof(Unit, xp) == 0x10 &&
               offsetof(Unit, region_idx) == 0x1A &&
@@ -92,6 +118,8 @@ public:
 
 static void test_struct_layouts_and_globals(HostVideo &video, AssetStore &assets)
 {
+    BattleScene battle;
+    WorldState world;
     DisplayEntity *ent;
 
     assert(g_vga_fb == video.screen_fb());
@@ -103,12 +131,15 @@ static void test_struct_layouts_and_globals(HostVideo &video, AssetStore &assets
     assert(g_side_panel_rect.fb == video.screen_fb());
 
     assert(assets.unit_rt.size() == 42U);
-    assert(sizeof(g_entities) / sizeof(g_entities[0]) == 24U);
-    assert(sizeof(g_bldg_defs) / sizeof(g_bldg_defs[0]) == 248U);
-    assert(sizeof(g_unit_defs) / sizeof(g_unit_defs[0]) == 42U);
-    assert(sizeof(g_spells) / sizeof(g_spells[0]) == 15U);
+    assert(battle.entities.size() == 24U);
+    assert(sizeof(kBldgDefs) / sizeof(kBldgDefs[0]) == 248U);
+    assert(sizeof(kUnitDefs) / sizeof(kUnitDefs[0]) == 42U);
+    assert(sizeof(kSpells) / sizeof(kSpells[0]) == 15U);
+    assert(sizeof(kAnimSpecs) / sizeof(kAnimSpecs[0]) == 139U);
+    assert(sizeof(kFxAnims) / sizeof(kFxAnims[0]) == 9U);
+    assert(sizeof(kFileNames) / sizeof(kFileNames[0]) == 544U);
 
-    ent = &g_entities[0];
+    ent = &battle.entities[0];
     memset(ent, 0, sizeof(*ent));
     ent->x = 123;
     ent->y = 45;
@@ -118,16 +149,95 @@ static void test_struct_layouts_and_globals(HostVideo &video, AssetStore &assets
     ent->frame_idx = 2;
     ent->anim_tbl = nullptr;
     ent->unit = nullptr;
-    ent->unit_def = &g_unit_defs[0];
+    ent->unit_def = &kUnitDefs[0];
     ent->screen_x = 100;
     ent->screen_y = 80;
     ent->status_flags = 0x0040U;
     ent->fx_id = 12;
     assert(ent->x == 123 && ent->y == 45);
     assert(ent->dx == -1 && ent->dy == 1);
-    assert(ent->unit_def == &g_unit_defs[0]);
+    assert(ent->unit_def == &kUnitDefs[0]);
     assert(ent->screen_x == 100 && ent->screen_y == 80);
-    memset(ent, 0, sizeof(*ent));
+    assert(ent->anim_spec() == nullptr);
+    assert(ent->is_alive());
+    assert(ent->is_player_side());
+    ent->side = 1;
+    ent->state = 2;
+    assert(!ent->is_player_side());
+    assert(!ent->is_alive());
+
+    /* Record helper methods on PACKED Unit (by-value access, UBSan-clean) */
+    Unit u{};
+    assert(!u.is_ready() && !u.is_home() && !u.is_rallied());
+    assert(!u.is_diseased() && !u.has_mirror() && !u.is_female());
+    assert(u.weapon_bonus() == 0 && u.armor_bonus() == 0);
+    u.set_order(UNIT_ORDER_READY);
+    assert(u.is_ready() && !u.is_home());
+    u.set_order(UNIT_ORDER_HOME);
+    assert(u.is_ready() && u.is_home());
+    u.clear_order(UNIT_ORDER_READY);
+    assert(!u.is_ready() && u.is_home());
+    u.status_flags = UNIT_STATUS_DISEASED | UNIT_STATUS_MIRROR;
+    u.trait_flags = UNIT_TRAIT_FEMALE;
+    assert(u.is_diseased() && u.has_mirror() && u.is_female());
+    u.equip_packed = static_cast<u8>(3 + 6 * 2); /* +3 weapon, +2 armor */
+    assert(u.weapon_bonus() == 3 && u.armor_bonus() == 2);
+    u.equip_packed = static_cast<u8>(5 + 6 * 5); /* -1 weapon (5-6), -1 armor (5-6) */
+    assert(u.weapon_bonus() == -1 && u.armor_bonus() == -1);
+    u.equip_packed = static_cast<u8>(4 + 6 * 4); /* -2 weapon (4-6), +4 armor */
+    assert(u.weapon_bonus() == -2 && u.armor_bonus() == 4);
+    u.path_idx = 3;
+    u.path_len = 5;
+    u.clear_path();
+    assert(u.path_idx == 0 && u.path_len == 0);
+
+    /* Record helper methods on PACKED Region */
+    Region reg{};
+    assert(reg.is_player() && !reg.is_enemy() && !reg.is_standing());
+    reg.side = 1;
+    reg.is_active = 1;
+    assert(!reg.is_player() && reg.is_enemy() && reg.is_standing());
+    assert(!reg.has_flag(REG_FLAG_AT_WAR));
+    reg.set_flag(REG_FLAG_AT_WAR);
+    assert(reg.has_flag(REG_FLAG_AT_WAR));
+    reg.clear_flag(REG_FLAG_AT_WAR);
+    assert(!reg.has_flag(REG_FLAG_AT_WAR));
+    assert(!reg.has_sheet(SHEET_ACTIVE));
+    reg.set_sheet(SHEET_ACTIVE);
+    assert(reg.has_sheet(SHEET_ACTIVE));
+
+    /* Record helper methods on PACKED TileDef */
+    TileDef td{};
+    assert(td.is_empty() && td.is_ruined() && !td.is_static_terrain() && !td.is_repairable());
+    td.bldg_id = 61;
+    td.condition = 0xFFU;
+    td.region_idx = 0xFFU;
+    assert(!td.is_empty() && !td.is_ruined() && td.is_static_terrain() && !td.is_repairable());
+    td.region_idx = 0;
+    td.condition = 4;
+    assert(!td.is_static_terrain() && td.is_repairable());
+    td.condition = 8;
+    assert(!td.is_repairable());
+    td.condition = 0;
+    assert(td.is_ruined() && td.is_repairable());
+
+    /* Record helper methods on PACKED BuildQueueEntry */
+    BuildQueueEntry bq{};
+    assert(!bq.is_started() && !bq.is_replace() && bq.tier_slot() == 0U);
+    bq.flags = BQ_FLAG_STARTED | BQ_FLAG_REPLACE | BQ_FLAG_TIER2;
+    assert(bq.is_started() && bq.is_replace() && bq.tier_slot() == 2U);
+
+    /* WorldState RAII allocation & reset_session */
+    world.alloc();
+    assert(world.tile_def_count == 0xF8U);
+    assert(world.tile_defs[0].is_static_terrain());
+    world.regions[0] = std::make_unique<Region>();
+    world.region_count = 1U;
+    world.reset_session();
+    assert(world.region_count == 0U && world.regions[0] == nullptr);
+
+    battle.reset();
+    assert(battle.entity_count == 0U);
 }
 
 static void test_dat_load_and_resources(HostFileSystem &fs, AssetStore &assets)

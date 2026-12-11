@@ -144,14 +144,14 @@ u8 highscores_compare(u8 *a, u8 *b)
             enemies = (u16)(enemies * 10U + (u16)(*b - '0'));
         }
     }
-    if (enemies > g_enemies_defeated) {
+    if (enemies > engine_ctx().world.enemies_defeated) {
         return 1;
     }
     return 0;
 }
 
 /* Inserts the current player's achievement into `high.txt` if not
- * already recorded (`g_victory_recorded == 0`). */
+ * already recorded (`engine_ctx().world.victory_recorded == 0`). */
 void highscores_record(void)
 {
     char entry_buf[200];
@@ -159,7 +159,7 @@ void highscores_record(void)
     u8 reg_idx;
     i16 pos;
 
-    if (g_victory_recorded != 0) {
+    if (engine_ctx().world.victory_recorded != 0) {
         return;
     }
     reg_idx = kingdom_find_player_region();
@@ -178,10 +178,10 @@ void highscores_record(void)
         entry_buf,
         sizeof(entry_buf),
         "%c%s%s@%d",
-        (int)(g_regions[reg_idx]->castle_rank + 0x2F),
-        lord_get_title(g_regions[reg_idx]),
-        g_regions[reg_idx]->name,
-        (int)g_enemies_defeated
+        (int)(engine_ctx().world.regions[reg_idx]->castle_rank + 0x2F),
+        lord_get_title(engine_ctx().world.regions[reg_idx].get()),
+        engine_ctx().world.regions[reg_idx]->name,
+        (int)engine_ctx().world.enemies_defeated
     );
 
     pos = 5;
@@ -195,7 +195,7 @@ void highscores_record(void)
 
     highscores_save(list);
     highscores_free(list);
-    g_victory_recorded = 1;
+    engine_ctx().world.victory_recorded = 1;
 }
 
 } // namespace stronghold

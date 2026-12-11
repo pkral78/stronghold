@@ -133,7 +133,7 @@ u8 build_select_region_class(u8 reg_idx)
 {
     i8 cls;
 
-    cls = g_regions[reg_idx]->char_class;
+    cls = engine_ctx().world.regions[reg_idx]->char_class;
     if (cls == -1) {
         return 0;
     }
@@ -150,14 +150,14 @@ u8 build_select_can_build_type(u8 bldg_id, u8 reg_idx)
     u16 i;
     Unit *u;
 
-    req = g_bldg_defs[bldg_id].req_rank_or_level;
+    req = kBldgDefs[bldg_id].req_rank_or_level;
     if (req == 1) {
         return 1;
     }
     req &= 0x7FU;
-    if ((g_bldg_defs[bldg_id].req_rank_or_level & 0x80U) == 0) {
-        for (i = 0; i < g_unit_count; i++) {
-            u = &g_units[i];
+    if ((kBldgDefs[bldg_id].req_rank_or_level & 0x80U) == 0) {
+        for (i = 0; i < engine_ctx().world.unit_count; i++) {
+            u = &engine_ctx().world.units[i];
             if (u->region_idx == reg_idx && u->level >= req) {
                 return 1;
             }
@@ -169,20 +169,20 @@ u8 build_select_can_build_type(u8 bldg_id, u8 reg_idx)
     if (player_reg == 0xFFU) {
         return 0;
     }
-    if (g_regions[player_reg]->castle_rank < req) {
+    if (engine_ctx().world.regions[player_reg]->castle_rank < req) {
         return 0;
     }
-    if (g_bldg_defs[bldg_id].group_id == 0x12) {
-        guild_cnt = (u8)g_outpost_count;
-        for (i = 0; i < g_build_queue_count; i++) {
-            if (g_bldg_defs[g_build_queue[i].bldg_id].group_id == 0x12) {
+    if (kBldgDefs[bldg_id].group_id == 0x12) {
+        guild_cnt = (u8)engine_ctx().world.outpost_count;
+        for (i = 0; i < engine_ctx().world.build_queue_count; i++) {
+            if (kBldgDefs[engine_ctx().world.build_queue[i].bldg_id].group_id == 0x12) {
                 guild_cnt++;
             }
         }
         if (guild_cnt >= 5) {
             return 0;
         }
-        if (g_regions[player_reg]->castle_rank < (u8)(guild_cnt + 4U)) {
+        if (engine_ctx().world.regions[player_reg]->castle_rank < (u8)(guild_cnt + 4U)) {
             return 0;
         }
         return 1;
@@ -202,9 +202,9 @@ void build_select_sort_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
     char *tmp_lbl;
 
     for (i = 0; i < count - 1; i++) {
-        cost_i = g_bldg_defs[build_select_group_first_bldg((u8)ids[i])].cost;
+        cost_i = kBldgDefs[build_select_group_first_bldg((u8)ids[i])].cost;
         for (j = (i16)(i + 1); j < count; j++) {
-            cost_j = g_bldg_defs[build_select_group_first_bldg((u8)ids[j])].cost;
+            cost_j = kBldgDefs[build_select_group_first_bldg((u8)ids[j])].cost;
             if (cost_j < cost_i) {
                 tmp_id = ids[j];
                 ids[j] = ids[i];
@@ -214,13 +214,13 @@ void build_select_sort_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
                 labels[j] = labels[i];
                 labels[i] = tmp_lbl;
 
-                cost_i = g_bldg_defs[build_select_group_first_bldg((u8)ids[i])].cost;
+                cost_i = kBldgDefs[build_select_group_first_bldg((u8)ids[i])].cost;
             }
         }
     }
 
     for (i = 0; i < count; i++) {
-        cost_i = g_bldg_defs[build_select_group_first_bldg((u8)ids[i])].cost;
+        cost_i = kBldgDefs[build_select_group_first_bldg((u8)ids[i])].cost;
         tmp_lbl = labels[i];
         if ((i32)cost_i > build_menu_get_avail_gold(reg_idx)) {
             tmp_lbl[0] = '%';
@@ -236,7 +236,7 @@ void build_select_sort_menu(i16 *ids, char **labels, i16 count, u8 reg_idx)
  * is restricted to the player's capital region). */
 u8 build_select_check_bldg_owner(u8 group_id, u8 reg_idx)
 {
-    if (g_bldg_defs[build_select_group_first_bldg(group_id)].group_id == 0x17) {
+    if (kBldgDefs[build_select_group_first_bldg(group_id)].group_id == 0x17) {
         if (kingdom_find_player_region() == reg_idx) {
             return 1;
         }
@@ -258,8 +258,8 @@ void build_select_run_menu(u8 reg_idx)
     u8 unit_type;
     u8 bldg_id;
 
-    unit_type = g_regions[reg_idx]->unit_type;
-    class_bit = (u8)(1U << ((u8)g_unit_defs[unit_type].char_class & 0x1FU));
+    unit_type = engine_ctx().world.regions[reg_idx]->unit_type;
+    class_bit = (u8)(1U << ((u8)kUnitDefs[unit_type].char_class & 0x1FU));
 
     ids[0] = (i16)build_select_region_class(reg_idx);
     labels[0] = s_group_names[ids[0]];
@@ -267,8 +267,8 @@ void build_select_run_menu(u8 reg_idx)
 
     for (g = 7; g <= 48; g++) {
         bldg_id = build_select_group_first_bldg((u8)g);
-        if ((g_bldg_defs[bldg_id].class_mask & class_bit) != 0 &&
-            g_bldg_defs[bldg_id].is_upgraded_tier == 0 &&
+        if ((kBldgDefs[bldg_id].class_mask & class_bit) != 0 &&
+            kBldgDefs[bldg_id].is_upgraded_tier == 0 &&
             build_select_check_bldg_owner((u8)g, reg_idx)) {
             ids[count] = g;
             labels[count] = s_group_names[g];
@@ -278,16 +278,16 @@ void build_select_run_menu(u8 reg_idx)
 
     build_select_sort_menu(ids, labels, count, reg_idx);
 
-    bldg_id = build_select_group_first_bldg(g_regions[reg_idx]->ai_build_grp);
+    bldg_id = build_select_group_first_bldg(engine_ctx().world.regions[reg_idx]->ai_build_grp);
     res_sprintf(
         prompt,
         "Building is now %s.  Select type of building.",
-        g_bldg_defs[bldg_id].name
+        kBldgDefs[bldg_id].name
     );
 
     sel = menu_run_paged_0(labels, count, prompt);
     if (sel != 0) {
-        g_regions[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
+        engine_ctx().world.regions[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
     }
 }
 

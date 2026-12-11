@@ -619,7 +619,7 @@ void sprite_init_noise(void)
 {
     i16 i;
 
-    rng_seed((u32)((i32)g_map_seed_x + (i32)g_map_seed_y * 256));
+    rng_seed((u32)((i32)engine_ctx().world.map_seed_x + (i32)engine_ctx().world.map_seed_y * 256));
     for (i = 0; i < 256; i++) {
         g_noise_lut[i] = (u8)res_rand_range(256);
     }

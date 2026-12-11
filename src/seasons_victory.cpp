@@ -14,8 +14,8 @@ u8 victory_all_enemies_defeated(void)
     i16 i;
     Region *reg;
 
-    for (i = 0; i < (i16)g_region_count; i++) {
-        reg = g_regions[i];
+    for (i = 0; i < (i16)engine_ctx().world.region_count; i++) {
+        reg = engine_ctx().world.regions[i].get();
         if (reg->is_active != 0 && reg->side != 0) {
             return 0;
         }
@@ -37,17 +37,17 @@ u8 victory_promote_castle(u8 is_growth)
         return 0;
     }
 
-    reg = g_regions[reg_idx];
+    reg = engine_ctx().world.regions[reg_idx].get();
     if (reg->castle_rank >= 9) {
         return 0;
     }
 
     reg->castle_rank++;
-    strcpy(title_buf, g_castle_titles[reg->castle_rank][reg->gender]);
+    strcpy(title_buf, kCastleTitles[reg->castle_rank][reg->gender]);
     title_buf[strlen(title_buf) - 1] = '\0';
 
-    if ((u8)g_victory_recorded == 0 &&
-        ((g_enemy_wave > 1 &&
+    if ((u8)engine_ctx().world.victory_recorded == 0 &&
+        ((engine_ctx().world.enemy_wave > 1 &&
           reg->alignment == 2 &&
           victory_all_enemies_defeated()) ||
          (reg->castle_rank > 8 &&
@@ -90,23 +90,23 @@ u8 victory_on_enemy_defeated(u8 region_idx)
     Region *reg;
     u8 slot;
 
-    reg = g_regions[region_idx];
+    reg = engine_ctx().world.regions[region_idx].get();
     if (reg->side == 0) {
         return 0;
     }
 
-    slot = enemy_get_tier_slot(g_unit_defs[reg->unit_type].monster_tier);
+    slot = enemy_get_tier_slot(kUnitDefs[reg->unit_type].monster_tier);
     if (slot < 2) {
-        if (g_enemy_tier_defeated[slot] != 0) {
+        if (engine_ctx().world.enemy_tier_defeated[slot] != 0) {
             return 0;
         }
-        g_enemy_tier_defeated[slot] = 1;
+        engine_ctx().world.enemy_tier_defeated[slot] = 1;
     }
 
     return victory_promote_castle(0);
 }
 
-/* Count player-controlled functional buildings into g_player_bldg_count */
+/* Count player-controlled functional buildings into engine_ctx().world.player_bldg_count */
 void victory_count_player_buildings(void)
 {
     u16 i;
@@ -116,21 +116,21 @@ void victory_count_player_buildings(void)
     u8 owner;
     u16 bldg_flags;
 
-    g_player_bldg_count = 0;
-    for (i = 0xF8U; i < g_tile_def_count; i++) {
-        td = &g_tile_defs[i];
+    engine_ctx().world.player_bldg_count = 0;
+    for (i = 0xF8U; i < engine_ctx().world.tile_def_count; i++) {
+        td = &engine_ctx().world.tile_defs[i];
         owner = td->region_idx;
-        bldg_flags = g_bldg_defs[td->bldg_id].flags;
+        bldg_flags = kBldgDefs[td->bldg_id].flags;
         if ((bldg_flags & (BLDG_FLAG_TREE | BLDG_FLAG_MINE)) == 0 && owner != 0xFFU &&
-            g_regions[owner]->side == 0) {
+            engine_ctx().world.regions[owner]->side == 0) {
             i16 ty = td->y;
             mx = offscreen_tile_to_map_x(td->x);
             flags = 0;
             for (j = 0; j < 4; j++) {
-                flags |= g_map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
+                flags |= engine_ctx().world.map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
             }
             if (flags == 0x1000U) {
-                g_player_bldg_count++;
+                engine_ctx().world.player_bldg_count++;
             }
         }
     }
@@ -143,11 +143,11 @@ void victory_check_castle_growth(void)
 
     victory_count_player_buildings();
     reg_idx = kingdom_find_player_region();
-    if (reg_idx != 0xFFU && g_regions[reg_idx]->castle_rank < 9) {
+    if (reg_idx != 0xFFU && engine_ctx().world.regions[reg_idx]->castle_rank < 9) {
         if ((u16)victory_needed_popularity() <= kingdom_get_popularity()) {
-            if (victory_needed_buildings() <= g_player_bldg_count) {
+            if (victory_needed_buildings() <= engine_ctx().world.player_bldg_count) {
                 if (victory_promote_castle(1)) {
-                    g_growth_promotions++;
+                    engine_ctx().world.growth_promotions++;
                 }
             }
         }
@@ -163,10 +163,10 @@ u16 victory_needed_buildings(void)
     if (reg_idx == 0xFFU) {
         return 0;
     }
-    if (g_regions[reg_idx]->castle_rank < 9) {
-        return (u16)((u16)g_growth_promotions * 50U + 50U);
+    if (engine_ctx().world.regions[reg_idx]->castle_rank < 9) {
+        return (u16)((u16)engine_ctx().world.growth_promotions * 50U + 50U);
     }
-    return g_player_bldg_count;
+    return engine_ctx().world.player_bldg_count;
 }
 
 /* Required popularity percentage for next castle rank */
@@ -180,16 +180,16 @@ u8 victory_needed_popularity(void)
     if (reg_idx == 0xFFU) {
         return 100;
     }
-    reg = g_regions[reg_idx];
+    reg = engine_ctx().world.regions[reg_idx].get();
     lvl = reg->castle_rank;
     if (lvl < 9) {
-        if (g_difficulty == 1) {
+        if (engine_ctx().world.difficulty == 1) {
             if (lvl < 5) {
                 return (u8)(lvl * 2 + 53);
             }
             return (u8)(lvl + 57);
         }
-        if (g_difficulty == 2) {
+        if (engine_ctx().world.difficulty == 2) {
             return (u8)(lvl * 2 + 53);
         }
         return (u8)(lvl * 3 + 52);
@@ -225,10 +225,10 @@ DatEntry *season_unpack_palette(void *src, u8 *pal_out)
     void *season_pal;
 
     memmove(pal_out, src, 0x300);
-    pal_entry = engine_ctx().assets.season_pals[(u16)g_season_idx + (u16)g_cur_season];
+    pal_entry = engine_ctx().assets.season_pals[(u16)engine_ctx().world.season_idx + (u16)engine_ctx().world.cur_season];
     season_pal = res_load(pal_entry);
     memmove(pal_out + 0x1E0, season_pal, 0x90);
-    memmove(pal_out + 0x2D0, tints[g_cur_season], 0x2D);
+    memmove(pal_out + 0x2D0, tints[engine_ctx().world.cur_season], 0x2D);
     if (!g_suppress_msgs) {
         memmove(pal_out + 0x2AC, col_a, 3);
         memmove(pal_out + 0x2AF, col_a, 3);
@@ -252,31 +252,31 @@ void season_advance(void)
     u8 season_4;
     u8 new_season;
 
-    new_season = g_cur_season;
-    g_season_day++;
+    new_season = engine_ctx().world.cur_season;
+    engine_ctx().world.season_day++;
 
-    if (g_force_season_flag != 0 && g_cur_season == 0 && g_season_day < 15U) {
-        g_season_day = 15;
-        g_force_season_flag = 0;
+    if (engine_ctx().world.force_season_flag != 0 && engine_ctx().world.cur_season == 0 && engine_ctx().world.season_day < 15U) {
+        engine_ctx().world.season_day = 15;
+        engine_ctx().world.force_season_flag = 0;
     }
 
-    if (g_cur_season == 0) {
-        if (g_force_season_flag != 0 || g_season_day > 29U) {
+    if (engine_ctx().world.cur_season == 0) {
+        if (engine_ctx().world.force_season_flag != 0 || engine_ctx().world.season_day > 29U) {
             new_season = 1;
-            g_season_day = 0;
+            engine_ctx().world.season_day = 0;
         }
-    } else if (g_force_season_flag != 0 || g_season_day > 14U) {
-        new_season = (u8)(g_cur_season + 1U);
-        g_season_day = 0;
+    } else if (engine_ctx().world.force_season_flag != 0 || engine_ctx().world.season_day > 14U) {
+        new_season = (u8)(engine_ctx().world.cur_season + 1U);
+        engine_ctx().world.season_day = 0;
     }
 
     if (new_season > 2U) {
         new_season = 0;
     }
 
-    if (g_cur_season != new_season || (new_season == 0 && g_season_day == 15U)) {
-        if (new_season == 0 && g_season_day == 0) {
-            g_game_year++;
+    if (engine_ctx().world.cur_season != new_season || (new_season == 0 && engine_ctx().world.season_day == 15U)) {
+        if (new_season == 0 && engine_ctx().world.season_day == 0) {
+            engine_ctx().world.game_year++;
         }
 
         raw_pal = res_load(engine_ctx().assets.pal_entry);
@@ -284,11 +284,11 @@ void season_advance(void)
         fade_out_palette(pal);
 
         cursor_hide(&g_screen_rect);
-        g_cur_season = new_season;
+        engine_ctx().world.cur_season = new_season;
         view_rebuild_screen(0);
         cursor_show(&g_screen_rect);
 
-        if (new_season == 0 && g_season_day == 15U) {
+        if (new_season == 0 && engine_ctx().world.season_day == 15U) {
             msg_show_modal("The season has changed to summer.", g_screen_fb);
         } else {
             msg_show_modal(
@@ -299,9 +299,9 @@ void season_advance(void)
         raw_pal = res_load(engine_ctx().assets.pal_entry);
         season_unpack_palette(raw_pal, pal);
         fade_in_palette(pal);
-        g_force_season_flag = 0;
+        engine_ctx().world.force_season_flag = 0;
 
-        if (new_season == 0 && g_season_day == 15U) {
+        if (new_season == 0 && engine_ctx().world.season_day == 15U) {
             season_4 = 1;
         } else if (new_season == 0) {
             season_4 = 0;
@@ -311,19 +311,19 @@ void season_advance(void)
 
         season_repair_buildings(season_4);
 
-        if ((u8)g_monster_threat < 100U) {
-            switch (g_difficulty) {
+        if ((u8)engine_ctx().world.monster_threat < 100U) {
+            switch (engine_ctx().world.difficulty) {
             case 1:
                 if (season_4 == 0) {
-                    g_monster_threat++;
+                    engine_ctx().world.monster_threat++;
                 }
                 break;
             case 3:
-                g_monster_threat++;
+                engine_ctx().world.monster_threat++;
                 break;
             default:
                 if (season_4 & 1U) {
-                    g_monster_threat++;
+                    engine_ctx().world.monster_threat++;
                 }
                 break;
             }
@@ -337,15 +337,15 @@ u8 victory_tile_owned_by(i16 tile_idx, u8 region_idx)
     i16 mx, ty, j;
     u16 flags;
     u16 want;
-    TileDef *td = &g_tile_defs[(u16)tile_idx];
+    TileDef *td = &engine_ctx().world.tile_defs[(u16)tile_idx];
 
     mx = offscreen_tile_to_map_x(td->x);
     ty = td->y;
     flags = 0;
     for (j = 0; j < 4; j++) {
-        flags |= g_map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
+        flags |= engine_ctx().world.map_flags[(i32)ty * 0x94 + (mx + j) - 2] & 0x3000U;
     }
-    want = (u16)(0x1000U << g_regions[region_idx]->side);
+    want = (u16)(0x1000U << engine_ctx().world.regions[region_idx]->side);
     return (flags == want) ? 1 : 0;
 }
 
@@ -359,10 +359,10 @@ void season_repair_buildings(u8 season_4)
     i16 repaired;
 
     repaired = 0;
-    for (reg_idx = 0; reg_idx < g_region_count; reg_idx++) {
-        if (g_regions[reg_idx]->mason_count >= thresh[season_4]) {
-            for (i = 0xF8U; i < g_tile_def_count; i++) {
-                TileDef *td = &g_tile_defs[i];
+    for (reg_idx = 0; reg_idx < engine_ctx().world.region_count; reg_idx++) {
+        if (engine_ctx().world.regions[reg_idx]->mason_count >= thresh[season_4]) {
+            for (i = 0xF8U; i < engine_ctx().world.tile_def_count; i++) {
+                TileDef *td = &engine_ctx().world.tile_defs[i];
                 if (td->region_idx == reg_idx &&
                     td->condition < 8 &&
                     victory_tile_owned_by((i16)i, reg_idx)) {

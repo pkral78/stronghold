@@ -241,7 +241,7 @@ fail:
     }
     res_close_file(fh);
     res_free(img);
-    printf("Filename %d %s  \r", (int)file_id, g_file_names[file_id]);
+    printf("Filename %d %s  \r", (int)file_id, kFileNames[file_id]);
     (void)plat_getkey();
     fatal_error(0x0D);
     return NULL;

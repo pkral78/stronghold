@@ -79,7 +79,6 @@ static void init_cursor_test_env(HostVideo &video, HostInput &input, MouseCursor
     cursor.view_y = 0;
     cursor.clicked = 0;
     cursor.wait_aborted = 0;
-    g_entity_count = 0;
     g_map_overlay_mode = 0;
 
     g_screen_rect.fb = video.screen_fb();

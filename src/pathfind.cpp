@@ -9,7 +9,7 @@
 namespace stronghold {
 
 /* Runs a breadth-first wave expansion of radius 80 centered on
- * `(start_x, start_y)` into `g_pathfind_grid` (161 x 161 = 0x6541 bytes). */
+ * `(start_x, start_y)` into `engine_ctx().world.pathfind_grid` (161 x 161 = 0x6541 bytes). */
 void path_flood_fill(i16 start_x, i16 start_y, u8 flags)
 {
     i16 qx0[300];
@@ -31,7 +31,7 @@ void path_flood_fill(i16 start_x, i16 start_y, u8 flags)
     u8 step;
     u8 *grid;
 
-    grid = (u8 *)g_pathfind_grid;
+    grid = engine_ctx().world.pathfind_grid.data();
     memset(grid, 0, 0x6541U);
 
     off_x = (i16)(0x50 - start_x);
@@ -120,14 +120,14 @@ u8 path_find(i16 unit_idx)
     i16 nx;
     i16 ny;
 
-    u = &g_units[(u16)unit_idx];
+    u = &engine_ctx().world.units[(u16)unit_idx];
     unit_type = u->unit_type;
-    if ((u16)(g_game_day - u->path_fail_day) < 25U) {
+    if ((u16)(engine_ctx().world.game_day - u->path_fail_day) < 25U) {
         return 0;
     }
 
-    g_path_req_cnt++;
-    path_flood_fill(u->x, u->y, g_unit_defs[unit_type].side);
+    engine_ctx().world.path_req_cnt++;
+    path_flood_fill(u->x, u->y, kUnitDefs[unit_type].side);
 
     gx = (i16)(u->dest_x - (u->x - 0x50));
     if (gx < 0) gx = 0;
@@ -137,9 +137,9 @@ u8 path_find(i16 unit_idx)
     if (gy < 0) gy = 0;
     if (gy > 0xA0) gy = 0xA0;
 
-    grid = (u8 *)g_pathfind_grid;
+    grid = engine_ctx().world.pathfind_grid.data();
     if (grid[(i32)gx * 161 + gy] == 0) {
-        g_path_fail_cnt++;
+        engine_ctx().world.path_fail_cnt++;
         best_dist = 0xFFFFU;
         base_dx = (i16)((u->x - 0x50) - u->dest_x);
         base_dy = (i16)((u->y - 0x50) - u->dest_y);
@@ -159,7 +159,7 @@ u8 path_find(i16 unit_idx)
         if (best_dist == 0xFFFFU) {
             u->path_idx = 0;
             u->path_len = 0;
-            u->path_fail_day = g_game_day;
+            u->path_fail_day = engine_ctx().world.game_day;
             return 0;
         }
         gx = best_x;
@@ -169,7 +169,7 @@ u8 path_find(i16 unit_idx)
     if (gx == 0x50 && gy == 0x50) {
         u->path_idx = 0;
         u->path_len = 0;
-        u->path_fail_day = g_game_day;
+        u->path_fail_day = engine_ctx().world.game_day;
         return 0;
     }
 
@@ -177,8 +177,8 @@ u8 path_find(i16 unit_idx)
     while (grid[(i32)gx * 161 + gy] != 1) {
         dir = 0;
         while (dir < 4) {
-            nx = (i16)(gx + g_dir_dx[dir]);
-            ny = (i16)(gy + g_dir_dy[dir]);
+            nx = (i16)(gx + kDirDx[dir]);
+            ny = (i16)(gy + kDirDy[dir]);
             if (nx >= 0 && nx <= 0xA0 && ny >= 0 && ny <= 0xA0 &&
                 (u16)(grid[(i32)nx * 161 + ny] + 1) == (u16)grid[(i32)gx * 161 + gy]) {
                 break;
@@ -189,14 +189,14 @@ u8 path_find(i16 unit_idx)
             fatal_error(0x19);
         }
         steps[nsteps++] = (u8)(dir ^ 2U);
-        gx = (i16)(gx + g_dir_dx[dir]);
-        gy = (i16)(gy + g_dir_dy[dir]);
+        gx = (i16)(gx + kDirDx[dir]);
+        gy = (i16)(gy + kDirDy[dir]);
     }
 
     if (nsteps == 0) {
         u->path_idx = 0;
         u->path_len = 0;
-        u->path_fail_day = g_game_day;
+        u->path_fail_day = engine_ctx().world.game_day;
         return 0;
     }
 
@@ -225,11 +225,11 @@ u8 path_try_breach_wall(i16 unit_idx, void *a, void *b)
     u8 cur_bldg;
     u8 ok;
 
-    u = &g_units[(u16)unit_idx];
-    if (g_unit_defs[u->unit_type].side == 0) {
+    u = &engine_ctx().world.units[(u16)unit_idx];
+    if (kUnitDefs[u->unit_type].side == 0) {
         return 0;
     }
-    if ((g_unit_defs[u->unit_type].flags1 & UDEF1_WILD_MONSTER) != 0) {
+    if ((kUnitDefs[u->unit_type].flags1 & UDEF1_WILD_MONSTER) != 0) {
         return 0;
     }
     if (u->in_combat != 0) {
@@ -244,10 +244,10 @@ u8 path_try_breach_wall(i16 unit_idx, void *a, void *b)
     dx = geom_sign_i16((i16)(tx - ux));
     dy = geom_sign_i16((i16)(ty - uy));
 
-    if (dx != 0 && (g_map_flags[(i32)(uy + 1) * 148 + (ux + dx)] & 3U) == 0) {
+    if (dx != 0 && (engine_ctx().world.map_flags[(i32)(uy + 1) * 148 + (ux + dx)] & 3U) == 0) {
         dx = 0;
     }
-    if (dy != 0 && (g_map_flags[(i32)(uy + dy + 1) * 148 + ux] & 3U) == 0) {
+    if (dy != 0 && (engine_ctx().world.map_flags[(i32)(uy + dy + 1) * 148 + ux] & 3U) == 0) {
         dy = 0;
     }
     if (dx == 0 && dy == 0) {
@@ -265,7 +265,7 @@ u8 path_try_breach_wall(i16 unit_idx, void *a, void *b)
     bldg_id = (dx != 0) ? 0xA0U : 0xA1U;
     cur_bldg = build_menu_get_tile_bldg((i16)(ux + dx), (i16)(uy + dy));
     ok = 0;
-    if ((g_bldg_defs[cur_bldg].wall_flags & 0x0CU) == 0) {
+    if ((kBldgDefs[cur_bldg].wall_flags & 0x0CU) == 0) {
         build_queue(bldg_id, (i16)(ux + dx), (i16)(uy + dy), a, u->region_idx);
         ok = 1;
     }

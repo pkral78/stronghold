@@ -9,17 +9,14 @@
 
 namespace stronghold {
 
-static AnimSpec *get_ent_spec(const DisplayEntity *e)
+static const AnimSpec *get_ent_spec(const DisplayEntity *e)
 {
-    if (e->anim_tbl == NULL) {
-        return NULL;
-    }
-    return e->anim_tbl->specs[e->frame_idx];
+    return e->anim_spec();
 }
 
 u8 ent_any_anim_active(void)
 {
-    return (u8)(g_entity_count != 0 || g_scaffold_anim_active != 0 || g_anim_dirty != 0);
+    return (u8)(engine_ctx().battle.entity_count != 0 || g_scaffold_anim_active != 0 || g_anim_dirty != 0);
 }
 
 u16 ent_get_terrain_y(i16 x)
@@ -66,8 +63,8 @@ u8 ent_find_attack_target(void *ent, u8 *out_id)
     i16 x = e->x;
     i16 y = e->y;
     u8 side;
-    AnimSpec *spr;
-    UnitDef *udef;
+    const AnimSpec *spr;
+    const UnitDef *udef;
     i16 row_base, row, drow;
     i16 col_start, col_end;
     i8 step_x, step_y;
@@ -122,9 +119,9 @@ u8 ent_find_attack_target(void *ent, u8 *out_id)
             while ((step_y < 2 && drow != 0) || (step_y == -1 && drow == 0)) {
                 row = (i16)(row_base + drow * (i16)step_y);
                 if (row >= 0 && row < 10) {
-                    u8 g = g_ent_grid_gnd[row][col_start];
-                    if (g != 0 && g <= g_entity_count) {
-                        DisplayEntity *te = &g_entities[g - 1];
+                    u8 g = engine_ctx().battle.ent_grid_gnd[row][col_start];
+                    if (g != 0 && g <= engine_ctx().battle.entity_count) {
+                        DisplayEntity *te = &engine_ctx().battle.entities[g - 1];
                         if (te->side != side && te->state == 0) {
                             *out_id = g;
                             if (ent_target_nonzero(out_id)) {
@@ -132,9 +129,9 @@ u8 ent_find_attack_target(void *ent, u8 *out_id)
                             }
                         }
                     }
-                    g = g_ent_grid_air[row][col_start];
-                    if (g != 0 && g <= g_entity_count) {
-                        DisplayEntity *te = &g_entities[g - 1];
+                    g = engine_ctx().battle.ent_grid_air[row][col_start];
+                    if (g != 0 && g <= engine_ctx().battle.entity_count) {
+                        DisplayEntity *te = &engine_ctx().battle.entities[g - 1];
                         if (te->side != side && te->state == 0) {
                             *out_id = g;
                             return *out_id;
@@ -158,11 +155,11 @@ u8 ent_find_attack_target(void *ent, u8 *out_id)
 u8 ent_find_heal_target(void *ent, u8 *out_id, char self_idx)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    UnitDef *udef = e->unit_def;
+    const UnitDef *udef = e->unit_def;
     i16 x = e->x;
     i16 y = e->y;
     u8 side;
-    AnimSpec *spr;
+    const AnimSpec *spr;
     i16 row_base, row, drow;
     i16 col_start, col_end;
     i8 step_x, step_y;
@@ -218,17 +215,17 @@ u8 ent_find_heal_target(void *ent, u8 *out_id, char self_idx)
             while ((step_y < 2 && drow != 0) || (step_y == -1 && drow == 0)) {
                 row = (i16)(row_base + drow * (i16)step_y);
                 if (row >= 0 && row < 10) {
-                    u8 g = g_ent_grid_gnd[row][col_start];
-                    if (g != 0 && g <= g_entity_count) {
-                        DisplayEntity *te = &g_entities[g - 1];
-                        UnitDef *tudef = te->unit_def;
+                    u8 g = engine_ctx().battle.ent_grid_gnd[row][col_start];
+                    if (g != 0 && g <= engine_ctx().battle.entity_count) {
+                        DisplayEntity *te = &engine_ctx().battle.entities[g - 1];
+                        const UnitDef *tudef = te->unit_def;
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
                             tudef->side == side &&
                             (tudef->flags1 & UDEF1_UNDEAD) == 0) {
                             *out_id = g;
                             if (ent_target_nonzero(out_id)) {
-                                DisplayEntity *te2 = &g_entities[*out_id - 1];
+                                DisplayEntity *te2 = &engine_ctx().battle.entities[*out_id - 1];
                                 if (te2->cur_hp < te2->max_hp &&
                                     (te2->status_flags & (ENT_STATUS_CHARMED | ENT_STATUS_STONED)) == 0) {
                                     return g;
@@ -236,10 +233,10 @@ u8 ent_find_heal_target(void *ent, u8 *out_id, char self_idx)
                             }
                         }
                     }
-                    g = g_ent_grid_air[row][col_start];
-                    if (g != 0 && g <= g_entity_count) {
-                        DisplayEntity *te = &g_entities[g - 1];
-                        UnitDef *tudef = te->unit_def;
+                    g = engine_ctx().battle.ent_grid_air[row][col_start];
+                    if (g != 0 && g <= engine_ctx().battle.entity_count) {
+                        DisplayEntity *te = &engine_ctx().battle.entities[g - 1];
+                        const UnitDef *tudef = te->unit_def;
                         if (te->cur_hp < te->max_hp &&
                             te->side == side &&
                             tudef->side == side &&
@@ -267,8 +264,8 @@ u8 ent_find_nearest_enemy(void *ent, i16 *dx_s, i16 *dy_s, u16 *dist)
     u8 i;
 
     *dist = 0xFFFFU;
-    for (i = 0; i < g_entity_count; i++) {
-        DisplayEntity *oe = &g_entities[i];
+    for (i = 0; i < engine_ctx().battle.entity_count; i++) {
+        DisplayEntity *oe = &engine_ctx().battle.entities[i];
         if (oe->side != side) {
             i16 ox = oe->x;
             i16 oy = oe->y;
@@ -293,7 +290,7 @@ void ent_reset_anim(void *ent)
     e->atk_mode = 0;
     e->status_flags &= (u16)~(ENT_STATUS_TURN_PENDING | ENT_STATUS_HEALING);
     e->spell_id = 0;
-    g_ent_step_flag = 0;
+    engine_ctx().battle.ent_step_flag = 0;
 }
 
 void ent_clear_state(void *ent)
@@ -301,13 +298,13 @@ void ent_clear_state(void *ent)
     DisplayEntity *e = (DisplayEntity *)ent;
 
     e->action_state = 0;
-    g_ent_step_flag = 0;
+    engine_ctx().battle.ent_step_flag = 0;
 }
 
 void ent_end_attack(void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
-    UnitDef *udef = e->unit_def;
+    const UnitDef *udef = e->unit_def;
 
     if ((udef->flags3 & UDEF3_HOLD_ATTACK_ANIM) == 0) {
         ent_reset_anim(ent);
@@ -320,7 +317,7 @@ const char *ent_format_unit_title(void *ent, char *dst)
     DisplayEntity *e = (DisplayEntity *)ent;
     u16 flags = e->status_flags;
     Unit *unit = e->unit;
-    UnitDef *udef = e->unit_def;
+    const UnitDef *udef = e->unit_def;
 
     if ((flags & ENT_STATUS_CHARMED) != 0) {
         return res_sprintf(dst, "charmed %s", udef->name);
@@ -349,7 +346,7 @@ const char *ent_format_unit_title(void *ent, char *dst)
 /* D&D ability score modifier (-3..+3). */
 i8 ent_get_stat_mod(u8 reg_idx, u8 stat_id)
 {
-    u8 val = g_regions[reg_idx]->abilities[stat_id];
+    u8 val = engine_ctx().world.regions[reg_idx]->abilities[stat_id];
 
     if (val < 4) {
         return -3;
@@ -374,46 +371,24 @@ i8 ent_get_stat_mod(u8 reg_idx, u8 stat_id)
 
 i8 ent_get_unit_weapon_bonus(void *unit)
 {
-    i8 v = (i8)(((Unit *)unit)->equip_packed % 6);
-
-    if (v > 3) {
-        v = (i8)(v - 6);
-    }
-    return v;
+    return static_cast<const Unit *>(unit)->weapon_bonus();
 }
 
 i8 ent_get_weapon_bonus(void *ent)
 {
-    DisplayEntity *e = (DisplayEntity *)ent;
-    Unit *unit = e->unit;
-    i8 v = (i8)(unit->equip_packed % 6);
-
-    if (v > 3) {
-        v = (i8)(v - 6);
-    }
-    return v;
+    const DisplayEntity *e = static_cast<const DisplayEntity *>(ent);
+    return e->unit->weapon_bonus();
 }
 
 i8 ent_get_ac_bonus(void *unit)
 {
-    i8 v = (i8)((((Unit *)unit)->equip_packed / 6) % 6);
-
-    if (v > 4) {
-        v = (i8)(v - 6);
-    }
-    return v;
+    return static_cast<const Unit *>(unit)->armor_bonus();
 }
 
 i8 ent_get_armor_bonus(void *ent)
 {
-    DisplayEntity *e = (DisplayEntity *)ent;
-    Unit *unit = e->unit;
-    i8 v = (i8)((unit->equip_packed / 6) % 6);
-
-    if (v > 4) {
-        v = (i8)(v - 6);
-    }
-    return v;
+    const DisplayEntity *e = static_cast<const DisplayEntity *>(ent);
+    return e->unit->armor_bonus();
 }
 
 u8 ent_can_act(void *ent)
@@ -444,13 +419,13 @@ u8 ent_facing_other(void *other, void *ent)
 }
 
 /* Advances an in-flight projectile/missile toward its target display entity. */
-void ent_step_projectile(void *ent, AnimSpec *sp, void *frame)
+void ent_step_projectile(void *ent, const AnimSpec *sp, void *frame)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     u8 *fr = (u8 *)frame;
     u8 tgt_idx = e->target_idx;
-    DisplayEntity *te = &g_entities[tgt_idx];
-    AnimSpec *tspr;
+    DisplayEntity *te = &engine_ctx().battle.entities[tgt_idx];
+    const AnimSpec *tspr;
     i16 dx, dy;
     i16 max_x, max_y;
 
@@ -465,7 +440,7 @@ void ent_step_projectile(void *ent, AnimSpec *sp, void *frame)
 
     if (abs(dx) < 4 && abs(dy) < 4) {
         combat_finish_attack(ent, (i16)tgt_idx);
-        g_ent_step_flag = 3;
+        engine_ctx().battle.ent_step_flag = 3;
         ent_reset_anim(ent);
         return;
     }
@@ -503,17 +478,17 @@ void ent_step_projectile(void *ent, AnimSpec *sp, void *frame)
 
     if (abs(dx) < 4 && abs(dy) < 4) {
         combat_finish_attack(ent, (i16)tgt_idx);
-        g_ent_step_flag = 5;
+        engine_ctx().battle.ent_step_flag = 5;
         ent_reset_anim(ent);
     } else if (e->proj_x < -14 || e->proj_x > 224) {
-        g_ent_step_flag = 4;
+        engine_ctx().battle.ent_step_flag = 4;
         ent_reset_anim(ent);
     } else {
         e->proj_frame++;
         if (e->proj_frame >= sp->num_frames) {
             if (sp->loop_frame == -1) {
                 ent_reset_anim(ent);
-                g_ent_step_flag = 6;
+                engine_ctx().battle.ent_step_flag = 6;
             } else {
                 e->proj_frame = (u8)sp->loop_frame;
             }
@@ -524,11 +499,11 @@ void ent_step_projectile(void *ent, AnimSpec *sp, void *frame)
 /* Renders overlay status/spell FX sprite on display entity ent_idx. */
 void ent_draw_fx(u8 ent_idx, RectBuf *clip)
 {
-    DisplayEntity *e = &g_entities[ent_idx];
+    DisplayEntity *e = &engine_ctx().battle.entities[ent_idx];
     AnimTable *at = e->anim_tbl;
-    AnimSpec *base_spr;
+    const AnimSpec *base_spr;
     u8 fx_id = e->fx_id;
-    AnimSpec *fx_spec;
+    const AnimSpec *fx_spec;
     u8 *frame_hdr;
     i16 sy;
 
@@ -589,23 +564,23 @@ void ent_reorder_grid(i16 old_idx, i16 new_idx)
     if (old_idx < new_idx) {
         for (r = 0; r < 10; r++) {
             for (c = 0; c < 105; c++) {
-                u8 v = g_ent_grid_gnd[r][c];
+                u8 v = engine_ctx().battle.ent_grid_gnd[r][c];
                 if ((i16)v > old_idx + 1 && (i16)v <= new_idx + 1) {
-                    g_ent_grid_gnd[r][c] = (u8)(v - 1);
+                    engine_ctx().battle.ent_grid_gnd[r][c] = (u8)(v - 1);
                 } else if ((i16)v == old_idx + 1) {
-                    g_ent_grid_gnd[r][c] = (u8)(new_idx + 1);
+                    engine_ctx().battle.ent_grid_gnd[r][c] = (u8)(new_idx + 1);
                 }
 
-                v = g_ent_grid_air[r][c];
+                v = engine_ctx().battle.ent_grid_air[r][c];
                 if ((i16)v > old_idx + 1 && (i16)v <= new_idx + 1) {
-                    g_ent_grid_air[r][c] = (u8)(v - 1);
+                    engine_ctx().battle.ent_grid_air[r][c] = (u8)(v - 1);
                 } else if ((i16)v == old_idx + 1) {
-                    g_ent_grid_air[r][c] = (u8)(new_idx + 1);
+                    engine_ctx().battle.ent_grid_air[r][c] = (u8)(new_idx + 1);
                 }
             }
         }
-        for (i = 0; i < (i16)g_entity_count; i++) {
-            DisplayEntity *e = &g_entities[i];
+        for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+            DisplayEntity *e = &engine_ctx().battle.entities[i];
             if ((i8)e->target_idx != -1) {
                 u8 t = e->target_idx;
                 if ((i16)t > old_idx && (i16)t <= new_idx) {
@@ -618,23 +593,23 @@ void ent_reorder_grid(i16 old_idx, i16 new_idx)
     } else {
         for (r = 0; r < 10; r++) {
             for (c = 0; c < 105; c++) {
-                u8 v = g_ent_grid_gnd[r][c];
+                u8 v = engine_ctx().battle.ent_grid_gnd[r][c];
                 if ((i16)v >= new_idx + 1 && (i16)v < old_idx + 1) {
-                    g_ent_grid_gnd[r][c] = (u8)(v + 1);
+                    engine_ctx().battle.ent_grid_gnd[r][c] = (u8)(v + 1);
                 } else if ((i16)v == old_idx + 1) {
-                    g_ent_grid_gnd[r][c] = (u8)(new_idx + 1);
+                    engine_ctx().battle.ent_grid_gnd[r][c] = (u8)(new_idx + 1);
                 }
 
-                v = g_ent_grid_air[r][c];
+                v = engine_ctx().battle.ent_grid_air[r][c];
                 if ((i16)v >= new_idx + 1 && (i16)v < old_idx + 1) {
-                    g_ent_grid_air[r][c] = (u8)(v + 1);
+                    engine_ctx().battle.ent_grid_air[r][c] = (u8)(v + 1);
                 } else if ((i16)v == old_idx + 1) {
-                    g_ent_grid_air[r][c] = (u8)(new_idx + 1);
+                    engine_ctx().battle.ent_grid_air[r][c] = (u8)(new_idx + 1);
                 }
             }
         }
-        for (i = 0; i < (i16)g_entity_count; i++) {
-            DisplayEntity *e = &g_entities[i];
+        for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+            DisplayEntity *e = &engine_ctx().battle.entities[i];
             if ((i8)e->target_idx != -1) {
                 u8 t = e->target_idx;
                 if ((i16)t >= new_idx && (i16)t < old_idx) {
@@ -654,18 +629,18 @@ void ent_clear_from_grid(i16 ent_id)
 
     for (r = 0; r < 10; r++) {
         for (c = 0; c < 105; c++) {
-            u8 v = g_ent_grid_gnd[r][c];
-            if (v <= g_entity_count && (i16)v > ent_id) {
-                g_ent_grid_gnd[r][c] = (u8)(v - 1);
+            u8 v = engine_ctx().battle.ent_grid_gnd[r][c];
+            if (v <= engine_ctx().battle.entity_count && (i16)v > ent_id) {
+                engine_ctx().battle.ent_grid_gnd[r][c] = (u8)(v - 1);
             } else if ((i16)v == ent_id) {
-                g_ent_grid_gnd[r][c] = 0;
+                engine_ctx().battle.ent_grid_gnd[r][c] = 0;
             }
 
-            v = g_ent_grid_air[r][c];
-            if (v <= g_entity_count && (i16)v > ent_id) {
-                g_ent_grid_air[r][c] = (u8)(v - 1);
+            v = engine_ctx().battle.ent_grid_air[r][c];
+            if (v <= engine_ctx().battle.entity_count && (i16)v > ent_id) {
+                engine_ctx().battle.ent_grid_air[r][c] = (u8)(v - 1);
             } else if ((i16)v == ent_id) {
-                g_ent_grid_air[r][c] = 0;
+                engine_ctx().battle.ent_grid_air[r][c] = 0;
             }
         }
     }
@@ -678,51 +653,51 @@ void ent_shift_grid(i16 min_id)
 
     for (r = 0; r < 10; r++) {
         for (c = 0; c < 105; c++) {
-            u8 v = g_ent_grid_gnd[r][c];
-            if (v <= g_entity_count && (i16)v >= min_id) {
-                g_ent_grid_gnd[r][c] = (u8)(v + 1);
+            u8 v = engine_ctx().battle.ent_grid_gnd[r][c];
+            if (v <= engine_ctx().battle.entity_count && (i16)v >= min_id) {
+                engine_ctx().battle.ent_grid_gnd[r][c] = (u8)(v + 1);
             }
 
-            v = g_ent_grid_air[r][c];
-            if (v <= g_entity_count && (i16)v >= min_id) {
-                g_ent_grid_air[r][c] = (u8)(v + 1);
+            v = engine_ctx().battle.ent_grid_air[r][c];
+            if (v <= engine_ctx().battle.entity_count && (i16)v >= min_id) {
+                engine_ctx().battle.ent_grid_air[r][c] = (u8)(v + 1);
             }
         }
     }
 }
 
-/* Keeps g_entities sorted by ascending Y depth; returns 1 if moved down. */
+/* Keeps engine_ctx().battle.entities sorted by ascending Y depth; returns 1 if moved down. */
 u8 ent_sort_depth(i16 ent_idx)
 {
     DisplayEntity tmp;
     i16 target;
-    i16 cur_y = g_entities[ent_idx].y;
+    i16 cur_y = engine_ctx().battle.entities[ent_idx].y;
 
-    if (ent_idx > 0 && g_entities[ent_idx - 1].y > cur_y) {
+    if (ent_idx > 0 && engine_ctx().battle.entities[ent_idx - 1].y > cur_y) {
         target = ent_idx;
         do {
             target--;
-        } while (target > 0 && g_entities[target - 1].y > cur_y);
+        } while (target > 0 && engine_ctx().battle.entities[target - 1].y > cur_y);
 
-        memcpy(&tmp, &g_entities[ent_idx], sizeof(DisplayEntity));
-        memmove(&g_entities[target + 1], &g_entities[target],
+        memcpy(&tmp, &engine_ctx().battle.entities[ent_idx], sizeof(DisplayEntity));
+        memmove(&engine_ctx().battle.entities[target + 1], &engine_ctx().battle.entities[target],
                 (size_t)(ent_idx - target) * sizeof(DisplayEntity));
-        memcpy(&g_entities[target], &tmp, sizeof(DisplayEntity));
+        memcpy(&engine_ctx().battle.entities[target], &tmp, sizeof(DisplayEntity));
         ent_reorder_grid(ent_idx, target);
         return 0;
     }
 
-    if (ent_idx + 1 < (i16)g_entity_count &&
-        g_entities[ent_idx + 1].y < cur_y) {
+    if (ent_idx + 1 < (i16)engine_ctx().battle.entity_count &&
+        engine_ctx().battle.entities[ent_idx + 1].y < cur_y) {
         target = (i16)(ent_idx + 1);
-        while (target + 1 < (i16)g_entity_count &&
-               g_entities[target + 1].y < cur_y) {
+        while (target + 1 < (i16)engine_ctx().battle.entity_count &&
+               engine_ctx().battle.entities[target + 1].y < cur_y) {
             target++;
         }
-        memcpy(&tmp, &g_entities[ent_idx], sizeof(DisplayEntity));
-        memmove(&g_entities[ent_idx], &g_entities[ent_idx + 1],
+        memcpy(&tmp, &engine_ctx().battle.entities[ent_idx], sizeof(DisplayEntity));
+        memmove(&engine_ctx().battle.entities[ent_idx], &engine_ctx().battle.entities[ent_idx + 1],
                 (size_t)(target - ent_idx) * sizeof(DisplayEntity));
-        memcpy(&g_entities[target], &tmp, sizeof(DisplayEntity));
+        memcpy(&engine_ctx().battle.entities[target], &tmp, sizeof(DisplayEntity));
         ent_reorder_grid(ent_idx, target);
         return 1;
     }
@@ -735,8 +710,8 @@ void ent_notify_unit_moved(void *unit)
 {
     i16 i;
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        DisplayEntity *e = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        DisplayEntity *e = &engine_ctx().battle.entities[i];
         if ((void *)e->unit == unit) {
             if (e->flee_state < 2) {
                 e->flee_state = 1;
@@ -763,16 +738,16 @@ void ent_draw_all(void)
     g_view_save_bot = sprite_capture_rle(g_view_rect.fb, 12, 78, 222, 150);
     g_sub_err = 0x29;
 
-    if (g_entities_dirty != 0) {
+    if (engine_ctx().battle.entities_dirty != 0) {
         unit_sync_view_entities();
     }
-    g_entities_dirty = 0;
+    engine_ctx().battle.entities_dirty = 0;
     g_combat_msg_fb = g_view_rect.fb;
     g_sub_err = 0x2A;
 
     battle_render_entities();
     if (ent_any_anim_active()) {
-        g_ent_anim_active = 1;
+        engine_ctx().battle.ent_anim_active = 1;
     }
 }
 
@@ -781,23 +756,23 @@ void ent_step_all(void)
 {
     RectBuf view_clip = { 12, 7, 222, 150, g_screen_fb };
 
-    g_ent_map_dirty = 0;
+    engine_ctx().battle.ent_map_dirty = 0;
     if (ent_any_anim_active()) {
-        g_ent_anim_active = 1;
+        engine_ctx().battle.ent_anim_active = 1;
     }
 
-    if (g_ent_anim_active != 0 && g_map_overlay_mode == 0) {
-        g_ent_frame_skip++;
-        if (g_ent_frame_skip >= 3) {
+    if (engine_ctx().battle.ent_anim_active != 0 && g_map_overlay_mode == 0) {
+        engine_ctx().battle.ent_frame_skip++;
+        if (engine_ctx().battle.ent_frame_skip >= 3) {
             g_fli_buf = res_alloc(0xFA0FUL);
             g_combat_msg_fb = (u8 *)g_fli_buf;
             view_clip.fb = g_combat_msg_fb;
 
             if (!ent_any_anim_active()) {
-                g_ent_anim_active = 0;
+                engine_ctx().battle.ent_anim_active = 0;
             }
             battle_render_entities();
-            g_ent_frame_skip = 0;
+            engine_ctx().battle.ent_frame_skip = 0;
             ent_draw_sparkle();
 
             cursor_show(&view_clip);
@@ -806,7 +781,7 @@ void ent_step_all(void)
             cursor_flush();
             res_free(g_fli_buf);
 
-            if (g_ent_map_dirty != 0) {
+            if (engine_ctx().battle.ent_map_dirty != 0) {
                 render3d_refresh_2d_views();
             }
         }
@@ -845,9 +820,9 @@ u8 ent_find_turn_target(void *ent, u8 *out_id)
         return 0;
     }
 
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        DisplayEntity *te = &g_entities[i];
-        UnitDef *tudef = te->unit_def;
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        DisplayEntity *te = &engine_ctx().battle.entities[i];
+        const UnitDef *tudef = te->unit_def;
         if (te->side != e->side &&
             (te->status_flags & ENT_STATUS_INCAPACITATED) == 0 &&
             te->state == 0 &&
@@ -866,7 +841,7 @@ void ent_draw_sparkle(void)
 {
     if (g_sparkle_suppress != 0 && g_sparkle_frame != 0 && g_sparkle_frame <= 4) {
         sprite_blit_rle(engine_ctx().assets.star_sparkle[g_sparkle_frame - 1],
-                       (u16)((i32)g_sel_ent_y * 320 + g_sel_ent_x),
+                       (u16)((i32)engine_ctx().battle.sel_ent_y * 320 + engine_ctx().battle.sel_ent_x),
                        g_combat_msg_fb);
         g_sparkle_frame++;
         if (g_sparkle_frame > 4) {
@@ -880,8 +855,8 @@ u8 ent_weapon_hits_target(void *atk, void *def)
 {
     DisplayEntity *ae = (DisplayEntity *)atk;
     DisplayEntity *de = (DisplayEntity *)def;
-    UnitDef *audef = ae->unit_def;
-    UnitDef *dudef = de->unit_def;
+    const UnitDef *audef = ae->unit_def;
+    const UnitDef *dudef = de->unit_def;
     i8 bonus;
 
     if ((audef->flags1 & UDEF1_MAGE) == 0) {

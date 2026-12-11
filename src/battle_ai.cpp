@@ -17,9 +17,9 @@ static u8   battle_is_fleeing(void *ent);
 static u8 battle_find_spell_target(void *ent_p, u8 *out_id)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
     AnimTable *tbl = e->anim_tbl;
-    AnimSpec *spec;
+    const AnimSpec *spec;
     u8 side;
     i16 row, x_start, x_end, dy, r;
     i8 step_x, sgn_y;
@@ -55,19 +55,19 @@ static u8 battle_find_spell_target(void *ent_p, u8 *out_id)
             while ((sgn_y < 2 && dy != 0) || (sgn_y == -1 && dy == 0)) {
                 r = (i16)(row + dy * (i16)sgn_y);
                 if (r >= 0 && r < 10) {
-                    tid = g_ent_grid_gnd[r][x_start];
-                    if (tid != 0 && tid <= g_entity_count &&
-                        g_entities[tid - 1].side != side &&
-                        g_entities[tid - 1].state == 0) {
+                    tid = engine_ctx().battle.ent_grid_gnd[r][x_start];
+                    if (tid != 0 && tid <= engine_ctx().battle.entity_count &&
+                        engine_ctx().battle.entities[tid - 1].side != side &&
+                        engine_ctx().battle.entities[tid - 1].state == 0) {
                         *out_id = tid;
                         if (ent_target_nonzero(out_id)) {
                             return *out_id;
                         }
                     }
-                    tid = g_ent_grid_air[r][x_start];
-                    if (tid != 0 && tid <= g_entity_count &&
-                        g_entities[tid - 1].side != side &&
-                        g_entities[tid - 1].state == 0) {
+                    tid = engine_ctx().battle.ent_grid_air[r][x_start];
+                    if (tid != 0 && tid <= engine_ctx().battle.entity_count &&
+                        engine_ctx().battle.entities[tid - 1].side != side &&
+                        engine_ctx().battle.entities[tid - 1].state == 0) {
                         *out_id = tid;
                         return *out_id;
                     }
@@ -83,9 +83,9 @@ static u8 battle_find_spell_target(void *ent_p, u8 *out_id)
 static u8 battle_find_melee_target(void *ent_p, u8 *out_id)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
     AnimTable *tbl = e->anim_tbl;
-    AnimSpec *spec;
+    const AnimSpec *spec;
     u8 side;
     i16 row, x_start, x_end, dy, r;
     i8 step_x, sgn_y;
@@ -121,19 +121,19 @@ static u8 battle_find_melee_target(void *ent_p, u8 *out_id)
             while ((sgn_y < 2 && dy != 0) || (sgn_y == -1 && dy == 0)) {
                 r = (i16)(row + dy * (i16)sgn_y);
                 if (r >= 0 && r < 10) {
-                    tid = g_ent_grid_gnd[r][x_start];
-                    if (tid != 0 && tid <= g_entity_count &&
-                        g_entities[tid - 1].side != side &&
-                        g_entities[tid - 1].state == 0) {
+                    tid = engine_ctx().battle.ent_grid_gnd[r][x_start];
+                    if (tid != 0 && tid <= engine_ctx().battle.entity_count &&
+                        engine_ctx().battle.entities[tid - 1].side != side &&
+                        engine_ctx().battle.entities[tid - 1].state == 0) {
                         *out_id = tid;
                         if (ent_target_nonzero(out_id)) {
                             return *out_id;
                         }
                     }
-                    tid = g_ent_grid_air[r][x_start];
-                    if (tid != 0 && tid <= g_entity_count &&
-                        g_entities[tid - 1].side != side &&
-                        g_entities[tid - 1].state == 0) {
+                    tid = engine_ctx().battle.ent_grid_air[r][x_start];
+                    if (tid != 0 && tid <= engine_ctx().battle.entity_count &&
+                        engine_ctx().battle.entities[tid - 1].side != side &&
+                        engine_ctx().battle.entities[tid - 1].state == 0) {
                         *out_id = tid;
                         return *out_id;
                     }
@@ -150,7 +150,7 @@ u8 battle_ent_collides(void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
-    AnimSpec *spec = tbl->specs[e->frame_idx];
+    const AnimSpec *spec = tbl->specs[e->frame_idx];
     i16 row, x1, x2;
 
     row = (i16)(e->y >> 1);
@@ -169,15 +169,15 @@ u8 battle_ent_collides(void *ent_p)
 
     if (e->is_flying == 0) {
         for (; x1 <= x2; x1++) {
-            if (g_ent_grid_gnd[row][x1] != 0 || g_ent_grid_gnd[row + 1][x1] != 0) {
+            if (engine_ctx().battle.ent_grid_gnd[row][x1] != 0 || engine_ctx().battle.ent_grid_gnd[row + 1][x1] != 0) {
                 return 1;
             }
         }
     } else {
         for (; x1 <= x2; x1++) {
-            if (g_ent_grid_air[row][x1] != 0 ||
-                g_ent_grid_air[row + 1][x1] != 0 ||
-                g_ent_grid_air[row + 2][x1] != 0) {
+            if (engine_ctx().battle.ent_grid_air[row][x1] != 0 ||
+                engine_ctx().battle.ent_grid_air[row + 1][x1] != 0 ||
+                engine_ctx().battle.ent_grid_air[row + 2][x1] != 0) {
                 return 1;
             }
         }
@@ -196,7 +196,7 @@ u8 battle_col_blocked(i16 col)
 static void battle_think_entity(void *ent_p, u8 ent_idx)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
-    UnitDef *def = e->unit_def;
+    const UnitDef *def = e->unit_def;
     u8 tid;
     i16 dx_s, dy_s;
     u16 dist;
@@ -269,7 +269,7 @@ static void battle_think_entity(void *ent_p, u8 ent_idx)
     if (e->is_flying != 0 && ent_can_act(e)) {
         if ((def->flags1 & UDEF1_SPELLCASTER) != 0 && e->y <= 0x14 &&
             battle_find_spell_target(e, &tid) &&
-            g_entities[tid - 1].y <= 0x14 &&
+            engine_ctx().battle.entities[tid - 1].y <= 0x14 &&
             spell_should_cast(e, (i16)(tid - 1))) {
             e->action_state = 2;
             e->frame_num = 0;
@@ -278,21 +278,21 @@ static void battle_think_entity(void *ent_p, u8 ent_idx)
         } else if (e->y <= 0x14 &&
                    spell_roll_cast_stat(e, 3) &&
                    battle_find_melee_target(e, &tid) &&
-                   g_entities[tid - 1].y <= 0x14) {
+                   engine_ctx().battle.entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 0;
         } else if ((def->flags2 & UDEF2_FIRE_BREATH) != 0 && e->y <= 0x14 &&
                    ent_find_attack_target(e, &tid) &&
-                   g_entities[tid - 1].y <= 0x14) {
+                   engine_ctx().battle.entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
             e->atk_mode = 4;
         } else if ((def->flags3 & UDEF3_LIGHTNING_BREATH) != 0 && e->y <= 0x14 &&
                    ent_find_attack_target(e, &tid) &&
-                   g_entities[tid - 1].y <= 0x14) {
+                   engine_ctx().battle.entities[tid - 1].y <= 0x14) {
             e->action_state = 2;
             e->frame_num = 0;
             e->target_idx = (u8)(tid - 1U);
@@ -306,7 +306,7 @@ static void battle_think_entity(void *ent_p, u8 ent_idx)
                 e->dy = (i8)dy_s;
             }
             e->dx = (i8)(-e->dx);
-            g_entities[ent_idx].action_state = 1;
+            engine_ctx().battle.entities[ent_idx].action_state = 1;
             e->frame_num = 0;
         }
         return;
@@ -330,7 +330,7 @@ static void battle_think_entity(void *ent_p, u8 ent_idx)
             e->atk_mode = 0;
         } else if ((def->flags1 & UDEF1_SPELLCASTER) != 0 && e->y <= 0x14 &&
                    battle_find_spell_target(e, &tid) &&
-                   g_entities[tid - 1].y <= 0x14 &&
+                   engine_ctx().battle.entities[tid - 1].y <= 0x14 &&
                    spell_should_cast(e, (i16)(tid - 1))) {
             e->action_state = 2;
             e->frame_num = 0;
@@ -338,16 +338,16 @@ static void battle_think_entity(void *ent_p, u8 ent_idx)
             e->atk_mode = 1;
         } else if (e->y <= 0x14 && spell_roll_cast_stat(e, 3)) {
             if (battle_find_melee_target(e, &tid) &&
-                g_entities[tid - 1].y <= 0x14) {
+                engine_ctx().battle.entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 0;
             } else if ((def->flags2 & UDEF2_RANGED_ATTACK) != 0 &&
                        ent_find_attack_target(e, &tid) &&
-                       g_entities[tid - 1].y <= 0x14 &&
+                       engine_ctx().battle.entities[tid - 1].y <= 0x14 &&
                        ((def->flags3 & UDEF3_RARE_RANGED) == 0 || res_rand_range(0x14) == 0) &&
-                       ent_weapon_hits_target(e, &g_entities[tid - 1])) {
+                       ent_weapon_hits_target(e, &engine_ctx().battle.entities[tid - 1])) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
@@ -355,14 +355,14 @@ static void battle_think_entity(void *ent_p, u8 ent_idx)
             } else if ((def->flags2 & UDEF2_FIRE_BREATH) != 0 &&
                        ent_find_attack_target(e, &tid) &&
                        ((def->flags3 & UDEF3_RARE_RANGED) == 0 || res_rand_range(0x14) == 0) &&
-                       g_entities[tid - 1].y <= 0x14) {
+                       engine_ctx().battle.entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
                 e->atk_mode = 4;
             } else if ((def->flags3 & UDEF3_LIGHTNING_BREATH) != 0 &&
                        ent_find_attack_target(e, &tid) &&
-                       g_entities[tid - 1].y <= 0x14) {
+                       engine_ctx().battle.entities[tid - 1].y <= 0x14) {
                 e->action_state = 2;
                 e->frame_num = 0;
                 e->target_idx = (u8)(tid - 1U);
@@ -377,18 +377,18 @@ static void battle_think_entity(void *ent_p, u8 ent_idx)
         } else if (e->y <= 0x14 && res_rand_range(8) == 0 &&
                    (def->flags2 & UDEF2_SWALLOW_SMALL) != 0 && e->action_state != 5 &&
                    battle_find_spell_target(e, &tid) &&
-                   (g_entities[tid - 1].unit_def->flags2 & UDEF2_SMALL_SIZE) != 0) {
-            audio_play_sfx_pan(0x1E, 0, (u16)audio_screen_x_to_pan(&g_entities[ent_idx].x));
+                   (engine_ctx().battle.entities[tid - 1].unit_def->flags2 & UDEF2_SMALL_SIZE) != 0) {
+            audio_play_sfx_pan(0x1E, 0, (u16)audio_screen_x_to_pan(&engine_ctx().battle.entities[ent_idx].x));
             e->target_idx = (u8)(tid - 1U);
             e->action_state = 5;
             e->frame_num = 0;
         } else if (e->y <= 0x14 && (def->flags2 & UDEF2_PETRIFY_GAZE) != 0 &&
                    e->action_state != 6 &&
                    battle_find_spell_target(e, &tid) &&
-                   ent_facing_other(e, &g_entities[tid - 1]) &&
-                   (g_entities[tid - 1].status_flags & ENT_STATUS_STONED) == 0 &&
-                   (g_entities[tid - 1].unit_def->flags1 & UDEF1_HUMANOID) != 0) {
-            audio_play_sfx_pan(0x1F, 0, (u16)audio_screen_x_to_pan(&g_entities[ent_idx].x));
+                   ent_facing_other(e, &engine_ctx().battle.entities[tid - 1]) &&
+                   (engine_ctx().battle.entities[tid - 1].status_flags & ENT_STATUS_STONED) == 0 &&
+                   (engine_ctx().battle.entities[tid - 1].unit_def->flags1 & UDEF1_HUMANOID) != 0) {
+            audio_play_sfx_pan(0x1F, 0, (u16)audio_screen_x_to_pan(&engine_ctx().battle.entities[ent_idx].x));
             e->target_idx = (u8)(tid - 1U);
             e->action_state = 6;
             e->frame_num = 0;
@@ -471,7 +471,7 @@ static u8 battle_is_fleeing(void *ent_p)
     if (e->flee_state < 2 &&
         ((e->status_flags & ENT_STATUS_TURNED) != 0 ||
          e->flee_state == 1 ||
-         (e->flee_mode == 2 && g_battle_both_sides != 0))) {
+         (e->flee_mode == 2 && engine_ctx().battle.battle_both_sides != 0))) {
         return 1;
     }
     return 0;
@@ -481,7 +481,7 @@ void battle_mark_ent_grid(u8 ent_id, void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
-    AnimSpec *spec = tbl->specs[e->frame_idx];
+    const AnimSpec *spec = tbl->specs[e->frame_idx];
     i16 row, x1, x2;
     u16 len;
 
@@ -498,12 +498,12 @@ void battle_mark_ent_grid(u8 ent_id, void *ent_p)
     len = (u16)(x2 - x1 + 1);
 
     if (e->is_flying == 0) {
-        memset(&g_ent_grid_gnd[row][x1], ent_id, len);
-        memset(&g_ent_grid_gnd[row + 1][x1], ent_id, len);
+        memset(&engine_ctx().battle.ent_grid_gnd[row][x1], ent_id, len);
+        memset(&engine_ctx().battle.ent_grid_gnd[row + 1][x1], ent_id, len);
     } else {
-        memset(&g_ent_grid_air[row][x1], ent_id, len);
-        memset(&g_ent_grid_air[row + 1][x1], ent_id, len);
-        memset(&g_ent_grid_air[row + 2][x1], ent_id, len);
+        memset(&engine_ctx().battle.ent_grid_air[row][x1], ent_id, len);
+        memset(&engine_ctx().battle.ent_grid_air[row + 1][x1], ent_id, len);
+        memset(&engine_ctx().battle.ent_grid_air[row + 2][x1], ent_id, len);
     }
 }
 
@@ -512,7 +512,7 @@ u8 battle_update_ent_screen(void *ent_p)
 {
     DisplayEntity *e = (DisplayEntity *)ent_p;
     AnimTable *tbl = e->anim_tbl;
-    AnimSpec *spec;
+    const AnimSpec *spec;
     i16 slope, base_dir;
     u8 flip = e->facing;
     u8 anim = 0;
@@ -630,7 +630,7 @@ u8 battle_update_ent_screen(void *ent_p)
         if ((i16)spec->num_frames <= (i16)e->frame_num + 1) {
             if ((e->unit_def->flags3 & UDEF3_HOLD_ATTACK_ANIM) != 0) {
                 if ((i8)e->proj_frame == -1) {
-                    g_ent_step_flag = 1;
+                    engine_ctx().battle.ent_step_flag = 1;
                     ent_end_attack(e);
                 } else {
                     e->action_state = 0;
@@ -661,11 +661,11 @@ void battle_render_entities(void)
     u16 frame_idx;
     AnimTable *tbl;
     AnimTable *fx_tbl;
-    AnimSpec *spec;
+    const AnimSpec *spec;
     u8 *frame;
     DisplayEntity *e;
 
-    g_combat_dirty = 0;
+    engine_ctx().battle.combat_dirty = 0;
     clip.fb = g_combat_msg_fb;
 
     g_sub_err = 0x2B;
@@ -681,10 +681,10 @@ void battle_render_entities(void)
 
     sides_present[0] = 0;
     sides_present[1] = 0;
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        sides_present[g_entities[i].side] = 1;
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        sides_present[engine_ctx().battle.entities[i].side] = 1;
     }
-    g_battle_both_sides = (sides_present[0] != 0 && sides_present[1] != 0) ? 1 : 0;
+    engine_ctx().battle.battle_both_sides = (sides_present[0] != 0 && sides_present[1] != 0) ? 1 : 0;
 
     g_sub_err = 0x2D;
     if (g_debug_flag != 0) {
@@ -692,8 +692,8 @@ void battle_render_entities(void)
     }
 
     /* Phase 1: Think, move, collide, and depth-sort entities */
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        e = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        e = &engine_ctx().battle.entities[i];
         tbl = e->anim_tbl;
         battle_mark_ent_grid(0, e);
         battle_think_entity(e, (u8)i);
@@ -827,8 +827,8 @@ void battle_render_entities(void)
     }
 
     /* Phase 2: Render entities, trigger attack/spell frames, step projectiles */
-    for (i = 0; i < (i16)g_entity_count; i++) {
-        e = &g_entities[i];
+    for (i = 0; i < (i16)engine_ctx().battle.entity_count; i++) {
+        e = &engine_ctx().battle.entities[i];
         tbl = e->anim_tbl;
         frame_idx = e->frame_num;
         anim_id = e->frame_idx;
@@ -916,7 +916,7 @@ void battle_render_entities(void)
                     if (e->frame_idx == 3 || e->frame_idx == 0x0F) {
                         audio_play_sfx_pan(0x33, 0, (u16)audio_screen_x_to_pan(&e->x));
                     }
-                    g_ent_step_flag = 9;
+                    engine_ctx().battle.ent_step_flag = 9;
                     ent_end_attack(e);
                 } else {
                     e->target_idx = (u8)(tid - 1U);
@@ -924,14 +924,14 @@ void battle_render_entities(void)
             } else if (e->atk_mode == 1) {
                 if (!battle_find_spell_target(e, &tid) ||
                     !spell_can_cast_at(e, (i16)(tid - 1))) {
-                    g_ent_step_flag = 10;
+                    engine_ctx().battle.ent_step_flag = 10;
                     ent_end_attack(e);
                 } else {
                     e->target_idx = (u8)(tid - 1U);
                 }
             } else if (e->atk_mode == 2 || e->atk_mode == 4 || e->atk_mode == 5) {
                 if (!ent_find_attack_target(e, &tid)) {
-                    g_ent_step_flag = 11;
+                    engine_ctx().battle.ent_step_flag = 11;
                     ent_end_attack(e);
                 } else {
                     e->target_idx = (u8)(tid - 1U);
@@ -939,14 +939,14 @@ void battle_render_entities(void)
             }
 
             tid = (u8)((i8)e->target_idx + 1);
-            if (tid == 0 || g_entities[tid - 1].state != 0 ||
+            if (tid == 0 || engine_ctx().battle.entities[tid - 1].state != 0 ||
                 (e->atk_mode != 6 &&
-                 (e->y > 0x14 || g_entities[tid - 1].y > 0x14))) {
-                g_ent_step_flag = 12;
+                 (e->y > 0x14 || engine_ctx().battle.entities[tid - 1].y > 0x14))) {
+                engine_ctx().battle.ent_step_flag = 12;
                 ent_end_attack(e);
             } else if (e->atk_mode == 1) {
                 if (!spell_begin_cast(i)) {
-                    g_ent_step_flag = 15;
+                    engine_ctx().battle.ent_step_flag = 15;
                     ent_end_attack(e);
                 }
             } else if ((e->atk_mode == 2 || e->atk_mode == 4) && (i8)e->proj_frame == -1) {
@@ -964,7 +964,7 @@ void battle_render_entities(void)
                 audio_play_sfx_pan(spec->sfx_id, 0, (u16)audio_screen_x_to_pan(&e->x));
                 combat_finish_attack(e, (i16)e->target_idx);
             } else if (e->atk_mode == 3) {
-                DisplayEntity *te = &g_entities[tid - 1];
+                DisplayEntity *te = &engine_ctx().battle.entities[tid - 1];
                 if (ent_facing_other(e, te) && (te->status_flags & ENT_STATUS_STONED) == 0) {
                     if ((te->unit->status_flags & UNIT_STATUS_MIRROR) == 0 ||
                         res_rand_range(2) != 0 ||
@@ -978,7 +978,7 @@ void battle_render_entities(void)
                         e->status_flags |= ENT_STATUS_STONED;
                     }
                 }
-                g_ent_step_flag = 13;
+                engine_ctx().battle.ent_step_flag = 13;
                 ent_end_attack(e);
             } else if (e->atk_mode == 5) {
                 audio_play_sfx_pan(spec->sfx_id, 0, (u16)audio_screen_x_to_pan(&e->x));
@@ -988,7 +988,7 @@ void battle_render_entities(void)
                 audio_play_sfx_pan(spec->sfx_id, 0, (u16)audio_screen_x_to_pan(&e->x));
                 combat_finish_attack(e, (i16)e->target_idx);
             } else {
-                g_ent_step_flag = 14;
+                engine_ctx().battle.ent_step_flag = 14;
                 ent_end_attack(e);
             }
         }
@@ -1003,11 +1003,11 @@ void battle_render_entities(void)
         if ((i8)e->proj_frame != -1) {
             if ((i8)e->target_idx == -1) {
                 ent_reset_anim(e);
-                g_ent_step_flag = 7;
-            } else if (e->spell_id == 0 || g_spells[e->spell_id - 1].fx_anim != 0) {
+                engine_ctx().battle.ent_step_flag = 7;
+            } else if (e->spell_id == 0 || kSpells[e->spell_id - 1].fx_anim != 0) {
                 frame_idx = e->proj_frame;
                 fx_tbl = tbl;
-                fx_anim = (e->spell_id == 0) ? 6 : g_spells[e->spell_id - 1].fx_anim;
+                fx_anim = (e->spell_id == 0) ? 6 : kSpells[e->spell_id - 1].fx_anim;
                 if (tbl->specs[fx_anim] == NULL) {
                     fx_tbl = engine_ctx().assets.fx_anim_table;
                 }
@@ -1033,7 +1033,7 @@ void battle_render_entities(void)
                     if ((i16)frame_idx < (i16)spec->num_frames) {
                         e->proj_frame = (u8)frame_idx;
                     } else {
-                        g_ent_step_flag = 8;
+                        engine_ctx().battle.ent_step_flag = 8;
                         ent_reset_anim(e);
                     }
                 } else {
@@ -1056,15 +1056,15 @@ void battle_render_entities(void)
         printf("%d \r", (int)g_sub_err);
     }
 
-    if (g_combat_dirty != 0) {
+    if (engine_ctx().battle.combat_dirty != 0) {
         sim_on_entity_stoned();
-        g_combat_dirty = 0;
+        engine_ctx().battle.combat_dirty = 0;
     }
 
     has_f = 0;
     has_e = 0;
-    for (i = (i16)((i16)g_entity_count - 1); i >= 0; i--) {
-        e = &g_entities[i];
+    for (i = (i16)((i16)engine_ctx().battle.entity_count - 1); i >= 0; i--) {
+        e = &engine_ctx().battle.entities[i];
         if ((e->status_flags & ENT_STATUS_INCAPACITATED) == 0 && e->flee_state != 2) {
             if (e->side == 0) has_f = 1;
             else has_e = 1;
@@ -1074,11 +1074,11 @@ void battle_render_entities(void)
     battle_over = (!has_f || !has_e) ? 1 : 0;
 
     any_recovered = 0;
-    for (i = (i16)((i16)g_entity_count - 1); i >= 0; i--) {
-        e = &g_entities[i];
+    for (i = (i16)((i16)engine_ctx().battle.entity_count - 1); i >= 0; i--) {
+        e = &engine_ctx().battle.entities[i];
         if (e->flee_state == 2) {
             combat_remove_entity(i, 0);
-            g_combat_dirty = 1;
+            engine_ctx().battle.combat_dirty = 1;
         } else if (battle_over && (e->status_flags & ENT_STATUS_INCAPACITATED) != 0) {
             any_recovered = 1;
             e->fx_id = 0;
@@ -1095,30 +1095,30 @@ void battle_render_entities(void)
                 e->state = 2;
                 e->frame_num = 0;
             }
-            g_combat_dirty = 1;
+            engine_ctx().battle.combat_dirty = 1;
         }
     }
 
-    if (g_combat_dirty != 0) {
+    if (engine_ctx().battle.combat_dirty != 0) {
         sim_on_entity_stoned();
-        g_combat_dirty = 0;
+        engine_ctx().battle.combat_dirty = 0;
     }
     if (any_recovered != 0) {
         audio_play_sfx_pan(0x3B, 0, 0x80);
     }
 
     /* Clean up depleted in-view units that have no remaining display entities */
-    for (uidx = (i16)((i16)g_unit_count - 1); uidx >= 0; uidx--) {
-        Unit *u = &g_units[(u16)uidx];
+    for (uidx = (i16)((i16)engine_ctx().world.unit_count - 1); uidx >= 0; uidx--) {
+        Unit *u = &engine_ctx().world.units[(u16)uidx];
         if (u->count == 0 && build_tile_in_view(u->x, u->y)) {
-            for (i = (i16)((i16)g_entity_count - 1); i >= 0; i--) {
-                if (g_entities[i].unit_idx == uidx) {
+            for (i = (i16)((i16)engine_ctx().battle.entity_count - 1); i >= 0; i--) {
+                if (engine_ctx().battle.entities[i].unit_idx == uidx) {
                     break;
                 }
             }
             if (i < 0) {
                 unit_remove((u16)uidx);
-                g_ent_map_dirty = 1;
+                engine_ctx().battle.ent_map_dirty = 1;
             }
         }
     }

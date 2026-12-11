@@ -5,6 +5,8 @@
  * Shared constants, binary-format packed structures, and runtime game types.
  */
 
+#include <type_traits>
+
 #include "types.hpp"
 #include "plat_video.hpp"
 
@@ -93,8 +95,8 @@ typedef struct {
 
 /* Animation lookup table (22 spec ptrs + 22 frame ptrs) */
 typedef struct {
-    AnimSpec *specs[22];  /* animation specifications indexed by slot */
-    DatEntry *frames[22]; /* packed frame sprite lists indexed by slot */
+    const AnimSpec *specs[22];  /* animation specifications indexed by slot */
+    DatEntry       *frames[22]; /* packed frame sprite lists indexed by slot */
 } AnimTable;
 
 /* DIGPAK / MIDPAK sound resource header (13 = 0x0d bytes on disk in STRONG.DAT) */
@@ -165,8 +167,8 @@ typedef struct {
     i8        breath_min_x;       /* special/breath attack minimum X range */
     i8        breath_max_x;       /* special/breath attack maximum X range */
     i8        breath_max_y;       /* special/breath attack maximum depth row range */
-    const char *name;             /* unit or monster display name */
-    AnimSpec *anims;              /* pointer into s_unit_anims[] */
+    const char     *name;             /* unit or monster display name */
+    const AnimSpec *anims;            /* pointer into kAnimSpecs[] */
     i16       anim_lbm_base[3];   /* LBM file IDs for base animation sheets (-1 = none) */
     i16       anim_lbm_var[3];    /* LBM file IDs for variant/female sheets (-1 = none) */
     u8        dmg_dice_num;       /* attack damage dice count */
@@ -258,35 +260,6 @@ typedef struct {
     DatEntry  *port_pal[6];  /* loaded portrait palette handles */
 } UnitRuntime;
 
-/* Runtime unit record (55 = 0x37 bytes on disk in SAVE.000) */
-typedef struct PACKED {
-    i16 x;               /* +0x00: current map tile X */
-    i16 y;               /* +0x02: current map tile Y */
-    i16 home_x;          /* +0x04: home stronghold / lair tile X */
-    i16 home_y;          /* +0x06: home stronghold / lair tile Y */
-    i16 dest_x;          /* +0x08: movement destination tile X */
-    i16 dest_y;          /* +0x0A: movement destination tile Y */
-    u8  move_dir;        /* +0x0C: last movement step direction (0..7) */
-    u8  unit_type;       /* +0x0D: index into g_unit_defs[42] */
-    u8  count;           /* +0x0E: number of troops/creatures in squad */
-    u8  level;           /* +0x0F: current unit experience level */
-    u32 xp;              /* +0x10: accumulated experience points */
-    u16 status_flags;    /* +0x14: 0x0001=diseased, 0x0002=mirrored shield */
-    u16 trait_flags;     /* +0x16: 0x0001=female/alternate sprite variant */
-    u8  in_combat;       /* +0x18: non-zero when engaged in battle */
-    u8  battle_done;     /* +0x19: battle resolution flag for current tick */
-    u8  region_idx;      /* +0x1A: owning region index in g_regions[] */
-    u8  path_steps[20];  /* +0x1B..+0x2E: cached A* step directions */
-    u8  path_idx;        /* +0x2F: current index within path_steps[] */
-    u8  path_len;        /* +0x30: total valid steps in path_steps[] */
-    u8  cur_hp;          /* +0x31: current hit points */
-    u8  max_hp;          /* +0x32: maximum hit points */
-    u8  order_flags;     /* +0x33: 0x01=ready, 0x02=home/guard, 0x04=rally, 0x08=raid busy */
-    u16 path_fail_day;   /* +0x34: g_game_day of last pathfinding failure */
-    u8  equip_packed;    /* +0x36: packed weapon_tier + 6 * armor_tier */
-} Unit;
-STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
-
 /* Unit::status_flags bitmask */
 #define UNIT_STATUS_DISEASED 0x0001U
 #define UNIT_STATUS_MIRROR   0x0002U
@@ -300,71 +273,78 @@ STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
 #define UNIT_ORDER_RALLY     0x04U
 #define UNIT_ORDER_RAID_BUSY 0x08U
 
-/* Runtime region / lord record (174 = 0xAE bytes on disk in SAVE.000) */
-typedef struct PACKED {
-    char name[40];          /* +0x00: lord or monster lair name */
-    u8   sheet_flags;       /* +0x28: lord sheet/setup status bitmask */
-    u8   abilities[6];      /* +0x29: D&D ability scores (STR, INT, WIS, DEX, CON, CHA) */
-    i8   char_class;        /* +0x2F: class index (0..6) or -1 for monster region */
-    u8   level;             /* +0x30: lord experience level */
-    u8   cur_hp;            /* +0x31: lord current hit points */
-    u8   max_hp;            /* +0x32: lord maximum hit points */
-    u8   alignment;         /* +0x33: 0=Lawful, 1=Neutral, 2=Chaotic */
-    u8   gender;            /* +0x34: 0=male, 1=female */
-    u32  xp;                /* +0x35: lord experience points */
-    i16  castle_x;          /* +0x39: stronghold / lair tile X */
-    i16  castle_y;          /* +0x3B: stronghold / lair tile Y */
-    u8   is_active;         /* +0x3D: non-zero if region exists on map */
-    u8   unit_type;         /* +0x3E: primary unit type index in g_unit_defs[] */
-    u8   side;              /* +0x3F: 0=player, 1=enemy */
-    u8   ai_enabled;        /* +0x40: non-zero when AI manages region */
-    u16  near_own_units;    /* +0x41: friendly units counted near castle */
-    u16  near_enemies;      /* +0x43: hostile units counted near castle */
-    u16  total_units;       /* +0x45: total units owned by this region */
-    u16  home_units;        /* +0x47: units currently stationed at home */
-    u8   target_region;     /* +0x49: AI target region index (0xFF = none) */
-    u8   ai_state;          /* +0x4A: AI strategic posture state */
-    i16  target_unit;       /* +0x4B: AI target unit index (-1 = none) */
-    u16  population;        /* +0x4D: region civilian population */
-    u16  food_prod;         /* +0x4F: seasonal food production */
-    u8   self_idx;          /* +0x51: this region's index in g_regions[] */
-    u8   train_speed;       /* +0x52: unit training speed bonus */
-    u8   max_train_lvl;     /* +0x53: maximum trainable unit level */
-    i16  income;            /* +0x54: net seasonal gold income */
-    i32  gold;              /* +0x56: region treasury gold */
-    u8   place_mode;        /* +0x5A: stronghold placement state */
-    u16  housing;           /* +0x5B: total housing capacity */
-    u8   flags;             /* +0x5D: region status bitmask */
-    i16  war_timer;         /* +0x5E: cooldown / hostility timer */
-    i32  food_stored;       /* +0x60: stored grain/food reserves */
-    u16  weap_prod[3];      /* +0x64: seasonal weapon production by tier */
-    i16  weap_avail[3];     /* +0x6A: stockpiled weapons by tier */
-    u16  arm_prod[3];       /* +0x70: seasonal armor production by tier */
-    i16  arm_avail[4];      /* +0x76: stockpiled armor by tier */
-    u32  granary_cap;       /* +0x7E: maximum food storage capacity */
-    u16  unused_82;         /* +0x82: reserved save-format field */
-    u8   morale;            /* +0x84: citizen morale (0..100) */
-    u8   ai_build_grp;      /* +0x85: AI current construction focus group */
-    u8   castle_rank;       /* +0x86: lord title rank (0..9, indexes g_castle_titles) */
-    u16  fund_share;        /* +0x87: share contributed to g_common_fund */
-    u8   party_idx;         /* +0x89: player party slot index (0..4) */
-    u32  vault_cap;         /* +0x8A: maximum treasury gold capacity */
-    i16  recruit_avail[3];  /* +0x8E: available recruits by tier */
-    u16  recruit_cap[3];    /* +0x94: recruit pool cap by tier */
-    u8   build_tier_cap[3]; /* +0x9A: unlocked building tier caps */
-    u8   pad_9d[3];         /* +0x9D: reserved save-format padding */
-    i16  max_trade;         /* +0xA0: seasonal trade capacity */
-    i16  last_trade;        /* +0xA2: gold earned from last trade */
-    u8   unit_size_cap;     /* +0xA4: maximum troops per unit squad */
-    u8   mason_count;       /* +0xA5: active masons / repair workers */
-    u8   mirror_prod;       /* +0xA6: seasonal mirrored-shield production */
-    u8   mirror_avail;      /* +0xA7: stockpiled mirrored shields */
-    u8   border_bldgs;      /* +0xA8: border fortifications count */
-    u8   masterwork_pct;    /* +0xA9: masterwork equipment bonus chance (%) */
-    u8   thief_tiers[3];    /* +0xAA: thief guild tier counts */
-    u8   thief_count;       /* +0xAD: total thief guild buildings */
-} Region;
-STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
+/* Runtime unit record (55 = 0x37 bytes on disk in SAVE.000) */
+struct PACKED Unit {
+    i16 x;               /* +0x00: current map tile X */
+    i16 y;               /* +0x02: current map tile Y */
+    i16 home_x;          /* +0x04: home stronghold / lair tile X */
+    i16 home_y;          /* +0x06: home stronghold / lair tile Y */
+    i16 dest_x;          /* +0x08: movement destination tile X */
+    i16 dest_y;          /* +0x0A: movement destination tile Y */
+    u8  move_dir;        /* +0x0C: last movement step direction (0..7) */
+    u8  unit_type;       /* +0x0D: index into kUnitDefs[42] */
+    u8  count;           /* +0x0E: number of troops/creatures in squad */
+    u8  level;           /* +0x0F: current unit experience level */
+    u32 xp;              /* +0x10: accumulated experience points */
+    u16 status_flags;    /* +0x14: 0x0001=diseased, 0x0002=mirrored shield */
+    u16 trait_flags;     /* +0x16: 0x0001=female/alternate sprite variant */
+    u8  in_combat;       /* +0x18: non-zero when engaged in battle */
+    u8  battle_done;     /* +0x19: battle resolution flag for current tick */
+    u8  region_idx;      /* +0x1A: owning region index in WorldState::regions[] */
+    u8  path_steps[20];  /* +0x1B..+0x2E: cached A* step directions */
+    u8  path_idx;        /* +0x2F: current index within path_steps[] */
+    u8  path_len;        /* +0x30: total valid steps in path_steps[] */
+    u8  cur_hp;          /* +0x31: current hit points */
+    u8  max_hp;          /* +0x32: maximum hit points */
+    u8  order_flags;     /* +0x33: 0x01=ready, 0x02=home/guard, 0x04=rally, 0x08=raid busy */
+    u16 path_fail_day;   /* +0x34: WorldState::game_day of last pathfinding failure */
+    u8  equip_packed;    /* +0x36: packed weapon_tier + 6 * armor_tier */
+
+    /* Zero-overhead by-value helpers (never bind/return references to packed fields) */
+    bool is_ready() const noexcept { return (order_flags & UNIT_ORDER_READY) != 0U; }
+    bool is_home() const noexcept { return (order_flags & UNIT_ORDER_HOME) != 0U; }
+    bool is_rallied() const noexcept { return (order_flags & UNIT_ORDER_RALLY) != 0U; }
+    bool is_raid_busy() const noexcept { return (order_flags & UNIT_ORDER_RAID_BUSY) != 0U; }
+    bool is_diseased() const noexcept { return (status_flags & UNIT_STATUS_DISEASED) != 0U; }
+    bool has_mirror() const noexcept { return (status_flags & UNIT_STATUS_MIRROR) != 0U; }
+    bool is_female() const noexcept { return (trait_flags & UNIT_TRAIT_FEMALE) != 0U; }
+
+    i8 weapon_bonus() const noexcept
+    {
+        i8 v = static_cast<i8>(equip_packed % 6U);
+        if (v > 3) {
+            v = static_cast<i8>(v - 6);
+        }
+        return v;
+    }
+
+    i8 armor_bonus() const noexcept
+    {
+        i8 v = static_cast<i8>((equip_packed / 6U) % 6U);
+        if (v > 4) {
+            v = static_cast<i8>(v - 6);
+        }
+        return v;
+    }
+
+    void set_order(u8 flag) noexcept
+    {
+        order_flags = static_cast<u8>(order_flags | flag);
+    }
+
+    void clear_order(u8 flag) noexcept
+    {
+        order_flags = static_cast<u8>(order_flags & static_cast<u8>(~flag));
+    }
+
+    void clear_path() noexcept
+    {
+        path_idx = 0U;
+        path_len = 0U;
+    }
+};
+STATIC_ASSERT(sizeof(Unit) == 55, "Unit must be 55 bytes");
+static_assert(std::is_trivially_copyable_v<Unit>, "Unit must stay trivially copyable");
 
 /* Region::sheet_flags bitmask */
 #define SHEET_CLASS          0x01U
@@ -382,17 +362,82 @@ STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
 #define REG_FLAG_OBSERVATORY 0x08U
 #define REG_FLAG_START_LV5   0x10U
 
-/* Runtime tile building / terrain instance (9 bytes on disk in SAVE.000) */
-typedef struct PACKED {
-    u8  bldg_id;      /* +0x00: building/terrain ID in g_bldg_defs[248] */
-    u8  condition;    /* +0x01: remaining structural durability */
-    u8  region_idx;   /* +0x02: owning region index (0xFF = neutral) */
-    u8  active_flags; /* +0x03: tile status/visibility/activity bitmask */
-    i16 x;            /* +0x04: map tile X coordinate */
-    i16 y;            /* +0x06: map tile Y coordinate */
-    u8  mine_timer;   /* +0x08: mine depletion or special tile timer */
-} TileDef;
-STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
+/* Runtime region / lord record (174 = 0xAE bytes on disk in SAVE.000) */
+struct PACKED Region {
+    char name[40];          /* +0x00: lord or monster lair name */
+    u8   sheet_flags;       /* +0x28: lord sheet/setup status bitmask */
+    u8   abilities[6];      /* +0x29: D&D ability scores (STR, INT, WIS, DEX, CON, CHA) */
+    i8   char_class;        /* +0x2F: class index (0..6) or -1 for monster region */
+    u8   level;             /* +0x30: lord experience level */
+    u8   cur_hp;            /* +0x31: lord current hit points */
+    u8   max_hp;            /* +0x32: lord maximum hit points */
+    u8   alignment;         /* +0x33: 0=Lawful, 1=Neutral, 2=Chaotic */
+    u8   gender;            /* +0x34: 0=male, 1=female */
+    u32  xp;                /* +0x35: lord experience points */
+    i16  castle_x;          /* +0x39: stronghold / lair tile X */
+    i16  castle_y;          /* +0x3B: stronghold / lair tile Y */
+    u8   is_active;         /* +0x3D: non-zero if region exists on map */
+    u8   unit_type;         /* +0x3E: primary unit type index in kUnitDefs[] */
+    u8   side;              /* +0x3F: 0=player, 1=enemy */
+    u8   ai_enabled;        /* +0x40: non-zero when AI manages region */
+    u16  near_own_units;    /* +0x41: friendly units counted near castle */
+    u16  near_enemies;      /* +0x43: hostile units counted near castle */
+    u16  total_units;       /* +0x45: total units owned by this region */
+    u16  home_units;        /* +0x47: units currently stationed at home */
+    u8   target_region;     /* +0x49: AI target region index (0xFF = none) */
+    u8   ai_state;          /* +0x4A: AI strategic posture state */
+    i16  target_unit;       /* +0x4B: AI target unit index (-1 = none) */
+    u16  population;        /* +0x4D: region civilian population */
+    u16  food_prod;         /* +0x4F: seasonal food production */
+    u8   self_idx;          /* +0x51: this region's index in WorldState::regions[] */
+    u8   train_speed;       /* +0x52: unit training speed bonus */
+    u8   max_train_lvl;     /* +0x53: maximum trainable unit level */
+    i16  income;            /* +0x54: net seasonal gold income */
+    i32  gold;              /* +0x56: region treasury gold */
+    u8   place_mode;        /* +0x5A: stronghold placement state */
+    u16  housing;           /* +0x5B: total housing capacity */
+    u8   flags;             /* +0x5D: region status bitmask */
+    i16  war_timer;         /* +0x5E: cooldown / hostility timer */
+    i32  food_stored;       /* +0x60: stored grain/food reserves */
+    u16  weap_prod[3];      /* +0x64: seasonal weapon production by tier */
+    i16  weap_avail[3];     /* +0x6A: stockpiled weapons by tier */
+    u16  arm_prod[3];       /* +0x70: seasonal armor production by tier */
+    i16  arm_avail[4];      /* +0x76: stockpiled armor by tier */
+    u32  granary_cap;       /* +0x7E: maximum food storage capacity */
+    u16  unused_82;         /* +0x82: reserved save-format field */
+    u8   morale;            /* +0x84: citizen morale (0..100) */
+    u8   ai_build_grp;      /* +0x85: AI current construction focus group */
+    u8   castle_rank;       /* +0x86: lord title rank (0..9, indexes kCastleTitles) */
+    u16  fund_share;        /* +0x87: share contributed to WorldState::common_fund */
+    u8   party_idx;         /* +0x89: player party slot index (0..4) */
+    u32  vault_cap;         /* +0x8A: maximum treasury gold capacity */
+    i16  recruit_avail[3];  /* +0x8E: available recruits by tier */
+    u16  recruit_cap[3];    /* +0x94: recruit pool cap by tier */
+    u8   build_tier_cap[3]; /* +0x9A: unlocked building tier caps */
+    u8   pad_9d[3];         /* +0x9D: reserved save-format padding */
+    i16  max_trade;         /* +0xA0: seasonal trade capacity */
+    i16  last_trade;        /* +0xA2: gold earned from last trade */
+    u8   unit_size_cap;     /* +0xA4: maximum troops per unit squad */
+    u8   mason_count;       /* +0xA5: active masons / repair workers */
+    u8   mirror_prod;       /* +0xA6: seasonal mirrored-shield production */
+    u8   mirror_avail;      /* +0xA7: stockpiled mirrored shields */
+    u8   border_bldgs;      /* +0xA8: border fortifications count */
+    u8   masterwork_pct;    /* +0xA9: masterwork equipment bonus chance (%) */
+    u8   thief_tiers[3];    /* +0xAA: thief guild tier counts */
+    u8   thief_count;       /* +0xAD: total thief guild buildings */
+
+    /* Zero-overhead by-value helpers */
+    bool is_player() const noexcept { return side == 0U; }
+    bool is_enemy() const noexcept { return side != 0U; }
+    bool is_standing() const noexcept { return is_active != 0U; }
+    bool has_flag(u8 mask) const noexcept { return (flags & mask) != 0U; }
+    void set_flag(u8 mask) noexcept { flags = static_cast<u8>(flags | mask); }
+    void clear_flag(u8 mask) noexcept { flags = static_cast<u8>(flags & static_cast<u8>(~mask)); }
+    bool has_sheet(u8 mask) const noexcept { return (sheet_flags & mask) != 0U; }
+    void set_sheet(u8 mask) noexcept { sheet_flags = static_cast<u8>(sheet_flags | mask); }
+};
+STATIC_ASSERT(sizeof(Region) == 174, "Region must be 174 bytes");
+static_assert(std::is_trivially_copyable_v<Region>, "Region must stay trivially copyable");
 
 /* TileDef::active_flags bitmask */
 #define TILE_ACT_STAFFED       0x01U
@@ -401,54 +446,82 @@ STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
 #define TILE_ACT_BRIDGE_SIDE_A 0x08U /* bridge cleared water on west/north tile */
 #define TILE_ACT_BRIDGE_SIDE_B 0x10U /* bridge cleared water on east/south tile */
 
+/* Runtime tile building / terrain instance (9 bytes on disk in SAVE.000) */
+struct PACKED TileDef {
+    u8  bldg_id;      /* +0x00: building/terrain ID in kBldgDefs[248] */
+    u8  condition;    /* +0x01: remaining structural durability */
+    u8  region_idx;   /* +0x02: owning region index (0xFF = neutral) */
+    u8  active_flags; /* +0x03: tile status/visibility/activity bitmask */
+    i16 x;            /* +0x04: map tile X coordinate */
+    i16 y;            /* +0x06: map tile Y coordinate */
+    u8  mine_timer;   /* +0x08: mine depletion or special tile timer */
+
+    /* Zero-overhead by-value helpers */
+    bool is_static_terrain() const noexcept { return condition == 0xFFU && region_idx == 0xFFU; }
+    bool is_empty() const noexcept { return bldg_id == 0U; }
+    bool is_ruined() const noexcept { return condition == 0U; }
+    bool is_repairable() const noexcept { return bldg_id != 0U && region_idx != 0xFFU && condition < 8U; }
+};
+STATIC_ASSERT(sizeof(TileDef) == 9, "TileDef must be 9 bytes");
+static_assert(std::is_trivially_copyable_v<TileDef>, "TileDef must stay trivially copyable");
+
 /* Current 19-byte tile-order record (must remain packed/contiguous for SAVE.000) */
-typedef struct PACKED {
+struct PACKED TileOrderRec {
     i16 x;            /* +0x00: target map tile X */
     i16 y;            /* +0x02: target map tile Y */
     i8  stance_x[5];  /* +0x04: per-party tactical stance X slider (0..56) */
     i8  stance_y[5];  /* +0x09: per-party tactical stance Y slider (0..28) */
     u8  priority[5];  /* +0x0E: per-party tile priority level (0..4) */
-} TileOrderRec;
+};
 STATIC_ASSERT(sizeof(TileOrderRec) == 19, "TileOrderRec must be 19 bytes");
+static_assert(std::is_trivially_copyable_v<TileOrderRec>, "TileOrderRec must stay trivially copyable");
 
-/* Renderable entity / building entry in g_entities[24] (runtime-only, flat pointers) */
-typedef struct {
-    i16        x;            /* world subtile X */
-    i16        y;            /* world depth row Y */
-    i8         dx;           /* horizontal velocity step */
-    i8         dy;           /* vertical velocity step */
-    u16        frame_num;    /* current animation frame step */
-    i16        proj_x;       /* active projectile screen X */
-    u8         proj_y;       /* active projectile screen Y */
-    u8         proj_facing;  /* active projectile horizontal flip */
-    u8         target_idx;   /* target entity index (0xFF = none) */
-    u8         atk_mode;     /* 0=melee, 1=spell, 2/4=ranged, 3=gaze, 5=beam, 6=special */
-    u8         proj_frame;   /* projectile frame index (0xFF = inactive, 0xF5 = beam) */
-    u8         facing;       /* 0=right, 1=left */
-    u8         action_state; /* current combat/action mode */
-    u8         is_flying;    /* 0=ground grid, 1=air grid */
-    u8         frame_idx;    /* active animation slot in anim_tbl->specs[] */
-    AnimTable *anim_tbl;     /* active unit/monster animation table */
-    Unit      *unit;         /* backing unit record in g_units */
-    i16        unit_idx;     /* backing unit index in g_units */
-    UnitDef   *unit_def;     /* static unit/monster definition */
-    u8         cur_hp;       /* current HP */
-    u8         max_hp;       /* maximum HP */
-    u8         action_timer; /* hurt/stun/death/fx countdown */
-    u8         state;        /* 0=active, 1=stunned/hit, 2=dying */
-    u8         flee_state;   /* 0=normal, 1=fleeing, 2=removed */
-    i16        screen_x;     /* cached screen anchor X */
-    i16        screen_y;     /* cached screen anchor Y */
-    u8         flee_mode;    /* disengage/flee sub-mode */
-    u16        status_flags; /* combat/spell bitmask */
-    u8         sync_mark;    /* in-view entity sync marker */
-    u8         spell_id;     /* 1-based active spell ID (0 = none) */
-    u8         side;         /* 0=player/defender, 1=enemy/attacker */
-    u8         fx_id;        /* active status/spell FX anim slot */
-    u8         fx_frame;     /* active FX animation frame */
-    u8         beam_flip;    /* beam rendering flip flag */
-    u8         fx_flip;      /* status FX flip flag */
-} DisplayEntity;
+/* Renderable entity / building entry in BattleScene::entities[24] (runtime-only, flat pointers) */
+struct DisplayEntity {
+    i16            x;            /* world subtile X */
+    i16            y;            /* world depth row Y */
+    i8             dx;           /* horizontal velocity step */
+    i8             dy;           /* vertical velocity step */
+    u16            frame_num;    /* current animation frame step */
+    i16            proj_x;       /* active projectile screen X */
+    u8             proj_y;       /* active projectile screen Y */
+    u8             proj_facing;  /* active projectile horizontal flip */
+    u8             target_idx;   /* target entity index (0xFF = none) */
+    u8             atk_mode;     /* 0=melee, 1=spell, 2/4=ranged, 3=gaze, 5=beam, 6=special */
+    u8             proj_frame;   /* projectile frame index (0xFF = inactive, 0xF5 = beam) */
+    u8             facing;       /* 0=right, 1=left */
+    u8             action_state; /* current combat/action mode */
+    u8             is_flying;    /* 0=ground grid, 1=air grid */
+    u8             frame_idx;    /* active animation slot in anim_tbl->specs[] */
+    AnimTable     *anim_tbl;     /* active unit/monster animation table */
+    Unit          *unit;         /* backing unit record in WorldState::units */
+    i16            unit_idx;     /* backing unit index in WorldState::units */
+    const UnitDef *unit_def;     /* immutable static unit/monster definition */
+    u8             cur_hp;       /* current HP */
+    u8             max_hp;       /* maximum HP */
+    u8             action_timer; /* hurt/stun/death/fx countdown */
+    u8             state;        /* 0=active, 1=stunned/hit, 2=dying */
+    u8             flee_state;   /* 0=normal, 1=fleeing, 2=removed */
+    i16            screen_x;     /* cached screen anchor X */
+    i16            screen_y;     /* cached screen anchor Y */
+    u8             flee_mode;    /* disengage/flee sub-mode */
+    u16            status_flags; /* combat/spell bitmask */
+    u8             sync_mark;    /* in-view entity sync marker */
+    u8             spell_id;     /* 1-based active spell ID (0 = none) */
+    u8             side;         /* 0=player/defender, 1=enemy/attacker */
+    u8             fx_id;        /* active status/spell FX anim slot */
+    u8             fx_frame;     /* active FX animation frame */
+    u8             beam_flip;    /* beam rendering flip flag */
+    u8             fx_flip;      /* status FX flip flag */
+
+    const AnimSpec *anim_spec() const noexcept
+    {
+        return (anim_tbl != nullptr) ? anim_tbl->specs[frame_idx] : nullptr;
+    }
+
+    bool is_alive() const noexcept { return state != 2U && flee_state != 2U; }
+    bool is_player_side() const noexcept { return side == 0U; }
+};
 
 /* DisplayEntity::status_flags bitmask */
 #define ENT_STATUS_TURN_TRIED    0x0001U /* cleric already attempted turn undead */
@@ -496,31 +569,43 @@ typedef struct {
     u16   req_flags3;         /* required UnitDef::flags3 bits on target */
 } SpellDef;
 
-/* Construction / timed map-effect queue entry (18 = 0x12 bytes on disk in SAVE.000, 50 entries) */
-typedef struct PACKED {
-    u16 timer;         /* +0x00: animation/progress tick counter */
-    i16 x;             /* +0x02: map tile X coordinate */
-    i16 y;             /* +0x04: map tile Y coordinate */
-    u8  max_frames;    /* +0x06: total animation frames for current stage */
-    u8  width_tiles;   /* +0x07: footprint width in tiles */
-    u8  bldg_id;       /* +0x08: target building ID in g_bldg_defs[] */
-    u8  region_idx;    /* +0x09: owning region index */
-    u8  pad_0a;        /* +0x0A: reserved save-format byte */
-    u8  work_rem;      /* +0x0B: remaining construction work days */
-    u8  work_total;    /* +0x0C: total construction work days */
-    u8  flags;         /* +0x0D: construction mode flags (upgrade/demolish/etc.) */
-    u8  state;         /* +0x0E: entry state (0=empty, >0=active build/effect stage) */
-    u16 last_work_day; /* +0x0F..+0x10: g_game_day of last progress update */
-    u8  frame;         /* +0x11: current construction animation frame */
-} BuildQueueEntry;
-STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
-
 /* BuildQueueEntry::flags bitmask */
 #define BQ_FLAG_STARTED 0x01U
 #define BQ_FLAG_REPLACE 0x02U
 #define BQ_FLAG_TIER1   0x04U
 #define BQ_FLAG_TIER2   0x08U
 #define BQ_FLAG_TIER3   0x10U
+
+/* Construction / timed map-effect queue entry (18 = 0x12 bytes on disk in SAVE.000, 50 entries) */
+struct PACKED BuildQueueEntry {
+    u16 timer;         /* +0x00: animation/progress tick counter */
+    i16 x;             /* +0x02: map tile X coordinate */
+    i16 y;             /* +0x04: map tile Y coordinate */
+    u8  max_frames;    /* +0x06: total animation frames for current stage */
+    u8  width_tiles;   /* +0x07: footprint width in tiles */
+    u8  bldg_id;       /* +0x08: target building ID in kBldgDefs[] */
+    u8  region_idx;    /* +0x09: owning region index */
+    u8  pad_0a;        /* +0x0A: reserved save-format byte */
+    u8  work_rem;      /* +0x0B: remaining construction work days */
+    u8  work_total;    /* +0x0C: total construction work days */
+    u8  flags;         /* +0x0D: construction mode flags (upgrade/demolish/etc.) */
+    u8  state;         /* +0x0E: entry state (0=empty, >0=active build/effect stage) */
+    u16 last_work_day; /* +0x0F..+0x10: WorldState::game_day of last progress update */
+    u8  frame;         /* +0x11: current construction animation frame */
+
+    /* Zero-overhead by-value helpers */
+    bool is_started() const noexcept { return (flags & BQ_FLAG_STARTED) != 0U; }
+    bool is_replace() const noexcept { return (flags & BQ_FLAG_REPLACE) != 0U; }
+    u8   tier_slot() const noexcept
+    {
+        if ((flags & BQ_FLAG_TIER3) != 0U) return 3U;
+        if ((flags & BQ_FLAG_TIER2) != 0U) return 2U;
+        if ((flags & BQ_FLAG_TIER1) != 0U) return 1U;
+        return 0U;
+    }
+};
+STATIC_ASSERT(sizeof(BuildQueueEntry) == 18, "BuildQueueEntry must be 18 bytes");
+static_assert(std::is_trivially_copyable_v<BuildQueueEntry>, "BuildQueueEntry must stay trivially copyable");
 
 
 } // namespace stronghold

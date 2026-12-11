@@ -11,7 +11,7 @@
 
 namespace stronghold {
 
-#define COMMON_FUND   (g_common_fund)
+#define COMMON_FUND   (engine_ctx().world.common_fund)
 
 typedef struct {
     u8          group_id;
@@ -109,7 +109,7 @@ static u8 s_band_counts[7] = { 12, 12, 12, 12, 9, 8, 8 };
 
 /* -------------------------------------------------------------------------
  * kingdom_reset_ui
- * Rebuild the 5-slot active-party region mapping table g_party_exists[5].
+ * Rebuild the 5-slot active-party region mapping table engine_ctx().world.party_exists[5].
  * ------------------------------------------------------------------------- */
 void kingdom_reset_ui(void)
 {
@@ -117,12 +117,12 @@ void kingdom_reset_ui(void)
     Region *reg;
 
     for (i = 0; i < 5; i++) {
-        g_party_exists[i] = -1;
+        engine_ctx().world.party_exists[i] = -1;
     }
-    for (i = 0; i < (int)g_region_count; i++) {
-        reg = g_regions[i];
+    for (i = 0; i < (int)engine_ctx().world.region_count; i++) {
+        reg = engine_ctx().world.regions[i].get();
         if (reg->is_active != 0 && (i8)reg->party_idx != -1) {
-            g_party_exists[reg->party_idx] = (i8)i;
+            engine_ctx().world.party_exists[reg->party_idx] = (i8)i;
         }
     }
 }
@@ -282,7 +282,7 @@ const char *lord_get_title(void *reg)
         }
         return s_class_titles[(u8)cls][r->gender];
     }
-    return g_castle_titles[r->castle_rank][r->gender];
+    return kCastleTitles[r->castle_rank][r->gender];
 }
 
 /* -------------------------------------------------------------------------
@@ -296,8 +296,8 @@ u16 kingdom_get_popularity(void)
     int i;
     Region *r;
 
-    for (i = 0; i < (int)g_region_count; i++) {
-        r = g_regions[i];
+    for (i = 0; i < (int)engine_ctx().world.region_count; i++) {
+        r = engine_ctx().world.regions[i].get();
         if (r->is_active != 0 && r->side == 0) {
             sum = (u16)(sum + (u16)r->morale);
             count++;
@@ -375,7 +375,7 @@ void lord_draw_sheet(void *reg)
     }
 
     if ((flags & SHEET_CLASS) != 0) {
-        font_draw_clipped(res_fmt_temp("%s", g_class_names[(u8)r->char_class]),
+        font_draw_clipped(res_fmt_temp("%s", kClassNames[(u8)r->char_class]),
                            engine_ctx().assets.font_2, 222, 0x50);
     }
 
@@ -449,7 +449,7 @@ void lord_draw_sheet(void *reg)
 
         preg = kingdom_find_player_region();
         g_text_y = (u16)(g_text_y + 15U);
-        if (r->castle_rank != 0 && preg != 0xFF && g_regions[preg]->castle_rank < 9) {
+        if (r->castle_rank != 0 && preg != 0xFF && engine_ctx().world.regions[preg]->castle_rank < 9) {
             kingdom_draw_rjust_col("popularity", 0x7D, 0xE0);
             kingdom_draw_rjust_col("city blocks", 0xDC, 0xE0);
 
@@ -457,7 +457,7 @@ void lord_draw_sheet(void *reg)
             g_text_x = 0x11;
             font_draw_clipped("Current", engine_ctx().assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(res_sprintf(buf1, "%d%%", (int)kingdom_get_popularity()), 0x7D);
-            kingdom_draw_rjust(res_sprintf(buf1, "%d", (int)g_player_bldg_count), 0xDC);
+            kingdom_draw_rjust(res_sprintf(buf1, "%d", (int)engine_ctx().world.player_bldg_count), 0xDC);
 
             g_text_y = (u16)(g_text_y + 10U);
             g_text_x = 0x11;
@@ -574,7 +574,7 @@ i16 lord_pick_alignment_ui(void *reg)
         }
         r->alignment = (u8)(choice - 1);
         r->sheet_flags |= SHEET_ALIGN;
-        if (g_player_party_count != 0) {
+        if (engine_ctx().world.player_party_count != 0) {
             return 1;
         }
         unit_card_msg(s_align_desc[choice - 1]);
@@ -670,12 +670,11 @@ u8 lord_class_to_unit_type(u8 cls)
  * Full interactive character creation wizard: roll stats, pick class,
  * adjust prime requisites, alignment, gender, name, confirm.
  * ------------------------------------------------------------------------- */
-void *lord_create(void)
+std::unique_ptr<Region> lord_create(void)
 {
     u8 codes[12];
     const char *items[11];
     char msg_buf[80];
-    Region *reg;
     int i;
     int nitems;
     u16 choice;
@@ -683,7 +682,8 @@ void *lord_create(void)
 
     audio_purge(1);
     minimap_refresh_2d();
-    reg = (Region *)res_alloc(sizeof(Region));
+    auto reg_owner = std::make_unique<Region>();
+    Region *reg = reg_owner.get();
 
     do {
         for (;;) {
@@ -691,10 +691,10 @@ void *lord_create(void)
             reg->self_idx = 0xFF;
 
             for (;;) {
-                if (g_lord_roll_seed == 0U) {
-                    g_lord_roll_seed = plat_ticks();
+                if (engine_ctx().world.lord_roll_seed == 0U) {
+                    engine_ctx().world.lord_roll_seed = plat_ticks();
                 }
-                rng_seed(g_lord_roll_seed);
+                rng_seed(engine_ctx().world.lord_roll_seed);
                 kingdom_enter_card_mode();
                 lord_roll_stats(reg);
                 lord_draw_sheet(reg);
@@ -707,20 +707,20 @@ void *lord_create(void)
 
                 for (i = 0; i < 4; i++) {
                     codes[nitems] = (u8)(i + 2);
-                    items[nitems] = g_class_names[i];
+                    items[nitems] = kClassNames[i];
                     nitems++;
                 }
 
                 codes[nitems] = 6;
-                items[nitems] = (reg->abilities[4] >= 9) ? g_class_names[4] : NULL;
+                items[nitems] = (reg->abilities[4] >= 9) ? kClassNames[4] : NULL;
                 nitems++;
 
                 codes[nitems] = 7;
-                items[nitems] = (reg->abilities[1] >= 9) ? g_class_names[5] : NULL;
+                items[nitems] = (reg->abilities[1] >= 9) ? kClassNames[5] : NULL;
                 nitems++;
 
                 codes[nitems] = 8;
-                items[nitems] = (reg->abilities[4] >= 9 && reg->abilities[3] >= 9) ? g_class_names[6] : NULL;
+                items[nitems] = (reg->abilities[4] >= 9 && reg->abilities[3] >= 9) ? kClassNames[6] : NULL;
                 nitems++;
 
                 unit_card_msg("Reroll ability scores, or select the character's class.");
@@ -735,11 +735,11 @@ void *lord_create(void)
                 if (choice != 1) {
                     break;
                 }
-                g_lord_roll_seed = 0U;
+                engine_ctx().world.lord_roll_seed = 0U;
             }
 
             choice--;
-            if (g_difficulty < 2) {
+            if (engine_ctx().world.difficulty < 2) {
                 reg->flags |= REG_FLAG_AUTO_EXPAND;
             } else {
                 reg->flags |= (REG_FLAG_AUTO_BUILD | REG_FLAG_AUTO_EXPAND);
@@ -748,13 +748,13 @@ void *lord_create(void)
             reg->char_class = (i8)(choice - 1);
             reg->unit_type = lord_class_to_unit_type((u8)reg->char_class);
             reg->level = 6;
-            reg->xp = g_xp_tables[(u8)reg->char_class][reg->level - 1];
+            reg->xp = kXpTables[(u8)reg->char_class][reg->level - 1];
             reg->sheet_flags |= SHEET_XP;
             reg->sheet_flags |= SHEET_CLASS;
 
-            if (g_difficulty == 1) {
+            if (engine_ctx().world.difficulty == 1) {
                 reg->gold = 500;
-            } else if (g_difficulty == 2) {
+            } else if (engine_ctx().world.difficulty == 2) {
                 reg->gold = 300;
             } else {
                 reg->gold = 100;
@@ -805,29 +805,25 @@ void *lord_create(void)
                                 reg->sheet_flags |= SHEET_NAME;
                                 kingdom_enter_card_mode();
                                 lord_draw_sheet(reg);
-                                g_lord_roll_seed = 0U;
-                                return reg;
+                                engine_ctx().world.lord_roll_seed = 0U;
+                                return reg_owner;
                             }
                             break;
                         }
                     } while (g_dialog_cancelled == 0);
-                    res_free(reg);
-                    return NULL;
+                    return nullptr;
                 }
                 if (g_dialog_cancelled != 0) {
-                    res_free(reg);
-                    return NULL;
+                    return nullptr;
                 }
             }
             if (g_dialog_cancelled != 0) {
-                res_free(reg);
-                return NULL;
+                return nullptr;
             }
         }
     } while (g_dialog_cancelled == 0);
 
-    res_free(reg);
-    return NULL;
+    return nullptr;
 }
 
 /* -------------------------------------------------------------------------
@@ -870,11 +866,11 @@ void kingdom_overview(void)
     g_saved_party_mode = g_party_mode;
     g_vga_fb = g_screen_fb;
 
-    for (i = 0; i < (int)g_region_count; i++) {
-        reg = g_regions[i];
+    for (i = 0; i < (int)engine_ctx().world.region_count; i++) {
+        reg = engine_ctx().world.regions[i].get();
         if (reg->is_active != 0 &&
-            reg->castle_x == g_map_seed_y &&
-            reg->castle_y == g_map_seed_x) {
+            reg->castle_x == engine_ctx().world.map_seed_y &&
+            reg->castle_y == engine_ctx().world.map_seed_x) {
             if (g_debug_level_up != 0) {
                 reg->gold = (i32)((u32)reg->gold + 10000U);
                 g_debug_level_up = 0;
@@ -887,48 +883,48 @@ void kingdom_overview(void)
     }
 
     unit_card_draw_bg();
-    if (g_pending_place_reg == 0) {
-        if (g_player_party_count >= g_max_party_members) {
+    if (engine_ctx().world.pending_place_reg == 0) {
+        if (engine_ctx().world.player_party_count >= engine_ctx().world.max_party_members) {
             view_redraw_all();
             return;
         }
-        reg = (Region *)lord_create();
-        if (reg == NULL) {
+        auto reg_owner = lord_create();
+        if (!reg_owner) {
             unit_card_close();
             view_redraw_all();
             return;
         }
         i = 0;
-        while (i < (int)g_region_count && g_regions[i]->sheet_flags != 0) {
+        while (i < (int)engine_ctx().world.region_count && engine_ctx().world.regions[i]->sheet_flags != 0) {
             i++;
         }
-        if (i < (int)g_region_count) {
-            g_pending_place_reg = (u8)(i + 1);
-            res_free(g_regions[g_pending_place_reg - 1]);
+        if (i < (int)engine_ctx().world.region_count) {
+            engine_ctx().world.pending_place_reg = (u8)(i + 1);
         } else {
-            if (g_region_count >= 80) {
+            if (engine_ctx().world.region_count >= 80) {
                 fatal_error(0x1D);
             }
-            g_pending_place_reg = (u8)(g_region_count + 1);
-            g_region_count = g_pending_place_reg;
+            engine_ctx().world.pending_place_reg = (u8)(engine_ctx().world.region_count + 1);
+            engine_ctx().world.region_count = engine_ctx().world.pending_place_reg;
         }
-        reg->sheet_flags |= SHEET_ACTIVE;
-        reg->self_idx = (u8)(g_pending_place_reg - 1);
-        g_regions[g_pending_place_reg - 1] = reg;
-        if (g_player_party_count == 0) {
+        reg_owner->sheet_flags |= SHEET_ACTIVE;
+        reg_owner->self_idx = (u8)(engine_ctx().world.pending_place_reg - 1);
+        engine_ctx().world.regions[engine_ctx().world.pending_place_reg - 1] = std::move(reg_owner);
+        reg = engine_ctx().world.regions[engine_ctx().world.pending_place_reg - 1].get();
+        if (engine_ctx().world.player_party_count == 0) {
             reg->castle_rank = 1;
         }
-        g_player_party_count++;
+        engine_ctx().world.player_party_count++;
     } else {
         kingdom_enter_card_mode();
-        reg = g_regions[g_pending_place_reg - 1];
+        reg = engine_ctx().world.regions[engine_ctx().world.pending_place_reg - 1].get();
         lord_draw_sheet(reg);
     }
 
     unit_card_msg(res_fmt_temp("Place %s here.", reg->name));
     choice = (u16)menu_run(s_place_cont, 2, NULL, 0);
     if (choice == 1) {
-        if (g_player_party_count == 1) {
+        if (engine_ctx().world.player_party_count == 1) {
             place_stronghold(2);
         } else {
             place_stronghold(1);
@@ -949,8 +945,8 @@ u8 kingdom_find_player_region(void)
 {
     u8 i;
 
-    for (i = 0; i < g_region_count; i++) {
-        if (g_regions[i]->castle_rank != 0) {
+    for (i = 0; i < engine_ctx().world.region_count; i++) {
+        if (engine_ctx().world.regions[i]->castle_rank != 0) {
             return i;
         }
     }
@@ -964,16 +960,16 @@ u8 kingdom_find_player_region(void)
 u8 kingdom_find_next_leader(u8 cur_reg)
 {
     u8 preg = kingdom_find_player_region();
-    u8 side = g_regions[cur_reg]->side;
+    u8 side = engine_ctx().world.regions[cur_reg]->side;
     u8 i = cur_reg;
 
     do {
-        if (i < g_region_count && i != preg && i != cur_reg &&
-            g_regions[i]->is_active != 0 && g_regions[i]->side == side) {
+        if (i < engine_ctx().world.region_count && i != preg && i != cur_reg &&
+            engine_ctx().world.regions[i]->is_active != 0 && engine_ctx().world.regions[i]->side == side) {
             return i;
         }
         i++;
-        if (i >= g_region_count) {
+        if (i >= engine_ctx().world.region_count) {
             i = 0;
         }
     } while (i != cur_reg);
@@ -1003,21 +999,21 @@ void kingdom_show_leader(u8 reg_idx)
     minimap_refresh_2d();
     pop = kingdom_get_popularity();
     unit_card_draw_bg();
-    g_saved_map_y = g_map_seed_y;
-    g_saved_map_x = g_map_seed_x;
+    g_saved_map_y = engine_ctx().world.map_seed_y;
+    g_saved_map_x = engine_ctx().world.map_seed_x;
     played_snd = 0;
     g_force_exit_card = 0;
     custom_prompt = 0;
 
     do {
         kingdom_enter_card_mode();
-        reg = g_regions[reg_idx];
+        reg = engine_ctx().world.regions[reg_idx].get();
         if (reg->side == 0) {
-            g_map_seed_y = reg->castle_x;
-            g_map_seed_x = reg->castle_y;
+            engine_ctx().world.map_seed_y = reg->castle_x;
+            engine_ctx().world.map_seed_x = reg->castle_y;
         } else {
-            g_map_seed_y = g_saved_map_y;
-            g_map_seed_x = g_saved_map_x;
+            engine_ctx().world.map_seed_y = g_saved_map_y;
+            engine_ctx().world.map_seed_x = g_saved_map_x;
         }
 
         g_unit_filter_reg = (i8)reg_idx;
@@ -1031,13 +1027,13 @@ void kingdom_show_leader(u8 reg_idx)
 
         if (custom_prompt == 0) {
             if (preg == reg_idx) {
-                if ((u8)g_victory_recorded == 0) {
+                if ((u8)engine_ctx().world.victory_recorded == 0) {
                     res_sprintf(prompt_buf, "Year %d. %s",
-                                       (int)(g_game_year + 1),
+                                       (int)(engine_ctx().world.game_year + 1),
                                        s_align_desc[reg->alignment]);
                 } else {
                     res_sprintf(prompt_buf, "Year %d. This leader %s",
-                                       (int)(g_game_year + 1),
+                                       (int)(engine_ctx().world.game_year + 1),
                                        s_align_win[reg->alignment]);
                 }
             } else {
@@ -1047,7 +1043,7 @@ void kingdom_show_leader(u8 reg_idx)
 
         nitems = 0;
         if (reg->side == 0 && preg != 0xFF && preg != reg_idx) {
-            items[nitems] = g_castle_titles[g_regions[preg]->castle_rank][g_regions[preg]->gender];
+            items[nitems] = kCastleTitles[engine_ctx().world.regions[preg]->castle_rank][engine_ctx().world.regions[preg]->gender];
         } else {
             items[nitems] = NULL;
         }
@@ -1172,8 +1168,8 @@ void kingdom_show_leader(u8 reg_idx)
     } while (stay != 0);
 
     if (g_force_exit_card == 0) {
-        g_map_seed_y = g_saved_map_y;
-        g_map_seed_x = g_saved_map_x;
+        engine_ctx().world.map_seed_y = g_saved_map_y;
+        engine_ctx().world.map_seed_x = g_saved_map_x;
         minimap_refresh_2d();
         audio_stop_all();
     }
@@ -1234,10 +1230,10 @@ void kingdom_count_units_band(char reg_idx, u8 min_lvl, u8 max_lvl,
     *out_units = 0;
     *out_pop = 0;
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         if ((i8)reg_idx == -1) {
-            if (g_unit_defs[u->unit_type].side == 0 &&
+            if (kUnitDefs[u->unit_type].side == 0 &&
                 u->level >= min_lvl && u->level <= max_lvl) {
                 (*out_units)++;
                 *out_pop = (i16)(*out_pop + (i16)u->count);
@@ -1274,14 +1270,14 @@ i16 kingdom_count_bldg_group(char reg_idx, u8 grp,
     *bl2 = 0;
     *bl3 = 0;
 
-    for (i = 0xF8U; i < g_tile_def_count; i++) {
-        td = &g_tile_defs[i];
+    for (i = 0xF8U; i < engine_ctx().world.tile_def_count; i++) {
+        td = &engine_ctx().world.tile_defs[i];
         if ((i8)reg_idx == -1) {
-            if (td->region_idx != 0xFF && g_regions[td->region_idx]->side == 0) {
+            if (td->region_idx != 0xFF && engine_ctx().world.regions[td->region_idx]->side == 0) {
                 bid = td->bldg_id;
-                if (g_bldg_defs[bid].group_id == grp) {
+                if (kBldgDefs[bid].group_id == grp) {
                     total++;
-                    tier = g_bldg_defs[bid].tier;
+                    tier = kBldgDefs[bid].tier;
                     if (tier == 1)      (*l1)++;
                     else if (tier == 2) (*l2)++;
                     else if (tier == 3) (*l3)++;
@@ -1290,9 +1286,9 @@ i16 kingdom_count_bldg_group(char reg_idx, u8 grp,
         } else {
             if (td->region_idx == (u8)reg_idx) {
                 bid = td->bldg_id;
-                if (g_bldg_defs[bid].group_id == grp) {
+                if (kBldgDefs[bid].group_id == grp) {
                     total++;
-                    tier = g_bldg_defs[bid].tier;
+                    tier = kBldgDefs[bid].tier;
                     if (tier == 1)      (*l1)++;
                     else if (tier == 2) (*l2)++;
                     else if (tier == 3) (*l3)++;
@@ -1301,12 +1297,12 @@ i16 kingdom_count_bldg_group(char reg_idx, u8 grp,
         }
     }
 
-    for (i = 0; i < g_build_queue_count; i++) {
-        if (g_build_queue[i].region_idx == (u8)reg_idx) {
-            bid = g_build_queue[i].bldg_id;
-            if (g_bldg_defs[bid].group_id == grp) {
+    for (i = 0; i < engine_ctx().world.build_queue_count; i++) {
+        if (engine_ctx().world.build_queue[i].region_idx == (u8)reg_idx) {
+            bid = engine_ctx().world.build_queue[i].bldg_id;
+            if (kBldgDefs[bid].group_id == grp) {
                 (*btot)++;
-                tier = g_bldg_defs[bid].tier;
+                tier = kBldgDefs[bid].tier;
                 if (tier == 1)      (*bl1)++;
                 else if (tier == 2) (*bl2)++;
                 else if (tier == 3) (*bl3)++;
@@ -1361,7 +1357,7 @@ void kingdom_show_property(u8 reg_idx)
             if (reg_idx == 0xFF) {
                 font_draw_clipped("All property.", engine_ctx().assets.font_2, 222, 0x50);
             } else {
-                reg = g_regions[reg_idx];
+                reg = engine_ctx().world.regions[reg_idx].get();
                 font_draw_clipped(
                     res_sprintf(hdr_buf, "Buildings belonging to %s%s",
                                        lord_get_title(reg),
@@ -1453,13 +1449,13 @@ void kingdom_highlight_property(char reg_idx, i16 grp)
         unit_card_close();
     }
 
-    saved_y = g_map_seed_y;
-    saved_x = g_map_seed_x;
-    g_map_seed_y = g_saved_map_y;
-    g_map_seed_x = g_saved_map_x;
+    saved_y = engine_ctx().world.map_seed_y;
+    saved_x = engine_ctx().world.map_seed_x;
+    engine_ctx().world.map_seed_y = g_saved_map_y;
+    engine_ctx().world.map_seed_x = g_saved_map_x;
     render2d_draw_overview_map();
-    g_map_seed_y = saved_y;
-    g_map_seed_x = saved_x;
+    engine_ctx().world.map_seed_y = saved_y;
+    engine_ctx().world.map_seed_x = saved_x;
 
     g_bldg_filter_type = -1;
     g_bldg_filter_reg = -1;
@@ -1471,7 +1467,7 @@ void kingdom_highlight_property(char reg_idx, i16 grp)
             msg_show_vga(
                 res_sprintf(msg_buf,
                                    "The damaged structures belonging to %s the %s are highlighted in red.",
-                                   g_regions[(u8)reg_idx]->name,
+                                   engine_ctx().world.regions[(u8)reg_idx]->name,
                                    region_get_class_name((u8)reg_idx)));
         }
     } else {
@@ -1490,7 +1486,7 @@ void kingdom_highlight_property(char reg_idx, i16 grp)
                     res_sprintf(msg_buf,
                                        "The %s belonging to %s the %s are highlighted in red.",
                                        s_prop_groups[i].label,
-                                       g_regions[(u8)reg_idx]->name,
+                                       engine_ctx().world.regions[(u8)reg_idx]->name,
                                        region_get_class_name((u8)reg_idx)));
             }
         }
@@ -1522,10 +1518,10 @@ void kingdom_show_census(u8 reg_idx)
     is_demi = 0;
     if (reg_idx == 0xFF) {
         nbands = 12;
-    } else if (g_regions[reg_idx]->char_class == -1) {
+    } else if (engine_ctx().world.regions[reg_idx]->char_class == -1) {
         nbands = 12;
     } else {
-        u8 cls = (u8)g_regions[reg_idx]->char_class;
+        u8 cls = (u8)engine_ctx().world.regions[reg_idx]->char_class;
         nbands = s_band_counts[cls];
         if (cls > 3) {
             is_demi = 1;
@@ -1540,7 +1536,7 @@ void kingdom_show_census(u8 reg_idx)
         if (i < 5 || is_demi == 0) {
             items[nitems] = s_std_bands[i];
         } else {
-            u8 cls = (u8)g_regions[reg_idx]->char_class;
+            u8 cls = (u8)engine_ctx().world.regions[reg_idx]->char_class;
             items[nitems] = s_demi_bands[cls - 4][i - 5];
         }
         nitems++;
@@ -1560,10 +1556,10 @@ void kingdom_show_census(u8 reg_idx)
             if (reg_idx == 0xFF) {
                 font_draw_clipped("Total population.", engine_ctx().assets.font_2, 222, 0x50);
             } else {
-                reg = g_regions[reg_idx];
+                reg = engine_ctx().world.regions[reg_idx].get();
                 font_draw_clipped(
                     res_sprintf(line_buf, "%s population, loyal to %s%s",
-                                       g_class_names[(u8)reg->char_class],
+                                       kClassNames[(u8)reg->char_class],
                                        lord_get_title(reg),
                                        build_menu_fit_text(fit_buf, reg->name, engine_ctx().assets.font_2, 75, 3)),
                     engine_ctx().assets.font_2, 222, 0x50);
@@ -1583,7 +1579,7 @@ void kingdom_show_census(u8 reg_idx)
                 if (i < 5 || is_demi == 0) {
                     band_lbl = s_std_bands[i];
                 } else {
-                    u8 cls = (u8)g_regions[reg_idx]->char_class;
+                    u8 cls = (u8)engine_ctx().world.regions[reg_idx]->char_class;
                     band_lbl = s_demi_bands[cls - 4][i - 5];
                 }
                 font_draw_clipped(band_lbl, engine_ctx().assets.font_2, 319, 0xE0);
@@ -1637,13 +1633,13 @@ void kingdom_highlight_census(char reg_idx, i16 band, const char *label)
         unit_card_close();
     }
 
-    saved_y = g_map_seed_y;
-    saved_x = g_map_seed_x;
-    g_map_seed_y = g_saved_map_y;
-    g_map_seed_x = g_saved_map_x;
+    saved_y = engine_ctx().world.map_seed_y;
+    saved_x = engine_ctx().world.map_seed_x;
+    engine_ctx().world.map_seed_y = g_saved_map_y;
+    engine_ctx().world.map_seed_x = g_saved_map_x;
     render2d_draw_overview_map();
-    g_map_seed_y = saved_y;
-    g_map_seed_x = saved_x;
+    engine_ctx().world.map_seed_y = saved_y;
+    engine_ctx().world.map_seed_x = saved_x;
 
     g_unit_filter_mode = -1;
     g_unit_filter_reg = -1;
@@ -1655,7 +1651,7 @@ void kingdom_highlight_census(char reg_idx, i16 band, const char *label)
             msg_show_vga(
                 res_sprintf(msg_buf,
                                    "All units loyal to %s the %s are displayed.",
-                                   g_regions[(u8)reg_idx]->name,
+                                   engine_ctx().world.regions[(u8)reg_idx]->name,
                                    region_get_class_name((u8)reg_idx)));
         }
     } else if ((i8)reg_idx == -1) {
@@ -1666,7 +1662,7 @@ void kingdom_highlight_census(char reg_idx, i16 band, const char *label)
             res_sprintf(msg_buf,
                                "Only units of %s loyal to %s the %s are displayed.",
                                label,
-                               g_regions[(u8)reg_idx]->name,
+                               engine_ctx().world.regions[(u8)reg_idx]->name,
                                region_get_class_name((u8)reg_idx)));
     }
     plat_video_present();

@@ -32,15 +32,15 @@ int stronghold_main(int argc, char **argv)
     do {
     } while (!title_run_screen());
 
-    g_loading_flag = 1;
+    engine_ctx().world.loading_flag = 1;
     save_load_slot(0);
-    g_loading_flag = 0;
+    engine_ctx().world.loading_flag = 0;
 
     g_map_overlay_mode = 0;
     g_view_2d_pref = 0;
     g_active_party = 5;
     g_party_mode = 1;
-    g_game_started = 1;
+    engine_ctx().world.game_started = 1;
     view_refresh_hud();
     audio_play_music(7, 0);
 
@@ -69,7 +69,7 @@ int stronghold_main(int argc, char **argv)
                 } else {
                     g_active_party--;
                 }
-            } while (g_active_party != 5 && g_party_exists[g_active_party] == -1);
+            } while (g_active_party != 5 && engine_ctx().world.party_exists[g_active_party] == -1);
             g_party_mode = 0;
             hud_redraw_panel();
             hud_redraw_view();
@@ -81,7 +81,7 @@ int stronghold_main(int argc, char **argv)
                 if (g_active_party > 5) {
                     g_active_party = 0;
                 }
-            } while (g_active_party != 5 && g_party_exists[g_active_party] == -1);
+            } while (g_active_party != 5 && engine_ctx().world.party_exists[g_active_party] == -1);
             g_party_mode = 0;
             hud_redraw_panel();
             hud_redraw_view();
@@ -160,7 +160,7 @@ int stronghold_main(int argc, char **argv)
         case KEY_NUM_4:
         case KEY_NUM_5:
             party = (u8)(((u8)key & 0x0FU) - 1U);
-            if (g_party_exists[party] != -1) {
+            if (engine_ctx().world.party_exists[party] != -1) {
                 if (g_active_party == party && g_party_mode == 1) {
                     g_party_mode = 2;
                 } else {
@@ -241,7 +241,7 @@ int stronghold_main(int argc, char **argv)
         case KEY_NUM_MINUS:
             if (g_active_party < 5) {
                 g_party_mode = 2;
-                hud_set_priority((i16)(g_party_priority[g_active_party] - 1), g_screen_fb);
+                hud_set_priority((i16)(engine_ctx().world.cur_stance.priority[g_active_party] - 1), g_screen_fb);
                 orders_focus_party(g_active_party, 1);
                 hud_redraw_view();
             }
@@ -254,7 +254,7 @@ int stronghold_main(int argc, char **argv)
         case KEY_NUM_PLUS:
             if (g_active_party < 5) {
                 g_party_mode = 2;
-                hud_set_priority((i16)(g_party_priority[g_active_party] + 1), g_screen_fb);
+                hud_set_priority((i16)(engine_ctx().world.cur_stance.priority[g_active_party] + 1), g_screen_fb);
                 orders_focus_party(g_active_party, 1);
                 hud_redraw_view();
             }
@@ -264,13 +264,13 @@ int stronghold_main(int argc, char **argv)
             if (!g_map_overlay_mode && unit_battle_active()) {
                 msg_show("Sorry, you may not pass time during a battle.", g_screen_fb);
             } else {
-                g_pass_time_flag = 1;
+                engine_ctx().world.pass_time_flag = 1;
                 msg_show("Time passes...", g_screen_fb);
-                if (g_paused) {
-                    g_paused = 0;
+                if (engine_ctx().world.paused) {
+                    engine_ctx().world.paused = 0;
                     menu_update_pause_btn();
                     menu_step_time(3);
-                    g_paused = 1;
+                    engine_ctx().world.paused = 1;
                     menu_update_pause_btn();
                 }
             }

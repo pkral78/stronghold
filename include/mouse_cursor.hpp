@@ -14,13 +14,15 @@
 namespace stronghold {
 
 class AudioEngine;
+class BattleScene;
 
 class MouseCursor {
 public:
     static constexpr size_t kSpriteCount = 4U;
     static constexpr size_t kSaveBytes   = CURSOR_SIZE * CURSOR_SIZE;
 
-    MouseCursor(IVideo &video, IInput &input, AudioEngine *audio = nullptr);
+    MouseCursor(IVideo &video, IInput &input, AudioEngine *audio = nullptr,
+                const BattleScene *battle = nullptr);
     ~MouseCursor() = default;
 
     MouseCursor(const MouseCursor &) = delete;
@@ -76,9 +78,10 @@ public:
     std::array<u8, kSaveBytes>     save_buf{};
 
 private:
-    IVideo      &video_;
-    IInput      &input_;
-    AudioEngine *audio_ = nullptr;
+    IVideo            &video_;
+    IInput            &input_;
+    AudioEngine       *audio_  = nullptr;
+    const BattleScene *battle_ = nullptr;
 
     std::array<std::array<u8, kSaveBytes>, kSpriteCount> owned_sprites_{};
 };

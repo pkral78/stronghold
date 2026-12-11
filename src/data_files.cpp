@@ -1,12 +1,11 @@
 /*
- * data_files.c: Asset filename registry and file-table state.
+ * data_files.cpp: Immutable asset filename registry.
  */
-#include "strong.hpp"
-#include "globals.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
-const char *g_file_names[544] = {
+const char *const kFileNames[544] = {
     "strong.dat", /* 0x000 (  0) */
     "bigcomp.lbm", /* 0x001 (  1) */
     "bighous1.lbm", /* 0x002 (  2) */

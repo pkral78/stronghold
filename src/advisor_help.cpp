@@ -40,7 +40,7 @@ const char *advisor_lord_title(void)
     u8 reg_idx;
 
     reg_idx = kingdom_find_player_region();
-    if (reg_idx == 0xFFU || g_regions[reg_idx]->gender == 0) {
+    if (reg_idx == 0xFFU || engine_ctx().world.regions[reg_idx]->gender == 0) {
         return "lord";
     }
     return "lady";
@@ -54,7 +54,7 @@ u16 advisor_find_tile_bldg(i16 x, i16 y)
 
     for (off = 0; off <= 3U; off++) {
         bldg_id = build_menu_get_tile_bldg((i16)(x - (i16)off), y);
-        if (bldg_id != 0 && off < g_bldg_defs[bldg_id].width_tiles) {
+        if (bldg_id != 0 && off < kBldgDefs[bldg_id].width_tiles) {
             return build_menu_get_tile_obj((i16)(x - (i16)off), y);
         }
     }
@@ -85,25 +85,25 @@ void advisor_speak_neighborhood(u8 reg_idx)
     i16 food;
     i32 gold;
 
-    if (reg_idx == 0xFFU || g_regions[reg_idx]->side != 0) {
+    if (reg_idx == 0xFFU || engine_ctx().world.regions[reg_idx]->side != 0) {
         return;
     }
 
-    map_x = offscreen_tile_to_map_x(g_map_seed_y);
+    map_x = offscreen_tile_to_map_x(engine_ctx().world.map_seed_y);
     for (pass = 0; pass < 4U; pass++) {
         for (dx = -2; dx < 2; dx++) {
-            if (build_find_at((i16)(map_x + dx), g_map_seed_x) == -1) {
-                obj = advisor_find_tile_bldg((i16)(map_x + dx), g_map_seed_x);
-                td = &g_tile_defs[obj];
+            if (build_find_at((i16)(map_x + dx), engine_ctx().world.map_seed_x) == -1) {
+                obj = advisor_find_tile_bldg((i16)(map_x + dx), engine_ctx().world.map_seed_x);
+                td = &engine_ctx().world.tile_defs[obj];
                 bldg_id = td->bldg_id;
                 owner = td->region_idx;
 
                 if (pass == 0 &&
                     obj > 0xF7U &&
-                    owner < g_region_count &&
-                    g_regions[owner]->side == 0 &&
+                    owner < engine_ctx().world.region_count &&
+                    engine_ctx().world.regions[owner]->side == 0 &&
                     td->condition < 8) {
-                    if ((g_bldg_defs[bldg_id].flags & BLDG_FLAG_FARM) == 0) {
+                    if ((kBldgDefs[bldg_id].flags & BLDG_FLAG_FARM) == 0) {
                         fmt = advisor_load_text(8);
                     } else {
                         fmt = advisor_load_text(9);
@@ -113,20 +113,20 @@ void advisor_speak_neighborhood(u8 reg_idx)
                     return;
                 }
                 if (pass == 1 && obj < 0xF8U &&
-                    (g_bldg_defs[bldg_id].flags & BLDG_FLAG_ROCK) != 0) {
+                    (kBldgDefs[bldg_id].flags & BLDG_FLAG_ROCK) != 0) {
                     fmt = advisor_load_text(10);
                     unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
                     return;
                 }
                 if (pass == 2 && obj < 0xF8U &&
-                    (g_bldg_defs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
+                    (kBldgDefs[bldg_id].flags & BLDG_FLAG_TREE) != 0) {
                     fmt = advisor_load_text(11);
                     unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
                     return;
                 }
-                if (pass == 3 && build_menu_is_clear_land((i16)(map_x + dx), g_map_seed_x)) {
+                if (pass == 3 && build_menu_is_clear_land((i16)(map_x + dx), engine_ctx().world.map_seed_x)) {
                     fmt = advisor_load_text(12);
                     unit_card_msg(res_sprintf(msg, fmt, advisor_lord_title()));
                     res_free(fmt);
@@ -136,7 +136,7 @@ void advisor_speak_neighborhood(u8 reg_idx)
         }
     }
 
-    reg = g_regions[reg_idx];
+    reg = engine_ctx().world.regions[reg_idx].get();
     pop = reg->population;
     housing = reg->food_prod;
 

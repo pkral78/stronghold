@@ -225,15 +225,15 @@ void app_init(void)
     audio_play_music(0x53, 0);
 }
 
-/* Mark water triangle bits (1 and 2) in g_map_flags across full map */
+/* Mark water triangle bits (1 and 2) in engine_ctx().world.map_flags across full map */
 void world_mark_water_tris(void)
 {
     i16 x, y;
 
     for (y = 0; y < MAP_H - 1; y++) {
         for (x = 0; x < MAP_W - 1; x++) {
-            u16 *flag = &g_map_flags[(i32)y * MAP_W + x];
-            i8 *el = &g_map_elev[(i32)y * MAP_W + x];
+            u16 *flag = &engine_ctx().world.map_flags[(i32)y * MAP_W + x];
+            i8 *el = &engine_ctx().world.map_elev[(i32)y * MAP_W + x];
 
             if ((*flag & 4U) == 0) {
                 if (el[0] == 0 && el[MAP_W + 1] == 0 && el[MAP_W] == 0) {
@@ -278,18 +278,18 @@ void world_gen_map(void)
 
     elev  = 0;
     slope = 0;
-    memset(g_map_objs, 0, 0x4560U);
-    memset(g_map_flags, 0, 0x4560U);
+    memset(engine_ctx().world.map_objs.data(), 0, 0x4560U);
+    memset(engine_ctx().world.map_flags.data(), 0, 0x4560U);
 
     for (y = 0; y < MAP_H; y++) {
         if ((y & 1) == 0) {
             for (x = 0; x < MAP_W; x++) {
                 elev = 0;
                 if (x != 0) {
-                    elev = g_map_elev[(i32)y * MAP_W + x - 1];
+                    elev = engine_ctx().world.map_elev[(i32)y * MAP_W + x - 1];
                 }
                 if (y != 0) {
-                    elev = (i16)(elev + g_map_elev[(i32)(y - 1) * MAP_W + x + drift[x]]);
+                    elev = (i16)(elev + engine_ctx().world.map_elev[(i32)(y - 1) * MAP_W + x + drift[x]]);
                 }
                 elev >>= 1;
 
@@ -330,16 +330,16 @@ void world_gen_map(void)
                     elev  = 127;
                     slope = (i16)(-abs(slope));
                 }
-                g_map_elev[(i32)y * MAP_W + x] = (i8)elev;
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] = (i8)elev;
             }
         } else {
             for (x = MAP_W - 1; x >= 0; x--) {
                 elev = 0;
                 if (x != MAP_W - 1) {
-                    elev = g_map_elev[(i32)y * MAP_W + x + 1];
+                    elev = engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1];
                 }
                 if (y != 0) {
-                    elev = (i16)(elev + g_map_elev[(i32)(y - 1) * MAP_W + x + drift[x]]);
+                    elev = (i16)(elev + engine_ctx().world.map_elev[(i32)(y - 1) * MAP_W + x + drift[x]]);
                 }
                 elev >>= 1;
 
@@ -380,7 +380,7 @@ void world_gen_map(void)
                     elev  = 127;
                     slope = (i16)(-abs(slope));
                 }
-                g_map_elev[(i32)y * MAP_W + x] = (i8)elev;
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] = (i8)elev;
             }
         }
     }
@@ -388,14 +388,14 @@ void world_gen_map(void)
     /* Clamp negatives to sea level (0) and choose triangle split diagonal */
     for (y = 0; y < MAP_H; y++) {
         for (x = 0; x < MAP_W; x++) {
-            if (g_map_elev[(i32)y * MAP_W + x] < 0) {
-                g_map_elev[(i32)y * MAP_W + x] = 0;
+            if (engine_ctx().world.map_elev[(i32)y * MAP_W + x] < 0) {
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] = 0;
             }
             if (x != MAP_W - 1 && y != MAP_H - 1) {
-                d1 = (i16)abs((int)g_map_elev[(i32)(y + 1) * MAP_W + x] - (int)g_map_elev[(i32)y * MAP_W + x + 1]);
-                d2 = (i16)abs((int)g_map_elev[(i32)y * MAP_W + x] - (int)g_map_elev[(i32)(y + 1) * MAP_W + x + 1]);
+                d1 = (i16)abs((int)engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x] - (int)engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1]);
+                d2 = (i16)abs((int)engine_ctx().world.map_elev[(i32)y * MAP_W + x] - (int)engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x + 1]);
                 if (d1 < d2) {
-                    g_map_flags[(i32)y * MAP_W + x] |= 4U;
+                    engine_ctx().world.map_flags[(i32)y * MAP_W + x] |= 4U;
                 }
             }
         }
@@ -408,38 +408,38 @@ void world_gen_map(void)
     /* Scatter trees (0x3d..0x42) and rocks/features (0x67..0x6f) by elevation */
     for (y = 0; y < MAP_H - 1; y++) {
         for (x = 0; x < MAP_W - 1; x++) {
-            if (g_map_elev[(i32)y * MAP_W + x] != 0 &&
-                g_map_elev[(i32)y * MAP_W + x + 1] != 0 &&
-                g_map_elev[(i32)(y + 1) * MAP_W + x] != 0 &&
+            if (engine_ctx().world.map_elev[(i32)y * MAP_W + x] != 0 &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1] != 0 &&
+                engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x] != 0 &&
                 world_get_water_mask(x, y) == 0) {
-                elev = g_map_elev[(i32)y * MAP_W + x];
+                elev = engine_ctx().world.map_elev[(i32)y * MAP_W + x];
                 if (elev > 0x6A) {
                     r = (i16)res_rand_range(4);
                     if ((r == 2 || r == 3) && render3d_tile_flat(x, y)) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
+                        engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x55) {
                     r = (i16)res_rand_range(4);
                     if (r == 1 && render3d_tile_flat(x, y)) {
                         if (res_rand_range(2) == 0) {
-                            g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
+                            engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
                         } else {
-                            g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
+                            engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                         }
                     } else if (r == 3 && render3d_tile_flat(x, y)) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
+                        engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x3F) {
                     if (res_rand_range(4) == 3 && render3d_tile_flat(x, y) &&
                         res_rand_range(2) != 0) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
+                        engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x2A) {
                     r = (i16)res_rand_range(4);
                     if (r == 1) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
+                        engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
                     } else if (r == 3 && render3d_tile_flat(x, y)) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
+                        engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 } else if (elev > 0x15) {
                     switch (res_rand_range(4)) {
@@ -447,15 +447,15 @@ void world_gen_map(void)
                         case 1:
                         case 2:
                         case 3:
-                            g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
+                            engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
                             break;
                     }
                 } else {
                     r = (i16)res_rand_range(4);
                     if (r == 2) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
+                        engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(6) + 0x3D);
                     } else if (r == 3 && render3d_tile_flat(x, y) && res_rand_range(2) == 0) {
-                        g_map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
+                        engine_ctx().world.map_objs[(i32)x * MAP_H + y] = (u16)(res_rand_range(9) + 0x67);
                     }
                 }
             }
@@ -466,27 +466,27 @@ void world_gen_map(void)
     for (y = 1; y < MAP_H - 2; y++) {
         for (x = 1; x < MAP_W - 2; x++) {
             if (res_rand_range(2) == 0 &&
-                g_map_elev[(i32)y * MAP_W + x - 1] != 0 &&
-                g_map_elev[(i32)(y + 1) * MAP_W + x - 1] != 0 &&
-                g_map_elev[(i32)y * MAP_W + x] != 0 &&
-                g_map_elev[(i32)(y + 1) * MAP_W + x] != 0 &&
-                g_map_elev[(i32)y * MAP_W + x + 1] != 0 &&
-                g_map_elev[(i32)(y + 1) * MAP_W + x + 1] != 0 &&
-                g_map_elev[(i32)y * MAP_W + x] <= g_map_elev[(i32)y * MAP_W + x + 1] &&
-                g_map_elev[(i32)y * MAP_W + x] <= g_map_elev[(i32)y * MAP_W + x - 1] &&
-                g_map_elev[(i32)y * MAP_W + x] <= g_map_elev[(i32)(y - 1) * MAP_W + x] &&
-                g_map_elev[(i32)y * MAP_W + x + 1] <= g_map_elev[(i32)(y - 1) * MAP_W + x + 1] &&
-                g_map_elev[(i32)y * MAP_W + x] <= g_map_elev[(i32)(y + 1) * MAP_W + x] &&
-                g_map_elev[(i32)y * MAP_W + x + 1] <= g_map_elev[(i32)(y + 1) * MAP_W + x + 1] &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x - 1] != 0 &&
+                engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x - 1] != 0 &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] != 0 &&
+                engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x] != 0 &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1] != 0 &&
+                engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x + 1] != 0 &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] <= engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1] &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] <= engine_ctx().world.map_elev[(i32)y * MAP_W + x - 1] &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] <= engine_ctx().world.map_elev[(i32)(y - 1) * MAP_W + x] &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1] <= engine_ctx().world.map_elev[(i32)(y - 1) * MAP_W + x + 1] &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x] <= engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x] &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1] <= engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x + 1] &&
                 world_get_water_mask(x, y) == 0 &&
                 world_get_water_mask((i16)(x - 1), y) == 0 &&
                 render3d_tile_slope_class(x, y) == 2) {
-                obj_id = (x >= 2) ? g_map_objs[(i32)(x - 2) * MAP_H + y] : 0;
-                tile_type = g_tile_defs[obj_id].bldg_id;
-                if (g_bldg_defs[tile_type].width_tiles < 2 &&
+                obj_id = (x >= 2) ? engine_ctx().world.map_objs[(i32)(x - 2) * MAP_H + y] : 0;
+                tile_type = engine_ctx().world.tile_defs[obj_id].bldg_id;
+                if (kBldgDefs[tile_type].width_tiles < 2 &&
                     render3d_tile_slope_class(x, y) < 3) {
-                    g_map_objs[(i32)(x - 1) * MAP_H + y] = (u16)(res_rand_range(5) + 0x92);
-                    g_map_objs[(i32)x * MAP_H + y]       = 0;
+                    engine_ctx().world.map_objs[(i32)(x - 1) * MAP_H + y] = (u16)(res_rand_range(5) + 0x92);
+                    engine_ctx().world.map_objs[(i32)x * MAP_H + y]       = 0;
                 }
             }
         }
@@ -498,34 +498,15 @@ void world_gen_map(void)
 /* Initialize first 248 (0xf8) base tile definitions (9 bytes each) */
 void world_init_tile_defs(void)
 {
-    i16 i;
-
-    for (i = 0; i < 0xF8; i++) {
-        g_tile_defs[i].bldg_id    = (u8)i;
-        g_tile_defs[i].condition  = 0xFF;
-        g_tile_defs[i].region_idx = 0xFF;
-    }
+    engine_ctx().world.init_tile_defs();
 }
 
 /* Allocate core world/map/unit tables and build projection tables */
 void world_alloc(void)
 {
-    g_tile_defs = (TileDef *)res_alloc(1200UL * sizeof(TileDef));
-    memset(g_tile_defs, 0, 1200U * sizeof(TileDef));
-    world_init_tile_defs();
-    g_tile_def_count = 0xF8;
-
-    g_map_objs  = (u16 *)res_alloc(0x4560UL);
-    g_map_flags = (u16 *)res_alloc(0x4560UL);
-    g_map_elev  = (i8 *)res_alloc(0x22B0UL);
-    g_units     = (Unit *)res_alloc(600UL * sizeof(Unit));
-    g_pathfind_grid = res_alloc(0x6541UL);
-
+    engine_ctx().world.alloc();
     world_build_proj_tables();
-
-    g_region_count = 0;
-    g_game_unsaved  = 0;
-    g_bottom_bar_mode   = 0xFF;
+    g_bottom_bar_mode = 0xFF;
 }
 
 /* Precompute isometric viewport (432 squares) & minimap (36 squares) LUTs */
@@ -672,9 +653,9 @@ void world_build_proj_tables(void)
 /* Return 1 if tile (x, y) is non-zero land elevation */
 u8 world_tile_is_land(i16 x, i16 y)
 {
-    if (g_map_elev[(i32)y * MAP_W + x] == 0 ||
-        g_map_elev[(i32)y * MAP_W + x + 1] == 0 ||
-        g_map_elev[(i32)(y + 1) * MAP_W + x] == 0) {
+    if (engine_ctx().world.map_elev[(i32)y * MAP_W + x] == 0 ||
+        engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1] == 0 ||
+        engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x] == 0) {
         return 0;
     }
     return 1;
@@ -683,18 +664,13 @@ u8 world_tile_is_land(i16 x, i16 y)
 /* Reset active unit count to 0 */
 void world_clear_units(void)
 {
-    g_unit_count = 0;
+    engine_ctx().world.clear_units();
 }
 
 /* Free per-session dynamic allocations and temp string ring */
 void world_free_temp_buffers(void)
 {
-    i16 i;
-
-    for (i = 0; i < (i16)g_region_count; i++) {
-        res_free(g_regions[i]);
-    }
-    g_region_count = 0;
+    engine_ctx().world.reset_session();
 
     if (g_view_save_top != NULL)  res_free(g_view_save_top);
     if (g_view_save_bot != NULL)  res_free(g_view_save_bot);
@@ -725,28 +701,28 @@ void world_new_game(void)
     u8 pal[768];
     void *pal_src;
 
-    g_tile_def_count = 0xF8;
+    engine_ctx().world.tile_def_count = 0xF8;
     world_init_tile_defs();
-    g_view_ents_synced = 0;
+    engine_ctx().battle.view_ents_synced = 0;
     world_reset_session();
 
-    g_region_count = 0;
-    g_player_party_count  = 0;
-    g_max_party_members  = 5;
-    g_pending_place_reg  = 0;
-    g_build_queue_count  = 0;
-    g_ai_tick_timer = 0;
-    g_season_tick_timer = 0;
-    g_econ_tick_timer = 0;
-    g_sim_tick_count = 0UL;
-    g_enemy_wave  = 0;
+    engine_ctx().world.region_count = 0;
+    engine_ctx().world.player_party_count  = 0;
+    engine_ctx().world.max_party_members  = 5;
+    engine_ctx().world.pending_place_reg  = 0;
+    engine_ctx().world.build_queue_count  = 0;
+    engine_ctx().world.ai_tick_timer = 0;
+    engine_ctx().world.season_tick_timer = 0;
+    engine_ctx().world.econ_tick_timer = 0;
+    engine_ctx().world.sim_tick_count = 0UL;
+    engine_ctx().world.enemy_wave  = 0;
 
-    g_season_idx = (u8)(res_rand_range(4) * 3);
+    engine_ctx().world.season_idx = (u8)(res_rand_range(4) * 3);
     if (g_suppress_msgs == 0) {
-        g_river_count = (u8)res_rand_range(40);
+        engine_ctx().world.river_count = (u8)res_rand_range(40);
     } else {
-        g_season_idx  = 0;
-        g_river_count = 20;
+        engine_ctx().world.season_idx  = 0;
+        engine_ctx().world.river_count = 20;
     }
 
     world_gen_map();
@@ -754,27 +730,27 @@ void world_new_game(void)
     world_clear_units();
     offscreen_reset_world_sim();
 
-    g_map_seed_y       = 0x48;
-    g_map_seed_x       = 0x1E;
-    g_game_in_progress = 1;
-    g_lord_roll_seed       = 0UL;
-    g_game_day = 0;
-    memset(g_enemy_tier_defeated, 0, 2);
-    g_growth_promotions = 0;
-    g_enemies_defeated       = 0;
-    g_victory_recorded       = 0;
-    g_player_bldg_count = 0;
-    g_common_fund       = 0L;
+    engine_ctx().world.map_seed_y       = 0x48;
+    engine_ctx().world.map_seed_x       = 0x1E;
+    engine_ctx().world.game_in_progress = 1;
+    engine_ctx().world.lord_roll_seed       = 0UL;
+    engine_ctx().world.game_day = 0;
+    memset(engine_ctx().world.enemy_tier_defeated.data(), 0, 2);
+    engine_ctx().world.growth_promotions = 0;
+    engine_ctx().world.enemies_defeated       = 0;
+    engine_ctx().world.victory_recorded       = 0;
+    engine_ctx().world.player_bldg_count = 0;
+    engine_ctx().world.common_fund       = 0L;
     g_hud_dirty        = 0;
-    g_cur_season       = 0;
-    g_season_day = 0;
+    engine_ctx().world.cur_season       = 0;
+    engine_ctx().world.season_day = 0;
 
-    if (g_difficulty > 2) {
-        g_monster_threat = 2;
+    if (engine_ctx().world.difficulty > 2) {
+        engine_ctx().world.monster_threat = 2;
     }
-    g_game_year = 0;
-    g_outpost_count = 0;
-    g_events_dirty = 0;
+    engine_ctx().world.game_year = 0;
+    engine_ctx().world.outpost_count = 0;
+    engine_ctx().world.events_dirty = 0;
 
     pal_src = res_load(engine_ctx().assets.pal_entry);
     season_unpack_palette(pal_src, pal);
@@ -787,27 +763,19 @@ void world_new_game(void)
 /* Bounds-checked elevation lookup */
 u8 world_get_elev(i16 x, i16 y)
 {
-    if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) {
-        return (u8)g_map_elev[(i32)y * MAP_W + x];
-    }
-    return 0;
+    return engine_ctx().world.get_elev(x, y);
 }
 
 /* Bounds-checked elevation write */
 void world_set_elev(i16 x, i16 y, u8 val)
 {
-    if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) {
-        g_map_elev[(i32)y * MAP_W + x] = (i8)val;
-    }
+    engine_ctx().world.set_elev(x, y, val);
 }
 
-/* Bounds-checked water mask lookup (bits 0..1 of g_map_flags) */
+/* Bounds-checked water mask lookup (bits 0..1 of map_flags) */
 u8 world_get_water_mask(i16 x, i16 y)
 {
-    if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H) {
-        return (u8)(g_map_flags[(i32)y * MAP_W + x] & 3U);
-    }
-    return 0;
+    return engine_ctx().world.get_water_mask(x, y);
 }
 
 /* Sum elevation of 4 corners of tile (x, y) */
@@ -826,7 +794,7 @@ i16 world_river_dir_clear(i16 x, i16 y, u8 dir)
 
     for (d = 0; d < 4; d++) {
         if (d != (u8)(dir ^ 2U) &&
-            world_get_water_mask((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d])) != 0) {
+            world_get_water_mask((i16)(x + kDirDx[d]), (i16)(y + kDirDy[d])) != 0) {
             return 0;
         }
     }
@@ -849,12 +817,12 @@ u8 world_pick_river_dir(i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
         turn = (u8)((d - (u8)prev_dir) & 3U);
         if (turn != 2 && (*turn_cnt < 2 || *turn_dir != turn)) {
             fallback  = d;
-            cand_elev = (u16)world_quad_elev_sum((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d]));
+            cand_elev = (u16)world_quad_elev_sum((i16)(x + kDirDx[d]), (i16)(y + kDirDy[d]));
             if (cand_elev <= best_any_elev) {
                 best_any      = d;
                 best_any_elev = cand_elev;
             }
-            if (world_river_dir_clear((i16)(x + g_dir_dx[d]), (i16)(y + g_dir_dy[d]), d)) {
+            if (world_river_dir_clear((i16)(x + kDirDx[d]), (i16)(y + kDirDy[d]), d)) {
                 any_clean = d;
                 if (cand_elev <= best_clean_elev) {
                     best_clean      = d;
@@ -892,8 +860,8 @@ void world_mark_water_cell(i16 x, i16 y)
         return;
     }
 
-    flag = &g_map_flags[(i32)y * MAP_W + x];
-    el   = &g_map_elev[(i32)y * MAP_W + x];
+    flag = &engine_ctx().world.map_flags[(i32)y * MAP_W + x];
+    el   = &engine_ctx().world.map_elev[(i32)y * MAP_W + x];
 
     if ((*flag & 4U) == 0) {
         if (el[0] == 0 && el[MAP_W + 1] == 0 && el[MAP_W] == 0) {
@@ -912,7 +880,7 @@ void world_mark_water_cell(i16 x, i16 y)
     }
 }
 
-/* Carve g_river_count rivers downhill toward the sea */
+/* Carve engine_ctx().world.river_count rivers downhill toward the sea */
 void world_carve_rivers(void)
 {
     u8 river_bits[16] = { 3, 6, 0, 1, 5, 3, 1, 0, 0, 2, 3, 5, 2, 0, 6, 3 };
@@ -921,7 +889,7 @@ void world_carve_rivers(void)
     u8 min_e, e1, e2, cur_dir, next_dir;
     u8 turn_dir, turn_cnt;
 
-    for (r = 0; r < (i16)g_river_count; r++) {
+    for (r = 0; r < (i16)engine_ctx().world.river_count; r++) {
         x = (i16)res_rand_range(MAP_W - 1);
         y = (i16)res_rand_range(MAP_H - 1);
 
@@ -949,17 +917,17 @@ void world_carve_rivers(void)
         cur_dir  = (u8)res_rand_range(4);
 
         while (x >= 0 && x < MAP_W - 1 && y >= 0 && y < MAP_H - 1) {
-            if (g_map_elev[(i32)y * MAP_W + x] == 0 &&
-                g_map_elev[(i32)y * MAP_W + x + 1] == 0 &&
-                g_map_elev[(i32)(y + 1) * MAP_W + x] == 0 &&
-                g_map_elev[(i32)(y + 1) * MAP_W + x + 1] == 0) {
+            if (engine_ctx().world.map_elev[(i32)y * MAP_W + x] == 0 &&
+                engine_ctx().world.map_elev[(i32)y * MAP_W + x + 1] == 0 &&
+                engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x] == 0 &&
+                engine_ctx().world.map_elev[(i32)(y + 1) * MAP_W + x + 1] == 0) {
                 break;
             }
-            if ((g_map_flags[(i32)y * MAP_W + x] & 3U) == 3U) {
+            if ((engine_ctx().world.map_flags[(i32)y * MAP_W + x] & 3U) == 3U) {
                 break;
             }
-            if ((g_map_flags[(i32)y * MAP_W + x] & 3U) != 0) {
-                g_map_flags[(i32)y * MAP_W + x] |= 3U;
+            if ((engine_ctx().world.map_flags[(i32)y * MAP_W + x] & 3U) != 0) {
+                engine_ctx().world.map_flags[(i32)y * MAP_W + x] |= 3U;
             }
 
             next_dir = world_pick_river_dir(x, y, (char)cur_dir, &turn_dir, &turn_cnt);
@@ -968,8 +936,8 @@ void world_carve_rivers(void)
                 break;
             }
 
-            g_map_flags[(i32)y * MAP_W + x] &= 0xFFFBU;
-            g_map_flags[(i32)y * MAP_W + x] |= (u16)river_bits[(u16)cur_dir * 4U + (u16)next_dir];
+            engine_ctx().world.map_flags[(i32)y * MAP_W + x] &= 0xFFFBU;
+            engine_ctx().world.map_flags[(i32)y * MAP_W + x] |= (u16)river_bits[(u16)cur_dir * 4U + (u16)next_dir];
 
             e1 = world_get_elev((i16)(x + (corner_lut[cur_dir * 2] & 1U)),
                                 (i16)(y + (corner_lut[cur_dir * 2] >> 1)));
@@ -991,14 +959,14 @@ void world_carve_rivers(void)
                 world_mark_water_cell(x, (i16)(y + 1));
             }
 
-            x = (i16)(x + g_dir_dx[next_dir]);
-            y = (i16)(y + g_dir_dy[next_dir]);
+            x = (i16)(x + kDirDx[next_dir]);
+            y = (i16)(y + kDirDy[next_dir]);
             cur_dir = next_dir;
         }
     }
 }
 
-/* Precompute steep-slope impassability bits (bits 4..7) in g_map_flags */
+/* Precompute steep-slope impassability bits (bits 4..7) in engine_ctx().world.map_flags */
 void world_mark_slopes(void)
 {
     i16 x, y;
@@ -1008,7 +976,7 @@ void world_mark_slopes(void)
         for (y = 0; y < MAP_H; y++) {
             for (d = 0; d < 4; d++) {
                 if (build_edge_steep(x, y, d) != 0) {
-                    g_map_flags[(i32)y * MAP_W + x] |= (u16)(0x10U << d);
+                    engine_ctx().world.map_flags[(i32)y * MAP_W + x] |= (u16)(0x10U << d);
                 }
             }
         }
@@ -1099,7 +1067,7 @@ void app_check_manual(void)
         app_normalize_answer(input);
 
         if (g_dialog_cancelled != 0) {
-            if (g_game_in_progress != 0) {
+            if (engine_ctx().world.game_in_progress != 0) {
                 save_write_slot(0);
             }
             fatal_error(0);
@@ -1113,7 +1081,7 @@ void app_check_manual(void)
         }
     }
 
-    if (g_game_in_progress != 0) {
+    if (engine_ctx().world.game_in_progress != 0) {
         save_write_slot(0);
     }
     fatal_error(0);

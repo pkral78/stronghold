@@ -19,8 +19,8 @@ i16 vis_bldg_sight_radius(i16 tile_def_idx)
     u8 slope;
     u8 owner;
 
-    td = &g_tile_defs[(u16)tile_def_idx];
-    radius = g_bldg_defs[td->bldg_id].sight_radius;
+    td = &engine_ctx().world.tile_defs[(u16)tile_def_idx];
+    radius = kBldgDefs[td->bldg_id].sight_radius;
     slope = render3d_tile_slope_class(td->x, td->y);
     if (slope == 3) {
         radius = (i16)((radius * 3) >> 1);
@@ -28,14 +28,14 @@ i16 vis_bldg_sight_radius(i16 tile_def_idx)
         radius = (i16)(radius << 1);
     }
     owner = td->region_idx;
-    if (owner != 0xFFU && (g_regions[owner]->flags & REG_FLAG_OBSERVATORY) != 0) {
+    if (owner != 0xFFU && (engine_ctx().world.regions[owner]->flags & REG_FLAG_OBSERVATORY) != 0) {
         radius = (i16)(radius + 5);
     }
     return radius;
 }
 
-/* Recomputes bit 3 (0x0008, currently visible) of `g_map_flags` from
- * all friendly units and lookout buildings when `g_units_dirty`. */
+/* Recomputes bit 3 (0x0008, currently visible) of `engine_ctx().world.map_flags` from
+ * all friendly units and lookout buildings when `engine_ctx().world.units_dirty`. */
 void cmd_clear_mode(void)
 {
     u16 i;
@@ -51,17 +51,17 @@ void cmd_clear_mode(void)
     Unit *u;
     TileDef *td;
 
-    if (!g_units_dirty) {
+    if (!engine_ctx().world.units_dirty) {
         return;
     }
-    g_units_dirty = 0;
+    engine_ctx().world.units_dirty = 0;
 
-    gfx_map_flags_and_rect(g_map_flags, 0, 0, 0x93, 0x3B, 0xFFF7U);
+    gfx_map_flags_and_rect(engine_ctx().world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
 
-    for (i = 0; i < g_unit_count; i++) {
-        u = &g_units[i];
+    for (i = 0; i < engine_ctx().world.unit_count; i++) {
+        u = &engine_ctx().world.units[i];
         utype = u->unit_type;
-        if (g_unit_defs[utype].side == 0) {
+        if (kUnitDefs[utype].side == 0) {
             if (utype == 3) {
                 rad = 15;
             } else if (utype == 11) {
@@ -79,15 +79,15 @@ void cmd_clear_mode(void)
             y2 = (i16)(uy + rad);
             if (y1 < 0) y1 = 0;
             if (y2 > 0x3B) y2 = 0x3B;
-            gfx_map_flags_or_rect(g_map_flags, x1, y1, x2, y2, 8);
+            gfx_map_flags_or_rect(engine_ctx().world.map_flags.data(), x1, y1, x2, y2, 8);
         }
     }
 
-    for (i = 0xF8U; i < g_tile_def_count; i++) {
-        td = &g_tile_defs[i];
-        if (g_bldg_defs[td->bldg_id].sight_radius != 0) {
+    for (i = 0xF8U; i < engine_ctx().world.tile_def_count; i++) {
+        td = &engine_ctx().world.tile_defs[i];
+        if (kBldgDefs[td->bldg_id].sight_radius != 0) {
             owner = td->region_idx;
-            if (owner != 0xFFU && g_regions[owner]->side == 0) {
+            if (owner != 0xFFU && engine_ctx().world.regions[owner]->side == 0) {
                 rad = vis_bldg_sight_radius((i16)i);
                 ux = td->x;
                 uy = td->y;
@@ -99,7 +99,7 @@ void cmd_clear_mode(void)
                 y2 = (i16)(uy + rad);
                 if (y1 < 0) y1 = 0;
                 if (y2 > 0x3B) y2 = 0x3B;
-                gfx_map_flags_or_rect(g_map_flags, x1, y1, x2, y2, 8);
+                gfx_map_flags_or_rect(engine_ctx().world.map_flags.data(), x1, y1, x2, y2, 8);
             }
         }
     }
@@ -258,11 +258,11 @@ void cmd_command_region(u8 party)
     }
 
     cursor_show(&g_screen_rect);
-    reg_idx = (u8)g_party_exists[party];
+    reg_idx = (u8)engine_ctx().world.party_exists[party];
     if (reg_idx == 0xFFU) {
         return;
     }
-    cls = g_regions[reg_idx]->char_class;
+    cls = engine_ctx().world.regions[reg_idx]->char_class;
     if (cls == -1) {
         return;
     }
@@ -271,8 +271,8 @@ void cmd_command_region(u8 party)
         res_sprintf(
             msg_buf,
             "Define region to command %s loyal to %s.",
-            g_class_plural[cls],
-            g_regions[reg_idx]->name
+            kClassPlural[cls],
+            engine_ctx().world.regions[reg_idx]->name
         )
     );
 
@@ -293,8 +293,8 @@ void cmd_command_region(u8 party)
 
     prev_mx = mx;
     prev_my = my;
-    kx = (i16)((g_map_seed_y - g_view_2d_x) * 2 + 7);
-    ky = (i16)((g_map_seed_x - g_view_2d_y) * 3 + 8);
+    kx = (i16)((engine_ctx().world.map_seed_y - g_view_2d_x) * 2 + 7);
+    ky = (i16)((engine_ctx().world.map_seed_x - g_view_2d_y) * 3 + 8);
     x1 = kx;
     y1 = ky;
     prev_kx = -1;
@@ -380,8 +380,8 @@ void cmd_command_region(u8 party)
                 if (ty2 < ty1) { tmp = ty2; ty2 = ty1; ty1 = tmp; }
 
                 found = 0;
-                for (i = 0; i < g_unit_count; i++) {
-                    u = &g_units[i];
+                for (i = 0; i < engine_ctx().world.unit_count; i++) {
+                    u = &engine_ctx().world.units[i];
                     if (u->region_idx == reg_idx &&
                         u->x >= tx1 && u->x <= tx2 &&
                         u->y >= ty1 && u->y <= ty2) {
@@ -395,9 +395,9 @@ void cmd_command_region(u8 party)
                         msg_buf,
                         "%d %s%s loyal to %s found. Left click: set triangles. R: ready. U: unassign. H: home. Right click: abort.",
                         (int)found,
-                        g_class_unit_names[cls],
+                        kClassUnitNames[cls],
                         combat_plural_s(found),
-                        build_menu_fit_text(fit_buf, g_regions[reg_idx]->name, engine_ctx().assets.font, 0x43, 3)
+                        build_menu_fit_text(fit_buf, engine_ctx().world.regions[reg_idx]->name, engine_ctx().assets.font, 0x43, 3)
                     ),
                     g_screen_fb
                 );
@@ -433,8 +433,8 @@ void cmd_command_region(u8 party)
 
             memset(dirty_parties, 0, sizeof(dirty_parties));
             found = 0;
-            for (i = 0; i < g_unit_count; i++) {
-                u = &g_units[i];
+            for (i = 0; i < engine_ctx().world.unit_count; i++) {
+                u = &engine_ctx().world.units[i];
                 if (u->region_idx == reg_idx &&
                     u->x >= tx1 && u->x <= tx2 &&
                     u->y >= ty1 && u->y <= ty2) {
@@ -460,7 +460,7 @@ void cmd_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "Priorities adjusted for %d %s%s.",
-                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
                     )
                 );
             } else if (action == 2U) {
@@ -468,7 +468,7 @@ void cmd_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "%d %s%s unassigned.",
-                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
                     )
                 );
             } else if (action == 3U) {
@@ -476,7 +476,7 @@ void cmd_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "%d %s%s readied.",
-                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
                     )
                 );
             } else if (action == 4U) {
@@ -484,7 +484,7 @@ void cmd_command_region(u8 party)
                     res_sprintf(
                         msg_buf,
                         "%d %s%s homed.",
-                        (int)found, g_class_unit_names[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
                     )
                 );
             }
@@ -509,7 +509,7 @@ cleanup:
     cursor_hide(&g_screen_rect);
 }
 
-/* Updates the 19-byte stance override entry for `(x, y)` in g_tile_orders. */
+/* Updates the 19-byte stance override entry for `(x, y)` in engine_ctx().world.tile_orders. */
 void cmd_set_tile_stance(u8 party, i16 x, i16 y)
 {
     TileOrderRec rec;
@@ -517,52 +517,52 @@ void cmd_set_tile_stance(u8 party, i16 x, i16 y)
     u16 i;
 
     mx = offscreen_tile_to_map_x(x);
-    for (i = 0; i < g_tile_order_count; i++) {
-        if (offscreen_tile_to_map_x(g_tile_orders[i].x) == mx &&
-            g_tile_orders[i].y == y) {
-            rec = g_tile_orders[i];
+    for (i = 0; i < engine_ctx().world.tile_order_count; i++) {
+        if (offscreen_tile_to_map_x(engine_ctx().world.tile_orders[i].x) == mx &&
+            engine_ctx().world.tile_orders[i].y == y) {
+            rec = engine_ctx().world.tile_orders[i];
             break;
         }
     }
 
-    if (i >= g_tile_order_count) {
-        rec = g_default_stance;
+    if (i >= engine_ctx().world.tile_order_count) {
+        rec = engine_ctx().world.default_stance;
     }
 
-    rec.x = g_map_seed_y;
-    rec.y = g_map_seed_x;
-    rec.stance_x[party] = g_party_stance_x[party];
-    rec.stance_y[party] = g_party_stance_y[party];
+    rec.x = engine_ctx().world.map_seed_y;
+    rec.y = engine_ctx().world.map_seed_x;
+    rec.stance_x[party] = engine_ctx().world.cur_stance.stance_x[party];
+    rec.stance_y[party] = engine_ctx().world.cur_stance.stance_y[party];
 
-    if (i < g_tile_order_count) {
-        if (i + 1U < g_tile_order_count) {
-            memmove(&g_tile_orders[i], &g_tile_orders[i + 1],
-                    (size_t)(g_tile_order_count - i - 1U) * sizeof(TileOrderRec));
+    if (i < engine_ctx().world.tile_order_count) {
+        if (i + 1U < engine_ctx().world.tile_order_count) {
+            memmove(&engine_ctx().world.tile_orders[i], &engine_ctx().world.tile_orders[i + 1],
+                    (size_t)(engine_ctx().world.tile_order_count - i - 1U) * sizeof(TileOrderRec));
         }
-        g_tile_order_count--;
-        if (memcmp(&g_default_stance, &rec, sizeof(TileOrderRec)) == 0) {
+        engine_ctx().world.tile_order_count--;
+        if (memcmp(&engine_ctx().world.default_stance, &rec, sizeof(TileOrderRec)) == 0) {
             return;
         }
     } else {
-        if (memcmp(&g_default_stance, &rec, sizeof(TileOrderRec)) == 0) {
+        if (memcmp(&engine_ctx().world.default_stance, &rec, sizeof(TileOrderRec)) == 0) {
             return;
         }
-        if (g_tile_order_count >= 300U) {
-            memmove(&g_tile_orders[0], &g_tile_orders[1], 299U * sizeof(TileOrderRec));
-            g_tile_order_count = 299;
+        if (engine_ctx().world.tile_order_count >= 300U) {
+            memmove(&engine_ctx().world.tile_orders[0], &engine_ctx().world.tile_orders[1], 299U * sizeof(TileOrderRec));
+            engine_ctx().world.tile_order_count = 299;
         }
     }
 
     rec.x = mx;
     rec.y = y;
-    g_tile_orders[g_tile_order_count] = rec;
-    g_tile_order_count++;
+    engine_ctx().world.tile_orders[engine_ctx().world.tile_order_count] = rec;
+    engine_ctx().world.tile_order_count++;
 }
 
 /* Applies Unassign (2), Ready (3), or Home (4) to `unit_idx`. */
 void cmd_apply_unit(char cmd, i16 unit_idx, char *dirty_parties)
 {
-    Unit *u = &g_units[(u16)unit_idx];
+    Unit *u = &engine_ctx().world.units[(u16)unit_idx];
 
     u->order_flags &= (u8)~(UNIT_ORDER_READY | UNIT_ORDER_HOME | UNIT_ORDER_RALLY);
     if (cmd == 3) {

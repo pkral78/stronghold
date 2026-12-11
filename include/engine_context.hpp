@@ -1,9 +1,10 @@
 #pragma once
 
 /*
- * Transitional Wave 3-4 subsystem bundle owning Rng, AssetStore, AudioEngine,
- * and MouseCursor in strict safe RAII destruction order. Upgraded to GameApp
- * in Task 5.
+ * Transitional Wave 3-4 subsystem bundle owning Rng, AssetStore, WorldState,
+ * BattleScene, AudioEngine, and MouseCursor in strict safe RAII destruction
+ * order (cursor -> audio -> battle -> world -> assets -> rng, all before
+ * Platform). Upgraded to GameApp in Task 5.
  */
 
 #include <cassert>
@@ -11,6 +12,8 @@
 #include "platform.hpp"
 #include "rng.hpp"
 #include "asset_store.hpp"
+#include "world_state.hpp"
+#include "battle_scene.hpp"
 #include "audio.hpp"
 #include "mouse_cursor.hpp"
 
@@ -19,14 +22,18 @@ namespace stronghold {
 struct EngineContext {
     Rng         rng;
     AssetStore  assets;
-    AudioEngine audio;  /* destroyed BEFORE assets (stops playback before dat_image_ freed) */
-    MouseCursor cursor; /* destroyed BEFORE audio and Platform */
+    WorldState  world;  /* destroyed AFTER battle, BEFORE assets */
+    BattleScene battle; /* destroyed BEFORE world (drops Unit* refs first) */
+    AudioEngine audio;  /* destroyed BEFORE battle/world/assets */
+    MouseCursor cursor; /* destroyed FIRST (BEFORE audio, battle, and Platform) */
 
     explicit EngineContext(Platform &plat)
         : rng()
         , assets(plat.video, plat.fs, rng)
+        , world()
+        , battle()
         , audio(plat.audio, assets, &plat.input, &rng)
-        , cursor(plat.video, plat.input, &audio)
+        , cursor(plat.video, plat.input, &audio, &battle)
     {
     }
 };

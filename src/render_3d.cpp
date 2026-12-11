@@ -16,11 +16,11 @@ namespace stronghold {
  */
 i16 render3d_rel_elev(i16 dx, i16 dy)
 {
-    i16 mx = (i16)(dx + g_map_seed_y);
-    i16 my = (i16)(g_map_seed_x - dy);
+    i16 mx = (i16)(dx + engine_ctx().world.map_seed_y);
+    i16 my = (i16)(engine_ctx().world.map_seed_x - dy);
 
     if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        return (i16)g_map_elev[(i32)my * 148 + (i32)mx];
+        return (i16)engine_ctx().world.map_elev[(i32)my * 148 + (i32)mx];
     }
     return 0;
 }
@@ -30,11 +30,11 @@ i16 render3d_rel_elev(i16 dx, i16 dy)
  */
 u8 render3d_rel_flags(i16 dx, i16 dy)
 {
-    i16 mx = (i16)(dx + g_map_seed_y);
-    i16 my = (i16)(g_map_seed_x - dy);
+    i16 mx = (i16)(dx + engine_ctx().world.map_seed_y);
+    i16 my = (i16)(engine_ctx().world.map_seed_x - dy);
 
     if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        return (u8)(g_map_flags[(i32)my * 148 + (i32)mx] & 0xFFU);
+        return (u8)(engine_ctx().world.map_flags[(i32)my * 148 + (i32)mx] & 0xFFU);
     }
     return 3;
 }
@@ -59,14 +59,14 @@ i16 render3d_proj_elev(i16 dx, i16 dy, i16 *raw_elev)
  */
 u8 render3d_rel_bldg(i16 dx, i16 dy)
 {
-    i16 mx = (i16)(dx + g_map_seed_y);
-    i16 my = (i16)(g_map_seed_x - dy);
+    i16 mx = (i16)(dx + engine_ctx().world.map_seed_y);
+    i16 my = (i16)(engine_ctx().world.map_seed_x - dy);
     u16 tile_idx;
 
     if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        tile_idx = g_map_objs[(i32)mx * 60 + (i32)my];
-        g_tile_bldg_stage = (u16)g_tile_defs[tile_idx].condition;
-        return g_tile_defs[tile_idx].bldg_id;
+        tile_idx = engine_ctx().world.map_objs[(i32)mx * 60 + (i32)my];
+        engine_ctx().world.tile_bldg_stage = (u16)engine_ctx().world.tile_defs[tile_idx].condition;
+        return engine_ctx().world.tile_defs[tile_idx].bldg_id;
     }
     return 0;
 }
@@ -243,7 +243,7 @@ void render3d_draw_foreground(RectBuf *clip)
                                     g_proj_sq_x2[sq], 150, col2, clip);
             }
 
-            if (render3d_tile_flat((i16)(col + g_map_seed_y), g_map_seed_x)) {
+            if (render3d_tile_flat((i16)(col + engine_ctx().world.map_seed_y), engine_ctx().world.map_seed_x)) {
                 geom_draw_line(g_proj_sq_x1[sq], (i16)(g_proj_y_top[0] - py_l),
                                 g_proj_sq_x2[sq], (i16)(g_proj_y_top[0] - py_r),
                                 (u8)(col1 - 2), clip);
@@ -259,7 +259,7 @@ void render3d_draw_foreground(RectBuf *clip)
         bldg = (i16)render3d_rel_bldg(col, 0);
         if (bldg != 0) {
             py_l = render3d_proj_elev(col, -1, &raw_l);
-            if (g_bldg_defs[bldg].wall_flags & 2U) {
+            if (kBldgDefs[bldg].wall_flags & 2U) {
                 sprite_blit_column(engine_ctx().assets.bldg_sprites_a[bldg][1],
                                   g_proj_sq_x1[sq],
                                   (i16)((i16)g_proj_y_tbl[0] - py_l), 16,
@@ -283,7 +283,7 @@ void render3d_draw_front_walls(RectBuf *clip)
         col = g_proj_sq_col[sq];
         if (col + 47 > 11 && col < 223) {
             bldg = (i16)render3d_rel_bldg(col, 0);
-            if (g_bldg_defs[bldg].wall_flags & 5U) {
+            if (kBldgDefs[bldg].wall_flags & 5U) {
                 sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][2],
                            g_proj_sq_x1[sq], 144, clip, 16, 0);
             }
@@ -341,8 +341,8 @@ void render3d_render_scene(void)
     }
 
     /* Parallax sky banner */
-    sky_off = (i16)(g_map_seed_y >> 2);
-    sky_idx = (i16)(((i16)g_season_idx + (i16)g_cur_season) * 2);
+    sky_off = (i16)(engine_ctx().world.map_seed_y >> 2);
+    sky_idx = (i16)(((i16)engine_ctx().world.season_idx + (i16)engine_ctx().world.cur_season) * 2);
     if (0x14B - sky_off > 11) {
         sprite_blit(engine_ctx().assets.sky_banners[sky_idx], (i16)(12 - sky_off), 7, &g_view_rect, 16, 0);
     }
@@ -435,17 +435,17 @@ void render3d_render_scene(void)
                     if (bldg == 0) {
                         continue;
                     }
-                    if (!((pass == 0 && (g_bldg_defs[bldg].flags & BLDG_FLAG_GROUND_LAYER)) ||
-                          (pass != 0 && !(g_bldg_defs[bldg].flags & BLDG_FLAG_GROUND_LAYER)))) {
+                    if (!((pass == 0 && (kBldgDefs[bldg].flags & BLDG_FLAG_GROUND_LAYER)) ||
+                          (pass != 0 && !(kBldgDefs[bldg].flags & BLDG_FLAG_GROUND_LAYER)))) {
                         continue;
                     }
 
-                    if (g_bldg_defs[bldg].width_tiles < 2) {
+                    if (kBldgDefs[bldg].width_tiles < 2) {
                         py_tl = render3d_proj_elev(col, (i16)(row - 1), &raw_tl);
                         py_bl = render3d_proj_elev(col, row, &raw_bl);
                         py_tr = render3d_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr);
                         py_br = render3d_proj_elev((i16)(col + 1), row, &raw_br);
-                    } else if (g_bldg_defs[bldg].width_tiles < 3) {
+                    } else if (kBldgDefs[bldg].width_tiles < 3) {
                         py_tl = render3d_proj_elev(col, (i16)(row - 1), &raw_tl);
                         py_bl = render3d_proj_elev(col, row, &raw_bl);
                         py_tr = render3d_proj_elev((i16)(col + 2), (i16)(row - 1), &raw_tr);
@@ -465,11 +465,11 @@ void render3d_render_scene(void)
                         avg_y = min_b;
                     }
 
-                    if (g_bldg_defs[bldg].wall_flags == 0) {
-                        if ((g_bldg_defs[bldg].flags & BLDG_FLAG_TREE) == 0) {
+                    if (kBldgDefs[bldg].wall_flags == 0) {
+                        if ((kBldgDefs[bldg].flags & BLDG_FLAG_TREE) == 0) {
                             side = g_proj_sq_side[sq];
                             if (engine_ctx().assets.bldg_sprites_b[bldg][side] == NULL ||
-                                row > 2 || g_tile_bldg_stage > 7) {
+                                row > 2 || engine_ctx().world.tile_bldg_stage > 7) {
                                 sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][side],
                                            g_proj_sq_x1[sq],
                                            (i16)((i16)g_proj_y_tbl[row] - avg_y),
@@ -479,22 +479,22 @@ void render3d_render_scene(void)
                                            g_proj_sq_x1[sq],
                                            (i16)((i16)g_proj_y_tbl[row] - avg_y),
                                            &g_view_rect, scales[row], 0);
-                                if (g_tile_bldg_stage > 1) {
+                                if (engine_ctx().world.tile_bldg_stage > 1) {
                                     sprite_blit_tinted(engine_ctx().assets.bldg_sprites_a[bldg][side],
                                                       g_proj_sq_x1[sq],
                                                       (i16)((i16)g_proj_y_tbl[row] - avg_y),
                                                       &g_view_rect, scales[row], 0, 0,
-                                                      (u8)((g_tile_bldg_stage * 255U) >> 3), 0);
+                                                      (u8)((engine_ctx().world.tile_bldg_stage * 255U) >> 3), 0);
                                 }
                             }
                         } else {
-                            sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][g_cur_season],
+                            sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][engine_ctx().world.cur_season],
                                        g_proj_sq_x1[sq],
                                        (i16)((i16)g_proj_y_tbl[row] - avg_y),
                                        &g_view_rect, scales[row], 0);
                         }
                     } else {
-                        if (g_bldg_defs[bldg].wall_flags & 0x10U) {
+                        if (kBldgDefs[bldg].wall_flags & 0x10U) {
                             for (k = 0; k < 6; k++) {
                                 sprite_blit_foliage_line(
                                     engine_ctx().assets.bldg_sprites_a[bldg][1],
@@ -507,10 +507,10 @@ void render3d_render_scene(void)
                                     (i16)((((i16)g_proj_y_tbl[row + 1] - py_bl) * (5 - k)) / 5 +
                                         (((i16)g_proj_y_tbl[row + 1] - py_br) * k) / 5),
                                     scales[row + 1],
-                                    &g_view_rect, (u8)g_tile_bldg_stage);
+                                    &g_view_rect, (u8)engine_ctx().world.tile_bldg_stage);
                             }
                         }
-                        if (g_bldg_defs[bldg].wall_flags & 0x0AU) {
+                        if (kBldgDefs[bldg].wall_flags & 0x0AU) {
                             if (g_proj_sq_x1[sq] == g_proj_sq_y1[sq]) {
                                 sprite_blit_column(engine_ctx().assets.bldg_sprites_a[bldg][1],
                                                   g_proj_sq_x1[sq],
@@ -526,7 +526,7 @@ void render3d_render_scene(void)
                                                    &g_view_rect, 0);
                             }
                         }
-                        if (g_bldg_defs[bldg].wall_flags & 0x08U) {
+                        if (kBldgDefs[bldg].wall_flags & 0x08U) {
                             if (g_proj_sq_y2[sq] == g_proj_sq_x2[sq]) {
                                 sprite_blit_column(engine_ctx().assets.bldg_sprites_a[bldg][1],
                                                   g_proj_sq_x2[sq],
@@ -542,8 +542,8 @@ void render3d_render_scene(void)
                                                    &g_view_rect, 0);
                             }
                         }
-                        if ((g_bldg_defs[bldg].wall_flags & 0x04U) ||
-                            ((g_bldg_defs[bldg].wall_flags & 0x01U) && row != 0)) {
+                        if ((kBldgDefs[bldg].wall_flags & 0x04U) ||
+                            ((kBldgDefs[bldg].wall_flags & 0x01U) && row != 0)) {
                             sprite_blit_slanted(engine_ctx().assets.bldg_sprites_a[bldg][0],
                                                g_proj_sq_x1[sq], (i16)(g_proj_y_top[row] - py_tl),
                                                scales[row],
@@ -589,9 +589,9 @@ void render3d_render_scene(void)
         }
     }
 
-    if (g_clear_ents_on_draw) {
+    if (engine_ctx().battle.clear_ents_on_draw) {
         unit_clear_entities();
-        g_clear_ents_on_draw = 0;
+        engine_ctx().battle.clear_ents_on_draw = 0;
     }
 
     g_anim_dirty = 1;
@@ -607,7 +607,7 @@ void render3d_render_scene(void)
     if (!g_suppress_msgs) {
         font_draw_line(
             res_sprintf(coord_buf, "(%d, %d)",
-                               (int)offscreen_tile_to_map_x(g_map_seed_y), (int)g_map_seed_x),
+                               (int)offscreen_tile_to_map_x(engine_ctx().world.map_seed_y), (int)engine_ctx().world.map_seed_x),
             engine_ctx().assets.font_2, 0x13F, 0xE0);
     }
     g_vga_fb = saved_fb;
@@ -617,15 +617,15 @@ void render3d_render_scene(void)
     g_sub_err = 0x27;
     if (g_debug_flag) {
         printf("x:%d y:%d  %x %x %x %x   %x %x %x %x    \r",
-               (int)g_map_seed_y, (int)g_map_seed_x,
-               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y - 2] >> 4) & 0xFU),
-               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y - 1] >> 4) & 0xFU),
-               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y + 0] >> 4) & 0xFU),
-               (unsigned)((g_map_flags[(i32)g_map_seed_x * 148 + g_map_seed_y + 1] >> 4) & 0xFU),
-               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y - 2] & 3U),
-               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y - 1] & 3U),
-               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y + 0] & 3U),
-               (unsigned)(g_map_flags[(i32)(g_map_seed_x + 1) * 148 + g_map_seed_y + 1] & 3U));
+               (int)engine_ctx().world.map_seed_y, (int)engine_ctx().world.map_seed_x,
+               (unsigned)((engine_ctx().world.map_flags[(i32)engine_ctx().world.map_seed_x * 148 + engine_ctx().world.map_seed_y - 2] >> 4) & 0xFU),
+               (unsigned)((engine_ctx().world.map_flags[(i32)engine_ctx().world.map_seed_x * 148 + engine_ctx().world.map_seed_y - 1] >> 4) & 0xFU),
+               (unsigned)((engine_ctx().world.map_flags[(i32)engine_ctx().world.map_seed_x * 148 + engine_ctx().world.map_seed_y + 0] >> 4) & 0xFU),
+               (unsigned)((engine_ctx().world.map_flags[(i32)engine_ctx().world.map_seed_x * 148 + engine_ctx().world.map_seed_y + 1] >> 4) & 0xFU),
+               (unsigned)(engine_ctx().world.map_flags[(i32)(engine_ctx().world.map_seed_x + 1) * 148 + engine_ctx().world.map_seed_y - 2] & 3U),
+               (unsigned)(engine_ctx().world.map_flags[(i32)(engine_ctx().world.map_seed_x + 1) * 148 + engine_ctx().world.map_seed_y - 1] & 3U),
+               (unsigned)(engine_ctx().world.map_flags[(i32)(engine_ctx().world.map_seed_x + 1) * 148 + engine_ctx().world.map_seed_y + 0] & 3U),
+               (unsigned)(engine_ctx().world.map_flags[(i32)(engine_ctx().world.map_seed_x + 1) * 148 + engine_ctx().world.map_seed_y + 1] & 3U));
     }
 
     sim_refresh_bottom_bar();
@@ -729,8 +729,8 @@ void render3d_render_mini_3d(void)
         return;
     }
 
-    sky_off = (i16)((g_map_seed_y * 6) >> 6);
-    sky_idx = (i16)(((i16)g_season_idx + (i16)g_cur_season) * 2);
+    sky_off = (i16)((engine_ctx().world.map_seed_y * 6) >> 6);
+    sky_idx = (i16)(((i16)engine_ctx().world.season_idx + (i16)engine_ctx().world.cur_season) * 2);
     if (0x166 - sky_off > 0xEE) {
         sprite_blit(engine_ctx().assets.sky_banners[sky_idx], (i16)(0xEF - sky_off), 7, &g_mini_rect, 6, 0);
     }
@@ -809,10 +809,10 @@ void render3d_render_mini_3d(void)
             }
             py_tl = (i16)(render3d_proj_elev(col, (i16)(row - 1), &raw_tl) / 3);
             py_bl = (i16)(render3d_proj_elev(col, row, &raw_bl) / 3);
-            if (g_bldg_defs[bldg].width_tiles < 2) {
+            if (kBldgDefs[bldg].width_tiles < 2) {
                 py_tr = (i16)(render3d_proj_elev((i16)(col + 1), (i16)(row - 1), &raw_tr) / 3);
                 py_br = (i16)(render3d_proj_elev((i16)(col + 1), row, &raw_br) / 3);
-            } else if (g_bldg_defs[bldg].width_tiles < 3) {
+            } else if (kBldgDefs[bldg].width_tiles < 3) {
                 py_tr = (i16)(render3d_proj_elev((i16)(col + 2), (i16)(row - 1), &raw_tr) / 3);
                 py_br = (i16)(render3d_proj_elev((i16)(col + 2), row, &raw_br) / 3);
             } else {
@@ -828,11 +828,11 @@ void render3d_render_mini_3d(void)
                 avg_y = min_b;
             }
 
-            if (g_bldg_defs[bldg].wall_flags == 0) {
-                if ((g_bldg_defs[bldg].flags & BLDG_FLAG_TREE) == 0) {
+            if (kBldgDefs[bldg].wall_flags == 0) {
+                if ((kBldgDefs[bldg].flags & BLDG_FLAG_TREE) == 0) {
                     side = g_mini_sq_side[sq];
                     if (engine_ctx().assets.bldg_sprites_b[bldg][side] == NULL ||
-                        row > 1 || g_tile_bldg_stage > 7) {
+                        row > 1 || engine_ctx().world.tile_bldg_stage > 7) {
                         sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][side],
                                    g_mini_sq_x1[sq],
                                    (i16)((i16)g_mini_y_tbl[row] - avg_y),
@@ -842,22 +842,22 @@ void render3d_render_mini_3d(void)
                                    g_mini_sq_x1[sq],
                                    (i16)((i16)g_mini_y_tbl[row] - avg_y),
                                    &g_mini_rect, scales[row + 2], 0);
-                        if (g_tile_bldg_stage > 1) {
+                        if (engine_ctx().world.tile_bldg_stage > 1) {
                             sprite_blit_tinted(engine_ctx().assets.bldg_sprites_a[bldg][side],
                                               g_mini_sq_x1[sq],
                                               (i16)((i16)g_mini_y_tbl[row] - avg_y),
                                               &g_mini_rect, scales[row + 2], 0, 0,
-                                              (u8)((g_tile_bldg_stage * 255U) >> 3), 0);
+                                              (u8)((engine_ctx().world.tile_bldg_stage * 255U) >> 3), 0);
                         }
                     }
                 } else {
-                    sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][g_cur_season],
+                    sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][engine_ctx().world.cur_season],
                                g_mini_sq_x1[sq],
                                (i16)((i16)g_mini_y_tbl[row] - avg_y),
                                &g_mini_rect, scales[row + 2], 0);
                 }
             } else {
-                if (g_bldg_defs[bldg].wall_flags & 0x0AU) {
+                if (kBldgDefs[bldg].wall_flags & 0x0AU) {
                     if (g_mini_sq_x1[sq] == g_mini_sq_y1[sq]) {
                         sprite_blit_column(engine_ctx().assets.bldg_sprites_a[bldg][1],
                                           g_mini_sq_x1[sq],
@@ -873,7 +873,7 @@ void render3d_render_mini_3d(void)
                                            &g_mini_rect, 0);
                     }
                 }
-                if (g_bldg_defs[bldg].wall_flags & 0x08U) {
+                if (kBldgDefs[bldg].wall_flags & 0x08U) {
                     if (g_mini_sq_y2[sq] == g_mini_sq_x2[sq]) {
                         sprite_blit_column(engine_ctx().assets.bldg_sprites_a[bldg][1],
                                           g_mini_sq_x2[sq],
@@ -889,8 +889,8 @@ void render3d_render_mini_3d(void)
                                            &g_mini_rect, 0);
                     }
                 }
-                if ((g_bldg_defs[bldg].wall_flags & 0x04U) ||
-                    ((g_bldg_defs[bldg].wall_flags & 0x01U) && row != 0)) {
+                if ((kBldgDefs[bldg].wall_flags & 0x04U) ||
+                    ((kBldgDefs[bldg].wall_flags & 0x01U) && row != 0)) {
                     sprite_blit_slanted(engine_ctx().assets.bldg_sprites_a[bldg][0],
                                        g_mini_sq_x1[sq], (i16)(g_mini_y_top[row] - py_tl),
                                        scales[row + 2],
@@ -932,7 +932,7 @@ void render3d_render_mini_3d(void)
                                     g_mini_sq_x2[sq], 0x36, col2, &g_mini_rect);
             }
 
-            if (render3d_tile_flat((i16)(col + g_map_seed_y), g_map_seed_x)) {
+            if (render3d_tile_flat((i16)(col + engine_ctx().world.map_seed_y), engine_ctx().world.map_seed_x)) {
                 geom_draw_line(g_mini_sq_x1[sq], (i16)(g_mini_y_top[0] - py_l),
                                 g_mini_sq_x2[sq], (i16)(g_mini_y_top[0] - py_r),
                                 (u8)(col1 - 1), &g_mini_rect);
@@ -943,14 +943,14 @@ void render3d_render_mini_3d(void)
     for (sq = (i16)g_mini_row_start[0]; sq < (i16)g_mini_row_end[0]; sq++) {
         col = g_mini_sq_col[sq];
         bldg = (i16)render3d_rel_bldg(col, 0);
-        if (g_bldg_defs[bldg].wall_flags & 2U) {
+        if (kBldgDefs[bldg].wall_flags & 2U) {
             py_l = (i16)(render3d_proj_elev(col, -1, &raw_bl) / 3);
             sprite_blit_column(engine_ctx().assets.bldg_sprites_a[bldg][1],
                               g_mini_sq_x1[sq],
                               (i16)((i16)g_mini_y_tbl[0] - py_l), 6,
                               0x27, 6, &g_mini_rect);
         }
-        if (g_bldg_defs[bldg].wall_flags & 1U) {
+        if (kBldgDefs[bldg].wall_flags & 1U) {
             sprite_blit(engine_ctx().assets.bldg_sprites_a[bldg][2],
                        g_mini_sq_x1[sq], 0x33, &g_mini_rect, scales[2], 0);
         }
@@ -966,24 +966,24 @@ u8 render3d_tile_flat(i16 x, i16 y)
     i16 lo, hi;
 
     if (x < 0 || y < 0 || x + 1 > 147 || y + 1 > 59) {
-        g_flat_fail_reason = 2;
+        engine_ctx().world.flat_fail_reason = 2;
         return 0;
     }
 
-    if ((g_map_flags[(i32)y * 148 + (i32)x] & 3U) == 0 &&
-        (g_map_flags[(i32)(y + 1) * 148 + (i32)x] & 3U) == 0) {
-        e1 = (i16)g_map_elev[(i32)(y + 1) * 148 + (i32)x];
-        e2 = (i16)g_map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
+    if ((engine_ctx().world.map_flags[(i32)y * 148 + (i32)x] & 3U) == 0 &&
+        (engine_ctx().world.map_flags[(i32)(y + 1) * 148 + (i32)x] & 3U) == 0) {
+        e1 = (i16)engine_ctx().world.map_elev[(i32)(y + 1) * 148 + (i32)x];
+        e2 = (i16)engine_ctx().world.map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
         lo = (e2 < e1) ? e2 : e1;
         hi = (e2 > e1) ? e2 : e1;
         if (hi - lo < 9) {
-            g_flat_fail_reason = 3;
+            engine_ctx().world.flat_fail_reason = 3;
             return 1;
         }
         return 0;
     }
 
-    g_flat_fail_reason = 1;
+    engine_ctx().world.flat_fail_reason = 1;
     return 0;
 }
 
@@ -993,7 +993,7 @@ u8 render3d_tile_flat(i16 x, i16 y)
  */
 u8 render3d_tile_slope_class(i16 x, i16 y)
 {
-    u16 f = g_map_flags[(i32)y * 148 + (i32)x];
+    u16 f = engine_ctx().world.map_flags[(i32)y * 148 + (i32)x];
     u8 e_bl, e_br, e_tl, e_tr;
     u8 s1, s2;
 
@@ -1001,21 +1001,21 @@ u8 render3d_tile_slope_class(i16 x, i16 y)
         return 0;
     }
 
-    if ((g_map_flags[(i32)(y - 1) * 148 + (i32)x - 1] |
-         g_map_flags[(i32)(y - 1) * 148 + (i32)x    ] |
-         g_map_flags[(i32)(y - 1) * 148 + (i32)x + 1] |
-         g_map_flags[(i32) y      * 148 + (i32)x - 1] |
-         g_map_flags[(i32) y      * 148 + (i32)x + 1] |
-         g_map_flags[(i32)(y + 1) * 148 + (i32)x - 1] |
-         g_map_flags[(i32)(y + 1) * 148 + (i32)x    ] |
-         g_map_flags[(i32)(y + 1) * 148 + (i32)x + 1]) & 3U) {
+    if ((engine_ctx().world.map_flags[(i32)(y - 1) * 148 + (i32)x - 1] |
+         engine_ctx().world.map_flags[(i32)(y - 1) * 148 + (i32)x    ] |
+         engine_ctx().world.map_flags[(i32)(y - 1) * 148 + (i32)x + 1] |
+         engine_ctx().world.map_flags[(i32) y      * 148 + (i32)x - 1] |
+         engine_ctx().world.map_flags[(i32) y      * 148 + (i32)x + 1] |
+         engine_ctx().world.map_flags[(i32)(y + 1) * 148 + (i32)x - 1] |
+         engine_ctx().world.map_flags[(i32)(y + 1) * 148 + (i32)x    ] |
+         engine_ctx().world.map_flags[(i32)(y + 1) * 148 + (i32)x + 1]) & 3U) {
         return 1;
     }
 
-    e_bl = (u8)g_map_elev[(i32)(y + 1) * 148 + (i32)x];
-    e_br = (u8)g_map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
-    e_tl = (u8)g_map_elev[(i32) y      * 148 + (i32)x];
-    e_tr = (u8)g_map_elev[(i32) y      * 148 + (i32)x + 1];
+    e_bl = (u8)engine_ctx().world.map_elev[(i32)(y + 1) * 148 + (i32)x];
+    e_br = (u8)engine_ctx().world.map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
+    e_tl = (u8)engine_ctx().world.map_elev[(i32) y      * 148 + (i32)x];
+    e_tr = (u8)engine_ctx().world.map_elev[(i32) y      * 148 + (i32)x + 1];
 
     if ((f & 4U) == 0) {
         s1 = gfx_slope_shade_b(e_tl, e_tr, e_br);
