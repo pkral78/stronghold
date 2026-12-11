@@ -543,6 +543,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
     }
 
     menu_draw_view_btn(app);
+    /* Preserve classic v1.0 camera-tile entry RNG anchor while keeping pure rendering/dissolve/beam/inspector refreshes 100% isolated on visual_rng. */
     app.engine.sync_camera_rng();
     sprite_init_noise(app);
 
@@ -608,7 +609,6 @@ void view_refresh_panels(GameApp &app)
 {
     i16 i;
 
-    app.engine.sync_camera_rng();
     sprite_init_noise(app);
     msg_reset_timer(app);
     unit_clear_entities(app);

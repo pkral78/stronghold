@@ -62,6 +62,9 @@ public:
     /* Resolve unit animation table from pure (unit_type, anim_variant) pair */
     AnimTable *resolve_anim_table(u8 unit_type, u8 anim_variant) const noexcept
     {
+        if (unit_type >= unit_rt.size() || anim_variant >= 6U) {
+            return nullptr;
+        }
         const UnitRuntime &rt = unit_rt[unit_type];
         return (anim_variant >= 3U) ? rt.anim_var[anim_variant - 3U] : rt.anim_base[anim_variant];
     }
@@ -76,8 +79,14 @@ public:
     void reset_file_sizes();
 
     /* Temp formatted string ring & sprintf */
+#if defined(__GNUC__) || defined(__clang__)
+    [[gnu::format(printf, 2, 3)]]
+#endif
     char        *fmt_temp(const char *fmt, ...);
     char        *vfmt_temp(const char *fmt, va_list ap);
+#if defined(__GNUC__) || defined(__clang__)
+    [[gnu::format(printf, 2, 3)]]
+#endif
     static char *sprintf(char *dst, const char *fmt, ...);
     void         flush_temp_strings();
 

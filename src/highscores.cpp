@@ -11,11 +11,12 @@ namespace stronghold {
 /* Loads up to 6 achievement records from `<g_sav_dir>high.txt`. */
 void highscores_load(GameApp &app, char **list)
 {
-    char path[80];
+    char path[128];
     int fd;
     i16 i;
 
-    fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%shigh.txt", app.config.sav_dir.data()));
+    std::snprintf(path, sizeof(path), "%shigh.txt", app.config.sav_dir.data());
+    fd = app.plat.fs.open_read(path);
     if (fd < 0) {
         for (i = 0; i < 6; i++) {
             list[i] = NULL;
@@ -31,11 +32,12 @@ void highscores_load(GameApp &app, char **list)
 /* Writes non-NULL achievement records to `<g_sav_dir>high.txt`. */
 void highscores_save(GameApp &app, char **list)
 {
-    char path[80];
+    char path[128];
     int fd;
     i16 i;
 
-    fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%shigh.txt", app.config.sav_dir.data()));
+    std::snprintf(path, sizeof(path), "%shigh.txt", app.config.sav_dir.data());
+    fd = app.plat.fs.open_write(path);
     if (fd >= 0) {
         for (i = 0; i < 6; i++) {
             if (list[i] != NULL) {

@@ -581,7 +581,7 @@ i16 dialog_load_save_list(GameApp &app, char **list)
     char *line;
 
     count = 0;
-    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir));
+    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir.data()));
     if (fd >= 0) {
         line = dialog_read_line(app, fd);
         if (line != NULL) {
@@ -608,7 +608,7 @@ void dialog_write_save_list(GameApp &app, const char *const *list, u16 count)
     u16 i;
     char num_buf[20];
 
-    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir));
+    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir.data()));
     if (fd >= 0) {
         snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)count);
         dialog_write_line(app, fd, num_buf);

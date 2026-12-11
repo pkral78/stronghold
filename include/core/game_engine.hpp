@@ -60,6 +60,9 @@ public:
     /* Core PRNG & rotating temp string ring */
     u16   rand_range(i16 max_val);
     void  sync_camera_rng();
+#if defined(__GNUC__) || defined(__clang__)
+    [[gnu::format(printf, 2, 3)]]
+#endif
     char *fmt_temp(const char *fmt, ...);
     char *vfmt_temp(const char *fmt, va_list ap);
     void  flush_temp_strings();
