@@ -146,7 +146,7 @@ void gfx_replace_color(u8 *fb, u8 from_col, u8 to_col)
     if (fb == NULL) {
         return;
     }
-    for (i = 0; i < (u32)(FB_W * FB_H); i++) {
+    for (i = 0; i < (u32)FB_W * (u32)FB_H; i++) {
         if (fb[i] == from_col) {
             fb[i] = to_col;
         }

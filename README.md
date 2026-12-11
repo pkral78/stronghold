@@ -13,7 +13,7 @@ Reverse engineering and clean C source reconstruction of *Dungeons & Dragons: St
 - `include/` — Portable C11 public headers organized by subsystem.
 - `src/` — Portable flat C11 game sources and platform backends (`src/plat/dos/`, `src/plat/host/`).
 - `tests/` — Host C unit tests and Python end-to-end verification suite.
-- `tools/` — Reverse-engineering, FBOV overlay inspection, asset inspection, and DOSBox-X verification scripts.
+- `tools/` — DJGPP/AIL32 toolchain setup, golden capture, and DOSBox-X 32-bit launcher/verification scripts.
 - `docs/` — Binary format notes, segment maps, and reverse-engineering findings.
 - `dosbox/` — DOSBox-X reference/debugging configuration.
 

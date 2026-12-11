@@ -368,23 +368,6 @@ void ai_strategic_tick(void)
     ai_disperse_crowds();
 }
 
-u8 ai_tile_has_bldg(i16 x, i16 y)
-{
-    i16 mx = offscreen_tile_to_map_x(x);
-    i16 dx;
-
-    if (mx + 3 < 148 && mx >= 0 && y < 60 && y >= 0) {
-        for (dx = -2; dx < 2; dx++) {
-            u16 obj = g_map_objs[(i32)(mx + dx) * 60 + y];
-            u8 bldg_id = g_tile_defs[obj].bldg_id;
-            if (bldg_id < 0xF8U && g_bldg_defs[bldg_id].bldg_kind != 0) {
-                return 1;
-            }
-        }
-    }
-    return 0;
-}
-
 /* Counts same-side units on tile (x, y), returning 0xFF if an enemy is present. */
 i16 ai_count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home)
 {

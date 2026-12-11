@@ -102,7 +102,7 @@ void fli_clear_words(void *dst, u16 words)
 void fli_decode_color(const u8 *src, u8 *pal)
 {
     u16 packets;
-    u16 idx = 0U;
+    u32 idx = 0U;
     u16 p;
 
     if (src == NULL || pal == NULL) {
@@ -115,19 +115,19 @@ void fli_decode_color(const u8 *src, u8 *pal)
     for (p = 0; p < packets; p++) {
         u8 skip = *src++;
         u8 raw_cnt = *src++;
-        u16 cnt = (raw_cnt == 0U) ? 256U : (u16)raw_cnt;
-        u16 i;
+        u32 cnt = (raw_cnt == 0U) ? 256U : (u32)raw_cnt;
+        u32 i;
 
-        idx = (u16)(idx + skip);
-        for (i = 0; i < cnt; i++) {
-            if ((u16)(idx + i) < 256U) {
-                u32 off = (u32)(idx + i) * 3U;
+        idx += (u32)skip;
+        for (i = 0U; i < cnt; i++) {
+            if (idx + i < 256U) {
+                u32 off = (idx + i) * 3U;
                 pal[off + 0U] = src[0];
                 pal[off + 1U] = src[1];
                 pal[off + 2U] = src[2];
             }
             src += 3;
         }
-        idx = (u16)(idx + cnt);
+        idx += cnt;
     }
 }
