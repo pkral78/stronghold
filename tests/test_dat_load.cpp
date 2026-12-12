@@ -21,7 +21,7 @@
 #include "hud_state.hpp"
 #include "data_tables.hpp"
 #include "gfx.hpp"
-#include "strong.hpp"
+#include "game_app.hpp"
 
 using namespace stronghold;
 
@@ -542,8 +542,15 @@ static void test_game_app_teardown_on_game_exit()
         app.audio.init(AudioConfig{ true, true });
         app.engine.world_mut().alloc();
         app.renderer.init_noise();
-        /* Verify FliPlayer::fli_buf_ and DialogSystem::sparkle_save_buf_ destroy
-         * cleanly before AssetStore on GameExit unwind (0 leaks / 0 double-frees). */
+        /* Verify HudState ScopedAssetPtr buffers + FliPlayer::fli_buf_ +
+         * DialogSystem::sparkle_save_buf_ destroy cleanly before AssetStore
+         * on GameExit unwind (0 leaks / 0 double-frees). */
+        app.hud.view_save_top.reset(static_cast<u8 *>(app.assets.alloc(64U)));
+        app.hud.view_save_bot.reset(static_cast<u8 *>(app.assets.alloc(64U)));
+        app.hud.remap_lut.reset(static_cast<u8 *>(app.assets.alloc(256U)));
+        assert(app.hud.view_save_top.get() != nullptr);
+        assert(app.hud.view_save_bot.get() != nullptr);
+        assert(app.hud.remap_lut.get() != nullptr);
         app.ui.fli().alloc_buf(64U);
         assert(app.ui.fli().buf() != nullptr);
         app.ui.dialogs().set_sparkle_save_buf(static_cast<u8 *>(app.assets.alloc(64U)));
@@ -592,6 +599,31 @@ static void test_game_app_teardown_on_game_exit()
         caught_driver = (e.code == 0);
     }
     assert(caught_driver);
+
+    /* 4. Unbound ClassicGameEvents calls must be safe no-ops */
+    ClassicGameEvents unbound_events;
+    assert(!unbound_events.is_bound());
+    unbound_events.on_message(MsgTarget::Screen, "unbound");
+    unbound_events.on_wait_ticks(1U);
+    unbound_events.on_wait_sound(1U);
+    unbound_events.on_sfx(0U, 105);
+    unbound_events.on_music_track(0U);
+    unbound_events.on_ambient_track(0U);
+    unbound_events.on_audio_purge();
+    unbound_events.on_audio_stop();
+    unbound_events.on_hud_dirty(0xFFU);
+    unbound_events.on_party_slider_dirty(0U);
+    unbound_events.on_world_loaded();
+    unbound_events.on_session_reset();
+    unbound_events.on_unit_card_close();
+    unbound_events.on_spell_impact_delay(1U);
+    unbound_events.on_season_will_change(0U);
+    unbound_events.on_season_changed(1U, false);
+    unbound_events.on_promotion(0U, "Lord", "Baron", 0U);
+    unbound_events.on_stronghold_fallen(4U, "Orc", 1U, false);
+    unbound_events.on_campaign_victory("Lord", "Emperor");
+    unbound_events.on_campaign_defeat("Lord");
+    unbound_events.on_all_enemies_defeated(false);
 }
 
 static void test_scoped_asset_ptr(HostVideo &video, HostFileSystem &fs)
@@ -666,9 +698,25 @@ static void test_scoped_asset_ptr(HostVideo &video, HostFileSystem &fs)
         c = std::move(b); /* Frees c's prior 80-byte buffer with 0 leaks */
         assert(b.get() == nullptr);
         assert(c.get() == orig_a && c[0] == 0x11U);
+
+        /* Self-move-assignment must leave buffer intact and valid */
+        ScopedAssetPtr<u8> *alias = &c;
+        c = std::move(*alias);
+        assert(c.get() == orig_a && c[0] == 0x11U);
     }
 
-    /* 5. Exception unwind (throw GameExit{1}) frees cleanly with 0 ASan leaks */
+    /* 5. Throwing realloc(0U) (GameExit{0x13}) unwinds and frees original buffer cleanly */
+    bool caught_realloc = false;
+    try {
+        auto buf = ScopedAssetPtr<u8>::alloc(assets, 64U);
+        buf[0] = 0xABU;
+        (void)buf.realloc(0U);
+    } catch (const GameExit &e) {
+        caught_realloc = (e.err_code == 0x13);
+    }
+    assert(caught_realloc);
+
+    /* 6. Exception unwind (throw GameExit{1}) frees cleanly with 0 ASan leaks */
     bool caught = false;
     try {
         auto guard1 = ScopedAssetPtr<u8>::alloc(assets, 128U);

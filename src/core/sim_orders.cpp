@@ -387,7 +387,7 @@ void OrderSystem::update_region_unit(i16 x, i16 y, u8 reg_idx, u8 *dirty_arr)
     }
 }
 
-void OrderSystem::update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_arr)
+void OrderSystem::update_unit_order(i16 unit_idx, i16 tx, i16 ty, u8 *dirty_arr)
 {
     Unit *u = &engine_.world_mut().units[static_cast<u16>(unit_idx)];
 
@@ -402,10 +402,10 @@ void OrderSystem::update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_ar
     u->dest_x = tx;
     u->dest_y = ty;
     if (old_x != 0 || old_y != 0) {
-        update_region_unit(old_x, old_y, u->region_idx, static_cast<u8 *>(dirty_arr));
+        update_region_unit(old_x, old_y, u->region_idx, dirty_arr);
     }
     if (tx != 0 || ty != 0) {
-        update_region_unit(tx, ty, u->region_idx, static_cast<u8 *>(dirty_arr));
+        update_region_unit(tx, ty, u->region_idx, dirty_arr);
     }
 }
 

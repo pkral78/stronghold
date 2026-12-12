@@ -147,21 +147,13 @@ public:
     i8                   pending_dig_track = -1;
 
     /* Camera, view mode & ambient HUD animations */
-    u8    compass_dir       = 0U;
-    u8    view_2d_pref      = 0U;
     u8    map_overlay_mode  = 0U;
     i16   mini_2d_x         = 0;
     i16   mini_2d_y         = 0;
     i16   view_2d_x         = 0;
     i16   view_2d_y         = 0;
-    i16   saved_map_x       = 0;
-    i16   saved_map_y       = 0;
     u8    overview_unlocked = 0U;
-    u8    anim_enabled      = 0U;
     u8    anim_dirty        = 0U;
-    u8    in_tick_anim      = 0U;
-    u32   last_anim_tick    = 0U;
-    u8    sun_anim_suppress = 0U;
     u8    sun_anim_frame    = 0U;
     u32   sun_anim_tick     = 0U;
     u8    sparkle_frame     = 0U;
@@ -173,27 +165,13 @@ public:
     std::array<u8, 4>  view_build_cont{};
     std::array<u8, 4>  slot_frame{};
 
-    /* 2. Dialog / HUD keyboard focus, party UI & modal input */
-    u8                 input_cancelled    = 0U;
-    u8                 active_party       = 0U;
-    u8                 party_mode         = 0U;
-    u8                 saved_party_mode   = 0U;
-    u8                 saved_active_party = 0U;
-    std::array<u8, 12> nav_up{};
-    std::array<u8, 12> nav_down{};
-    std::array<u8, 12> nav_left{};
-    std::array<u8, 12> nav_right{};
-
-    /* 3. Text rendering, message ticker, dialogs & filters */
+    /* 2. Text rendering, message ticker, dialogs & filters */
     u16   text_x               = 0U;
     u16   text_y               = 0U;
     u8    font_mode            = 0U;
     u8    msg_active           = 0U;
     u8    bottom_bar_mode      = 0U;
     u8    in_menu              = 0U;
-    u8    menu_gold_reg        = 0xFFU;
-    u8    menu_allow_map_click = 0U;
-    u8    menu_open_snd        = 0U;
     i8    bldg_filter_type     = -1;
     i8    bldg_filter_reg      = -1;
     i8    unit_filter_mode     = -1;

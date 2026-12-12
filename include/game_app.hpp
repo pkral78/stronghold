@@ -36,13 +36,11 @@ public:
         , ui(p, engine, renderer, assets, hud, audio, cursor, *this)
     {
         view_query.bind_world(&engine.world());
-        events.bind(this);
-        ui.bind_legacy_app(this);
+        events.bind(&ui);
     }
 
     ~GameApp() override
     {
-        ui.unbind_legacy_app();
         events.unbind();
         view_query.unbind();
     }

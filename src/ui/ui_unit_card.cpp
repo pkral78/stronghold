@@ -15,7 +15,6 @@
 #include "mouse_cursor.hpp"
 #include "platform.hpp"
 #include "renderer.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -221,13 +220,13 @@ i8 UnitCardPanel::calc_ac(void *unit)
 char *UnitCardPanel::fmt_xp(char *dst, i32 val)
 {
     if (val >= 1000000) {
-        kingdom_fmt_commas(dst, static_cast<u32>(val / 1000));
+        KingdomScreen::fmt_commas(dst, static_cast<u32>(val / 1000));
         size_t len = std::strlen(dst);
         dst[len] = 'K';
         dst[len + 1] = '\0';
         return dst;
     }
-    return kingdom_fmt_commas(dst, static_cast<u32>(val));
+    return KingdomScreen::fmt_commas(dst, static_cast<u32>(val));
 }
 
 /* Render the complete unit/monster character sheet card into screen_fb. */
@@ -331,12 +330,12 @@ void UnitCardPanel::draw(void *card, u8 *pal)
     if (reg_idx != 0xFFU) {
         lord_name = ui_.engine().world_mut().regions[reg_idx]->name;
         if (FontRenderer::measure_str(lord_name, static_cast<u8 *>(ui_.assets().font_2)) < 48) {
-            ui_.renderer().font().draw_clipped(build_menu_fit_text(line_buf,
+            ui_.renderer().font().draw_clipped(BuildMenu::fit_text(line_buf,
                                AssetStore::sprintf(tmp1, "Loyal to %s", lord_name),
                                ui_.assets().font_2, 86, 3),
                 ui_.assets().font_2, 222, 0xE0);
         } else {
-            ui_.renderer().font().draw_clipped(build_menu_fit_text(line_buf,
+            ui_.renderer().font().draw_clipped(BuildMenu::fit_text(line_buf,
                                AssetStore::sprintf(tmp1, "L. to %s", lord_name),
                                ui_.assets().font_2, 86, 3),
                 ui_.assets().font_2, 222, 0xE0);
@@ -350,13 +349,13 @@ void UnitCardPanel::draw(void *card, u8 *pal)
         if (has_rank_letter(card)) {
             ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "%d%s lv rn %c, ",
                                    static_cast<int>(capped_level(card)),
-                                   kingdom_ordinal_suffix(capped_level(card)),
+                                   KingdomScreen::ordinal_suffix(capped_level(card)),
                                    static_cast<int>(rank_letter(card))),
                 ui_.assets().font_2, 222, 0xE0);
         } else {
             ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "%d%s level, ",
                                    static_cast<int>(capped_level(card)),
-                                   kingdom_ordinal_suffix(capped_level(card))),
+                                   KingdomScreen::ordinal_suffix(capped_level(card))),
                 ui_.assets().font_2, 222, 0xE0);
         }
     }
@@ -383,7 +382,7 @@ void UnitCardPanel::draw(void *card, u8 *pal)
                 ui_.assets().font_2, 222, 0xE0);
         } else {
             ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "%s",
-                                   kingdom_fmt_commas(tmp1, u->xp)),
+                                   KingdomScreen::fmt_commas(tmp1, u->xp)),
                 ui_.assets().font_2, 222, 0xE0);
         }
     }
@@ -646,7 +645,7 @@ void UnitCardPanel::open(i16 ent_idx)
     u8 uid = ui_.engine().world().units[static_cast<u16>(unit_idx)].unit_type;
     const UnitDef *def = &kUnitDefs[uid];
 
-    kingdom_enter_card_mode(ui_.legacy_app());
+    ui_.kingdom().enter_card_mode();
     card_mode = 2;
     draw(e, nullptr);
     msg("");
@@ -699,10 +698,10 @@ void UnitCardPanel::inspect_entity(u8 ent_idx)
     ui_.plat().video.present();
     force_exit_card = 0;
     ui_.engine().orders().flush_cur_tile();
-    hud_clear_card_bg(ui_.legacy_app());
+    ui_.hud_input().clear_card_bg();
     ui_.stop_audio();
-    ui_.hud().saved_active_party = ui_.hud().active_party;
-    ui_.hud().saved_party_mode = ui_.hud().party_mode;
+    ui_.hud_input().saved_active_party = ui_.hud_input().active_party;
+    ui_.hud_input().saved_party_mode = ui_.hud_input().party_mode;
     ui_.audio().set_midi_loop_track(-1);
 
     do {
@@ -764,7 +763,7 @@ void UnitCardPanel::inspect_entity(u8 ent_idx)
             if (ui_.engine().battle().entities[ent_idx].unit_def->side == 0) {
                 unit_card_hotkeys = 1;
             }
-            choice = menu_run(ui_.legacy_app(), menu_items, count, nullptr, 0);
+            choice = ui_.menu().run(menu_items, count, nullptr, 0);
             unit_card_hotkeys = 0;
 
             if (choice > 0 && choice < 10U) {
@@ -824,7 +823,7 @@ void UnitCardPanel::inspect_entity(u8 ent_idx)
                 if (ui_.engine().battle().entities[ent_idx].unit->region_idx != 0xFFU) {
                     ui_.stop_audio();
                     ui_.audio().set_midi_loop_track(-1);
-                    kingdom_show_leader(ui_.legacy_app(), ui_.engine().battle().entities[ent_idx].unit->region_idx);
+                    ui_.kingdom().show_leader(ui_.engine().battle().entities[ent_idx].unit->region_idx);
                     if (force_exit_card) {
                         done = 1;
                     } else {
@@ -851,7 +850,7 @@ void UnitCardPanel::inspect_entity(u8 ent_idx)
 
     if (!force_exit_card) {
         close();
-        view_redraw_all(ui_.legacy_app());
+        ui_.view_input().redraw_all();
     }
 }
 
@@ -896,15 +895,15 @@ void UnitCardPanel::close()
     ui_.renderer().terrain3d().copy_rect(&rect);
 
     ui_.hud().vga_fb = ui_.screen_fb();
-    menu_redraw_world(ui_.legacy_app());
+    ui_.menu().redraw_world();
 
     for (i16 i = 0; i <= 4; i++) {
-        hud_update_party_slot(ui_.legacy_app(), i);
-        hud_draw_party_btn(ui_.legacy_app(), i, ui_.screen_fb());
+        ui_.hud_input().update_party_slot(i);
+        ui_.hud_input().draw_party_btn(i, ui_.screen_fb());
     }
 
     ui_.hud().bottom_bar_mode = 0xFF;
-    sim_refresh_bottom_bar(ui_.legacy_app());
+    ui_.view_input().refresh_bottom_bar();
     ui_.plat().video.present();
     buf.reset();
     ui_.stop_audio();

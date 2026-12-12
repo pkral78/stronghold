@@ -42,7 +42,7 @@ public:
     static void   dec_byte(u8 *p) noexcept;
     i16           missing_view_ents(i16 unit_idx) const;
     void          update_region_unit(i16 x, i16 y, u8 reg_idx, u8 *dirty_arr);
-    void          update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_arr);
+    void          update_unit_order(i16 unit_idx, i16 tx, i16 ty, u8 *dirty_arr);
     void          recount_units();
     void          tick_units();
     void          apply_to_tile(TileOrderRec *order_rec);
@@ -60,7 +60,7 @@ public:
     i16           bldg_sight_radius(i16 tile_def_idx) const;
     void          clear_mode();
     void          set_tile_stance(u8 party, i16 x, i16 y);
-    void          apply_unit(char cmd, i16 unit_idx, char *dirty_parties);
+    void          apply_unit(char cmd, i16 unit_idx, u8 *dirty_parties);
 
 private:
     u8 find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty) const;

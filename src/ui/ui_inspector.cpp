@@ -11,7 +11,6 @@
 #include "hud_state.hpp"
 #include "platform.hpp"
 #include "renderer.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -28,7 +27,7 @@ void InspectorPanel::debug_expand_all()
         }
     }
     if (dirty != 0) {
-        render3d_redraw_minimap(ui_.legacy_app());
+        ui_.view_input().redraw_minimap();
     }
 }
 
@@ -63,7 +62,7 @@ void InspectorPanel::open_tab(i16 tab)
     WorldState &world = ui_.engine().world_mut();
     done_item[0] = "Done";
     ui_.engine().orders().flush_cur_tile();
-    ui_.hud().saved_active_party = ui_.hud().active_party;
+    ui_.hud_input().saved_active_party = ui_.hud_input().active_party;
     dirty = 0;
     ui_.renderer().hud().draw_msg_frame();
 
@@ -78,7 +77,7 @@ void InspectorPanel::open_tab(i16 tab)
     build_slot = 0xFF;
     owner_reg = 0xFF;
     x = static_cast<i16>(world.map_seed_y + static_cast<int>(slot) - 2);
-    bldg_id = build_menu_find_bldg_origin(ui_.legacy_app(), &x);
+    bldg_id = ui_.build_menu().find_bldg_origin(&x);
     tile_idx = ui_.engine().kingdom().tile_obj(x, world.map_seed_x);
     td = &world.tile_defs[tile_idx];
     if (td->region_idx != 0xFF) {
@@ -99,11 +98,11 @@ void InspectorPanel::open_tab(i16 tab)
         ui_.play_music(static_cast<u8>(ui_.renderer().visual_rng().range(2U) + 0x3FU), 0);
     }
 
-    builder_res = static_cast<i8>(build_menu_find_builder_party(
-        ui_.legacy_app(), world.map_seed_y, world.map_seed_x,
+    builder_res = static_cast<i8>(ui_.build_menu().find_builder_party(
+        world.map_seed_y, world.map_seed_x,
         &unit_idx, &multi, static_cast<char>(owner_reg)));
     if (builder_res == -1) {
-        view_refresh_panels(ui_.legacy_app());
+        ui_.view_input().refresh_panels();
         return;
     }
 
@@ -111,7 +110,7 @@ void InspectorPanel::open_tab(i16 tab)
         if (build_slot == 0xFF) {
             if (td->region_idx == 0xFF) {
                 if (bldg_id == 0) {
-                    water_kind = build_menu_tile_water_class(ui_.legacy_app(), x, world.map_seed_x);
+                    water_kind = ui_.build_menu().tile_water_class(x, world.map_seed_x);
                 } else {
                     water_kind = 0;
                 }
@@ -133,7 +132,7 @@ void InspectorPanel::open_tab(i16 tab)
                 std::strcpy(msg_buf,
                             ui_.assets().fmt_temp("%s (%u/%u): Held by %s.",
                                                   ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                  static_cast<unsigned>(build_menu_scale_eighth(td->condition, kBldgDefs[bldg_id].durability)),
+                                                  static_cast<unsigned>(BuildMenu::scale_eighth(td->condition, kBldgDefs[bldg_id].durability)),
                                                   static_cast<unsigned>(kBldgDefs[bldg_id].durability),
                                                   world.regions[td->region_idx]->name));
                 if (bldg_needs_guard(static_cast<i16>(tile_idx)) != 0) {
@@ -148,19 +147,19 @@ void InspectorPanel::open_tab(i16 tab)
                         ui_.assets().fmt_temp("%s: %d%% complete. Owned by %s.",
                                               ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
                                               pct,
-                                              build_menu_fit_text(owner_buf, world.regions[q->region_idx]->name,
+                                              BuildMenu::fit_text(owner_buf, world.regions[q->region_idx]->name,
                                                                   ui_.assets().font, 185, 2)));
         }
-        choice = menu_run_paged_0(ui_.legacy_app(), done_item, 1, msg_buf);
+        choice = ui_.menu().run_paged_0(done_item, 1, msg_buf);
         (void)choice;
     } else if (build_slot == 0xFF) {
         if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Rock)) != 0 && tile_idx < 0xF8U) {
-            build_menu_excavate(ui_.legacy_app(), multi, bldg_id, static_cast<i16>(unit_idx), x, &dirty);
+            ui_.build_menu().excavate(multi, bldg_id, static_cast<i16>(unit_idx), x, &dirty);
         } else if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0 && tile_idx < 0xF8U) {
-            build_menu_forest(ui_.legacy_app(), multi, bldg_id, static_cast<i16>(unit_idx), x, &dirty);
+            ui_.build_menu().forest(multi, bldg_id, static_cast<i16>(unit_idx), x, &dirty);
         } else if (bldg_id == 0) {
-            build_menu_open(ui_.legacy_app(), static_cast<i16>(world.map_seed_y + static_cast<int>(slot) - 2),
-                            world.map_seed_x, unit_idx, static_cast<char>(builder_res), multi);
+            ui_.build_menu().open(static_cast<i16>(world.map_seed_y + static_cast<int>(slot) - 2),
+                                  world.map_seed_x, unit_idx, static_cast<char>(builder_res), multi);
         } else {
             inspect_bldg(static_cast<u8>(slot), &dirty, static_cast<i16>(unit_idx), x, world.map_seed_x, multi);
         }
@@ -193,9 +192,9 @@ void InspectorPanel::open_tab(i16 tab)
                 std::strcpy(msg_buf,
                             ui_.assets().fmt_temp("Clearing of land: %d%% complete. Owned by %s. Active party is %s the %s.",
                                                   pct,
-                                                  build_menu_fit_text(owner_buf, world.regions[q->region_idx]->name,
+                                                  BuildMenu::fit_text(owner_buf, world.regions[q->region_idx]->name,
                                                                       ui_.assets().font, 74, 2),
-                                                  build_menu_fit_text(active_buf, world.regions[ureg]->name,
+                                                  BuildMenu::fit_text(active_buf, world.regions[ureg]->name,
                                                                       ui_.assets().font, 74, 3),
                                                   ui_.engine().economy().region_class_name(ureg)));
             } else {
@@ -203,16 +202,16 @@ void InspectorPanel::open_tab(i16 tab)
                             ui_.assets().fmt_temp("%s: %d%% complete. Owned by %s. Active party is %s the %s.",
                                                   ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
                                                   pct,
-                                                  build_menu_fit_text(owner_buf, world.regions[q->region_idx]->name,
+                                                  BuildMenu::fit_text(owner_buf, world.regions[q->region_idx]->name,
                                                                       ui_.assets().font, 95, 2),
-                                                  build_menu_fit_text(active_buf, world.regions[ureg]->name,
+                                                  BuildMenu::fit_text(active_buf, world.regions[ureg]->name,
                                                                       ui_.assets().font, 95, 3),
                                                   ui_.engine().economy().region_class_name(ureg)));
             }
 
-            ui_.hud().menu_gold_reg = ureg;
-            choice = menu_run_paged_0(ui_.legacy_app(), menu_items, nitems, msg_buf);
-            ui_.hud().menu_gold_reg = 0xFF;
+            ui_.menu().menu_gold_reg = ureg;
+            choice = ui_.menu().run_paged_0(menu_items, nitems, msg_buf);
+            ui_.menu().menu_gold_reg = 0xFF;
             if (choice != 0) {
                 choice = menu_codes[choice - 1];
             }
@@ -220,7 +219,7 @@ void InspectorPanel::open_tab(i16 tab)
             if (choice == 1) {
                 confirm_items[0] = menu_items[0];
                 confirm_items[1] = "No";
-                choice = menu_run_paged_0(ui_.legacy_app(), confirm_items, 2,
+                choice = ui_.menu().run_paged_0(confirm_items, 2,
                                           ui_.assets().fmt_temp("Construction of %s will be permanently suspended. Are you sure?",
                                                                 ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name)));
                 if (choice == 1) {
@@ -228,8 +227,8 @@ void InspectorPanel::open_tab(i16 tab)
                 }
                 done_loop = 1;
             } else if (choice == 2) {
-                builder_res = static_cast<i8>(build_menu_choose_party(
-                    ui_.legacy_app(), static_cast<i16>(world.map_seed_y + static_cast<int>(slot) - 2),
+                builder_res = static_cast<i8>(ui_.build_menu().choose_party(
+                    static_cast<i16>(world.map_seed_y + static_cast<int>(slot) - 2),
                     world.map_seed_x, &unit_idx));
                 if (builder_res == -1) {
                     done_loop = 1;
@@ -241,10 +240,10 @@ void InspectorPanel::open_tab(i16 tab)
     }
 
     if (dirty != 0) {
-        render3d_redraw_minimap(ui_.legacy_app());
+        ui_.view_input().redraw_minimap();
     }
-    menu_redraw_world(ui_.legacy_app());
-    view_refresh_panels(ui_.legacy_app());
+    ui_.menu().redraw_world();
+    ui_.view_input().refresh_panels();
 }
 
 i16 InspectorPanel::arena_bonus_pct()
@@ -296,7 +295,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
 
     WorldState &world = ui_.engine().world_mut();
     x = static_cast<i16>(world.map_seed_y + static_cast<int>(slot) - 2);
-    bldg_id = build_menu_find_bldg_origin(ui_.legacy_app(), &x);
+    bldg_id = ui_.build_menu().find_bldg_origin(&x);
     tile_idx = ui_.engine().kingdom().tile_obj(x, world.map_seed_x);
     u_idx = static_cast<u16>(unit_idx);
     msg_buf[0] = '\0';
@@ -310,27 +309,27 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 std::strcpy(msg_buf,
                             ui_.assets().fmt_temp("%s: Active party is %s the %s.",
                                                   ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                  build_menu_fit_text(owner_buf, world.regions[active_reg]->name,
+                                                  BuildMenu::fit_text(owner_buf, world.regions[active_reg]->name,
                                                                       ui_.assets().font, 85, 3),
                                                   ui_.engine().economy().region_class_name(active_reg)));
             } else if (kBldgDefs[bldg_id].durability == 'd') {
                 std::strcpy(msg_buf,
                             ui_.assets().fmt_temp("%s: Owned by %s. Active party is %s the %s.",
                                                   ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                  build_menu_fit_text(owner_buf, world.regions[td->region_idx]->name,
+                                                  BuildMenu::fit_text(owner_buf, world.regions[td->region_idx]->name,
                                                                       ui_.assets().font, 70, 2),
-                                                  build_menu_fit_text(active_buf, world.regions[active_reg]->name,
+                                                  BuildMenu::fit_text(active_buf, world.regions[active_reg]->name,
                                                                       ui_.assets().font, 70, 3),
                                                   ui_.engine().economy().region_class_name(active_reg)));
             } else {
                 std::strcpy(msg_buf,
                             ui_.assets().fmt_temp("%s (%d/%d): Owned by %s. Active party is %s the %s.",
                                                   ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                  static_cast<int>(build_menu_scale_eighth(td->condition, kBldgDefs[bldg_id].durability)),
+                                                  static_cast<int>(BuildMenu::scale_eighth(td->condition, kBldgDefs[bldg_id].durability)),
                                                   static_cast<int>(kBldgDefs[bldg_id].durability),
-                                                  build_menu_fit_text(owner_buf, world.regions[td->region_idx]->name,
+                                                  BuildMenu::fit_text(owner_buf, world.regions[td->region_idx]->name,
                                                                       ui_.assets().font, 70, 2),
-                                                  build_menu_fit_text(active_buf, world.regions[active_reg]->name,
+                                                  BuildMenu::fit_text(active_buf, world.regions[active_reg]->name,
                                                                       ui_.assets().font, 70, 3),
                                                   ui_.engine().economy().region_class_name(active_reg)));
             }
@@ -449,7 +448,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                             ui_.assets().fmt_temp("%s: Creates %d gold of income, and accesses %d%% of the market fund.",
                                                   ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
                                                   static_cast<int>(income_val),
-                                                  static_cast<int>(build_menu_get_fund_pct(ui_.legacy_app(), td->region_idx))));
+                                                  static_cast<int>(ui_.build_menu().get_fund_pct(td->region_idx))));
             } else if (grp == 0x02) {
                 sight = ui_.engine().orders().bldg_sight_radius(static_cast<i16>(tile_idx));
                 std::strcpy(msg_buf,
@@ -464,7 +463,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                                                   ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
                                                   static_cast<int>(-income_val), static_cast<unsigned>(kBldgDefs[bldg_id].storage_cap)));
             } else if (grp == 0x00 || grp == 0x08) {
-                b = build_menu_is_plural_people(static_cast<i16>(house_val));
+                b = BuildMenu::is_plural_people(static_cast<i16>(house_val));
                 if (kBldgDefs[bldg_id].storage_cap == 0) {
                     std::strcpy(msg_buf,
                                 ui_.assets().fmt_temp("%s: Provides housing for %d %s.",
@@ -480,11 +479,11 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             } else {
                 abs_inc = (income_val < 0) ? static_cast<int>(-income_val) : static_cast<int>(income_val);
                 if (grp == 0x09) {
-                    b = build_menu_is_plural_people(food_val);
+                    b = BuildMenu::is_plural_people(food_val);
                     std::strcpy(msg_buf,
                                 ui_.assets().fmt_temp("%s: %s %d gold. Feeds %d %s.",
                                                       ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                      build_menu_income_label(income_val),
+                                                      BuildMenu::income_label(income_val),
                                                       abs_inc, static_cast<int>(food_val), s_people_word[b]));
                 } else if (food_val != 0 || income_val != 0 || house_val != 0) {
                     if (food_val == 0) {
@@ -492,30 +491,30 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                             std::strcpy(msg_buf,
                                         ui_.assets().fmt_temp("%s: %s %d gold.",
                                                               ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                              build_menu_income_label(income_val),
+                                                              BuildMenu::income_label(income_val),
                                                               abs_inc));
                         } else {
-                            b = build_menu_is_plural_people(static_cast<i16>(house_val));
+                            b = BuildMenu::is_plural_people(static_cast<i16>(house_val));
                             std::strcpy(msg_buf,
                                         ui_.assets().fmt_temp("%s: %s %d gold. Provides housing for %d %s.",
                                                               ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                              build_menu_income_label(income_val),
+                                                              BuildMenu::income_label(income_val),
                                                               abs_inc, static_cast<int>(house_val), s_people_word[b]));
                         }
                     } else if (house_val == 0) {
-                        b = build_menu_is_plural_people(food_val);
+                        b = BuildMenu::is_plural_people(food_val);
                         std::strcpy(msg_buf,
                                     ui_.assets().fmt_temp("%s: %s %d gold. Feeds %d %s.",
                                                           ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                          build_menu_income_label(income_val),
+                                                          BuildMenu::income_label(income_val),
                                                           abs_inc, static_cast<int>(food_val), s_people_word[b]));
                     } else {
-                        u8 bh = build_menu_is_plural_people(static_cast<i16>(house_val));
-                        u8 bf = build_menu_is_plural_people(food_val);
+                        u8 bh = BuildMenu::is_plural_people(static_cast<i16>(house_val));
+                        u8 bf = BuildMenu::is_plural_people(food_val);
                         std::strcpy(msg_buf,
                                     ui_.assets().fmt_temp("%s: %s %d gold. provides housing for %d %s and feeds %d %s.",
                                                           ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
-                                                          build_menu_income_label(income_val),
+                                                          BuildMenu::income_label(income_val),
                                                           abs_inc,
                                                           static_cast<int>(house_val), s_people_word[bh],
                                                           static_cast<int>(food_val), s_people_word[bf]));
@@ -547,7 +546,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             }
         }
 
-        if (build_menu_is_player_region(ui_.legacy_app(), td->region_idx) != 0 && td->condition <= 7) {
+        if (ui_.build_menu().is_player_region(td->region_idx) != 0 && td->condition <= 7) {
             menu_codes[nitems] = 2;
             menu_items[nitems] = "Repair";
             nitems++;
@@ -555,7 +554,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             if (info_mode == 0) {
                 std::strcat(msg_buf, ui_.assets().fmt_temp(" Repair costs %d gp.", static_cast<int>(action_cost)));
             }
-        } else if (build_menu_is_player_region(ui_.legacy_app(), td->region_idx) != 0 &&
+        } else if (ui_.build_menu().is_player_region(td->region_idx) != 0 &&
                    kBldgDefs[bldg_id].upgrade_delta != 0) {
             menu_codes[nitems] = 3;
             menu_items[nitems] = "Upgrade";
@@ -592,9 +591,9 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
         menu_items[nitems] = "Done";
         nitems++;
 
-        ui_.hud().menu_gold_reg = active_reg;
-        choice = menu_run_paged_0(ui_.legacy_app(), menu_items, nitems, msg_buf);
-        ui_.hud().menu_gold_reg = 0xFF;
+        ui_.menu().menu_gold_reg = active_reg;
+        choice = ui_.menu().run_paged_0(menu_items, nitems, msg_buf);
+        ui_.menu().menu_gold_reg = 0xFF;
         if (choice != 0) {
             choice = menu_codes[choice - 1];
         }
@@ -609,14 +608,14 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                 confirm_items[0] = menu_items[0];
                 confirm_items[1] = "No";
                 if (salvage_val != 0) {
-                    choice = menu_run_paged_0(ui_.legacy_app(), confirm_items, 2,
+                    choice = ui_.menu().run_paged_0(confirm_items, 2,
                                               ui_.assets().fmt_temp("%s will be salvaged for %d gold. Are you sure?",
                                                                     ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name),
                                                                     static_cast<int>(salvage_val)));
                 } else if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
                     choice = 1;
                 } else {
-                    choice = menu_run_paged_0(ui_.legacy_app(), confirm_items, 2,
+                    choice = ui_.menu().run_paged_0(confirm_items, 2,
                                               ui_.assets().fmt_temp("Get rid of %s permanently. Are you sure?",
                                                                     kBldgDefs[bldg_id].name));
                 }
@@ -675,7 +674,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             return;
 
         case 2:
-            gold_avail = build_menu_get_avail_gold(ui_.legacy_app(), world.units[u_idx].region_idx);
+            gold_avail = ui_.build_menu().get_avail_gold(world.units[u_idx].region_idx);
             if (gold_avail < static_cast<i32>(action_cost)) {
                 ui_.msg_wait().show_vga(ui_.assets().fmt_temp(
                     "%s does not have enough gold.",
@@ -687,7 +686,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             ui_.msg_wait().show_vga(ui_.assets().fmt_temp("%s repaired.",
                                                           ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name)));
             td->condition = 8;
-            build_menu_spend_gold(ui_.legacy_app(), world.units[u_idx].region_idx, static_cast<u32>(action_cost));
+            ui_.build_menu().spend_gold(world.units[u_idx].region_idx, static_cast<u32>(action_cost));
             b = td->bldg_id;
             if (ui_.assets().bldg_sprites_b[b][1] != nullptr || kBldgDefs[b].wall_flags == 0x10) {
                 *dirty_ptr = 1;
@@ -696,7 +695,7 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
             return;
 
         case 3:
-            gold_avail = build_menu_get_avail_gold(ui_.legacy_app(), world.units[u_idx].region_idx);
+            gold_avail = ui_.build_menu().get_avail_gold(world.units[u_idx].region_idx);
             if (gold_avail < static_cast<i32>(action_cost)) {
                 ui_.msg_wait().show_vga(ui_.assets().fmt_temp(
                     "%s does not have enough gold.",
@@ -713,13 +712,13 @@ void InspectorPanel::inspect_bldg(u8 slot, u8 *dirty_ptr, i16 unit_idx,
                                                           ui_.engine().units().capitalize_temp(kBldgDefs[bldg_id].name)));
             next_id = static_cast<u8>(bldg_id + kBldgDefs[bldg_id].upgrade_delta);
             ui_.engine().construction().start_build(next_id, x, world.map_seed_x, dirty_ptr, td->region_idx, 0);
-            build_menu_spend_gold(ui_.legacy_app(), world.units[u_idx].region_idx, static_cast<u32>(action_cost));
+            ui_.build_menu().spend_gold(world.units[u_idx].region_idx, static_cast<u32>(action_cost));
             *dirty_ptr = 1;
             ui_.msg_wait().wait_ticks(static_cast<u32>(ui_.engine().config().msg_delay) * 2U);
             return;
 
         case 4:
-            if (static_cast<i8>(build_menu_choose_party(ui_.legacy_app(), map_x, map_y, &u_idx)) == -1) {
+            if (static_cast<i8>(ui_.build_menu().choose_party(map_x, map_y, &u_idx)) == -1) {
                 return;
             }
             active_reg = world.units[u_idx].region_idx;

@@ -238,10 +238,10 @@ void AppBootstrap::init()
     (void)ui_.assets().alloc(0xFA0FUL);
 
     if (std::strcmp(argv1, "debug") == 0) {
-        ui_.hud().anim_enabled = 1;
+        ui_.hud_input().anim_enabled = 1;
     }
     if (std::strcmp(argv1, "grab") == 0) {
-        ui_.hud().anim_enabled = 1;
+        ui_.hud_input().anim_enabled = 1;
         ui_.renderer().packer().init_dat(1);
         ui_.assets().init_files();
     } else {

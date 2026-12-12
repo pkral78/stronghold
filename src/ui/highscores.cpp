@@ -12,7 +12,6 @@
 #include "platform.hpp"
 #include "renderer.hpp"
 #include "scope_guard.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -183,6 +182,7 @@ void HighScoresView::record()
 
     if (list[5] != nullptr) {
         ui_.assets().free(list[5]);
+        list[5] = nullptr;
     }
 
     Region *reg = ui_.engine().world_mut().regions[reg_idx].get();
@@ -191,7 +191,7 @@ void HighScoresView::record()
         sizeof(entry_buf),
         "%c%s%s@%d",
         static_cast<int>(reg->castle_rank + 0x2F),
-        lord_get_title(reg),
+        KingdomScreen::get_title(reg),
         reg->name,
         static_cast<int>(ui_.engine().world().enemies_defeated)
     );
@@ -202,6 +202,7 @@ void HighScoresView::record()
         pos--;
     }
 
+    list[pos] = nullptr;
     list[pos] = static_cast<char *>(ui_.assets().alloc(static_cast<u32>(std::strlen(entry_buf)) + 1UL));
     std::strcpy(list[pos], entry_buf);
 

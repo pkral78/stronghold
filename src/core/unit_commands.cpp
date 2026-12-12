@@ -141,7 +141,7 @@ void OrderSystem::set_tile_stance(u8 party, i16 x, i16 y)
 }
 
 /* Applies Unassign (2), Ready (3), or Home (4) to `unit_idx`. */
-void OrderSystem::apply_unit(char cmd, i16 unit_idx, char *dirty_parties)
+void OrderSystem::apply_unit(char cmd, i16 unit_idx, u8 *dirty_parties)
 {
     Unit *u = &engine_.world_mut().units[static_cast<u16>(unit_idx)];
 

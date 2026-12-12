@@ -11,7 +11,6 @@
 #include "hud_state.hpp"
 #include "platform.hpp"
 #include "renderer.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -289,9 +288,9 @@ void AdvisorHelp::run_menu()
     const char *items[9] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
 
     do {
-        kingdom_enter_card_mode(ui_.legacy_app());
+        ui_.kingdom().enter_card_mode();
         show_page(page);
-        choice = menu_run(ui_.legacy_app(), items, 9, nullptr, 0);
+        choice = ui_.menu().run(items, 9, nullptr, 0);
         if (choice == 9 || choice == 0) {
             done = 1;
         } else {

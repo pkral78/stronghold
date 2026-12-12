@@ -13,7 +13,6 @@
 #include "mouse_cursor.hpp"
 #include "platform.hpp"
 #include "scope_guard.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -99,7 +98,7 @@ u8 FliPlayer::play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
     for (u16 frame = 0U; frame < static_cast<u16>(hdr.frames - 1U); frame++) {
         for (;;) {
             if (ui_.plat().input.kbhit()) {
-                const u16 key = input_wait_debug_key(ui_.legacy_app());
+                const u16 key = ui_.hud_input().wait_debug_key();
                 if (to_key(key) == Key::Esc) {
                     aborted = 2U;
                 }

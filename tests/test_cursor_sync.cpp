@@ -11,7 +11,6 @@
 #include "battle_scene.hpp"
 #include "hud_state.hpp"
 #include "gfx.hpp"
-#include "strong.hpp"
 
 using namespace stronghold;
 

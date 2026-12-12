@@ -10,7 +10,6 @@
 #include "platform.hpp"
 #include "renderer.hpp"
 #include "scope_guard.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -24,18 +23,18 @@ u8 MessageWaiter::wait_ticks(u32 ticks)
     if (was_busy != 0U) {
         ui_.cursor().show(&ui_.hud().screen_rect);
     }
-    const u8 saved_anim = ui_.hud().anim_enabled;
-    ui_.hud().anim_enabled = 0U;
-    while (input_check(ui_.legacy_app()) != 0U) {
+    const u8 saved_anim = ui_.hud_input().anim_enabled;
+    ui_.hud_input().anim_enabled = 0U;
+    while (ui_.hud_input().check_input() != 0U) {
         ui_.plat().input.idle();
     }
     do {
         const u32 now = ui_.plat().input.ticks();
-        if (now != ui_.hud().last_anim_tick) {
-            ui_.hud().last_anim_tick = now;
-            hud_tick_anim(ui_.legacy_app());
+        if (now != ui_.hud_input().last_anim_tick) {
+            ui_.hud_input().last_anim_tick = now;
+            ui_.hud_input().tick_anim();
         }
-        inp = input_check(ui_.legacy_app());
+        inp = ui_.hud_input().check_input();
         ui_.plat().video.present();
         if (inp != 0U) {
             break;
@@ -46,7 +45,7 @@ u8 MessageWaiter::wait_ticks(u32 ticks)
     if (was_busy != 0U) {
         ui_.cursor().hide(&ui_.hud().screen_rect);
     }
-    ui_.hud().anim_enabled = saved_anim;
+    ui_.hud_input().anim_enabled = saved_anim;
     return inp;
 }
 
@@ -65,7 +64,7 @@ u8 MessageWaiter::wait_sound(u8 fallback_ticks)
         ui_.cursor().show(&ui_.hud().screen_rect);
         was_busy = 1U;
     }
-    while (input_check(ui_.legacy_app()) != 0U) {
+    while (ui_.hud_input().check_input() != 0U) {
         ui_.plat().input.idle();
     }
     do {
@@ -73,11 +72,11 @@ u8 MessageWaiter::wait_sound(u8 fallback_ticks)
             break;
         }
         const u32 now = ui_.plat().input.ticks();
-        if (now != ui_.hud().last_anim_tick) {
-            ui_.hud().last_anim_tick = now;
-            hud_tick_anim(ui_.legacy_app());
+        if (now != ui_.hud_input().last_anim_tick) {
+            ui_.hud_input().last_anim_tick = now;
+            ui_.hud_input().tick_anim();
         }
-        inp = input_check(ui_.legacy_app());
+        inp = ui_.hud_input().check_input();
         ui_.plat().video.present();
         if (inp == 0U) {
             ui_.plat().input.idle();

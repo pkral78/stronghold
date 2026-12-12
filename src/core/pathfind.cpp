@@ -217,7 +217,7 @@ u8 Pathfinder::find_path(i16 unit_idx)
 }
 
 /* Attempts to place a bridge across water toward a blocked target. */
-u8 Pathfinder::try_breach_wall(i16 unit_idx, void *a, void *b)
+u8 Pathfinder::try_breach_wall(i16 unit_idx, u8 *a, u8 *b)
 {
     WorldState &world = engine_.world_mut();
     Unit *u;

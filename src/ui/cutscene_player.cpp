@@ -14,7 +14,6 @@
 #include "mouse_cursor.hpp"
 #include "platform.hpp"
 #include "renderer.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -42,7 +41,7 @@ void CutscenePlayer::draw_banner_line(const char *text, const char *short_text, 
         ui_.hud().font_mode = 0U;
         ui_.plat().video.present();
     } else {
-        intro_draw_subtitle_alt(ui_.legacy_app(), text, line);
+        ui_.title_demo().draw_subtitle_alt(text, line);
     }
 }
 
@@ -99,7 +98,7 @@ void CutscenePlayer::flush_input()
     do {
         had_key = static_cast<u8>(ui_.plat().input.kbhit() ? 1 : 0);
         if (had_key != 0U) {
-            (void)input_wait_debug_key(ui_.legacy_app());
+            (void)ui_.hud_input().wait_debug_key();
         }
         ui_.plat().input.idle();
     } while (ui_.cursor().read_buttons() != 0 || had_key != 0U);
@@ -141,7 +140,7 @@ u8 CutscenePlayer::show_promotion(i16 scene_arg, const char *lord_name, const ch
     u8 aborted = 0U;
     ui_.stop_audio();
     flush_input();
-    hud_clear_card_bg(ui_.legacy_app());
+    ui_.hud_input().clear_card_bg();
     ui_.cursor().enabled = 0U;
 
     auto off_buf = ScopedAssetPtr<u8>::alloc(ui_.assets(), 0xFA0FUL);
@@ -222,7 +221,7 @@ u8 CutscenePlayer::show_promotion(i16 scene_arg, const char *lord_name, const ch
             }
             draw_parallax(scene, scroll_x, &view_rect);
             if (ui_.plat().input.kbhit()) {
-                const u16 key = input_wait_debug_key(ui_.legacy_app());
+                const u16 key = ui_.hud_input().wait_debug_key();
                 if (to_key(key) == Key::Esc) {
                     aborted = 2U;
                     break;
@@ -276,7 +275,7 @@ u8 CutscenePlayer::show_promotion(i16 scene_arg, const char *lord_name, const ch
                     break;
                 }
                 if (ui_.plat().input.kbhit()) {
-                    const u16 key = input_wait_debug_key(ui_.legacy_app());
+                    const u16 key = ui_.hud_input().wait_debug_key();
                     if (to_key(key) == Key::Esc) {
                         aborted = 2U;
                         break;
@@ -301,8 +300,8 @@ u8 CutscenePlayer::show_promotion(i16 scene_arg, const char *lord_name, const ch
     if (!ui_.engine().config().suppress_msgs) {
         fade_game_palette(1);
     }
-    menu_redraw_world(ui_.legacy_app());
-    view_redraw_all(ui_.legacy_app());
+    ui_.menu().redraw_world();
+    ui_.view_input().redraw_all();
     ui_.cursor().show(&ui_.hud().screen_rect);
     return aborted;
 }

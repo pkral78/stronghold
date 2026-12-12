@@ -25,7 +25,7 @@ public:
 
     void flood_fill(i16 start_x, i16 start_y, u8 flags);
     u8   find_path(i16 unit_idx);
-    u8   try_breach_wall(i16 unit_idx, void *a, void *b);
+    u8   try_breach_wall(i16 unit_idx, u8 *a, u8 *b);
 
 private:
     GameEngine &engine_;

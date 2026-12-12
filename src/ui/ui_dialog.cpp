@@ -16,7 +16,6 @@
 #include "mouse_cursor.hpp"
 #include "platform.hpp"
 #include "renderer.hpp"
-#include "ui.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -78,14 +77,14 @@ u16 DialogSystem::poll_input()
         u32 now = ui_.plat().input.ticks();
         if (now != last_tick) {
             last_tick = now;
-            hud_tick_anim(ui_.legacy_app());
-            render2d_tick_fx(ui_.legacy_app());
+            ui_.hud_input().tick_anim();
+            ui_.view_input().tick_fx();
         }
         if (ui_.plat().input.kbhit()) {
             ui_.cursor().hide(&ui_.hud().screen_rect);
-            hud_clear_sparkle(ui_.legacy_app());
+            ui_.hud_input().clear_sparkle();
             ui_.msg_wait().reset_timer();
-            return input_wait_debug_key(ui_.legacy_app());
+            return ui_.hud_input().wait_debug_key();
         }
         mx = static_cast<i16>(ui_.cursor().view_x);
         my = static_cast<i16>(ui_.cursor().view_y);
@@ -103,7 +102,7 @@ u16 DialogSystem::poll_input()
             ui_.cursor().hide(&ui_.hud().screen_rect);
             ui_.cursor().pixel = ui_.screen_fb()[static_cast<i32>(ui_.cursor().view_y) * 320 +
                                                  static_cast<i32>(ui_.cursor().view_x)];
-            hud_clear_sparkle(ui_.legacy_app());
+            ui_.hud_input().clear_sparkle();
             ui_.msg_wait().reset_timer();
             return key_raw(Key::MouseLeft);
         }
@@ -111,7 +110,7 @@ u16 DialogSystem::poll_input()
             ui_.cursor().hide(&ui_.hud().screen_rect);
             ui_.cursor().pixel = ui_.screen_fb()[static_cast<i32>(ui_.cursor().view_y) * 320 +
                                                  static_cast<i32>(ui_.cursor().view_x)];
-            hud_clear_sparkle(ui_.legacy_app());
+            ui_.hud_input().clear_sparkle();
             ui_.msg_wait().reset_timer();
             return key_raw(Key::MouseRight);
         }
@@ -127,12 +126,12 @@ void DialogSystem::draw_sparkle()
     ui_.hud().sparkle_frame = 1;
 
     BattleScene &battle = ui_.engine().battle_mut();
-    if (ui_.hud().active_party == 0) {
+    if (ui_.hud_input().active_party == 0) {
         battle.sel_ent_x = 3;
         battle.sel_ent_y = 0xB0;
     } else {
         battle.sel_ent_x = 0x16;
-        battle.sel_ent_y = static_cast<i16>(static_cast<i16>(ui_.hud().active_party) * 15 + 11);
+        battle.sel_ent_y = static_cast<i16>(static_cast<i16>(ui_.hud_input().active_party) * 15 + 11);
     }
 
     sparkle_save_buf_.reset();
@@ -155,7 +154,7 @@ void DialogSystem::draw_sparkle()
         static_cast<i16>(battle.sel_ent_y + 9)
     );
     if (!ui_.cursor().drag) {
-        ui_.play_sfx(0, 1, hud_x_to_pan(battle.sel_ent_x));
+        ui_.play_sfx(0, 1, HudInputController::x_to_pan(battle.sel_ent_x));
     }
 }
 
@@ -168,7 +167,7 @@ void DialogSystem::flash_item(const char *const *items, i16 row, i16 offset)
     ui_.renderer().font().draw_line(items[row + offset], ui_.assets().font, 0xDE, 8);
     ui_.plat().video.present();
 
-    menu_step_time(ui_.legacy_app(), 3);
+    ui_.menu().step_time(3);
 
     ui_.renderer().blitter().blit_rle(ui_.assets().hud_buttons[7], static_cast<u16>(0x2096U + static_cast<u16>(row) * 4800U), ui_.screen_fb());
     ui_.hud().text_x = 0x2A;
@@ -196,7 +195,7 @@ u8 DialogSystem::hit_test(const char *const *items, i16 count, i16 offset)
         if (static_cast<u16>(ui_.cursor().view_y - (row * 15 + 0x1A)) < 15 &&
             items[row + offset] != nullptr) {
             flash_item(items, static_cast<i16>(row), offset);
-            ui_.hud().active_party = static_cast<u8>(row + 1);
+            ui_.hud_input().active_party = static_cast<u8>(row + 1);
             return static_cast<u8>(row + 1);
         }
     }
@@ -282,13 +281,13 @@ u8 DialogSystem::run_menu(const char *title, const char *const *items, i16 count
 
     draw_items(page_items, page_count);
 
-    ui_.hud().active_party = init_sel;
-    while (static_cast<i16>(ui_.hud().active_party) <= page_count &&
-           page_items[ui_.hud().active_party - 1] == nullptr) {
-        ui_.hud().active_party++;
+    ui_.hud_input().active_party = init_sel;
+    while (static_cast<i16>(ui_.hud_input().active_party) <= page_count &&
+           page_items[ui_.hud_input().active_party - 1] == nullptr) {
+        ui_.hud_input().active_party++;
     }
-    if (static_cast<i16>(ui_.hud().active_party) > page_count) {
-        ui_.hud().active_party = 0;
+    if (static_cast<i16>(ui_.hud_input().active_party) > page_count) {
+        ui_.hud_input().active_party = 0;
     }
 
     draw_sparkle();
@@ -301,22 +300,22 @@ u8 DialogSystem::run_menu(const char *title, const char *const *items, i16 count
         case Key::Up:
         case Key::NumUp:
             do {
-                ui_.hud().active_party--;
-                if (ui_.hud().active_party == 0xFF) {
-                    ui_.hud().active_party = static_cast<u8>(page_count);
+                ui_.hud_input().active_party--;
+                if (ui_.hud_input().active_party == 0xFF) {
+                    ui_.hud_input().active_party = static_cast<u8>(page_count);
                 }
-            } while (ui_.hud().active_party != 0 && page_items[ui_.hud().active_party - 1] == nullptr);
+            } while (ui_.hud_input().active_party != 0 && page_items[ui_.hud_input().active_party - 1] == nullptr);
             draw_sparkle();
             break;
 
         case Key::Down:
         case Key::NumDown:
             do {
-                ui_.hud().active_party++;
-                if (static_cast<i16>(ui_.hud().active_party) > page_count) {
-                    ui_.hud().active_party = 0;
+                ui_.hud_input().active_party++;
+                if (static_cast<i16>(ui_.hud_input().active_party) > page_count) {
+                    ui_.hud_input().active_party = 0;
                 }
-            } while (ui_.hud().active_party != 0 && page_items[ui_.hud().active_party - 1] == nullptr);
+            } while (ui_.hud_input().active_party != 0 && page_items[ui_.hud_input().active_party - 1] == nullptr);
             draw_sparkle();
             break;
 
@@ -339,7 +338,7 @@ u8 DialogSystem::run_menu(const char *title, const char *const *items, i16 count
                     ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
                 }
                 draw_items(page_items, page_count);
-                ui_.hud().active_party = 8;
+                ui_.hud_input().active_party = 8;
                 draw_sparkle();
             }
             break;
@@ -363,7 +362,7 @@ u8 DialogSystem::run_menu(const char *title, const char *const *items, i16 count
                     ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
                 }
                 draw_items(page_items, page_count);
-                ui_.hud().active_party = 8;
+                ui_.hud_input().active_party = 8;
                 draw_sparkle();
             }
             break;
@@ -373,13 +372,13 @@ u8 DialogSystem::run_menu(const char *title, const char *const *items, i16 count
             if (hit == 0xFF) {
                 break;
             }
-            ui_.hud().active_party = hit;
+            ui_.hud_input().active_party = hit;
             /* fall through */
         case Key::Enter:
-            if (ui_.hud().active_party > 0) {
-                flash_item(page_items, static_cast<i16>(static_cast<i16>(ui_.hud().active_party) - 1), 0);
+            if (ui_.hud_input().active_party > 0) {
+                flash_item(page_items, static_cast<i16>(static_cast<i16>(ui_.hud_input().active_party) - 1), 0);
             }
-            if (count > 8 && ui_.hud().active_party == 8) {
+            if (count > 8 && ui_.hud_input().active_party == 8) {
                 if (page_off + 7 < count) {
                     page_off = static_cast<i16>(page_off + 7);
                 } else {
@@ -399,10 +398,10 @@ u8 DialogSystem::run_menu(const char *title, const char *const *items, i16 count
                 draw_sparkle();
             } else {
                 ui_.hud().in_menu = 0;
-                if (ui_.hud().active_party == 0) {
+                if (ui_.hud_input().active_party == 0) {
                     return 0;
                 }
-                return static_cast<u8>(ui_.hud().active_party + page_off);
+                return static_cast<u8>(ui_.hud_input().active_party + page_off);
             }
             break;
 
@@ -428,7 +427,7 @@ char *DialogSystem::prompt_text(const char *title, i16 row, char *initial_buf)
     u8 ch;
 
     dialog_cancelled = 0;
-    ui_.hud().input_cancelled = 0;
+    ui_.hud_input().input_cancelled = 0;
     if (title != nullptr) {
         ui_.hud().text_x = 0x16;
         ui_.hud().text_y = 0x0B;
@@ -487,7 +486,7 @@ char *DialogSystem::prompt_text(const char *title, i16 row, char *initial_buf)
                 if (!ui_.cursor().drag &&
                     ui_.cursor().view_x >= 9 && ui_.cursor().view_x <= 0x18 &&
                     ui_.cursor().view_y >= 0xB5) {
-                    ui_.hud().input_cancelled = 1;
+                    ui_.hud_input().input_cancelled = 1;
                     ui_.hud().in_menu = 0;
                     return nullptr;
                 }
@@ -510,7 +509,7 @@ char *DialogSystem::prompt_text(const char *title, i16 row, char *initial_buf)
                 dialog_cancelled = 1;
                 /* fall through */
             case Key::MouseRight:
-                ui_.hud().input_cancelled = 1;
+                ui_.hud_input().input_cancelled = 1;
                 ui_.hud().in_menu = 0;
                 return nullptr;
 
@@ -622,7 +621,7 @@ void DialogSystem::change_msg_delay()
     u8 choice;
     u8 done = 0;
 
-    ui_.hud().active_party = 1;
+    ui_.hud_input().active_party = 1;
     do {
         ui_.msg_wait().reset_timer();
         clear();
@@ -634,7 +633,7 @@ void DialogSystem::change_msg_delay()
         items[2] = "Test";
         items[3] = "Done";
 
-        choice = run_menu("Change message delay:", items, 4, ui_.hud().active_party);
+        choice = run_menu("Change message delay:", items, 4, ui_.hud_input().active_party);
         switch (choice) {
         case 1:
             if (ui_.engine().config().msg_delay != 0) {
@@ -870,7 +869,7 @@ void DialogSystem::run_system_menu()
     } while (!ui_.engine().world().game_in_progress || !done);
 
     saves.clear();
-    menu_redraw_world(ui_.legacy_app());
+    ui_.menu().redraw_world();
 }
 
 /* World seed & hostility level picker for New Game. */
@@ -918,7 +917,7 @@ void DialogSystem::new_world()
         low_cnt = prompt_num("Low intelligence enemies:", 6);
         clear();
         if (low_cnt < 0) {
-            if (ui_.hud().input_cancelled) {
+            if (ui_.hud_input().input_cancelled) {
                 return;
             }
             low_cnt = 0;
@@ -926,7 +925,7 @@ void DialogSystem::new_world()
         med_cnt = prompt_num("Medium intelligence enemies:", 6);
         clear();
         if (med_cnt < 0) {
-            if (ui_.hud().input_cancelled) {
+            if (ui_.hud_input().input_cancelled) {
                 return;
             }
             med_cnt = 0;
@@ -934,7 +933,7 @@ void DialogSystem::new_world()
         high_cnt = prompt_num("High intelligence enemies:", 6);
         clear();
         if (high_cnt < 0) {
-            if (ui_.hud().input_cancelled) {
+            if (ui_.hud_input().input_cancelled) {
                 return;
             }
             high_cnt = 0;
@@ -942,7 +941,7 @@ void DialogSystem::new_world()
         wave2_cnt = prompt_num("Size of second wave:", 6);
         clear();
         if (wave2_cnt < 0) {
-            if (ui_.hud().input_cancelled) {
+            if (ui_.hud_input().input_cancelled) {
                 return;
             }
             wave2_cnt = 0;
@@ -987,7 +986,7 @@ i16 DialogSystem::prompt_num(const char *title, i16 row)
     u16 key;
     u8 ch;
 
-    ui_.hud().input_cancelled = 0;
+    ui_.hud_input().input_cancelled = 0;
     if (title != nullptr) {
         ui_.hud().text_x = 0x16;
         ui_.hud().text_y = 0x0B;
@@ -1047,7 +1046,7 @@ i16 DialogSystem::prompt_num(const char *title, i16 row)
 
             case Key::Esc:
             case Key::MouseRight:
-                ui_.hud().input_cancelled = 1;
+                ui_.hud_input().input_cancelled = 1;
                 return -1;
 
             default:
