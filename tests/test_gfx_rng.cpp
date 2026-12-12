@@ -6,6 +6,7 @@
 #include "plat_video.hpp"
 #include "host/plat_host.hpp"
 #include "rng.hpp"
+#include "core/sim.hpp"
 #include "gfx.hpp"
 
 using namespace stronghold;

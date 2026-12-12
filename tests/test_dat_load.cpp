@@ -6,9 +6,14 @@
 
 #include "types.hpp"
 #include "plat_video.hpp"
-#include "plat_fs.hpp"
+#include "i_file_system.hpp"
+#include "asset_types.hpp"
 #include "host/plat_host.hpp"
 #include "rng.hpp"
+#include "engine_config.hpp"
+#include "game_events.hpp"
+#include "view_query.hpp"
+#include "game_engine.hpp"
 #include "asset_store.hpp"
 #include "audio.hpp"
 #include "world_state.hpp"
@@ -48,6 +53,28 @@ static_assert(std::is_const_v<std::remove_reference_t<decltype(kAnimSpecs[0])>>,
               "kAnimSpecs must be immutable");
 static_assert(std::is_const_v<std::remove_reference_t<decltype(kFxAnims[0])>>,
               "kFxAnims must be immutable");
+static_assert(sizeof(EngineConfig::msg_delay) == 1 &&
+              sizeof(EngineConfig::victory_msg_delay) == 1 &&
+              sizeof(EngineConfig::hud_dirty) == 1,
+              "SAVE.000 EngineConfig byte fields must be exact 1-byte u8");
+static_assert(kBldgHasVariant.size() == 248U,
+              "kBldgHasVariant must cover all 248 building definitions");
+static_assert(std::is_const_v<std::remove_reference_t<decltype(kBldgHasVariant[0])>>,
+              "kBldgHasVariant must be immutable");
+static_assert(!std::is_constructible_v<AssetStore, IVideo &, IFileSystem &, Rng &>,
+              "AssetStore must not accept Rng&");
+static_assert(std::is_constructible_v<AssetStore, IVideo &, IFileSystem &, IFatalHandler &>,
+              "AssetStore must construct with (IVideo&, IFileSystem&, IFatalHandler&)");
+static_assert(std::is_constructible_v<GameEngine, IFileSystem &, IFatalHandler &, IGameEvents &, const IViewQuery &>,
+              "GameEngine must construct headlessly with (IFileSystem&, IFatalHandler&, IGameEvents&, const IViewQuery&)");
+template <typename T>
+concept HasAnimTbl = requires(T e) { e.anim_tbl; };
+template <typename T>
+concept HasAnimVariant = requires(T e) { e.anim_variant; };
+static_assert(!HasAnimTbl<DisplayEntity>,
+              "DisplayEntity must not hold AnimTable* anim_tbl");
+static_assert(HasAnimVariant<DisplayEntity>,
+              "DisplayEntity must hold u8 anim_variant");
 
 STATIC_ASSERT(offsetof(Unit, xp) == 0x10 &&
               offsetof(Unit, region_idx) == 0x1A &&
@@ -136,8 +163,10 @@ static void test_struct_layouts_and_subsystems(HostVideo &video, AssetStore &ass
     ent->dy = 1;
     ent->frame_num = 3;
     ent->frame_idx = 2;
-    ent->anim_tbl = nullptr;
+    ent->anim_variant = 0U;
     ent->unit = nullptr;
+    ent->unit_def = nullptr;
+    assert(ent->anim_spec() == nullptr);
     ent->unit_def = &kUnitDefs[0];
     ent->screen_x = 100;
     ent->screen_y = 80;
@@ -147,7 +176,8 @@ static void test_struct_layouts_and_subsystems(HostVideo &video, AssetStore &ass
     assert(ent->dx == -1 && ent->dy == 1);
     assert(ent->unit_def == &kUnitDefs[0]);
     assert(ent->screen_x == 100 && ent->screen_y == 80);
-    assert(ent->anim_spec() == nullptr);
+    assert(unit_anim_spec(&kUnitDefs[0], 0) != nullptr);
+    assert(ent->anim_spec() == unit_anim_spec(&kUnitDefs[0], 2));
     assert(ent->is_alive());
     assert(ent->is_player_side());
     ent->side = 1;
@@ -429,19 +459,151 @@ static void test_raii_destruction_order(HostVideo &video, HostFileSystem &fs)
     assert(mock_audio.shutdown_saw_valid_dat);
 }
 
+class TestFatalHandler final : public IFatalHandler {
+public:
+    [[noreturn]] void fatal_error(int err) override
+    {
+        throw GameExit{ err };
+    }
+};
+
+static void test_headless_game_engine_and_contracts(HostVideo &video, HostFileSystem &fs)
+{
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    HeadlessViewQuery view;
+    GameEngine engine(fs, fatal, events, view);
+
+    assert(engine.config().msg_delay == 3U);
+    assert(engine.config().victory_msg_delay == 15U);
+    assert(engine.config().hud_dirty == 0U);
+    assert(engine.world().spawn_params.size() == 44U);
+    assert(engine.world().spawn_params[0] == 5U);
+    assert(engine.world().spawn_params[7] == 5U);
+    assert(engine.last_battle_snapshot().count == 0U);
+
+    engine.rng().seed(0x12345678UL);
+    for (int i = 0; i < 16; i++) {
+        assert(engine.rand_range(100) < 100U);
+    }
+    char *s = engine.fmt_temp("day=%d", 7);
+    assert(s != nullptr && strcmp(s, "day=7") == 0);
+    engine.flush_temp_strings();
+
+    /* kBldgHasVariant sanity checks across key building ID ranges */
+    assert(!kBldgHasVariant[0]);
+    assert(kBldgHasVariant[1]);
+    assert(kBldgHasVariant[45]);
+    assert(!kBldgHasVariant[46]);
+    assert(kBldgHasVariant[52]);
+    assert(!kBldgHasVariant[61]);
+    assert(kBldgHasVariant[115]);
+    assert(!kBldgHasVariant[146]);
+    assert(kBldgHasVariant[168]);
+    assert(kBldgHasVariant[171]);
+    assert(kBldgHasVariant[238]);
+    assert(!kBldgHasVariant[239]);
+    assert(!kBldgHasVariant[247]);
+
+    /* 3-arg AssetStore constructor without Rng& */
+    AssetStore store3(video, fs, fatal);
+    assert(!store3.is_loaded());
+}
+
+static void test_game_app_teardown_on_game_exit()
+{
+    /* Exercise full GameApp construction + GameExit & custom exception unwinds
+     * verifying acyclic RAII destruction order (ui -> renderer -> cursor ->
+     * engine -> events -> view_query -> audio -> hud -> assets -> Platform&)
+     * with zero leaks under ASan/UBSan. */
+    HostVideo video;
+    HostInput input;
+    HostFileSystem fs;
+    OrderCheckAudio mock_audio;
+    Platform plat{ video, input, fs, mock_audio };
+
+    fs.set_root("original");
+
+    /* 1. Normal GameExit(0) unwind via GameApp::fatal_error(0) */
+    bool caught_normal = false;
+    try {
+        GameApp app(plat);
+        assert(app.events.is_bound());
+        assert(app.view_query.is_bound());
+        assert(&app.ui.engine() == &app.engine);
+        assert(&app.ui.renderer() == &app.renderer);
+        assert(&app.ui.audio() == &app.audio);
+        assert(&app.ui.cursor() == &app.cursor);
+
+        mock_audio.assets = &app.assets;
+        app.hud.init_view_rects(plat.video);
+        app.assets.init_files();
+        assert(app.assets.load_dat_directory() == 3451U);
+        app.audio.init(AudioConfig{ true, true });
+        app.engine.world_mut().alloc();
+        app.renderer.init_noise();
+
+        app.fatal_error(0);
+    } catch (const GameExit &e) {
+        caught_normal = (e.err_code == 0);
+    }
+    assert(caught_normal);
+    assert(mock_audio.shutdown_calls == 1);
+    assert(mock_audio.shutdown_saw_valid_dat);
+
+    /* 2. Fatal GameExit(0x80) unwind via GameApp::fatal_error(0x80) */
+    mock_audio.shutdown_calls = 0;
+    mock_audio.shutdown_saw_valid_dat = false;
+    bool caught_fatal = false;
+    try {
+        auto app = std::make_unique<GameApp>(plat);
+        mock_audio.assets = &app->assets;
+        app->hud.init_view_rects(plat.video);
+        app->assets.init_files();
+        assert(app->assets.load_dat_directory() == 3451U);
+        app->audio.init(AudioConfig{ true, true });
+        app->fatal_error(0x80);
+    } catch (const GameExit &e) {
+        caught_fatal = (e.err_code == 0x80);
+    }
+    assert(caught_fatal);
+    assert(mock_audio.shutdown_calls == 1);
+    assert(mock_audio.shutdown_saw_valid_dat);
+
+    /* 3. Non-GameExit (DriverExit-style) unwind with NullAudio */
+    struct SimulatedDriverExit { int code; };
+    NullAudio null_audio;
+    Platform plat_null{ video, input, fs, null_audio };
+    bool caught_driver = false;
+    try {
+        GameApp app(plat_null);
+        app.hud.init_view_rects(plat_null.video);
+        app.assets.init_files();
+        assert(app.assets.load_dat_directory() == 3451U);
+        app.audio.init(AudioConfig{ true, true });
+        throw SimulatedDriverExit{ 0 };
+    } catch (const SimulatedDriverExit &e) {
+        caught_driver = (e.code == 0);
+    }
+    assert(caught_driver);
+}
+
 int main(void)
 {
     HostVideo video;
     HostFileSystem fs;
     Rng rng;
-    AssetStore assets(video, fs, rng);
+    TestFatalHandler fatal;
+    AssetStore assets(video, fs, fatal);
     HudState hud(&assets);
 
     hud.init_view_rects(video);
+    test_headless_game_engine_and_contracts(video, fs);
     test_struct_layouts_and_subsystems(video, assets, hud);
     test_dat_load_and_resources(fs, assets);
     test_alloc_realloc_free_and_fmt(video, assets, rng);
     test_raii_destruction_order(video, fs);
+    test_game_app_teardown_on_game_exit();
     printf("PASS\n");
     return 0;
 }
