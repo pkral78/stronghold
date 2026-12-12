@@ -43,7 +43,7 @@ const char *combat_plural_s_alt(i16 count)
 }
 
 /* Check a unit's XP against kXpTables and apply level-up + rolled HP gain. */
-void combat_level_up_unit(GameApp &app, void *unit)
+void combat_level_up_unit(GameEngine &engine, void *unit)
 {
     Unit *u = (Unit *)unit;
     u8 cls = (u8)kUnitDefs[u->unit_type].char_class;
@@ -60,7 +60,7 @@ void combat_level_up_unit(GameApp &app, void *unit)
     } else if (u->xp >= next_xp) {
         u->xp = next_xp + 1UL;
         u->level++;
-        hp_gain = unit_roll_level_hp(app, u);
+        hp_gain = unit_roll_level_hp(engine, u);
         u->cur_hp = (u8)(u->cur_hp + hp_gain);
         u->max_hp = (u8)(u->max_hp + hp_gain);
     }
@@ -77,9 +77,9 @@ void combat_award_kill_xp(GameApp &app, void *victim, u8 count, void *killer)
     }
     if (kUnitDefs[k->unit_type].char_class != -1) {
         xp = combat_get_monster_xp(victim) * (u32)count;
-        xp = unit_apply_prime_req_xp(app, k, xp);
+        xp = unit_apply_prime_req_xp(app.engine, k, xp);
         k->xp += xp;
-        combat_level_up_unit(app, k);
+        combat_level_up_unit(app.engine, k);
     }
 }
 
@@ -114,19 +114,21 @@ void combat_inc_unit_count(void *ent)
     e->unit->count++;
 }
 
-/* Remove display entity ent_idx from engine_ctx().battle.entities[], fixing target indices & grid. */
-void combat_remove_entity(GameApp &app, i16 ent_idx, i16 flag)
+/* Remove display entity ent_idx from battle.entities[], fixing target indices & grid. */
+void combat_remove_entity(GameEngine &engine, i16 ent_idx, i16 flag)
 {
-    DisplayEntity *e = &app.battle.entities[ent_idx];
+    BattleScene &battle = engine.battle_mut();
+    const WorldState &world = engine.world();
+    DisplayEntity *e = &battle.entities[ent_idx];
     Unit *u = e->unit;
     i16 unit_idx = e->unit_idx;
     u8 still_present = 0;
     i16 i;
 
-    ent_clear_from_grid(app, (i16)(ent_idx + 1));
+    ent_clear_from_grid(engine, (i16)(ent_idx + 1));
 
-    for (i = 0; i < (i16)app.battle.entity_count; i++) {
-        DisplayEntity *other = &app.battle.entities[i];
+    for (i = 0; i < (i16)battle.entity_count; i++) {
+        DisplayEntity *other = &battle.entities[i];
         if (i != ent_idx && other->unit_idx == unit_idx) {
             still_present = 1;
         }
@@ -139,18 +141,18 @@ void combat_remove_entity(GameApp &app, i16 ent_idx, i16 flag)
         }
     }
 
-    if (ent_idx + 1 < (i16)app.battle.entity_count) {
-        memmove(&app.battle.entities[ent_idx], &app.battle.entities[ent_idx + 1],
-                (size_t)((i16)app.battle.entity_count - ent_idx - 1) * sizeof(DisplayEntity));
+    if (ent_idx + 1 < (i16)battle.entity_count) {
+        memmove(&battle.entities[ent_idx], &battle.entities[ent_idx + 1],
+                (size_t)((i16)battle.entity_count - ent_idx - 1) * sizeof(DisplayEntity));
     }
-    app.battle.entity_count--;
+    battle.entity_count--;
 
     if (flag && !still_present &&
-        u->y == app.world.map_seed_x &&
-        (u16)(app.world.map_seed_y - 2) <= (u16)u->x) {
+        u->y == world.map_seed_x &&
+        (u16)(world.map_seed_y - 2) <= (u16)u->x) {
         u->dest_x = u->home_x;
         u->dest_y = u->home_y;
-        sim_on_unit_exit_view(app, u, u->move_dir);
+        sim_on_unit_exit_view(engine, u, u->move_dir);
     }
 }
 
@@ -261,8 +263,8 @@ u8 combat_kill_entity(GameApp &app, void *killer, void *victim)
         v->frame_num = 0;
     }
 
-    ent_reset_anim(app, v);
-    ai_on_unit_casualty(app, app.world.units[(u16)v->unit_idx].region_idx);
+    ent_reset_anim(app.engine, v);
+    ai_on_unit_casualty(app.engine, app.world.units[(u16)v->unit_idx].region_idx);
 
     if ((v->status_flags & to_raw(EntStatus::Incapacitated)) == 0) {
         combat_dec_unit_count(app, v);
@@ -305,7 +307,7 @@ void combat_blast_spore_aoe(GameApp &app, i16 ent_idx)
     for (i = 0; i < (i16)app.battle.entity_count; i++) {
         DisplayEntity *dst = &app.battle.entities[i];
         if (i != ent_idx && abs((int)src->x - (int)dst->x) < 50) {
-            dmg = (i16)lord_roll_dice(app, 6, 6);
+            dmg = (i16)lord_roll_dice(app.engine, 6, 6);
             if (spell_saving_throw(app, dst, 1)) {
                 dmg >>= 1;
             }
@@ -357,12 +359,12 @@ u8 combat_turn_undead_roll(GameApp &app, u8 undead_hd, u8 cleric_lv)
     u8 rank = ent_cleric_turn_rank(cleric_lv);
 
     if ((i16)rank + 1 >= (i16)undead_hd + 15) {
-        return lord_roll_dice(app, 4, 6);
+        return lord_roll_dice(app.engine, 4, 6);
     }
     if ((i16)rank + 1 >= (i16)undead_hd + 10) {
-        return lord_roll_dice(app, 3, 6);
+        return lord_roll_dice(app.engine, 3, 6);
     }
-    return lord_roll_dice(app, 2, 6);
+    return lord_roll_dice(app.engine, 2, 6);
 }
 
 /* Return 1 if cleric destroys undead outright ("D" result on BECMI Turn table). */
@@ -405,13 +407,13 @@ u8 combat_try_turn_undead(GameApp &app, void *ent)
         return 0;
     }
 
-    roll = lord_roll_dice(app, 2, 6);
+    roll = lord_roll_dice(app.engine, 2, 6);
     if (roll < combat_turn_undead_target(target_hd, e->unit->level)) {
         msg_show_modal(app, 
             AssetStore::sprintf(msg_buf, "%s fails to turn.",
-                               unit_capitalize_temp(app, ent_format_unit_title(e, title_buf))),
+                               unit_capitalize_temp(app.engine, ent_format_unit_title(e, title_buf))),
             app.hud.combat_msg_fb);
-        ent_reset_anim(app, e);
+        ent_reset_anim(app.engine, e);
         return 1;
     }
 
@@ -438,7 +440,7 @@ u8 combat_try_turn_undead(GameApp &app, void *ent)
                     cand->state = 1;
                     cand->frame_num = 0;
                     cand->action_timer = 5;
-                    ent_reset_anim(app, cand);
+                    ent_reset_anim(app.engine, cand);
                 } else {
                     combat_kill_entity(app, e, cand);
                 }
@@ -456,26 +458,26 @@ u8 combat_try_turn_undead(GameApp &app, void *ent)
     if (turned_cnt == 0) {
         msg_show_modal(app, 
             AssetStore::sprintf(msg_buf, "%s cannot turn.",
-                               unit_capitalize_temp(app, ent_format_unit_title(e, title_buf))),
+                               unit_capitalize_temp(app.engine, ent_format_unit_title(e, title_buf))),
             app.hud.combat_msg_fb);
     } else {
         if (destroys) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s destroys %d undead.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(e, title_buf)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(e, title_buf)),
                                    (int)turned_cnt),
                 app.hud.combat_msg_fb);
         } else {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s turns %d undead.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(e, title_buf)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(e, title_buf)),
                                    (int)turned_cnt),
                 app.hud.combat_msg_fb);
         }
         app.play_sfx(0x3B, 0, (u16)AudioEngine::screen_x_to_pan(e->x));
     }
 
-    ent_reset_anim(app, e);
+    ent_reset_anim(app.engine, e);
     return 1;
 }
 
@@ -536,9 +538,9 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
         app.play_music(6, 0);
     }
 
-    cmd_clear_mode(app);
+    cmd_clear_mode(app.engine);
     app.hud.map_overlay_mode = app.hud.view_2d_pref;
-    if (!app.hud.view_2d_pref && !hud_can_toggle_view(app)) {
+    if (!app.hud.view_2d_pref && !hud_can_toggle_view(app.engine)) {
         app.hud.map_overlay_mode = 1;
     }
 
@@ -730,7 +732,7 @@ void view_toggle(GameApp &app)
     app.hud.map_overlay_mode = app.hud.view_2d_pref;
     menu_toggle_view_btn(app);
 
-    if (!hud_can_toggle_view(app)) {
+    if (!hud_can_toggle_view(app.engine)) {
         app.hud.map_overlay_mode = 1;
         msg_show_vga(app, "You cannot see the terrain here.");
         app.stop_audio();
@@ -863,14 +865,14 @@ u8 combat_apply_damage(GameApp &app, void *atk, void *def, i16 dmg)
         d->action_timer = 6;
         d->state = 1;
         d->frame_num = 0;
-        ent_reset_anim(app, d);
+        ent_reset_anim(app.engine, d);
 
         /* Paralysis touch */
         if (d->is_flying == 0 && (d->status_flags & to_raw(EntStatus::Paralyzed)) == 0 &&
             (ad->flags1 & UDEF1_PARALYZE_TOUCH) != 0) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s is paralyzed by %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(d, def_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(d, def_title)),
                                    ent_format_unit_title(a, atk_title)),
                 app.hud.combat_msg_fb);
             app.play_sfx(3, 0, (u16)AudioEngine::screen_x_to_pan(d->x));
@@ -886,7 +888,7 @@ u8 combat_apply_damage(GameApp &app, void *atk, void *def, i16 dmg)
             !spell_saving_throw(app, d, 2)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s is stoned by %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(d, def_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(d, def_title)),
                                    ent_format_unit_title(a, atk_title)),
                 app.hud.combat_msg_fb);
             d->status_flags |= to_raw(EntStatus::Stoned);
@@ -920,7 +922,7 @@ u8 combat_apply_damage(GameApp &app, void *atk, void *def, i16 dmg)
             a->status_flags &= (u16)~to_raw(EntStatus::Charmed);
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s is no longer charmed.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(d, def_title))),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(d, def_title))),
                 app.hud.combat_msg_fb);
             a->side = ad->side;
             combat_inc_unit_count(a);
@@ -970,18 +972,18 @@ void combat_cast_cure_spell(GameApp &app, void *caster, i16 target_idx)
 
     switch (tier) {
     case 0:
-        heal = (i16)((i16)lord_roll_dice(app, 1, 6) + 1);
+        heal = (i16)((i16)lord_roll_dice(app.engine, 1, 6) + 1);
         break;
     case 1:
-        heal = (i16)((i16)lord_roll_dice(app, 2, 6) + 2);
+        heal = (i16)((i16)lord_roll_dice(app.engine, 2, 6) + 2);
         break;
     case 2:
-        heal = (i16)((i16)lord_roll_dice(app, 3, 6) + 3);
+        heal = (i16)((i16)lord_roll_dice(app.engine, 3, 6) + 3);
         break;
     case 3:
-        heal = (i16)((i16)tgt->max_hp - (i16)tgt->cur_hp - (i16)lord_roll_dice(app, 1, 6));
+        heal = (i16)((i16)tgt->max_hp - (i16)tgt->cur_hp - (i16)lord_roll_dice(app.engine, 1, 6));
         if (heal < 6) {
-            heal = (i16)((i16)lord_roll_dice(app, 3, 6) + 3);
+            heal = (i16)((i16)lord_roll_dice(app.engine, 3, 6) + 3);
             tier = 2;
         }
         break;
@@ -1001,7 +1003,7 @@ void combat_cast_cure_spell(GameApp &app, void *caster, i16 target_idx)
     msg_show_modal(app, 
         AssetStore::sprintf(msg,
                            "%s casts %s on %s to heal %d hitpoint%s for a total of %d hitpoint%s.",
-                           unit_capitalize_temp(app, ent_format_unit_title(c, caster_title)),
+                           unit_capitalize_temp(app.engine, ent_format_unit_title(c, caster_title)),
                            s_cure_names[tier],
                            ent_format_unit_title(tgt, target_title),
                            (int)healed, combat_plural_s(healed),
@@ -1055,12 +1057,12 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
             dmg >>= 1;
         }
     } else {
-        dmg = (i16)((i16)lord_roll_dice(app, (i16)ad->dmg_dice_num, (i16)ad->dmg_dice_sides) +
+        dmg = (i16)((i16)lord_roll_dice(app.engine, (i16)ad->dmg_dice_num, (i16)ad->dmg_dice_sides) +
                     (i16)ad->dmg_bonus + (i16)ent_get_weapon_bonus(a));
     }
 
     if (dmg != 0 && (ad->flags3 & UDEF3_STR_DMG_BONUS) != 0) {
-        dmg = (i16)(dmg + (i16)ent_get_stat_mod(app, a->unit->region_idx, 0));
+        dmg = (i16)(dmg + (i16)ent_get_stat_mod(app.engine, a->unit->region_idx, 0));
         if (dmg < 1) {
             dmg = 1;
         }
@@ -1070,7 +1072,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
     if ((td->flags2 & UDEF2_REQ_MAGIC_WPN) != 0 && ent_get_weapon_bonus(a) <= 0) {
         msg_show_modal(app, 
             AssetStore::sprintf(msg, "%s takes no damage from non-magical weapons.",
-                               unit_capitalize_temp(app, ent_format_unit_title(t, atk_title))),
+                               unit_capitalize_temp(app.engine, ent_format_unit_title(t, atk_title))),
             app.hud.combat_msg_fb);
         app.play_sfx(0x16, 0, (u16)AudioEngine::screen_x_to_pan(t->x));
         return;
@@ -1078,7 +1080,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
     if ((td->flags3 & UDEF3_REQ_PLUS2_WPN) != 0 && ent_get_weapon_bonus(a) <= 1) {
         msg_show_modal(app, 
             AssetStore::sprintf(msg, "%s takes no damage from less than +2 weapons.",
-                               unit_capitalize_temp(app, ent_format_unit_title(t, atk_title))),
+                               unit_capitalize_temp(app.engine, ent_format_unit_title(t, atk_title))),
             app.hud.combat_msg_fb);
         app.play_sfx(0x16, 0, (u16)AudioEngine::screen_x_to_pan(t->x));
         return;
@@ -1086,7 +1088,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
     if ((td->flags2 & UDEF2_MISSILE_IMMUNE) != 0 && a->atk_mode == 2) {
         msg_show_modal(app, 
             AssetStore::sprintf(msg, "%s takes no damage from missile attacks.",
-                               unit_capitalize_temp(app, ent_format_unit_title(t, atk_title))),
+                               unit_capitalize_temp(app.engine, ent_format_unit_title(t, atk_title))),
             app.hud.combat_msg_fb);
         app.play_sfx(0x16, 0, (u16)AudioEngine::screen_x_to_pan(t->x));
         return;
@@ -1099,7 +1101,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
         if (!spell_saving_throw(app, t, 0)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s poisons %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(a, atk_title)),
                                    ent_format_unit_title(t, tgt_title)),
                 app.hud.combat_msg_fb);
             app.play_sfx(0x55, 0, (u16)AudioEngine::screen_x_to_pan(a->x));
@@ -1113,7 +1115,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
         if (!spell_saving_throw(app, t, 0) && (t->unit->status_flags & to_raw(UnitStatus::Diseased)) == 0) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s infects %s with blast spore disease.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(a, atk_title)),
                                    ent_format_unit_title(t, tgt_title)),
                 app.hud.combat_msg_fb);
             app.play_sfx(5, 0, (u16)AudioEngine::screen_x_to_pan(t->x));
@@ -1127,13 +1129,13 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
         if (spell_drain_levels(app, a, t, 1)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s drains all energy from %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(a, atk_title)),
                                    ent_format_unit_title(t, tgt_title)),
                 app.hud.combat_msg_fb);
         } else {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s drains a level from %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(a, atk_title)),
                                    ent_format_unit_title(t, tgt_title)),
                 app.hud.combat_msg_fb);
         }
@@ -1145,13 +1147,13 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
         if (spell_drain_levels(app, a, t, 2)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s drains all energy from %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(a, atk_title)),
                                    ent_format_unit_title(t, tgt_title)),
                 app.hud.combat_msg_fb);
         } else {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg, "%s drains two levels from %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(a, atk_title)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(a, atk_title)),
                                    ent_format_unit_title(t, tgt_title)),
                 app.hud.combat_msg_fb);
         }
@@ -1162,7 +1164,7 @@ void combat_resolve_attack(GameApp &app, void *atk, i16 target_idx)
 void combat_finish_attack(GameApp &app, void *atk, i16 target_idx)
 {
     combat_resolve_attack(app, atk, target_idx);
-    ent_end_attack(app, atk);
+    ent_end_attack(app.engine, atk);
 }
 
 /* Debug key (Alt+Z): kill all hostile (side != 0) entities on screen. */

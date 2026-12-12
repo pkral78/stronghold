@@ -16,6 +16,11 @@ enum class MsgTarget : u8 {
     ModalBanner   /* msg_show_modal(..., screen_fb or combat_msg_fb) */
 };
 
+/* Semantic dirty bitmask flags passed to IGameEvents::on_hud_dirty() */
+inline constexpr u8 kHudDirty2DViews      = 0x01U; /* render3d_refresh_2d_views */
+inline constexpr u8 kHudDirtyMinimap      = 0x02U; /* render3d_redraw_minimap */
+inline constexpr u8 kHudDirtyBuildSprites = 0x04U; /* build_refresh_sprites */
+
 class IGameEvents {
 public:
     virtual ~IGameEvents() = default;
@@ -38,6 +43,7 @@ public:
     virtual void on_music_track(u8 track_id) { (void)track_id; }
     virtual void on_ambient_track(u8 track_id) { (void)track_id; }
     virtual void on_audio_purge() {}
+    virtual void on_audio_stop() {}
 
     /* World / viewport invalidation */
     virtual void on_map_tile_changed(i16 x, i16 y)
@@ -46,6 +52,7 @@ public:
         (void)y;
     }
     virtual void on_hud_dirty(u8 flags) { (void)flags; }
+    virtual void on_party_slider_dirty(u8 party) { (void)party; }
     virtual void on_view_ents_dirty() {}
     virtual void on_world_loaded() {}
     virtual void on_session_reset() {}

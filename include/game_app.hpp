@@ -10,6 +10,7 @@
 #include "asset_store.hpp"
 #include "hud_state.hpp"
 #include "audio.hpp"
+#include "classic_bridge.hpp"
 #include "game_engine.hpp"
 #include "mouse_cursor.hpp"
 
@@ -22,7 +23,7 @@ public:
         , assets(p.video, p.fs, this)
         , hud(&assets)
         , audio(p.audio, assets, &p.input, this)
-        , view_query()
+        , view_query(hud, p.input, assets)
         , events()
         , engine(p.fs, *this, events, view_query)
         , cursor(p.video, p.input, &audio, &engine.battle(), &hud, this, &engine.config())
@@ -31,9 +32,15 @@ public:
         , rng(engine.rng())
         , config(engine.config_mut())
     {
+        view_query.bind_world(&engine.world());
+        events.bind(this);
     }
 
-    ~GameApp() override = default;
+    ~GameApp() override
+    {
+        events.unbind();
+        view_query.unbind();
+    }
 
     GameApp(const GameApp &) = delete;
     GameApp &operator=(const GameApp &) = delete;
@@ -69,8 +76,8 @@ public:
     AssetStore         assets;
     HudState           hud;
     AudioEngine        audio;
-    HeadlessViewQuery  view_query;
-    NullGameEvents     events;
+    ClassicViewQuery   view_query;
+    ClassicGameEvents  events;
     GameEngine         engine;
     MouseCursor        cursor;
 

@@ -44,7 +44,7 @@ u8 ent_is_blocked(GameApp &app, void *ent)
     DisplayEntity *e = (DisplayEntity *)ent;
 
     if ((e->y < 21 || e->flee_state == 1) && e->x <= 210 && e->x >= 0) {
-        return battle_ent_collides(app, ent);
+        return battle_ent_collides(app.engine, ent);
     }
     return 1;
 }
@@ -278,7 +278,7 @@ u8 ent_find_nearest_enemy(GameApp &app, void *ent, i16 *dx_s, i16 *dy_s, u16 *di
     return (u8)(*dist != 0xFFFFU);
 }
 
-void ent_reset_anim(GameApp &app, void *ent)
+void ent_reset_anim(GameEngine &engine, void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
 
@@ -288,7 +288,7 @@ void ent_reset_anim(GameApp &app, void *ent)
     e->atk_mode = 0;
     e->status_flags &= (u16)~(to_raw(EntStatus::TurnPending) | to_raw(EntStatus::Healing));
     e->spell_id = 0;
-    app.battle.ent_step_flag = 0;
+    engine.battle_mut().ent_step_flag = 0;
 }
 
 void ent_clear_state(GameApp &app, void *ent)
@@ -299,13 +299,13 @@ void ent_clear_state(GameApp &app, void *ent)
     app.battle.ent_step_flag = 0;
 }
 
-void ent_end_attack(GameApp &app, void *ent)
+void ent_end_attack(GameEngine &engine, void *ent)
 {
     DisplayEntity *e = (DisplayEntity *)ent;
     const UnitDef *udef = e->unit_def;
 
     if ((udef->flags3 & UDEF3_HOLD_ATTACK_ANIM) == 0) {
-        ent_reset_anim(app, ent);
+        ent_reset_anim(engine, ent);
     }
 }
 
@@ -342,9 +342,9 @@ const char *ent_format_unit_title(void *ent, char *dst)
 }
 
 /* D&D ability score modifier (-3..+3). */
-i8 ent_get_stat_mod(GameApp &app, u8 reg_idx, u8 stat_id)
+i8 ent_get_stat_mod(GameEngine &engine, u8 reg_idx, u8 stat_id)
 {
-    u8 val = app.world.regions[reg_idx]->abilities[stat_id];
+    u8 val = engine.world().regions[reg_idx]->abilities[stat_id];
 
     if (val < 4) {
         return -3;
@@ -439,7 +439,7 @@ void ent_step_projectile(GameApp &app, void *ent, const AnimSpec *sp, void *fram
     if (abs(dx) < 4 && abs(dy) < 4) {
         combat_finish_attack(app, ent, (i16)tgt_idx);
         app.battle.ent_step_flag = 3;
-        ent_reset_anim(app, ent);
+        ent_reset_anim(app.engine, ent);
         return;
     }
 
@@ -477,15 +477,15 @@ void ent_step_projectile(GameApp &app, void *ent, const AnimSpec *sp, void *fram
     if (abs(dx) < 4 && abs(dy) < 4) {
         combat_finish_attack(app, ent, (i16)tgt_idx);
         app.battle.ent_step_flag = 5;
-        ent_reset_anim(app, ent);
+        ent_reset_anim(app.engine, ent);
     } else if (e->proj_x < -14 || e->proj_x > 224) {
         app.battle.ent_step_flag = 4;
-        ent_reset_anim(app, ent);
+        ent_reset_anim(app.engine, ent);
     } else {
         e->proj_frame++;
         if (e->proj_frame >= sp->num_frames) {
             if (sp->loop_frame == -1) {
-                ent_reset_anim(app, ent);
+                ent_reset_anim(app.engine, ent);
                 app.battle.ent_step_flag = 6;
             } else {
                 e->proj_frame = (u8)sp->loop_frame;
@@ -621,44 +621,46 @@ void ent_reorder_grid(GameApp &app, i16 old_idx, i16 new_idx)
 }
 
 /* Removes 1-based ent_id from both collision grids and decrements higher IDs. */
-void ent_clear_from_grid(GameApp &app, i16 ent_id)
+void ent_clear_from_grid(GameEngine &engine, i16 ent_id)
 {
+    BattleScene &battle = engine.battle_mut();
     i16 r, c;
 
     for (r = 0; r < 10; r++) {
         for (c = 0; c < 105; c++) {
-            u8 v = app.battle.ent_grid_gnd[r][c];
-            if (v <= app.battle.entity_count && (i16)v > ent_id) {
-                app.battle.ent_grid_gnd[r][c] = (u8)(v - 1);
+            u8 v = battle.ent_grid_gnd[r][c];
+            if (v <= battle.entity_count && (i16)v > ent_id) {
+                battle.ent_grid_gnd[r][c] = (u8)(v - 1);
             } else if ((i16)v == ent_id) {
-                app.battle.ent_grid_gnd[r][c] = 0;
+                battle.ent_grid_gnd[r][c] = 0;
             }
 
-            v = app.battle.ent_grid_air[r][c];
-            if (v <= app.battle.entity_count && (i16)v > ent_id) {
-                app.battle.ent_grid_air[r][c] = (u8)(v - 1);
+            v = battle.ent_grid_air[r][c];
+            if (v <= battle.entity_count && (i16)v > ent_id) {
+                battle.ent_grid_air[r][c] = (u8)(v - 1);
             } else if ((i16)v == ent_id) {
-                app.battle.ent_grid_air[r][c] = 0;
+                battle.ent_grid_air[r][c] = 0;
             }
         }
     }
 }
 
 /* Increments all 1-based entity IDs >= min_id in both collision grids. */
-void ent_shift_grid(GameApp &app, i16 min_id)
+void ent_shift_grid(GameEngine &engine, i16 min_id)
 {
+    BattleScene &battle = engine.battle_mut();
     i16 r, c;
 
     for (r = 0; r < 10; r++) {
         for (c = 0; c < 105; c++) {
-            u8 v = app.battle.ent_grid_gnd[r][c];
-            if (v <= app.battle.entity_count && (i16)v >= min_id) {
-                app.battle.ent_grid_gnd[r][c] = (u8)(v + 1);
+            u8 v = battle.ent_grid_gnd[r][c];
+            if (v <= battle.entity_count && (i16)v >= min_id) {
+                battle.ent_grid_gnd[r][c] = (u8)(v + 1);
             }
 
-            v = app.battle.ent_grid_air[r][c];
-            if (v <= app.battle.entity_count && (i16)v >= min_id) {
-                app.battle.ent_grid_air[r][c] = (u8)(v + 1);
+            v = battle.ent_grid_air[r][c];
+            if (v <= battle.entity_count && (i16)v >= min_id) {
+                battle.ent_grid_air[r][c] = (u8)(v + 1);
             }
         }
     }

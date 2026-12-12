@@ -162,7 +162,7 @@ void highscores_record(GameApp &app)
     if (app.world.victory_recorded != 0) {
         return;
     }
-    reg_idx = kingdom_find_player_region(app);
+    reg_idx = kingdom_find_player_region(app.engine);
     if (reg_idx == 0xFFU) {
         return;
     }

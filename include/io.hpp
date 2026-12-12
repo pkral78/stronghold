@@ -14,15 +14,8 @@ class GameApp;
 
 /* File I/O, in-RAM STRONG.DAT image, flat allocator & resource access (src/resource.c) */
 
-/* Save / Load (src/save_load.c) */
-u8   save_read_exact(GameApp &app, int fd, void *buf, u16 len);
-void save_post_load_fixup(GameApp &app);
-u8   save_load_from_fd(GameApp &app, int fd);
-u8   save_load_slot(GameApp &app, u8 slot);
+/* Demo world loader (src/app_boot.cpp); core binary save/load lives in include/core/sim.hpp */
 u8   save_load_demo_world(GameApp &app);
-u8   save_write_exact(GameApp &app, int fd, const void *buf, u16 len);
-u8   save_write_slot(GameApp &app, u8 slot);
-void save_delete_slot(GameApp &app, u8 slot);
 
 /* Setup / config (src/config.cpp) */
 int  cfg_file_create(GameApp &app, const char *path);

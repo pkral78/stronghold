@@ -210,7 +210,7 @@ i8 unit_card_calc_ac(GameApp &app, void *unit)
         return def->base_ac;
     }
     return (i8)(def->base_ac - ent_get_ac_bonus(unit) -
-                ent_get_stat_mod(app, u->region_idx, 3));
+                ent_get_stat_mod(app.engine, u->region_idx, 3));
 }
 
 /* Format an XP value with commas, abbreviating >= 1,000,000 as "...K". */
@@ -475,10 +475,10 @@ char *unit_card_format_ready_status(GameApp &app, u8 ent_idx, char *dst)
 
     if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
         return AssetStore::sprintf(dst, "  %s is ready.",
-                                  unit_capitalize_temp(app, def->name));
+                                  unit_capitalize_temp(app.engine, def->name));
     }
     return AssetStore::sprintf(dst, "  %s is not readied.",
-                              unit_capitalize_temp(app, def->name));
+                              unit_capitalize_temp(app.engine, def->name));
 }
 
 /* Clear the primary-ready flag (bit 2) on all units belonging to reg_idx. */
@@ -511,7 +511,7 @@ void unit_card_toggle_ready(GameApp &app, u8 ent_idx)
         unit_card_clear_region_ready(app, (i8)u->region_idx);
         u->order_flags |= to_raw(UnitOrder::Rally);
         unit_idx = e->unit_idx;
-        sim_update_unit_order(app, unit_idx, 0, 0, tmp);
+        sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
     } else {
         u->order_flags &= (u8)~to_raw(UnitOrder::Rally);
     }
@@ -527,7 +527,7 @@ void unit_card_toggle_ready(GameApp &app, u8 ent_idx)
     } else {
         unit_card_msg(app, 
             AssetStore::sprintf(msg_buf, "%s is no longer ready.",
-                               unit_capitalize_temp(app, def->name)));
+                               unit_capitalize_temp(app.engine, def->name)));
     }
 }
 
@@ -575,7 +575,7 @@ void unit_card_set_home(GameApp &app, u8 ent_idx)
     def = e->unit_def;
     u = &app.world.units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(app, app.world.map_seed_y, app.world.map_seed_x);
+    wx = build_wrap_map_x(app.engine, app.world.map_seed_y, app.world.map_seed_x);
     u->x = wx;
     u->y = app.world.map_seed_x;
     u->home_x = wx;
@@ -583,11 +583,11 @@ void unit_card_set_home(GameApp &app, u8 ent_idx)
     u->order_flags |= to_raw(UnitOrder::Home);
     u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally));
 
-    sim_update_unit_order(app, unit_idx, 0, 0, tmp);
+    sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
     unit_card_msg(app, 
         AssetStore::sprintf(msg_buf,
                            "%s is now based at (%d, %d). This unit will remain home when attracted.",
-                           unit_capitalize_temp(app, def->name),
+                           unit_capitalize_temp(app.engine, def->name),
                            (int)offscreen_tile_to_map_x(app.world.map_seed_y),
                            (int)app.world.map_seed_x));
     unit_card_draw(app, e, NULL);
@@ -608,18 +608,18 @@ void unit_card_clear_home(GameApp &app, u8 ent_idx)
     def = e->unit_def;
     u = &app.world.units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(app, app.world.map_seed_y, app.world.map_seed_x);
+    wx = build_wrap_map_x(app.engine, app.world.map_seed_y, app.world.map_seed_x);
     u->x = wx;
     u->y = app.world.map_seed_x;
     u->home_x = wx;
     u->home_y = app.world.map_seed_x;
     u->order_flags &= (u8)~to_raw(UnitOrder::Home);
 
-    sim_update_unit_order(app, unit_idx, 0, 0, tmp);
+    sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
     unit_card_msg(app, 
         AssetStore::sprintf(msg_buf,
                            "%s can now be called away from home.",
-                           unit_capitalize_temp(app, def->name)));
+                           unit_capitalize_temp(app.engine, def->name)));
     unit_card_draw(app, e, NULL);
 }
 
@@ -745,7 +745,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
             }
             if (kXpTables[cls][u->level] != 0UL) {
                 u->xp = kXpTables[cls][u->level];
-                combat_level_up_unit(app, u);
+                combat_level_up_unit(app.engine, u);
             }
             app.hud.debug_level_up--;
         }

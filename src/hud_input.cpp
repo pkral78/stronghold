@@ -44,7 +44,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
             hud_clear_sparkle(app);
         }
         max_lvl = orders_get_max_priority(app, app.hud.active_party);
-        if (build_tile_region_owner(app, app.world.map_seed_y, app.world.map_seed_x) < 0) {
+        if (build_tile_region_owner(app.engine, app.world.map_seed_y, app.world.map_seed_x) < 0) {
             max_lvl = 0;
         }
         if (level < 0) {
@@ -266,14 +266,14 @@ void hud_step_build_queue(GameApp &app)
                 q->state = 2;
                 tx = q->x;
                 ty = q->y;
-                if (build_tile_in_view(app, tx, ty) && q->bldg_id != 0) {
+                if (build_tile_in_view(app.engine, tx, ty) && q->bldg_id != 0) {
                     app.play_music(0x50, 0);
                 }
-                if (region_reveal_tile(app, (u8)tx, (u8)ty)) {
+                if (region_reveal_tile(app.engine, (u8)tx, (u8)ty)) {
                     need_minimap = 1;
                 }
-                if (!build_check_special(app, tx, ty, q->bldg_id, q->region_idx)) {
-                    build_finish(app, tx, ty, q->bldg_id, q->region_idx);
+                if (!build_check_special(app.engine, tx, ty, q->bldg_id, q->region_idx)) {
+                    build_finish(app.engine, tx, ty, q->bldg_id, q->region_idx);
                 }
                 q->timer = 0;
             }
@@ -317,7 +317,7 @@ void hud_step_anim_tick(GameApp &app)
     ent_step_all(app);
 
     if (app.world.pass_time_flag ||
-        ((!app.world.paused || (unit_battle_active(app) && !app.hud.map_overlay_mode)) &&
+        ((!app.world.paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) &&
          sim_elapsed_ticks(app, app.world.sim_last_tick) > 90UL)) {
         sim_tick(app);
     }
@@ -381,7 +381,7 @@ u16 input_wait_debug_key(GameApp &app)
         audio.set_sfx_enabled(static_cast<u8>(!audio.sfx_enabled()));
     } else if (app.hud.anim_enabled) {
         if (k == Key::AltQ) {
-            enemy_debug_spawn(app, app.world.map_seed_y, app.world.map_seed_x);
+            enemy_debug_spawn(app.engine, app.world.map_seed_y, app.world.map_seed_x);
         } else if (k == Key::AltR && !app.world.promo_reentry) {
             app.world.promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
@@ -394,7 +394,7 @@ u16 input_wait_debug_key(GameApp &app)
         } else if (k == Key::AltP && !app.world.promo_reentry) {
             app.world.promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
-            victory_promote_castle(app, (u8)app.engine.rand_range(2));
+            victory_promote_castle(app.engine, (u8)app.engine.rand_range(2));
             app.cursor.hide(&app.hud.screen_rect);
             app.world.promo_reentry = 0;
         } else if (k == Key::AltS) {
@@ -625,28 +625,81 @@ void hud_redraw_panel(GameApp &app)
     app.assets.free(buf);
 }
 
-/*
- * Return 1 if toggling between isometric view and strategic map is permitted.
- */
-u8 hud_can_toggle_view(GameApp &app)
+/* Draws the action bullet at bottom-left and unlocks overview click. */
+void stronghold_draw_action_btn(GameApp &app)
 {
-    i16 i;
+    sprite_blit_rle(app, app.assets.hud_buttons[7], 0xC306U, app.screen_fb());
+    app.hud.overview_unlocked = 1;
+}
 
-    if (app.config.debug_flag) {
-        return 1;
+/* Draws the empty/inactive bottom-left message frame icon. */
+void stronghold_draw_msg_frame(GameApp &app)
+{
+    if (!app.config.suppress_msgs) {
+        sprite_blit_rle(app, app.assets.msg_frame_icon, 0xC306U, app.screen_fb());
     }
-    if (app.world.player_party_count == 0) {
-        return 1;
-    }
-    if (app.world.player_party_count == 1 && app.world.pending_place_reg != 0) {
-        return 1;
-    }
-    for (i = 0; i < 3; i++) {
-        if (app.world.map_flags[(i32)app.world.map_seed_x * 148 + app.world.map_seed_y + i - 2] & 8U) {
-            return 1;
+}
+
+/* Updates the bottom message/action prompt based on cursor position
+ * (View lord, Place pending lord, or Create baron/party member). */
+void stronghold_update_nav_nodes(GameApp &app)
+{
+    char counts[2];
+    char *name;
+    i16 i;
+    Region *reg;
+
+    app.hud.overview_unlocked = 0;
+    if (!app.config.suppress_nav_msg && !app.config.suppress_msgs) {
+        memset(counts, 0, sizeof(counts));
+        for (i = 0; i < (i16)app.world.region_count; i++) {
+            reg = app.world.regions[i].get();
+            if (reg->is_active != 0) {
+                counts[reg->side]++;
+                if (reg->castle_x == app.world.map_seed_y &&
+                    reg->castle_y == app.world.map_seed_x) {
+                    if (!hud_can_toggle_view(app.engine)) {
+                        return;
+                    }
+                    name = reg->name;
+                    if (!app.config.suppress_msgs) {
+                        msg_show_vga(app, app.assets.fmt_temp("View %s.", name));
+                    }
+                    stronghold_draw_action_btn(app);
+                    return;
+                }
+            }
         }
+
+        if (app.world.pending_place_reg != 0) {
+            name = app.world.regions[app.world.pending_place_reg - 1]->name;
+            if (stronghold_can_place(app.engine)) {
+                msg_show_vga(app, app.assets.fmt_temp("Place %s.", name));
+            } else {
+                msg_show_vga(app, app.assets.fmt_temp("View %s. (Cannot place)", name));
+            }
+            app.hud.overview_unlocked = 1;
+            stronghold_draw_action_btn(app);
+            return;
+        }
+
+        if (app.world.player_party_count < app.world.max_party_members) {
+            if (!app.config.suppress_msgs) {
+                if (app.world.player_party_count == 0) {
+                    msg_show_vga(app, "Create baron or baroness.");
+                } else {
+                    msg_show_vga(app, "Create party member.");
+                }
+            }
+            app.hud.overview_unlocked = 1;
+            stronghold_draw_action_btn(app);
+            return;
+        }
+    } else {
+        app.config.suppress_nav_msg = 0;
     }
-    return 0;
+
+    stronghold_draw_msg_frame(app);
 }
 
 /*
@@ -732,14 +785,14 @@ void input_handle_click(GameApp &app)
     if (!app.cursor.drag &&
         ((x > 0xDE && x < 0xEE && y > 7 && y < 0x33) ||
          (app.hud.map_overlay_mode && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
-          hud_can_toggle_view(app)))) {
+          hud_can_toggle_view(app.engine)))) {
         view_toggle(app);
         return;
     }
 
     /* Minimap click */
     if (!app.cursor.drag && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
-        (!app.hud.map_overlay_mode || !hud_can_toggle_view(app))) {
+        (!app.hud.map_overlay_mode || !hud_can_toggle_view(app.engine))) {
         minimap_click(app, (i16)((x - 0xEF) >> 1), (i16)(y - 7), 0);
         return;
     }

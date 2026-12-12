@@ -320,11 +320,11 @@ void unit_sync_view_entities(GameApp &app)
 
         while (cnt_a != 0 || cnt_b != 0) {
             if (cnt_a != 0) {
-                unit_add_display_entity(app, (i16)visible[idx_a], 0, (u8)(app.battle.view_ents_synced == 0));
+                unit_add_display_entity(app.engine, (i16)visible[idx_a], 0, (u8)(app.battle.view_ents_synced == 0));
                 cnt_a--;
             }
             if (cnt_b != 0) {
-                unit_add_display_entity(app, (i16)visible[idx_b], 0, (u8)(app.battle.view_ents_synced == 0));
+                unit_add_display_entity(app.engine, (i16)visible[idx_b], 0, (u8)(app.battle.view_ents_synced == 0));
                 cnt_b--;
             }
         }
@@ -339,7 +339,7 @@ void unit_sync_view_entities(GameApp &app)
 
     for (i = 0; (i16)i < (i16)app.battle.entity_count; i++) {
         if (app.battle.entities[i].sync_mark == 0) {
-            combat_remove_entity(app, (i16)i, 0);
+            combat_remove_entity(app.engine, (i16)i, 0);
             i--;
         }
     }
@@ -347,9 +347,11 @@ void unit_sync_view_entities(GameApp &app)
     app.battle.view_ents_synced = 1;
 }
 
-/* Remove a unit record from engine_ctx().world.units and fix up display entity indices */
-void unit_remove(GameApp &app, u16 unit_idx)
+/* Remove a unit record from world.units and fix up display entity indices */
+void unit_remove(GameEngine &engine, u16 unit_idx)
 {
+    WorldState &world = engine.world_mut();
+    BattleScene &battle = engine.battle_mut();
     u16 i;
     DisplayEntity *ent;
     Unit *u;
@@ -357,9 +359,9 @@ void unit_remove(GameApp &app, u16 unit_idx)
     u8 is_monster;
     u8 reg_idx;
 
-    if (app.battle.view_ents_synced) {
-        for (i = 0; i < (u16)app.battle.entity_count; i++) {
-            ent = &app.battle.entities[i];
+    if (battle.view_ents_synced) {
+        for (i = 0; i < (u16)battle.entity_count; i++) {
+            ent = &battle.entities[i];
             if ((u16)ent->unit_idx == unit_idx && ent->state != 2) {
                 ent->state = 2;
                 ent->frame_num = 0;
@@ -367,59 +369,62 @@ void unit_remove(GameApp &app, u16 unit_idx)
         }
     }
 
-    u = &app.world.units[unit_idx];
+    u = &world.units[unit_idx];
     tx = u->dest_x;
     ty = u->dest_y;
     is_monster = kUnitDefs[u->unit_type].side;
     reg_idx = u->region_idx;
 
-    if (unit_idx < app.world.unit_count - 1U) {
-        memmove(&app.world.units[unit_idx],
-                &app.world.units[unit_idx + 1U],
-                (size_t)(app.world.unit_count - 1U - unit_idx) * sizeof(Unit));
+    if (unit_idx < world.unit_count - 1U) {
+        memmove(&world.units[unit_idx],
+                &world.units[unit_idx + 1U],
+                (size_t)(world.unit_count - 1U - unit_idx) * sizeof(Unit));
     }
 
-    if (app.battle.view_ents_synced) {
-        for (i = 0; i < (u16)app.battle.entity_count; i++) {
-            ent = &app.battle.entities[i];
+    if (battle.view_ents_synced) {
+        for (i = 0; i < (u16)battle.entity_count; i++) {
+            ent = &battle.entities[i];
             if ((u16)ent->unit_idx > unit_idx) {
                 ent->unit_idx--;
-                ent->unit = &app.world.units[(u16)ent->unit_idx];
+                ent->unit = &world.units[(u16)ent->unit_idx];
             }
         }
     }
 
-    app.world.unit_count--;
+    world.unit_count--;
     if (is_monster == 0 && (tx != 0 || ty != 0)) {
-        sim_update_region_unit(app, tx, ty, reg_idx, NULL);
+        sim_update_region_unit(engine, tx, ty, reg_idx, NULL);
     }
-    sim_recount_units(app);
+    sim_recount_units(engine);
 }
 
 /* Return 1 if a friendly garrisoned guard unit already occupies (x, y) */
-u8 unit_has_friendly_guard(GameApp &app, i16 x, i16 y)
+u8 unit_has_friendly_guard(GameEngine &engine, i16 x, i16 y)
 {
+    const WorldState &world = engine.world();
     i16 mx;
     u16 i;
-    Unit *u;
+    const Unit *u;
 
     mx = offscreen_tile_to_map_x(x);
-    for (i = 0; i < app.world.unit_count; i++) {
-        u = &app.world.units[i];
+    for (i = 0; i < world.unit_count; i++) {
+        u = &world.units[i];
         if ((u->order_flags & to_raw(UnitOrder::Home)) != 0 &&
             u->home_y == y &&
             offscreen_tile_to_map_x(u->home_x) == mx &&
             (i8)u->region_idx != -1 &&
-            app.world.regions[u->region_idx]->side == 0) {
+            world.regions[u->region_idx]->side == 0) {
             return 1;
         }
     }
     return 0;
 }
 
-/* Spawn a new unit record in engine_ctx().world.units and optionally create its display entity */
-Unit *unit_spawn(GameApp &app, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
+/* Spawn a new unit record in world.units and optionally create its display entity */
+Unit *unit_spawn(GameEngine &engine, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
 {
+    WorldState &world = engine.world_mut();
+    BattleScene &battle = engine.battle_mut();
     u16 idx;
     Unit *u;
     i16 hp;
@@ -428,22 +433,22 @@ Unit *unit_spawn(GameApp &app, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 co
     u32 xp;
     u16 flags2;
 
-    if (app.world.unit_count > 600U) {
-        app.fatal_error(0x26);
+    if (world.unit_count > 600U) {
+        engine.fatal_error(0x26);
     }
 
-    app.world.units_dirty = 1;
-    if (app.world.enemy_wave < 2) {
-        if (app.world.unit_count > 0x21BU) {
-            unit_remove(app, unit_pick_cull_unit(app));
-            app.world.unit_count--;
+    world.units_dirty = 1;
+    if (world.enemy_wave < 2) {
+        if (world.unit_count > 0x21BU) {
+            unit_remove(engine, unit_pick_cull_unit(engine));
+            world.unit_count--;
         }
-    } else if (app.world.unit_count > 599U) {
-        unit_remove(app, unit_pick_cull_unit(app));
-        app.world.unit_count--;
+    } else if (world.unit_count > 599U) {
+        unit_remove(engine, unit_pick_cull_unit(engine));
+        world.unit_count--;
     }
 
-    u = &app.world.units[app.world.unit_count];
+    u = &world.units[world.unit_count];
     memset(u, 0, sizeof(Unit));
 
     u->home_x = tx;
@@ -466,8 +471,8 @@ Unit *unit_spawn(GameApp &app, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 co
     u->cur_hp = kUnitDefs[unit_type].base_hp;
     u->max_hp = kUnitDefs[unit_type].base_hp;
 
-    if (app.world.regions[region_idx]->char_class != -1) {
-        hp = (i16)((i16)kUnitDefs[unit_type].base_hp + (i16)ent_get_stat_mod(app, region_idx, 4));
+    if (world.regions[region_idx]->char_class != -1) {
+        hp = (i16)((i16)kUnitDefs[unit_type].base_hp + (i16)ent_get_stat_mod(engine, region_idx, 4));
         if (hp < 1) {
             hp = 1;
         }
@@ -476,7 +481,7 @@ Unit *unit_spawn(GameApp &app, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 co
     }
 
     if (kUnitDefs[unit_type].side == 0) {
-        if (!unit_has_friendly_guard(app, tx, ty)) {
+        if (!unit_has_friendly_guard(engine, tx, ty)) {
             u->order_flags = to_raw(UnitOrder::Home);
         }
     } else if (tx == x && ty == y) {
@@ -495,11 +500,11 @@ Unit *unit_spawn(GameApp &app, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 co
     }
 
     u->level = kUnitDefs[unit_type].base_level;
-    if ((app.world.regions[region_idx]->flags & to_raw(RegionFlag::StartLv5)) != 0 &&
+    if ((world.regions[region_idx]->flags & to_raw(RegionFlag::StartLv5)) != 0 &&
         kUnitDefs[unit_type].base_level < 5 &&
         kUnitDefs[unit_type].char_class != -1) {
         while (u->level < 5) {
-            hp_gain = unit_roll_level_hp(app, u);
+            hp_gain = unit_roll_level_hp(engine, u);
             u->cur_hp = (u8)(u->cur_hp + hp_gain);
             u->max_hp = (u8)(u->max_hp + hp_gain);
             u->level++;
@@ -517,19 +522,19 @@ Unit *unit_spawn(GameApp &app, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 co
     }
     u->xp = xp;
 
-    idx = app.world.unit_count;
-    app.world.unit_count++;
-    sim_recount_units(app);
+    idx = world.unit_count;
+    world.unit_count++;
+    sim_recount_units(engine);
 
-    if (app.battle.view_ents_synced) {
-        if ((u16)u->x >= (u16)(app.world.map_seed_y - 2) &&
-            (u16)u->x <= (u16)(app.world.map_seed_y + 1) &&
-            u->y == app.world.map_seed_x) {
-            unit_add_display_entity(app, (i16)idx, 0, 0);
+    if (battle.view_ents_synced) {
+        if ((u16)u->x >= (u16)(world.map_seed_y - 2) &&
+            (u16)u->x <= (u16)(world.map_seed_y + 1) &&
+            u->y == world.map_seed_x) {
+            unit_add_display_entity(engine, (i16)idx, 0, 0);
         }
     }
 
-    return &app.world.units[idx];
+    return &world.units[idx];
 }
 
 /* Convert/promote an existing unit to a new unit type & region */
@@ -561,7 +566,7 @@ void unit_promote(GameApp &app, i16 unit_idx, u8 new_type, char region_idx)
         u->trait_flags |= to_raw(UnitTrait::Female);
     }
 
-    sim_recount_units(app);
+    sim_recount_units(app.engine);
 
     if (app.battle.view_ents_synced &&
         (u16)u->x >= (u16)(app.world.map_seed_y - 2) &&
@@ -617,7 +622,7 @@ void unit_split(GameApp &app, i16 unit_idx)
     new_idx = app.world.unit_count;
     moved = (u16)dst->count;
     app.world.unit_count++;
-    sim_recount_units(app);
+    sim_recount_units(app.engine);
 
     if (app.battle.view_ents_synced) {
         toggle = 0;
@@ -636,9 +641,9 @@ void unit_split(GameApp &app, i16 unit_idx)
 }
 
 /* Copy string into EngineConfig::capitalize_buf and capitalize first letter */
-char *unit_capitalize_temp(GameApp &app, const char *src)
+char *unit_capitalize_temp(GameEngine &engine, const char *src)
 {
-    auto &buf = app.config.capitalize_buf;
+    auto &buf = engine.config_mut().capitalize_buf;
     snprintf(buf.data(), buf.size(), "%s", src);
     buf[0] = (char)toupper((unsigned char)buf[0]);
     return buf.data();
@@ -684,9 +689,10 @@ void unit_pack_anim_table(GameApp &app, AnimTable *tbl, const AnimSpec *specs, i
 }
 
 /* Verify that a display entity's occupancy grid footprint matches its ID */
-u8 unit_ent_grid_valid(GameApp &app, u8 ent_idx)
+u8 unit_ent_grid_valid(GameEngine &engine, u8 ent_idx)
 {
-    DisplayEntity *ent = &app.battle.entities[ent_idx];
+    const BattleScene &battle = engine.battle();
+    const DisplayEntity *ent = &battle.entities[ent_idx];
     i16 ex = ent->x;
     i16 ey = ent->y;
     const AnimSpec *spr;
@@ -708,27 +714,27 @@ u8 unit_ent_grid_valid(GameApp &app, u8 ent_idx)
         if (x1 > 0x68) x1 = 0x68;
         if (x2 > 0x68) x2 = 0x68;
         if (x2 < x1) {
-            app.fatal_error(0x25);
+            engine.fatal_error(0x25);
         }
         if (ent->is_flying == 0) {
             for (x = x1; x <= x2; x++) {
-                if (app.battle.ent_grid_gnd[row][x] != (u8)(ent_idx + 1)) {
+                if (battle.ent_grid_gnd[row][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
             for (x = x1; x <= x2; x++) {
-                if (app.battle.ent_grid_gnd[row + 1][x] != (u8)(ent_idx + 1)) {
+                if (battle.ent_grid_gnd[row + 1][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
         } else {
             for (x = x1; x <= x2; x++) {
-                if (app.battle.ent_grid_air[row][x] != (u8)(ent_idx + 1)) {
+                if (battle.ent_grid_air[row][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
             for (x = x1; x <= x2; x++) {
-                if (app.battle.ent_grid_air[row + 1][x] != (u8)(ent_idx + 1)) {
+                if (battle.ent_grid_air[row + 1][x] != (u8)(ent_idx + 1)) {
                     return 0;
                 }
             }
@@ -738,7 +744,7 @@ u8 unit_ent_grid_valid(GameApp &app, u8 ent_idx)
 }
 
 /* Compute default vertical screen Y coordinate for a display entity */
-i16 unit_calc_ent_y(GameApp &app, DisplayEntity *ent)
+i16 unit_calc_ent_y(GameEngine &engine, DisplayEntity *ent)
 {
     const AnimSpec *spr;
     i16 col;
@@ -746,17 +752,19 @@ i16 unit_calc_ent_y(GameApp &app, DisplayEntity *ent)
     if (ent->is_flying == 0) {
         spr = unit_anim_spec(ent->unit_def, 0);
         col = ent_clamp_x(ent->x);
-        return (i16)(spr->anchor_y - (i16)app.hud.terrain_y[col] + 0x93);
+        return (i16)(spr->anchor_y - (i16)engine.view().terrain_y_at(col) + 0x93);
     } else {
         spr = unit_anim_spec(ent->unit_def, 4);
         col = ent_clamp_x(ent->x);
-        return (i16)(spr->anchor_y - (i16)app.hud.terrain_y[col] + 0xAC);
+        return (i16)(spr->anchor_y - (i16)engine.view().terrain_y_at(col) + 0xAC);
     }
 }
 
-/* Find non-colliding X/Y slot and insert display entity sorted by Y into engine_ctx().battle.entities */
-u8 unit_place_entity(GameApp &app, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
+/* Find non-colliding X/Y slot and insert display entity sorted by Y into battle.entities */
+u8 unit_place_entity(GameEngine &engine, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
 {
+    const WorldState &world = engine.world();
+    BattleScene &battle = engine.battle_mut();
     i16 start_x_tbl[4] = { 33, 81, 129, 177 };
     i16 step;
     i16 ins_idx;
@@ -767,50 +775,50 @@ u8 unit_place_entity(GameApp &app, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 
     if (!keep_pos) {
         if (dir < 0) {
             ent->x = 0;
-            ent->y = (i16)app.engine.rand_range(20);
+            ent->y = (i16)engine.rand_range(20);
         } else if (dir == 0) {
-            slot = (i16)(ent->unit->x - app.world.map_seed_y + 2);
+            slot = (i16)(ent->unit->x - world.map_seed_y + 2);
             if (slot < 0) slot = 0;
             if (slot > 3) slot = 3;
             ent->x = start_x_tbl[slot];
             if (!random_y) {
                 ent->y = 0x20;
             } else {
-                ent->y = (i16)app.engine.rand_range(20);
+                ent->y = (i16)engine.rand_range(20);
             }
         } else {
             ent->x = 0xD2;
-            ent->y = (i16)app.engine.rand_range(20);
+            ent->y = (i16)engine.rand_range(20);
         }
     }
 
     init_x = ent->x;
     step = (init_x < 0x6A) ? 1 : -1;
-    battle_update_ent_screen(app, ent);
+    battle_update_ent_screen(engine, ent);
 
     for (;;) {
-        if ((ent->is_flying != 0 || !battle_col_blocked(app, ent->x)) &&
-            !battle_ent_collides(app, ent)) {
+        if ((ent->is_flying != 0 || !battle_col_blocked(engine, ent->x)) &&
+            !battle_ent_collides(engine, ent)) {
             if (ent->y == 0x20) {
-                ent->y = unit_calc_ent_y(app, ent);
+                ent->y = unit_calc_ent_y(engine, ent);
             }
             ins_idx = 0;
-            while (ins_idx < (i16)app.battle.entity_count &&
-                   app.battle.entities[ins_idx].y < ent->y) {
+            while (ins_idx < (i16)battle.entity_count &&
+                   battle.entities[ins_idx].y < ent->y) {
                 ins_idx++;
             }
-            if (ins_idx < (i16)app.battle.entity_count) {
-                memmove(&app.battle.entities[ins_idx + 1], &app.battle.entities[ins_idx],
-                        (size_t)((i16)app.battle.entity_count - ins_idx) * sizeof(DisplayEntity));
+            if (ins_idx < (i16)battle.entity_count) {
+                memmove(&battle.entities[ins_idx + 1], &battle.entities[ins_idx],
+                        (size_t)((i16)battle.entity_count - ins_idx) * sizeof(DisplayEntity));
             }
             ent->sync_mark = 1;
-            memcpy(&app.battle.entities[ins_idx], ent, sizeof(DisplayEntity));
-            ent_shift_grid(app, (i16)(ins_idx + 1));
-            battle_mark_ent_grid(app, (u8)(ins_idx + 1), &app.battle.entities[ins_idx]);
-            app.battle.entity_count++;
+            memcpy(&battle.entities[ins_idx], ent, sizeof(DisplayEntity));
+            ent_shift_grid(engine, (i16)(ins_idx + 1));
+            battle_mark_ent_grid(engine, (u8)(ins_idx + 1), &battle.entities[ins_idx]);
+            battle.entity_count++;
 
-            for (i = 0; i < (i16)app.battle.entity_count; i++) {
-                DisplayEntity *other = &app.battle.entities[i];
+            for (i = 0; i < (i16)battle.entity_count; i++) {
+                DisplayEntity *other = &battle.entities[i];
                 if ((i8)other->target_idx != -1 && (i16)other->target_idx >= ins_idx) {
                     other->target_idx++;
                 }
@@ -839,15 +847,17 @@ u8 unit_place_entity(GameApp &app, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 
         if (dir == 0 && !random_y) {
             ent->y = 0x20;
         } else {
-            ent->y = (i16)app.engine.rand_range(20);
+            ent->y = (i16)engine.rand_range(20);
         }
-        battle_update_ent_screen(app, ent);
+        battle_update_ent_screen(engine, ent);
     }
 }
 
 /* Reuse or allocate a DisplayEntity for unit_idx in the current viewport */
-u8 unit_add_display_entity(GameApp &app, i16 unit_idx, i16 dir, u8 random_y)
+u8 unit_add_display_entity(GameEngine &engine, i16 unit_idx, i16 dir, u8 random_y)
 {
+    WorldState &world = engine.world_mut();
+    BattleScene &battle = engine.battle_mut();
     DisplayEntity ent;
     u8 is_fem;
     u8 tier;
@@ -856,37 +866,37 @@ u8 unit_add_display_entity(GameApp &app, i16 unit_idx, i16 dir, u8 random_y)
     DisplayEntity *cur;
     i8 vel_x;
 
-    if (app.battle.view_ents_synced) {
-        for (i = 0; i < (i16)app.battle.entity_count; i++) {
-            cur = &app.battle.entities[i];
+    if (battle.view_ents_synced) {
+        for (i = 0; i < (i16)battle.entity_count; i++) {
+            cur = &battle.entities[i];
             if (cur->sync_mark == 0 &&
                 cur->unit_idx == unit_idx &&
                 (cur->status_flags & to_raw(EntStatus::Incapacitated)) == 0) {
                 cur->sync_mark = 1;
-                if ((cur->is_flying == 0 && battle_col_blocked(app, cur->x)) ||
-                    !unit_ent_grid_valid(app, (u8)i)) {
+                if ((cur->is_flying == 0 && battle_col_blocked(engine, cur->x)) ||
+                    !unit_ent_grid_valid(engine, (u8)i)) {
                     memcpy(&ent, cur, sizeof(ent));
                     ent.target_idx = 0xFF;
-                    combat_remove_entity(app, i, 0);
-                    return unit_place_entity(app, &ent, dir, 1, random_y);
+                    combat_remove_entity(engine, i, 0);
+                    return unit_place_entity(engine, &ent, dir, 1, random_y);
                 }
                 return 1;
             }
         }
     }
 
-    if (app.battle.entity_count >= 24) {
+    if (battle.entity_count >= 24) {
         return 0;
     }
 
-    u = &app.world.units[(u16)unit_idx];
+    u = &world.units[(u16)unit_idx];
     memset(&ent, 0, sizeof(ent));
     ent.target_idx = 0xFF;
     ent.unit = u;
     ent.unit_idx = unit_idx;
     ent.unit_def = &kUnitDefs[u->unit_type];
 
-    if (!unit_battle_active(app)) {
+    if (!unit_battle_active(engine)) {
         u->cur_hp = u->max_hp;
     }
     ent.max_hp = u->max_hp;
@@ -903,24 +913,24 @@ u8 unit_add_display_entity(GameApp &app, i16 unit_idx, i16 dir, u8 random_y)
             ent.is_flying = 1;
         }
     } else {
-        ent.is_flying = (u8)app.engine.rand_range(2);
+        ent.is_flying = (u8)engine.rand_range(2);
     }
 
-    vel_x = (i8)((i16)app.engine.rand_range(2) * 2 - 1);
+    vel_x = (i8)((i16)engine.rand_range(2) * 2 - 1);
     ent.dx = vel_x;
     if (vel_x > 0) {
         ent.facing = 0;
     } else if (vel_x < 0) {
         ent.facing = 1;
     } else {
-        ent.facing = (u8)app.engine.rand_range(2);
+        ent.facing = (u8)engine.rand_range(2);
     }
 
-    return unit_place_entity(app, &ent, dir, 0, random_y);
+    return unit_place_entity(engine, &ent, dir, 0, random_y);
 }
 
 /* Roll AD&D hit-point gain on level-up (1d4/1d6/1d8 + CON mod, or post-9 flat) */
-u8 unit_roll_level_hp(GameApp &app, Unit *unit)
+u8 unit_roll_level_hp(GameEngine &engine, Unit *unit)
 {
     i16 hp;
     u8 cls;
@@ -943,7 +953,7 @@ u8 unit_roll_level_hp(GameApp &app, Unit *unit)
     }
 
     if (unit->level <= 9) {
-        hp = (i16)((i16)lord_roll_dice(app, 1, (i16)die) + (i16)ent_get_stat_mod(app, unit->region_idx, 4));
+        hp = (i16)((i16)lord_roll_dice(engine, 1, (i16)die) + (i16)ent_get_stat_mod(engine, unit->region_idx, 4));
     } else {
         hp = (i16)post9;
     }
@@ -954,13 +964,12 @@ u8 unit_roll_level_hp(GameApp &app, Unit *unit)
 }
 
 /* Apply AD&D Prime Requisite +5% / +10% experience point bonus */
-u32 unit_apply_prime_req_xp(GameApp &app, Unit *unit, u32 xp)
+u32 unit_apply_prime_req_xp(GameEngine &engine, Unit *unit, u32 xp)
 {
-    Region *reg;
+    const Region *reg = engine.world().regions[unit->region_idx].get();
     u8 cls;
     i16 bonus;
 
-    reg = app.world.regions[unit->region_idx].get();
     cls = (u8)kUnitDefs[unit->unit_type].char_class;
     if (cls == 0xFF) {
         cls = 0;
@@ -1005,16 +1014,17 @@ u32 unit_apply_prime_req_xp(GameApp &app, Unit *unit, u32 xp)
 }
 
 /* Return 1 if both friendly (0x1000) and enemy (0x2000) forces occupy current view */
-u8 unit_battle_active(GameApp &app)
+u8 unit_battle_active(GameEngine &engine)
 {
+    const WorldState &world = engine.world();
     i16 mx;
     u16 flags;
     u8 i;
 
     flags = 0;
-    mx = offscreen_tile_to_map_x(app.world.map_seed_y);
+    mx = offscreen_tile_to_map_x(world.map_seed_y);
     for (i = 0; i < 4; i++) {
-        flags |= app.world.map_flags[(i32)app.world.map_seed_x * 0x94 + (mx + (i16)i) - 2] & 0x3000U;
+        flags |= world.map_flags[(i32)world.map_seed_x * 0x94 + (mx + (i16)i) - 2] & 0x3000U;
     }
     return (flags == 0x3000U) ? 1 : 0;
 }
@@ -1136,14 +1146,15 @@ u8 unit_select_prev_ent(GameApp &app)
     return 1;
 }
 
-/* Pick an off-screen unit to cull when engine_ctx().world.units approaches the 600-unit cap */
-u16 unit_pick_cull_unit(GameApp &app)
+/* Pick an off-screen unit to cull when world.units approaches the 600-unit cap */
+u16 unit_pick_cull_unit(GameEngine &engine)
 {
+    const WorldState &world = engine.world();
     u8 reg_idx;
     u8 max_enemy_reg, max_friend_reg;
     u16 max_enemy_cnt, max_friend_cnt;
-    Region *reg;
-    Unit *u;
+    const Region *reg;
+    const Unit *u;
     u16 start_idx, i;
     u16 cnt;
 
@@ -1152,8 +1163,8 @@ u16 unit_pick_cull_unit(GameApp &app)
     max_enemy_cnt = 0;
     max_enemy_reg = 0xFF;
 
-    for (reg_idx = 0; reg_idx < app.world.region_count; reg_idx++) {
-        reg = app.world.regions[reg_idx].get();
+    for (reg_idx = 0; reg_idx < world.region_count; reg_idx++) {
+        reg = world.regions[reg_idx].get();
         cnt = reg->total_units;
         if (reg->side == 0 && cnt > max_friend_cnt) {
             max_friend_reg = reg_idx;
@@ -1166,39 +1177,39 @@ u16 unit_pick_cull_unit(GameApp &app)
     }
 
     if (max_enemy_reg != 0xFF && max_enemy_cnt > 14U) {
-        start_idx = app.engine.rand_range((i16)app.world.unit_count);
+        start_idx = engine.rand_range((i16)world.unit_count);
         i = start_idx;
         do {
-            u = &app.world.units[i];
+            u = &world.units[i];
             if (u->region_idx == max_enemy_reg &&
-                !build_tile_in_view(app, u->x, u->y)) {
+                !build_tile_in_view(engine, u->x, u->y)) {
                 return i;
             }
             i++;
-            if (i >= app.world.unit_count) {
+            if (i >= world.unit_count) {
                 i = 0;
             }
         } while (i != start_idx);
     }
 
     if (max_friend_reg != 0xFF && max_friend_cnt > 29U) {
-        start_idx = app.engine.rand_range((i16)app.world.unit_count);
+        start_idx = engine.rand_range((i16)world.unit_count);
         i = start_idx;
         do {
-            u = &app.world.units[i];
+            u = &world.units[i];
             if (u->region_idx == max_friend_reg &&
-                !build_tile_in_view(app, u->x, u->y) &&
+                !build_tile_in_view(engine, u->x, u->y) &&
                 (u->order_flags & (to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Home))) == 0) {
                 return i;
             }
             i++;
-            if (i >= app.world.unit_count) {
+            if (i >= world.unit_count) {
                 i = 0;
             }
         } while (i != start_idx);
     }
 
-    return app.engine.rand_range((i16)app.world.unit_count);
+    return engine.rand_range((i16)world.unit_count);
 }
 
 } // namespace stronghold

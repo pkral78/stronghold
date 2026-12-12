@@ -9,30 +9,25 @@ namespace stronghold {
 
 #define MAP_W        148
 
-/* Snaps tile X coordinate to its 4-tile sector center. */
-i16 offscreen_tile_to_map_x(i16 x)
-{
-    return (i16)((x + 2) & ~3);
-}
-
 /* Recomputes the in_combat flag for every unit pair sharing a tile. */
-void offscreen_reset_world_sim(GameApp &app)
+void offscreen_reset_world_sim(GameEngine &engine)
 {
+    WorldState &world = engine.world_mut();
     u16 i, j;
 
-    for (i = 0; i < app.world.unit_count; i++) {
-        app.world.units[i].in_combat = 0;
+    for (i = 0; i < world.unit_count; i++) {
+        world.units[i].in_combat = 0;
     }
 
-    for (i = 0; i < app.world.unit_count; i++) {
-        Unit *u = &app.world.units[i];
+    for (i = 0; i < world.unit_count; i++) {
+        Unit *u = &world.units[i];
         if (u->in_combat == 0) {
             u8 side = kUnitDefs[u->unit_type].side;
             i16 xm = offscreen_tile_to_map_x(u->x);
             i16 uy = u->y;
 
-            for (j = 0; j < app.world.unit_count; j++) {
-                Unit *u2 = &app.world.units[j];
+            for (j = 0; j < world.unit_count; j++) {
+                Unit *u2 = &world.units[j];
                 if (u2->y == uy &&
                     kUnitDefs[u2->unit_type].side != side &&
                     offscreen_tile_to_map_x(u2->x) == xm) {
@@ -199,8 +194,8 @@ void battle_offscreen_resolve_tile(GameApp &app, u16 first_idx)
     if (victim_idx == 0xFFFFU) {
         Unit *ku = &app.world.units[killer_idx];
         u8 kuid = ku->unit_type;
-        sim_on_unit_exit_view(app, ku, ku->move_dir);
-        sim_update_unit_order(app, (i16)killer_idx, 0, 0, NULL);
+        sim_on_unit_exit_view(app.engine, ku, ku->move_dir);
+        sim_update_unit_order(app.engine, (i16)killer_idx, 0, 0, NULL);
         if (kUnitDefs[kuid].side == 0) {
             msg_show_modal(app, 
                 app.assets.fmt_temp("Intelligence reports %s unit fleeing from battle. (%d, %d)",
@@ -220,7 +215,7 @@ void battle_offscreen_resolve_tile(GameApp &app, u16 first_idx)
         }
         vu->count = (u8)(vu->count - (u8)losses);
         combat_award_kill_xp(app, vu, (u8)losses, ku);
-        ai_on_unit_casualty(app, vu->region_idx);
+        ai_on_unit_casualty(app.engine, vu->region_idx);
 
         if (vu->count == 0) {
             return;
@@ -294,7 +289,7 @@ void battle_offscreen_tick(GameApp &app, u8 *dirty_out)
         Unit *u = &app.world.units[(u16)j];
         if (u->count == 0) {
             if (app.hud.map_overlay_mode == 0 &&
-                build_tile_in_view(app, u->x, u->y)) {
+                build_tile_in_view(app.engine, u->x, u->y)) {
                 i16 k;
                 for (k = (i16)((i16)app.battle.entity_count - 1); k >= 0; k--) {
                     if (app.battle.entities[k].unit_idx == j) {
@@ -307,7 +302,7 @@ void battle_offscreen_tick(GameApp &app, u8 *dirty_out)
                     } else {
                         app.play_music(11, 0);
                     }
-                    unit_remove(app, (u16)j);
+                    unit_remove(app.engine, (u16)j);
                 }
             } else {
                 msg_show_modal(app, 
@@ -316,7 +311,7 @@ void battle_offscreen_tick(GameApp &app, u8 *dirty_out)
                                    (int)offscreen_tile_to_map_x(u->x),
                                    (int)u->y),
                     app.screen_fb());
-                unit_remove(app, (u16)j);
+                unit_remove(app.engine, (u16)j);
             }
             *dirty_out = 1;
         }
@@ -332,7 +327,7 @@ u8 offscreen_stronghold_vulnerable(GameApp &app, u8 reg_idx)
     u16 obj;
     TileDef *td;
 
-    if (reg_idx == kingdom_find_player_region(app)) {
+    if (reg_idx == kingdom_find_player_region(app.engine)) {
         obj = app.world.map_objs[(i32)(rx - 2) * 60 + ry];
     } else {
         obj = app.world.map_objs[(i32)(rx - 1) * 60 + ry];
@@ -393,13 +388,13 @@ void battle_offscreen_tick_events(GameApp &app)
 
             if ((((flags & (u16)friendly_mask) == 0 && (flags & enemy_mask) != 0 &&
                   offscreen_stronghold_vulnerable(app, (u8)r) &&
-                  !offscreen_has_defenders_in_view(app, rxm, ry, side)) ||
+                  !offscreen_has_defenders_in_view(app.engine, rxm, ry, side)) ||
                  (app.hud.debug_kill_enemy != 0 && side != 0) ||
                  (app.hud.debug_kill_player != 0 && side == 0))) {
                 app.stop_audio();
                 app.hud.debug_kill_enemy = 0;
                 app.hud.debug_kill_player = 0;
-                player_reg = kingdom_find_player_region(app);
+                player_reg = kingdom_find_player_region(app.engine);
 
                 if (side == 0) {
                     app.play_music(0x44, 0);
@@ -423,21 +418,21 @@ void battle_offscreen_tick_events(GameApp &app)
                 }
 
                 if (player_reg == (u8)r) {
-                    build_queue(app, 0, (i16)(rx - 2), ry, &tmp_flag, 0xFF);
+                    build_queue(app.engine, 0, (i16)(rx - 2), ry, &tmp_flag, 0xFF);
                 } else {
-                    build_queue(app, 0, (i16)(rx - 1), ry, &tmp_flag, 0xFF);
+                    build_queue(app.engine, 0, (i16)(rx - 1), ry, &tmp_flag, 0xFF);
                 }
 
                 app.audio.set_dig_loop_track(-1);
                 reg->is_active = 0;
                 any_fallen = 1;
-                kingdom_reset_ui(app);
+                kingdom_reset_ui(app.engine);
                 wait_sound(app, 0x5A);
 
                 memset(sides_alive, 0, sizeof(sides_alive));
                 if (side == 0) {
                     cutscene_show_promotion(app, 1, kUnitDefs[reg->unit_type].name, NULL, 4);
-                } else if (!victory_on_enemy_defeated(app, (u8)r)) {
+                } else if (!victory_on_enemy_defeated(app.engine, (u8)r)) {
                     for (i = 0; i < (i16)app.world.region_count; i++) {
                         if (app.world.regions[i]->is_active != 0) {
                             sides_alive[app.world.regions[i]->side] = 1;
@@ -462,7 +457,7 @@ void battle_offscreen_tick_events(GameApp &app)
     }
 
     if (any_fallen != 0) {
-        player_reg = kingdom_find_player_region(app);
+        player_reg = kingdom_find_player_region(app.engine);
         memset(sides_alive, 0, sizeof(sides_alive));
         for (r = 0; r < app.world.region_count; r++) {
             if (app.world.regions[r]->is_active != 0) {
@@ -484,7 +479,7 @@ void battle_offscreen_tick_events(GameApp &app)
             app.stop_audio();
             app.audio.set_midi_loop_track(-1);
         } else if (sides_alive[1] == 0 && app.world.enemy_wave == 1) {
-            enemy_spawn_wave(app, 1);
+            enemy_spawn_wave(app.engine, 1);
         } else if (enemy_fallen != 0 && sides_alive[1] == 0 && app.world.enemy_wave >= 2) {
             app.stop_audio();
             app.audio.set_midi_loop_track(0x54);
@@ -611,7 +606,7 @@ void offscreen_tick_unit_disease(GameApp &app, i16 unit_idx)
             if (!cured) {
                 i16 dx;
                 for (dx = 0; dx < 4; dx++) {
-                    u8 bid = build_menu_get_tile_bldg(app, (i16)(xm + dx - 2), uy);
+                    u8 bid = build_menu_get_tile_bldg(app.engine, (i16)(xm + dx - 2), uy);
                     if ((kBldgDefs[bid].flags & to_raw(BldgFlag::CureDisease)) != 0) {
                         cured = 1;
                         break;
@@ -654,16 +649,17 @@ void offscreen_tick_unit_disease(GameApp &app, i16 unit_idx)
 }
 
 /* Returns 1 if the camera is currently on (x, y) and an active defender is visible. */
-u8 offscreen_has_defenders_in_view(GameApp &app, i16 x, i16 y, u8 side)
+u8 offscreen_has_defenders_in_view(GameEngine &engine, i16 x, i16 y, u8 side)
 {
-    i16 i;
+    const WorldState &world = engine.world();
+    const BattleScene &battle = engine.battle();
 
-    if (app.hud.map_overlay_mode == 0 &&
-        app.world.map_seed_x == y &&
-        offscreen_tile_to_map_x(x) == offscreen_tile_to_map_x(app.world.map_seed_y)) {
-        for (i = 0; i < (i16)app.battle.entity_count; i++) {
-            if ((app.battle.entities[i].status_flags & to_raw(EntStatus::Incapacitated)) == 0 &&
-                app.battle.entities[i].side == side) {
+    if (!engine.view().is_2d_map_view() &&
+        world.map_seed_x == y &&
+        offscreen_tile_to_map_x(x) == offscreen_tile_to_map_x(world.map_seed_y)) {
+        for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
+            if ((battle.entities[i].status_flags & to_raw(EntStatus::Incapacitated)) == 0 &&
+                battle.entities[i].side == side) {
                 return 1;
             }
         }

@@ -792,7 +792,7 @@ void dialog_run_system_menu(GameApp &app)
                 }
 
                 if (saves.entries[slot - 1] != NULL) {
-                    if (save_write_slot(app, slot)) {
+                    if (save_write_slot(app.engine, slot)) {
                         app.world.game_unsaved = 0;
                     } else {
                         app.assets.free(saves.entries[slot - 1]);
@@ -831,7 +831,7 @@ void dialog_run_system_menu(GameApp &app)
                 }
                 dialog_clear(app);
                 if (confirmed) {
-                    save_load_slot(app, slot);
+                    save_load_slot(app.engine, slot);
                     app.world.game_unsaved = 0;
                 }
             }
@@ -850,7 +850,7 @@ void dialog_run_system_menu(GameApp &app)
                 if (dialog_run_menu_1(app, 
                         app.assets.fmt_temp("Delete %s: Are you sure?", saves.entries[slot - 1]),
                         yes_no, 2) == 1) {
-                    save_delete_slot(app, slot);
+                    save_delete_slot(app.engine, slot);
                     app.assets.free(saves.entries[slot - 1]);
                     saves.entries[slot - 1] = NULL;
                     while (saves.count != 0 && saves.entries[saves.count - 1] == NULL) {
@@ -865,7 +865,7 @@ void dialog_run_system_menu(GameApp &app)
         case 5: /* Quit Game */
             dialog_clear(app);
             if (app.world.game_in_progress) {
-                save_write_slot(app, 0);
+                save_write_slot(app.engine, 0);
             }
             app.fatal_error(0);
             break;
@@ -979,7 +979,7 @@ void dialog_new_world(GameApp &app)
     app.world.difficulty = choice;
     app.world.world_id = world_idx;
     msg_show_vga(app, "Resetting game...");
-    world_new_game(app);
+    world_new_game(app.engine);
     msg_show_vga(app, "New world complete.");
 }
 

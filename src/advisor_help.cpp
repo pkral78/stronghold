@@ -37,7 +37,7 @@ const char *advisor_lord_title(GameApp &app)
 {
     u8 reg_idx;
 
-    reg_idx = kingdom_find_player_region(app);
+    reg_idx = kingdom_find_player_region(app.engine);
     if (reg_idx == 0xFFU || app.world.regions[reg_idx]->gender == 0) {
         return "lord";
     }
@@ -51,9 +51,9 @@ u16 advisor_find_tile_bldg(GameApp &app, i16 x, i16 y)
     u8 bldg_id;
 
     for (off = 0; off <= 3U; off++) {
-        bldg_id = build_menu_get_tile_bldg(app, (i16)(x - (i16)off), y);
+        bldg_id = build_menu_get_tile_bldg(app.engine, (i16)(x - (i16)off), y);
         if (bldg_id != 0 && off < kBldgDefs[bldg_id].width_tiles) {
-            return build_menu_get_tile_obj(app, (i16)(x - (i16)off), y);
+            return build_menu_get_tile_obj(app.engine, (i16)(x - (i16)off), y);
         }
     }
     return 0;
@@ -90,7 +90,7 @@ void advisor_speak_neighborhood(GameApp &app, u8 reg_idx)
     map_x = offscreen_tile_to_map_x(app.world.map_seed_y);
     for (pass = 0; pass < 4U; pass++) {
         for (dx = -2; dx < 2; dx++) {
-            if (build_find_at(app, (i16)(map_x + dx), app.world.map_seed_x) == -1) {
+            if (build_find_at(app.engine, (i16)(map_x + dx), app.world.map_seed_x) == -1) {
                 obj = advisor_find_tile_bldg(app, (i16)(map_x + dx), app.world.map_seed_x);
                 td = &app.world.tile_defs[obj];
                 bldg_id = td->bldg_id;
@@ -124,7 +124,7 @@ void advisor_speak_neighborhood(GameApp &app, u8 reg_idx)
                     app.assets.free(fmt);
                     return;
                 }
-                if (pass == 3 && build_menu_is_clear_land(app, (i16)(map_x + dx), app.world.map_seed_x)) {
+                if (pass == 3 && build_menu_is_clear_land(app.engine, (i16)(map_x + dx), app.world.map_seed_x)) {
                     fmt = advisor_load_text(app, 12);
                     unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
                     app.assets.free(fmt);

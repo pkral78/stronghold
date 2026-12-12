@@ -5,73 +5,6 @@
 #include "strong.hpp"
 namespace stronghold {
 
-/* Building variant lists (length-prefixed byte arrays) */
-static constexpr u8 s_grp_inn[]         = { 1, 4 };
-static constexpr u8 s_grp_house0[]      = { 1, 22 };
-static constexpr u8 s_grp_house1[]      = { 1, 7 };
-static constexpr u8 s_grp_house2[]      = { 1, 37 };
-static constexpr u8 s_grp_house3[]      = { 1, 34 };
-static constexpr u8 s_grp_house4[]      = { 1, 52 };
-static constexpr u8 s_grp_house5[]      = { 1, 19 };
-static constexpr u8 s_grp_house6[]      = { 1, 40 };
-static constexpr u8 s_grp_farmland[]    = { 1, 1 };
-static constexpr u8 s_grp_temple[]      = { 1, 10 };
-static constexpr u8 s_grp_forge[]       = { 1, 55 };
-static constexpr u8 s_grp_university[]  = { 1, 25 };
-static constexpr u8 s_grp_thief_den[]   = { 1, 13 };
-static constexpr u8 s_grp_social[]      = { 1, 58 };
-static constexpr u8 s_grp_tower[]       = { 1, 28 };
-static constexpr u8 s_grp_granary[]     = { 1, 31 };
-static constexpr u8 s_grp_guard[]       = { 1, 43 };
-static constexpr u8 s_grp_elf_garden[]  = { 1, 168 };
-static constexpr u8 s_grp_tree[]        = { 9, 85, 86, 87, 88, 89, 90, 91, 92, 93 };
-static constexpr u8 s_grp_ew_wall[]     = { 1, 151 };
-static constexpr u8 s_grp_ns_wall[]     = { 1, 152 };
-static constexpr u8 s_grp_ew_bridge[]   = { 1, 160 };
-static constexpr u8 s_grp_ns_bridge[]   = { 1, 161 };
-static constexpr u8 s_grp_market[]      = { 6, 46, 47, 48, 49, 50, 51 };
-static constexpr u8 s_grp_ew_gate[]     = { 1, 162 };
-static constexpr u8 s_grp_ns_gate[]     = { 1, 163 };
-static constexpr u8 s_grp_fletcher[]    = { 1, 171 };
-static constexpr u8 s_grp_bath[]        = { 1, 174 };
-static constexpr u8 s_grp_mason[]       = { 1, 177 };
-static constexpr u8 s_grp_jeweler[]     = { 1, 180 };
-static constexpr u8 s_grp_glass[]       = { 1, 183 };
-static constexpr u8 s_grp_outpost0[]    = { 1, 184 };
-static constexpr u8 s_grp_outpost1[]    = { 1, 185 };
-static constexpr u8 s_grp_outpost2[]    = { 1, 186 };
-static constexpr u8 s_grp_outpost3[]    = { 1, 187 };
-static constexpr u8 s_grp_outpost4[]    = { 1, 188 };
-static constexpr u8 s_grp_outpost5[]    = { 1, 189 };
-static constexpr u8 s_grp_outpost6[]    = { 1, 190 };
-static constexpr u8 s_grp_vault[]       = { 1, 191 };
-static constexpr u8 s_grp_forester[]    = { 1, 194 };
-static constexpr u8 s_grp_builder[]     = { 1, 195 };
-static constexpr u8 s_grp_bazaar[]      = { 1, 196 };
-static constexpr u8 s_grp_arena[]       = { 1, 199 };
-static constexpr u8 s_grp_toymaker[]    = { 1, 200 };
-static constexpr u8 s_grp_bakery[]      = { 1, 203 };
-static constexpr u8 s_grp_gaming[]      = { 1, 206 };
-static constexpr u8 s_grp_scribery[]    = { 1, 209 };
-static constexpr u8 s_grp_magic_mill[]  = { 1, 212 };
-static constexpr u8 s_grp_armory[]      = { 1, 215 };
-
-static constexpr const u8 *s_bldg_groups[49] = {
-    s_grp_house0, s_grp_house1, s_grp_house2, s_grp_house3,
-    s_grp_house4, s_grp_house5, s_grp_house6, s_grp_farmland,
-    s_grp_inn, s_grp_temple, s_grp_forge, s_grp_university,
-    s_grp_tower, s_grp_granary, s_grp_market, s_grp_tree,
-    s_grp_ew_wall, s_grp_ns_wall, s_grp_ew_bridge, s_grp_ns_bridge,
-    s_grp_guard, s_grp_thief_den, s_grp_social, s_grp_ew_gate,
-    s_grp_ns_gate, s_grp_elf_garden, s_grp_fletcher, s_grp_bath,
-    s_grp_mason, s_grp_jeweler, s_grp_glass, s_grp_outpost0,
-    s_grp_outpost1, s_grp_outpost2, s_grp_outpost3, s_grp_outpost4,
-    s_grp_outpost5, s_grp_outpost6, s_grp_vault, s_grp_forester,
-    s_grp_builder, s_grp_bazaar, s_grp_arena, s_grp_toymaker,
-    s_grp_bakery, s_grp_gaming, s_grp_scribery, s_grp_magic_mill,
-    s_grp_armory
-};
-
 /* Immutable menu label templates (copied into stack buffers before '@'/'%' prefixing) */
 static constexpr const char *s_group_names[49] = {
     "@Housing", "@Housing", "@Housing", "@Housing",
@@ -88,18 +21,6 @@ static constexpr const char *s_group_names[49] = {
     "@bakery", "@gaming hall", "@scribery", "@magic mill",
     "@armory"
 };
-
-/* Returns the lord's class index (0..6), or 0 if unassigned (-1). */
-u8 build_select_region_class(GameApp &app, u8 reg_idx)
-{
-    i8 cls;
-
-    cls = app.world.regions[reg_idx]->char_class;
-    if (cls == -1) {
-        return 0;
-    }
-    return (u8)cls;
-}
 
 /* Checks whether `reg_idx` meets level/castle/guild-cap requirements
  * to construct building `bldg_id`. */
@@ -126,7 +47,7 @@ u8 build_select_can_build_type(GameApp &app, u8 bldg_id, u8 reg_idx)
         return 0;
     }
 
-    player_reg = kingdom_find_player_region(app);
+    player_reg = kingdom_find_player_region(app.engine);
     if (player_reg == 0xFFU) {
         return 0;
     }
@@ -198,7 +119,7 @@ void build_select_sort_menu(GameApp &app, i16 *ids, char **labels, i16 count, u8
 u8 build_select_check_bldg_owner(GameApp &app, u8 group_id, u8 reg_idx)
 {
     if (kBldgDefs[build_select_group_first_bldg(group_id)].group_id == 0x17) {
-        if (kingdom_find_player_region(app) == reg_idx) {
+        if (kingdom_find_player_region(app.engine) == reg_idx) {
             return 1;
         }
         return 0;
@@ -223,7 +144,7 @@ void build_select_run_menu(GameApp &app, u8 reg_idx)
     unit_type = app.world.regions[reg_idx]->unit_type;
     class_bit = (u8)(1U << ((u8)kUnitDefs[unit_type].char_class & 0x1FU));
 
-    ids[0] = (i16)build_select_region_class(app, reg_idx);
+    ids[0] = (i16)build_select_region_class(app.engine, reg_idx);
     std::strcpy(label_bufs[0], s_group_names[ids[0]]);
     labels[0] = label_bufs[0];
     count = 1;
@@ -253,19 +174,6 @@ void build_select_run_menu(GameApp &app, u8 reg_idx)
     if (sel != 0) {
         app.world.regions[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
     }
-}
-
-/* Returns the primary building ID for building group `group_id`. */
-u8 build_select_group_first_bldg(u8 group_id)
-{
-    return s_bldg_groups[group_id][1];
-}
-
-/* Returns a randomly selected variant building ID for `group_id`. */
-u8 build_select_group_rand_bldg(GameApp &app, u8 group_id)
-{
-    const u8 *grp = s_bldg_groups[group_id];
-    return grp[1 + (u8)app.engine.rand_range((i16)grp[0])];
 }
 
 } // namespace stronghold

@@ -107,26 +107,6 @@ static constexpr const char *s_demi_bands[3][4] = {
 static constexpr u8 s_band_counts[7] = { 12, 12, 12, 12, 9, 8, 8 };
 
 /* -------------------------------------------------------------------------
- * kingdom_reset_ui
- * Rebuild the 5-slot active-party region mapping table engine_ctx().world.party_exists[5].
- * ------------------------------------------------------------------------- */
-void kingdom_reset_ui(GameApp &app)
-{
-    int i;
-    Region *reg;
-
-    for (i = 0; i < 5; i++) {
-        app.world.party_exists[i] = -1;
-    }
-    for (i = 0; i < (int)app.world.region_count; i++) {
-        reg = app.world.regions[i].get();
-        if (reg->is_active != 0 && (i8)reg->party_idx != -1) {
-            app.world.party_exists[reg->party_idx] = (i8)i;
-        }
-    }
-}
-
-/* -------------------------------------------------------------------------
  * kingdom_enter_card_mode
  * Draw the parchment card backdrop and load its palette onto the VGA screen.
  * ------------------------------------------------------------------------- */
@@ -162,42 +142,6 @@ void kingdom_clear_input_area(GameApp &app)
     clip.fb = app.screen_fb();
     sprite_blit(app, app.assets.talkwin_bg, 0, 0, &clip, 16, 0);
     app.plat.video.present();
-}
-
-/* -------------------------------------------------------------------------
- * lord_roll_dice
- * Roll `num` dice each with `sides` faces (1..sides).
- * ------------------------------------------------------------------------- */
-u8 lord_roll_dice(GameApp &app, i16 num, i16 sides)
-{
-    u8 total = 0;
-    u8 n = (u8)num;
-
-    while (n != 0) {
-        total = (u8)(total + app.engine.rand_range((u16)(u8)sides) + 1U);
-        n--;
-    }
-    return total;
-}
-
-/* -------------------------------------------------------------------------
- * lord_roll_stats
- * Roll 6 ability scores (3d6 + rand(4), clamped to 18) for a lord record.
- * ------------------------------------------------------------------------- */
-void lord_roll_stats(GameApp &app, void *reg)
-{
-    Region *r = (Region *)reg;
-    u8 i;
-    u8 val;
-
-    for (i = 0; i < 6; i++) {
-        val = (u8)(lord_roll_dice(app, 3, 6) + (u8)app.engine.rand_range(4));
-        if (val > 18) {
-            val = 18;
-        }
-        r->abilities[i] = val;
-    }
-    r->sheet_flags |= to_raw(SheetFlag::Stats);
 }
 
 /* -------------------------------------------------------------------------
@@ -285,30 +229,6 @@ const char *lord_get_title(void *reg)
 }
 
 /* -------------------------------------------------------------------------
- * kingdom_get_popularity
- * Average popularity (reg->morale) across all active player regions.
- * ------------------------------------------------------------------------- */
-u16 kingdom_get_popularity(GameApp &app)
-{
-    u16 sum = 0;
-    u8 count = 0;
-    int i;
-    Region *r;
-
-    for (i = 0; i < (int)app.world.region_count; i++) {
-        r = app.world.regions[i].get();
-        if (r->is_active != 0 && r->side == 0) {
-            sum = (u16)(sum + (u16)r->morale);
-            count++;
-        }
-    }
-    if (count != 0) {
-        sum = (u16)(sum / (u16)count);
-    }
-    return sum;
-}
-
-/* -------------------------------------------------------------------------
  * kingdom_draw_rjust
  * Draw right-justified text in color 0x50 at g_text_y ending at right_x.
  * ------------------------------------------------------------------------- */
@@ -387,7 +307,7 @@ void lord_draw_sheet(GameApp &app, void *reg)
         kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)(i16)r->population), 0x7D);
 
         app.hud.text_x = 0x82;
-        region_init_ai(app, r->self_idx);
+        region_init_ai(app.engine, r->self_idx);
         font_draw_clipped(app, "Food prod.", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)r->food_prod), 0xDC);
 
@@ -446,7 +366,7 @@ void lord_draw_sheet(GameApp &app, void *reg)
         font_draw_clipped(app, "Common fund", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)COMMON_FUND), 0xDC);
 
-        preg = kingdom_find_player_region(app);
+        preg = kingdom_find_player_region(app.engine);
         app.hud.text_y = (u16)(app.hud.text_y + 15U);
         if (r->castle_rank != 0 && preg != 0xFF && app.world.regions[preg]->castle_rank < 9) {
             kingdom_draw_rjust_col(app, "popularity", 0x7D, 0xE0);
@@ -455,14 +375,14 @@ void lord_draw_sheet(GameApp &app, void *reg)
             app.hud.text_y = (u16)(app.hud.text_y + 10U);
             app.hud.text_x = 0x11;
             font_draw_clipped(app, "Current", app.assets.font_2, 222, 0xE0);
-            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)kingdom_get_popularity(app)), 0x7D);
+            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)kingdom_get_popularity(app.engine)), 0x7D);
             kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)app.world.player_bldg_count), 0xDC);
 
             app.hud.text_y = (u16)(app.hud.text_y + 10U);
             app.hud.text_x = 0x11;
             font_draw_clipped(app, "to promote", app.assets.font_2, 222, 0xE0);
-            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)victory_needed_popularity(app)), 0x7D);
-            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)victory_needed_buildings(app)), 0xDC);
+            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)victory_needed_popularity(app.engine)), 0x7D);
+            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)victory_needed_buildings(app.engine)), 0xDC);
         }
     }
     app.plat.video.present();
@@ -603,21 +523,6 @@ i16 lord_pick_gender_ui(GameApp &app, void *reg)
 }
 
 /* -------------------------------------------------------------------------
- * lord_wisdom_save_mod
- * Standard D&D Rules Cyclopedia ability modifier table (-3..+3).
- * ------------------------------------------------------------------------- */
-i8 lord_wisdom_save_mod(u8 stat_val)
-{
-    if (stat_val < 4)  return -3;
-    if (stat_val < 6)  return -2;
-    if (stat_val < 9)  return -1;
-    if (stat_val < 13) return  0;
-    if (stat_val < 16) return  1;
-    if (stat_val < 18) return  2;
-    return 3;
-}
-
-/* -------------------------------------------------------------------------
  * lord_roll_hp
  * Roll hit points for a lord (level dice + CON modifier, min 1 per level).
  * ------------------------------------------------------------------------- */
@@ -695,7 +600,7 @@ std::unique_ptr<Region> lord_create(GameApp &app)
                 }
                 app.rng.seed(app.world.lord_roll_seed);
                 kingdom_enter_card_mode(app);
-                lord_roll_stats(app, reg);
+                lord_roll_stats(app.engine, reg);
                 lord_draw_sheet(app, reg);
 
                 codes[0] = 1;
@@ -922,9 +827,9 @@ void kingdom_overview(GameApp &app)
     choice = (u16)menu_run(app, s_place_cont, 2, NULL, 0);
     if (choice == 1) {
         if (app.world.player_party_count == 1) {
-            place_stronghold(app, 2);
+            place_stronghold(app.engine, 2);
         } else {
-            place_stronghold(app, 1);
+            place_stronghold(app.engine, 1);
         }
         view_redraw_all(app);
     } else {
@@ -934,29 +839,12 @@ void kingdom_overview(GameApp &app)
 }
 
 /* -------------------------------------------------------------------------
- * kingdom_find_player_region
- * Return region index of the primary player stronghold (reg->castle_rank != 0),
- * or 0xFF if none exists.
- * ------------------------------------------------------------------------- */
-u8 kingdom_find_player_region(GameApp &app)
-{
-    u8 i;
-
-    for (i = 0; i < app.world.region_count; i++) {
-        if (app.world.regions[i]->castle_rank != 0) {
-            return i;
-        }
-    }
-    return 0xFF;
-}
-
-/* -------------------------------------------------------------------------
  * kingdom_find_next_leader
  * Find the next active non-capital leader of the same side after cur_reg.
  * ------------------------------------------------------------------------- */
 u8 kingdom_find_next_leader(GameApp &app, u8 cur_reg)
 {
-    u8 preg = kingdom_find_player_region(app);
+    u8 preg = kingdom_find_player_region(app.engine);
     u8 side = app.world.regions[cur_reg]->side;
     u8 i = cur_reg;
 
@@ -994,7 +882,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
     int nitems;
 
     minimap_refresh_2d(app);
-    pop = kingdom_get_popularity(app);
+    pop = kingdom_get_popularity(app.engine);
     unit_card_draw_bg(app);
     app.hud.saved_map_y = app.world.map_seed_y;
     app.hud.saved_map_x = app.world.map_seed_x;
@@ -1020,7 +908,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
         app.hud.unit_filter_mode = -1;
 
         lord_draw_sheet(app, reg);
-        preg = kingdom_find_player_region(app);
+        preg = kingdom_find_player_region(app.engine);
 
         if (custom_prompt == 0) {
             if (preg == reg_idx) {
@@ -1083,7 +971,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
         codes[nitems++] = 1;
 
         if (reg->side == 0 && played_snd == 0) {
-            if ((int)victory_needed_popularity(app) <= (int)pop) {
+            if ((int)victory_needed_popularity(app.engine) <= (int)pop) {
                 app.hud.menu_open_snd = 0x41;
             } else if ((int)pop <= 30) {
                 app.hud.menu_open_snd = 0x5B;
@@ -1465,7 +1353,7 @@ void kingdom_highlight_property(GameApp &app, char reg_idx, i16 grp)
                 AssetStore::sprintf(msg_buf,
                                    "The damaged structures belonging to %s the %s are highlighted in red.",
                                    app.world.regions[(u8)reg_idx]->name,
-                                   region_get_class_name(app, (u8)reg_idx)));
+                                   region_get_class_name(app.engine, (u8)reg_idx)));
         }
     } else {
         i = 0;
@@ -1484,7 +1372,7 @@ void kingdom_highlight_property(GameApp &app, char reg_idx, i16 grp)
                                        "The %s belonging to %s the %s are highlighted in red.",
                                        s_prop_groups[i].label,
                                        app.world.regions[(u8)reg_idx]->name,
-                                       region_get_class_name(app, (u8)reg_idx)));
+                                       region_get_class_name(app.engine, (u8)reg_idx)));
             }
         }
     }
@@ -1649,7 +1537,7 @@ void kingdom_highlight_census(GameApp &app, char reg_idx, i16 band, const char *
                 AssetStore::sprintf(msg_buf,
                                    "All units loyal to %s the %s are displayed.",
                                    app.world.regions[(u8)reg_idx]->name,
-                                   region_get_class_name(app, (u8)reg_idx)));
+                                   region_get_class_name(app.engine, (u8)reg_idx)));
         }
     } else if ((i8)reg_idx == -1) {
         msg_show_vga(app, 
@@ -1660,7 +1548,7 @@ void kingdom_highlight_census(GameApp &app, char reg_idx, i16 band, const char *
                                "Only units of %s loyal to %s the %s are displayed.",
                                label,
                                app.world.regions[(u8)reg_idx]->name,
-                               region_get_class_name(app, (u8)reg_idx)));
+                               region_get_class_name(app.engine, (u8)reg_idx)));
     }
     app.plat.video.present();
 }

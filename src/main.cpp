@@ -30,7 +30,7 @@ int GameApp::run(int argc, char **argv)
     } while (!title_run_screen(*this));
 
     world.loading_flag = 1;
-    save_load_slot(*this, 0);
+    save_load_slot(engine, 0);
     world.loading_flag = 0;
 
     hud.map_overlay_mode = 0;
@@ -260,7 +260,7 @@ int GameApp::run(int argc, char **argv)
                 break;
 
             case Key::Space:
-                if (!hud.map_overlay_mode && unit_battle_active(*this)) {
+                if (!hud.map_overlay_mode && unit_battle_active(engine)) {
                     msg_show(*this, "Sorry, you may not pass time during a battle.", screen_fb());
                 } else {
                     world.pass_time_flag = 1;

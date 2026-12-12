@@ -32,22 +32,6 @@ u8 build_menu_elev_blocked(GameApp &app, i16 x, i16 y)
     return 1;
 }
 
-u8 build_menu_get_tile_bldg(GameApp &app, i16 x, i16 y)
-{
-    if (x >= 0 && x < MAP_W && y >= 0 && y < 60) {
-        return app.world.tile_defs[app.world.map_objs[(int)x * 60 + (int)y]].bldg_id;
-    }
-    return 0;
-}
-
-u16 build_menu_get_tile_obj(GameApp &app, i16 x, i16 y)
-{
-    if (x >= 0 && x < MAP_W && y >= 0 && y < 60) {
-        return app.world.map_objs[(int)x * 60 + (int)y];
-    }
-    return 0;
-}
-
 i16 build_menu_next_party_on_tile(GameApp &app, i16 min_reg, i16 xm, i16 y, u16 *out_unit)
 {
     u8 best = 0xFF;
@@ -148,7 +132,7 @@ u8 build_menu_choose_party(GameApp &app, i16 x, i16 y, u16 *unit_ptr)
         char *prompt = app.assets.fmt_temp(
             "Choose party to build for.  Now building for %s the %s.",
             app.world.regions[cur_reg]->name,
-            region_get_class_name(app, cur_reg));
+            region_get_class_name(app.engine, cur_reg));
         u8 sel = menu_run_paged_0(app, names, count, prompt);
         if (sel == 0) {
             return 0xFF;
@@ -168,7 +152,7 @@ u8 build_menu_tile_is_water_or_bridge(GameApp &app, i16 x, i16 y)
         return 1;
     }
     {
-        u16 obj = build_menu_get_tile_obj(app, x, y);
+        u16 obj = build_menu_get_tile_obj(app.engine, x, y);
         u8 bid = app.world.tile_defs[obj].bldg_id;
         return (kBldgDefs[bid].flags & (to_raw(BldgFlag::BridgeEW) | to_raw(BldgFlag::BridgeNS))) != 0 ? 1 : 0;
     }
@@ -267,32 +251,9 @@ void build_menu_spend_gold(GameApp &app, u8 reg_idx, u32 amount)
     }
 }
 
-u8 build_menu_is_clear_land(GameApp &app, i16 x, i16 y)
-{
-    if (!render3d_tile_flat(app, x, y)) {
-        return 0;
-    }
-    if (build_find_at(app, x, y) != -1) {
-        return 0;
-    }
-    if (build_menu_get_tile_bldg(app, x, y) != 0) {
-        return 0;
-    }
-    if (kBldgDefs[build_menu_get_tile_bldg(app, (i16)(x - 1), y)].width_tiles >= 2) {
-        return 0;
-    }
-    if (kBldgDefs[build_menu_get_tile_bldg(app, (i16)(x - 2), y)].width_tiles >= 3) {
-        return 0;
-    }
-    if (kBldgDefs[build_menu_get_tile_bldg(app, (i16)(x - 3), y)].width_tiles >= 4) {
-        return 0;
-    }
-    return 1;
-}
-
 u8 build_menu_next_outpost_rank(GameApp &app)
 {
-    u8 preg = kingdom_find_player_region(app);
+    u8 preg = kingdom_find_player_region(app.engine);
     u8 rank;
 
     if (preg == 0xFF) {
@@ -361,10 +322,10 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
         done = 0;
         if (kBldgDefs[bldg_id].desc != NULL) {
             AssetStore::sprintf(prompt_buf, kBldgDefs[bldg_id].desc,
-                               unit_capitalize_temp(app, kBldgDefs[bldg_id].name));
+                               unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name));
         } else {
             AssetStore::sprintf(prompt_buf, "%s:",
-                               unit_capitalize_temp(app, kBldgDefs[bldg_id].name));
+                               unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name));
         }
 
         if (build_menu_arena_exists(app, bldg_id)) {
@@ -393,17 +354,17 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
             }
             blocked = 1;
         } else if (kBldgDefs[bldg_id].width_tiles == 4 &&
-                   (!build_menu_is_clear_land(app, (i16)(x - (int)sub_x), y) ||
-                    !build_menu_is_clear_land(app, (i16)(x - (int)sub_x + 1), y) ||
-                    !build_menu_is_clear_land(app, (i16)(x - (int)sub_x + 2), y) ||
-                    !build_menu_is_clear_land(app, (i16)(x - (int)sub_x + 3), y))) {
+                   (!build_menu_is_clear_land(app.engine, (i16)(x - (int)sub_x), y) ||
+                    !build_menu_is_clear_land(app.engine, (i16)(x - (int)sub_x + 1), y) ||
+                    !build_menu_is_clear_land(app.engine, (i16)(x - (int)sub_x + 2), y) ||
+                    !build_menu_is_clear_land(app.engine, (i16)(x - (int)sub_x + 3), y))) {
             AssetStore::sprintf(sub_buf, " Location is too narrow for %s.",
                                kBldgDefs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
             blocked = 1;
         } else if (kBldgDefs[bldg_id].width_tiles == 2 &&
-                   ((sub_x == 3 || !build_menu_is_clear_land(app, (i16)(x + 1), y)) &&
-                    (sub_x == 0 || !build_menu_is_clear_land(app, (i16)(x - 1), y)))) {
+                   ((sub_x == 3 || !build_menu_is_clear_land(app.engine, (i16)(x + 1), y)) &&
+                    (sub_x == 0 || !build_menu_is_clear_land(app.engine, (i16)(x - 1), y)))) {
             AssetStore::sprintf(sub_buf, " Location is too narrow for a %s.",
                                kBldgDefs[bldg_id].name);
             strcat(prompt_buf, sub_buf);
@@ -417,7 +378,7 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
                    !sim_tile_has_water(app, x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
-        } else if (!render3d_tile_flat(app, x, y) && (bflags & to_raw(BldgFlag::Tree)) == 0 &&
+        } else if (!render3d_tile_flat(app.engine, x, y) && (bflags & to_raw(BldgFlag::Tree)) == 0 &&
                    kBldgDefs[bldg_id].wall_flags == 0) {
             strcpy(prompt_buf, "This location is unsuitable for buildings.");
             blocked = 1;
@@ -425,13 +386,13 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
             AssetStore::sprintf(sub_buf, " It will cost %s the %s %d gp. ",
                                build_menu_fit_text(fit_buf, app.world.regions[reg_idx]->name,
                                               app.assets.font, 0x55, 3),
-                               region_get_class_name(app, app.world.units[unit_idx].region_idx),
+                               region_get_class_name(app.engine, app.world.units[unit_idx].region_idx),
                                (int)bcost);
             strcat(prompt_buf + strlen(prompt_buf), sub_buf);
         }
 
         if (blocked == 0 &&
-            (render3d_tile_flat(app, x, y) || (bflags & to_raw(BldgFlag::Tree)) != 0 ||
+            (render3d_tile_flat(app.engine, x, y) || (bflags & to_raw(BldgFlag::Tree)) != 0 ||
              kBldgDefs[bldg_id].wall_flags != 0)) {
             items[n_items] = "Place";
             actions[n_items++] = 1;
@@ -473,8 +434,8 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
             } else {
                 u8 tmp_flag = 0;
                 if (kBldgDefs[bldg_id].width_tiles == 2) {
-                    if ((sub_x == 3 || !build_menu_is_clear_land(app, (i16)(x + 1), y)) &&
-                        sub_x != 0 && build_menu_is_clear_land(app, (i16)(x - 1), y)) {
+                    if ((sub_x == 3 || !build_menu_is_clear_land(app.engine, (i16)(x + 1), y)) &&
+                        sub_x != 0 && build_menu_is_clear_land(app.engine, (i16)(x - 1), y)) {
                         x--;
                     }
                 }
@@ -487,7 +448,7 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
                     app.play_music(0x4F, 0);
                 }
                 build_menu_spend_gold(app, reg_idx, (u32)bcost);
-                build_queue(app, build_select_group_rand_bldg(app, app.world.regions[reg_idx]->ai_build_grp),
+                build_queue(app.engine, build_select_group_rand_bldg(app.engine, app.world.regions[reg_idx]->ai_build_grp),
                                   x, y, &tmp_flag, app.world.units[unit_idx].region_idx);
                 done = 1;
             }
@@ -549,10 +510,10 @@ void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x
 
         strcpy(prompt_buf,
                app.assets.fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
-                              unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
+                              unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name),
                               build_menu_fit_text(fit_buf, app.world.regions[reg_idx]->name,
                                              app.assets.font, 0x55, 3),
-                              region_get_class_name(app, reg_idx)));
+                              region_get_class_name(app.engine, reg_idx)));
 
         app.hud.menu_gold_reg = reg_idx;
         sel = menu_run_paged_0(app, items, n_items, prompt_buf);
@@ -565,19 +526,19 @@ void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x
             if (!build_menu_roll_excavate(app, unit_idx)) {
                 app.play_music(0x2F, 0);
                 msg_show_vga(app, "No minerals were found.");
-                build_queue(app, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
+                build_queue(app.engine, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
             } else if (app.engine.rand_range(16) == 0) {
                 app.play_music(0x2A, 0);
                 msg_show_vga(app, "Gems discovered.");
-                build_queue(app, 0x72, x, app.world.map_seed_x, flag_ptr, reg_idx);
+                build_queue(app.engine, 0x72, x, app.world.map_seed_x, flag_ptr, reg_idx);
             } else if (app.engine.rand_range(4) == 0) {
                 app.play_music(0x2B, 0);
                 msg_show_vga(app, "Gold discovered.");
-                build_queue(app, 0x71, x, app.world.map_seed_x, flag_ptr, reg_idx);
+                build_queue(app.engine, 0x71, x, app.world.map_seed_x, flag_ptr, reg_idx);
             } else {
                 app.play_music(0x2A, 0);
                 msg_show_vga(app, "Iron deposits discovered.");
-                build_queue(app, 0x70, x, app.world.map_seed_x, flag_ptr, reg_idx);
+                build_queue(app.engine, 0x70, x, app.world.map_seed_x, flag_ptr, reg_idx);
             }
             wait_ticks(app, (u32)app.config.msg_delay * 2U + 18U);
             done = 1;
@@ -588,7 +549,7 @@ void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x
                 app.assets.fmt_temp("Remove %s permanently. Are you sure?",
                                kBldgDefs[bldg_id].name));
             if (c == 1) {
-                build_queue(app, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
+                build_queue(app.engine, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
             }
             done = 1;
         } else if (sel == 3) {
@@ -637,10 +598,10 @@ void build_menu_forest(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, 
         strcpy(prompt_buf,
                app.assets.fmt_temp(
                    "%s: Claim this tree? Harvest value is %d gold. Active party is %s the %s.",
-                   unit_capitalize_temp(app, kBldgDefs[bldg_id].name),
+                   unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name),
                    (int)harvest_gp,
                    build_menu_fit_text(fit_buf, app.world.regions[reg_idx]->name, app.assets.font, 0x55, 3),
-                   region_get_class_name(app, reg_idx)));
+                   region_get_class_name(app.engine, reg_idx)));
 
         app.hud.menu_gold_reg = reg_idx;
         sel = menu_run_paged_0(app, items, n_items, prompt_buf);
@@ -664,10 +625,10 @@ void build_menu_forest(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, 
                 new_id = bldg_id;
             }
 
-            build_start(app, new_id, x, app.world.map_seed_x, flag_ptr, reg_idx, 0, 1);
+            build_start(app.engine, new_id, x, app.world.map_seed_x, flag_ptr, reg_idx, 0, 1);
 
-            food = econ_calc_bldg_food(app, new_id, reg_idx, x, app.world.map_seed_x);
-            income = econ_calc_bldg_income(app, new_id, reg_idx, x, app.world.map_seed_x);
+            food = econ_calc_bldg_food(app.engine, new_id, reg_idx, x, app.world.map_seed_x);
+            income = econ_calc_bldg_income(app.engine, new_id, reg_idx, x, app.world.map_seed_x);
             msg_show_vga(app, 
                 app.assets.fmt_temp("Forest claimed. This forest creates %d gold of income and feeds %d %s.",
                                (int)income, (int)food, s_people_word[build_menu_is_plural_people(food)]));
@@ -678,7 +639,7 @@ void build_menu_forest(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, 
             u32 gold;
             u32 cap;
             app.play_music(0x30, 0);
-            build_queue(app, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
+            build_queue(app.engine, 0, x, app.world.map_seed_x, flag_ptr, reg_idx);
             done = 1;
             gold = (u32)reg->gold + (u32)harvest_gp;
             cap = reg->vault_cap;
@@ -707,7 +668,7 @@ u8 build_menu_find_bldg_origin(GameApp &app, i16 *x_ptr)
     u8 bid = 0;
 
     for (off = 0; off < 4; off++) {
-        bid = build_menu_get_tile_bldg(app, (i16)(*x_ptr - (int)off), app.world.map_seed_x);
+        bid = build_menu_get_tile_bldg(app.engine, (i16)(*x_ptr - (int)off), app.world.map_seed_x);
         if (bid != 0) {
             break;
         }

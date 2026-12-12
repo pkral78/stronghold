@@ -15,18 +15,6 @@ void geom_swap_i16(i16 *a, i16 *b)
     *b = tmp;
 }
 
-/* Signum (-1, 0, +1) */
-i16 geom_sign_i16(i16 val)
-{
-    if (val < 0) {
-        return -1;
-    }
-    if (val == 0) {
-        return 0;
-    }
-    return 1;
-}
-
 /* Filled triangle rasterizer with fast unclipped path & clipped span loop */
 void geom_fill_triangle(
     i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3,

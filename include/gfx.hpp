@@ -8,6 +8,7 @@
 #include "plat_video.hpp"
 #include "game_types.hpp"
 #include "asset_types.hpp"
+#include "core/sim.hpp"
 
 namespace stronghold {
 
@@ -25,7 +26,6 @@ void gfx_planar_to_chunky(const u8 *src, u8 *dst, u16 count, u8 nplanes, u16 row
 u16  gfx_bswap16(u16 val);
 u32  gfx_bswap32(u32 val);
 u8   gfx_slope_shade_a(u8 e1, u8 e2, u8 e3);
-u8   gfx_slope_shade_b(u8 e1, u8 e2, u8 e3);
 void gfx_blit_transparent_row(u8 *dst, const u8 *src, u16 count);
 void gfx_hline(i16 x1, i16 x2, i16 y, u8 color, u8 *dst_fb);
 
@@ -41,8 +41,6 @@ i16  rle_decode_row_flipped_transparent(const u8 *rle, u8 *dst, i16 width);
 void gfx_dither_row(u8 *row_buf, i16 width, i16 color, i16 thresh, const u8 *noise, i16 seed);
 void gfx_draw_map_slash(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb);
 void gfx_draw_map_backslash(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb);
-void gfx_map_flags_or_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask);
-void gfx_map_flags_and_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask);
 void gfx_set_palette_range(IVideo &video, const u8 *pal, i16 start, i16 count);
 
 /* FLI video decoders (src/gfx_fli.c) */
@@ -95,7 +93,6 @@ void sprite_anim_draw(GameApp &app, i16 slot, u8 anim_type, i16 x, i16 y, RectBu
 
 /* Geometry, triangles, rectangles & Cohen-Sutherland clipped lines (src/gfx_geom.c) */
 void geom_swap_i16(i16 *a, i16 *b);
-i16  geom_sign_i16(i16 val);
 void geom_fill_triangle(i16 x1, i16 y1, i16 x2, i16 y2, i16 x3, i16 y3, u16 color, RectBuf *clip);
 void geom_fill_rect(i16 x1, i16 y1, i16 x2, i16 y2, u16 color, RectBuf *clip);
 void geom_draw_line(i16 x1, i16 y1, i16 x2, i16 y2, u8 color, RectBuf *clip);
@@ -119,8 +116,6 @@ void render3d_redraw_minimap(GameApp &app);
 void render3d_redraw_mini_3d(GameApp &app);
 void render3d_redraw_scene_raw(GameApp &app);
 void render3d_render_mini_3d(GameApp &app);
-u8   render3d_tile_flat(GameApp &app, i16 x, i16 y);
-u8   render3d_tile_slope_class(GameApp &app, i16 x, i16 y);
 
 /* 2D overview/minimap renderer, palette cycling & map click handlers (src/render_2d.c) */
 void render2d_step_sun_anim(GameApp &app);

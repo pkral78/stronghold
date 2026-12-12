@@ -1,15 +1,18 @@
 /*
- * pathfind.c: 161x161 BFS pathfinding and enemy bridge/breach placement.
+ * pathfind.cpp: 161x161 BFS pathfinding and enemy bridge/breach placement.
  */
-#include <stdlib.h>
-#include <string.h>
-#include "strong.hpp"
+#include <cstdlib>
+#include <cstring>
+
+#include "sim.hpp"
+
 namespace stronghold {
 
 /* Runs a breadth-first wave expansion of radius 80 centered on
- * `(start_x, start_y)` into `engine_ctx().world.pathfind_grid` (161 x 161 = 0x6541 bytes). */
-void path_flood_fill(GameApp &app, i16 start_x, i16 start_y, u8 flags)
+ * `(start_x, start_y)` into `world.pathfind_grid` (161 x 161 = 0x6541 bytes). */
+void path_flood_fill(GameEngine &engine, i16 start_x, i16 start_y, u8 flags)
 {
+    WorldState &world = engine.world_mut();
     i16 qx0[300];
     i16 qy0[300];
     i16 qx1[300];
@@ -29,18 +32,18 @@ void path_flood_fill(GameApp &app, i16 start_x, i16 start_y, u8 flags)
     u8 step;
     u8 *grid;
 
-    grid = app.world.pathfind_grid.data();
-    memset(grid, 0, 0x6541U);
+    grid = world.pathfind_grid.data();
+    std::memset(grid, 0, 0x6541U);
 
-    off_x = (i16)(0x50 - start_x);
-    off_y = (i16)(0x50 - start_y);
+    off_x = static_cast<i16>(0x50 - start_x);
+    off_y = static_cast<i16>(0x50 - start_y);
 
     cur_x = qx0;
     cur_y = qy0;
     nxt_x = qx1;
     nxt_y = qy1;
 
-    grid[(i32)(start_x + off_x) * 161 + (start_y + off_y)] = 1;
+    grid[static_cast<i32>(start_x + off_x) * 161 + (start_y + off_y)] = 1;
     cur_x[0] = start_x;
     cur_y[0] = start_y;
     cur_cnt = 1;
@@ -52,34 +55,34 @@ void path_flood_fill(GameApp &app, i16 start_x, i16 start_y, u8 flags)
             i32 cell;
             cx = cur_x[i];
             cy = cur_y[i];
-            cell = (i32)(cx + off_x) * 161 + (cy + off_y);
+            cell = static_cast<i32>(cx + off_x) * 161 + (cy + off_y);
 
             if (grid[cell - 161] == 0 &&
-                !sim_tile_blocked(app, cx, cy, 3, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine, cx, cy, 3, flags) && nxt_cnt < 300) {
                 grid[cell - 161] = step;
-                nxt_x[nxt_cnt] = (i16)(cx - 1);
+                nxt_x[nxt_cnt] = static_cast<i16>(cx - 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell + 161] == 0 &&
-                !sim_tile_blocked(app, cx, cy, 1, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine, cx, cy, 1, flags) && nxt_cnt < 300) {
                 grid[cell + 161] = step;
-                nxt_x[nxt_cnt] = (i16)(cx + 1);
+                nxt_x[nxt_cnt] = static_cast<i16>(cx + 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell - 1] == 0 &&
-                !sim_tile_blocked(app, cx, cy, 0, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine, cx, cy, 0, flags) && nxt_cnt < 300) {
                 grid[cell - 1] = step;
                 nxt_x[nxt_cnt] = cx;
-                nxt_y[nxt_cnt] = (i16)(cy - 1);
+                nxt_y[nxt_cnt] = static_cast<i16>(cy - 1);
                 nxt_cnt++;
             }
             if (grid[cell + 1] == 0 &&
-                !sim_tile_blocked(app, cx, cy, 2, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine, cx, cy, 2, flags) && nxt_cnt < 300) {
                 grid[cell + 1] = step;
                 nxt_x[nxt_cnt] = cx;
-                nxt_y[nxt_cnt] = (i16)(cy + 1);
+                nxt_y[nxt_cnt] = static_cast<i16>(cy + 1);
                 nxt_cnt++;
             }
         }
@@ -96,8 +99,9 @@ void path_flood_fill(GameApp &app, i16 start_x, i16 start_y, u8 flags)
 
 /* Computes a packed 2-bit direction path (up to 80 steps) for unit
  * `unit_idx` toward its destination `(unit->tx, unit->ty)`. */
-u8 path_find(GameApp &app, i16 unit_idx)
+u8 path_find(GameEngine &engine, i16 unit_idx)
 {
+    WorldState &world = engine.world_mut();
     u8 steps[80];
     Unit *u;
     u8 *grid;
@@ -118,34 +122,35 @@ u8 path_find(GameApp &app, i16 unit_idx)
     i16 nx;
     i16 ny;
 
-    u = &app.world.units[(u16)unit_idx];
+    u = &world.units[static_cast<u16>(unit_idx)];
     unit_type = u->unit_type;
-    if ((u16)(app.world.game_day - u->path_fail_day) < 25U) {
+    if (static_cast<u16>(world.game_day - u->path_fail_day) < 25U) {
         return 0;
     }
 
-    app.world.path_req_cnt++;
-    path_flood_fill(app, u->x, u->y, kUnitDefs[unit_type].side);
+    world.path_req_cnt++;
+    path_flood_fill(engine, u->x, u->y, kUnitDefs[unit_type].side);
 
-    gx = (i16)(u->dest_x - (u->x - 0x50));
+    gx = static_cast<i16>(u->dest_x - (u->x - 0x50));
     if (gx < 0) gx = 0;
     if (gx > 0xA0) gx = 0xA0;
 
-    gy = (i16)(u->dest_y - (u->y - 0x50));
+    gy = static_cast<i16>(u->dest_y - (u->y - 0x50));
     if (gy < 0) gy = 0;
     if (gy > 0xA0) gy = 0xA0;
 
-    grid = app.world.pathfind_grid.data();
-    if (grid[(i32)gx * 161 + gy] == 0) {
-        app.world.path_fail_cnt++;
+    grid = world.pathfind_grid.data();
+    if (grid[static_cast<i32>(gx) * 161 + gy] == 0) {
+        world.path_fail_cnt++;
         best_dist = 0xFFFFU;
-        base_dx = (i16)((u->x - 0x50) - u->dest_x);
-        base_dy = (i16)((u->y - 0x50) - u->dest_y);
+        base_dx = static_cast<i16>((u->x - 0x50) - u->dest_x);
+        base_dy = static_cast<i16>((u->y - 0x50) - u->dest_y);
         p = grid;
         for (gx = 0; gx < 161; gx++) {
             for (gy = 0; gy < 161; gy++) {
                 if (*p++ != 0) {
-                    dist = (u16)(abs((int)base_dx + (int)gx) + abs((int)base_dy + (int)gy));
+                    dist = static_cast<u16>(std::abs(static_cast<int>(base_dx) + static_cast<int>(gx)) +
+                                            std::abs(static_cast<int>(base_dy) + static_cast<int>(gy)));
                     if (dist < best_dist) {
                         best_x = gx;
                         best_y = gy;
@@ -157,7 +162,7 @@ u8 path_find(GameApp &app, i16 unit_idx)
         if (best_dist == 0xFFFFU) {
             u->path_idx = 0;
             u->path_len = 0;
-            u->path_fail_day = app.world.game_day;
+            u->path_fail_day = world.game_day;
             return 0;
         }
         gx = best_x;
@@ -167,42 +172,43 @@ u8 path_find(GameApp &app, i16 unit_idx)
     if (gx == 0x50 && gy == 0x50) {
         u->path_idx = 0;
         u->path_len = 0;
-        u->path_fail_day = app.world.game_day;
+        u->path_fail_day = world.game_day;
         return 0;
     }
 
     nsteps = 0;
-    while (grid[(i32)gx * 161 + gy] != 1) {
+    while (grid[static_cast<i32>(gx) * 161 + gy] != 1) {
         dir = 0;
         while (dir < 4) {
-            nx = (i16)(gx + kDirDx[dir]);
-            ny = (i16)(gy + kDirDy[dir]);
+            nx = static_cast<i16>(gx + kDirDx[dir]);
+            ny = static_cast<i16>(gy + kDirDy[dir]);
             if (nx >= 0 && nx <= 0xA0 && ny >= 0 && ny <= 0xA0 &&
-                (u16)(grid[(i32)nx * 161 + ny] + 1) == (u16)grid[(i32)gx * 161 + gy]) {
+                static_cast<u16>(grid[static_cast<i32>(nx) * 161 + ny] + 1) ==
+                static_cast<u16>(grid[static_cast<i32>(gx) * 161 + gy])) {
                 break;
             }
             dir++;
         }
         if (dir >= 4) {
-            app.fatal_error(0x19);
+            engine.fatal_error(0x19);
         }
-        steps[nsteps++] = (u8)(dir ^ 2U);
-        gx = (i16)(gx + kDirDx[dir]);
-        gy = (i16)(gy + kDirDy[dir]);
+        steps[nsteps++] = static_cast<u8>(dir ^ 2U);
+        gx = static_cast<i16>(gx + kDirDx[dir]);
+        gy = static_cast<i16>(gy + kDirDy[dir]);
     }
 
     if (nsteps == 0) {
         u->path_idx = 0;
         u->path_len = 0;
-        u->path_fail_day = app.world.game_day;
+        u->path_fail_day = world.game_day;
         return 0;
     }
 
-    memset(u->path_steps, 0, sizeof(u->path_steps));
+    std::memset(u->path_steps, 0, sizeof(u->path_steps));
     u->path_len = nsteps;
     out_idx = 0;
-    for (k = (i16)((i16)nsteps - 1); k >= 0; k--) {
-        u->path_steps[out_idx >> 2] |= (u8)(steps[k] << ((out_idx & 3) << 1));
+    for (k = static_cast<i16>(static_cast<i16>(nsteps) - 1); k >= 0; k--) {
+        u->path_steps[out_idx >> 2] |= static_cast<u8>(steps[k] << ((out_idx & 3) << 1));
         out_idx++;
     }
     u->path_idx = 0;
@@ -210,8 +216,9 @@ u8 path_find(GameApp &app, i16 unit_idx)
 }
 
 /* Attempts to place a bridge across water toward a blocked target. */
-u8 path_try_breach_wall(GameApp &app, i16 unit_idx, void *a, void *b)
+u8 path_try_breach_wall(GameEngine &engine, i16 unit_idx, void *a, void *b)
 {
+    WorldState &world = engine.world_mut();
     Unit *u;
     i16 ux;
     i16 uy;
@@ -223,7 +230,7 @@ u8 path_try_breach_wall(GameApp &app, i16 unit_idx, void *a, void *b)
     u8 cur_bldg;
     u8 ok;
 
-    u = &app.world.units[(u16)unit_idx];
+    u = &world.units[static_cast<u16>(unit_idx)];
     if (kUnitDefs[u->unit_type].side == 0) {
         return 0;
     }
@@ -239,13 +246,13 @@ u8 path_try_breach_wall(GameApp &app, i16 unit_idx, void *a, void *b)
     tx = u->dest_x;
     ty = u->dest_y;
 
-    dx = geom_sign_i16((i16)(tx - ux));
-    dy = geom_sign_i16((i16)(ty - uy));
+    dx = geom_sign_i16(static_cast<i16>(tx - ux));
+    dy = geom_sign_i16(static_cast<i16>(ty - uy));
 
-    if (dx != 0 && (app.world.map_flags[(i32)(uy + 1) * 148 + (ux + dx)] & 3U) == 0) {
+    if (dx != 0 && (world.map_flags[static_cast<i32>(uy + 1) * 148 + (ux + dx)] & 3U) == 0) {
         dx = 0;
     }
-    if (dy != 0 && (app.world.map_flags[(i32)(uy + dy + 1) * 148 + ux] & 3U) == 0) {
+    if (dy != 0 && (world.map_flags[static_cast<i32>(uy + dy + 1) * 148 + ux] & 3U) == 0) {
         dy = 0;
     }
     if (dx == 0 && dy == 0) {
@@ -253,7 +260,7 @@ u8 path_try_breach_wall(GameApp &app, i16 unit_idx, void *a, void *b)
     }
 
     if (dx != 0 && dy != 0) {
-        if (app.engine.rand_range(2) == 0) {
+        if (engine.rand_range(2) == 0) {
             dx = 0;
         } else {
             dy = 0;
@@ -261,22 +268,22 @@ u8 path_try_breach_wall(GameApp &app, i16 unit_idx, void *a, void *b)
     }
 
     bldg_id = (dx != 0) ? 0xA0U : 0xA1U;
-    cur_bldg = build_menu_get_tile_bldg(app, (i16)(ux + dx), (i16)(uy + dy));
+    cur_bldg = build_menu_get_tile_bldg(engine, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy));
     ok = 0;
     if ((kBldgDefs[cur_bldg].wall_flags & 0x0CU) == 0) {
-        build_queue(app, bldg_id, (i16)(ux + dx), (i16)(uy + dy), a, u->region_idx);
+        build_queue(engine, bldg_id, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), a, u->region_idx);
         ok = 1;
     }
     if (!ok) {
         return 0;
     }
 
-    sim_update_unit_order(app, unit_idx, (i16)(ux + dx), (i16)(uy + dy), b);
-    u->home_x = (i16)(ux + dx);
-    u->home_y = (i16)(uy + dy);
+    sim_update_unit_order(engine, unit_idx, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), b);
+    u->home_x = static_cast<i16>(ux + dx);
+    u->home_y = static_cast<i16>(uy + dy);
     u->order_flags |= to_raw(UnitOrder::Home);
-    u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally));
-    ai_add_waypoint(app, u->region_idx, 1, tx, ty);
+    u->order_flags &= static_cast<u8>(~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally)));
+    ai_add_waypoint(engine, u->region_idx, 1, tx, ty);
     return 1;
 }
 

@@ -158,7 +158,7 @@ void render3d_refresh_2d_views(GameApp &app)
         app.hud.view_rect.fb = app.screen_fb();
     }
 
-    if (!app.hud.map_overlay_mode || !hud_can_toggle_view(app)) {
+    if (!app.hud.map_overlay_mode || !hud_can_toggle_view(app.engine)) {
         app.hud.mini_rect.fb = fb;
         app.cursor.hide(&app.hud.mini_rect);
         minimap_draw_2d(app);
@@ -241,7 +241,7 @@ void render3d_draw_foreground(GameApp &app, RectBuf *clip)
                                     app.hud.proj_sq_x2[sq], 150, col2, clip);
             }
 
-            if (render3d_tile_flat(app, (i16)(col + app.world.map_seed_y), app.world.map_seed_x)) {
+            if (render3d_tile_flat(app.engine, (i16)(col + app.world.map_seed_y), app.world.map_seed_x)) {
                 geom_draw_line(app.hud.proj_sq_x1[sq], (i16)(app.hud.proj_y_top[0] - py_l),
                                 app.hud.proj_sq_x2[sq], (i16)(app.hud.proj_y_top[0] - py_r),
                                 (u8)(col1 - 2), clip);
@@ -722,7 +722,7 @@ void render3d_render_mini_3d(GameApp &app)
 
     memcpy(scales, &HudState::kMiniYTbl[4], 6);
 
-    if (!hud_can_toggle_view(app)) {
+    if (!hud_can_toggle_view(app.engine)) {
         minimap_draw_2d(app);
         return;
     }
@@ -930,7 +930,7 @@ void render3d_render_mini_3d(GameApp &app)
                                     app.hud.mini_sq_x2[sq], 0x36, col2, &app.hud.mini_rect);
             }
 
-            if (render3d_tile_flat(app, (i16)(col + app.world.map_seed_y), app.world.map_seed_x)) {
+            if (render3d_tile_flat(app.engine, (i16)(col + app.world.map_seed_y), app.world.map_seed_x)) {
                 geom_draw_line(app.hud.mini_sq_x1[sq], (i16)(app.hud.mini_y_top[0] - py_l),
                                 app.hud.mini_sq_x2[sq], (i16)(app.hud.mini_y_top[0] - py_r),
                                 (u8)(col1 - 1), &app.hud.mini_rect);
@@ -953,83 +953,6 @@ void render3d_render_mini_3d(GameApp &app)
                        app.hud.mini_sq_x1[sq], 0x33, &app.hud.mini_rect, scales[2], 0);
         }
     }
-}
-
-/*
- * Return 1 if tile (x, y) is dry land with front-edge elevation difference < 9.
- */
-u8 render3d_tile_flat(GameApp &app, i16 x, i16 y)
-{
-    i16 e1, e2;
-    i16 lo, hi;
-
-    if (x < 0 || y < 0 || x + 1 > 147 || y + 1 > 59) {
-        app.world.flat_fail_reason = 2;
-        return 0;
-    }
-
-    if ((app.world.map_flags[(i32)y * 148 + (i32)x] & 3U) == 0 &&
-        (app.world.map_flags[(i32)(y + 1) * 148 + (i32)x] & 3U) == 0) {
-        e1 = (i16)app.world.map_elev[(i32)(y + 1) * 148 + (i32)x];
-        e2 = (i16)app.world.map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
-        lo = (e2 < e1) ? e2 : e1;
-        hi = (e2 > e1) ? e2 : e1;
-        if (hi - lo < 9) {
-            app.world.flat_fail_reason = 3;
-            return 1;
-        }
-        return 0;
-    }
-
-    app.world.flat_fail_reason = 1;
-    return 0;
-}
-
-/*
- * Classify tile (x, y) terrain slope/water type:
- * 0 = water, 1 = shoreline (adjacent to water), 2 = mountain/steep, 3 = hill, 4 = flat plains.
- */
-u8 render3d_tile_slope_class(GameApp &app, i16 x, i16 y)
-{
-    u16 f = app.world.map_flags[(i32)y * 148 + (i32)x];
-    u8 e_bl, e_br, e_tl, e_tr;
-    u8 s1, s2;
-
-    if (f & 3U) {
-        return 0;
-    }
-
-    if ((app.world.map_flags[(i32)(y - 1) * 148 + (i32)x - 1] |
-         app.world.map_flags[(i32)(y - 1) * 148 + (i32)x    ] |
-         app.world.map_flags[(i32)(y - 1) * 148 + (i32)x + 1] |
-         app.world.map_flags[(i32) y      * 148 + (i32)x - 1] |
-         app.world.map_flags[(i32) y      * 148 + (i32)x + 1] |
-         app.world.map_flags[(i32)(y + 1) * 148 + (i32)x - 1] |
-         app.world.map_flags[(i32)(y + 1) * 148 + (i32)x    ] |
-         app.world.map_flags[(i32)(y + 1) * 148 + (i32)x + 1]) & 3U) {
-        return 1;
-    }
-
-    e_bl = (u8)app.world.map_elev[(i32)(y + 1) * 148 + (i32)x];
-    e_br = (u8)app.world.map_elev[(i32)(y + 1) * 148 + (i32)x + 1];
-    e_tl = (u8)app.world.map_elev[(i32) y      * 148 + (i32)x];
-    e_tr = (u8)app.world.map_elev[(i32) y      * 148 + (i32)x + 1];
-
-    if ((f & 4U) == 0) {
-        s1 = gfx_slope_shade_b(e_tl, e_tr, e_br);
-        s2 = gfx_slope_shade_b(e_bl, e_br, e_tl);
-    } else {
-        s1 = gfx_slope_shade_b(e_tl, e_tr, e_bl);
-        s2 = gfx_slope_shade_b(e_bl, e_br, e_tr);
-    }
-
-    if (s1 < 0xFA && s2 < 0xFA) {
-        if (s1 < 0xF5 && s2 < 0xF5) {
-            return 2;
-        }
-        return 3;
-    }
-    return 4;
 }
 
 } // namespace stronghold

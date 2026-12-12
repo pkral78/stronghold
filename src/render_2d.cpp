@@ -172,7 +172,7 @@ void minimap_draw_castles(GameApp &app)
     i16 sx, sy;
     Region *reg;
 
-    player_reg = kingdom_find_player_region(app);
+    player_reg = kingdom_find_player_region(app.engine);
     for (i = 0; i < app.world.region_count; i++) {
         reg = app.world.regions[i].get();
         if (reg->is_active != 0) {
@@ -450,7 +450,7 @@ void render2d_draw_overview_castles(GameApp &app)
         return;
     }
 
-    player_reg = kingdom_find_player_region(app);
+    player_reg = kingdom_find_player_region(app.engine);
     for (i = 0; i < app.world.region_count; i++) {
         reg = app.world.regions[i].get();
         if (reg->is_active != 0) {

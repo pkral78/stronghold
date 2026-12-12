@@ -447,13 +447,13 @@ u8 spell_begin_cast(GameApp &app, i16 caster_idx)
 
     spell_id = spell_pick(app, ce);
     if (spell_id == 0) {
-        ent_reset_anim(app, ce);
+        ent_reset_anim(app.engine, ce);
         return 0;
     }
 
     msg_show_modal(app, 
         AssetStore::sprintf(msg_buf, "%s casts a %s spell %s %s.",
-                           unit_capitalize_temp(app, cdef->name),
+                           unit_capitalize_temp(app.engine, cdef->name),
                            kSpells[spell_id - 1].name,
                            kSpells[spell_id - 1].prep,
                            tdef->name),
@@ -584,7 +584,7 @@ u8 spell_save_vs_spell_half(GameApp &app, void *ent)
         (udef->char_class == 6 && unit->level >= 9)) {
         msg_show_modal(app, 
             AssetStore::sprintf(msg_buf, "%s takes half damage from spells.",
-                               unit_capitalize_temp(app, ent_format_unit_title(ent, name_buf))),
+                               unit_capitalize_temp(app.engine, ent_format_unit_title(ent, name_buf))),
             app.hud.combat_msg_fb);
         return 1;
     }
@@ -604,7 +604,7 @@ u8 spell_save_vs_breath(GameApp &app, void *ent)
         (udef->char_class == 6 && unit->level >= 15)) {
         msg_show_modal(app, 
             AssetStore::sprintf(msg_buf, "%s takes half damage from dragon breath.",
-                               unit_capitalize_temp(app, ent_format_unit_title(ent, name_buf))),
+                               unit_capitalize_temp(app.engine, ent_format_unit_title(ent, name_buf))),
             app.hud.combat_msg_fb);
         return 1;
     }
@@ -629,7 +629,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
     if (spell == 1) {
         i16 dmg;
         if ((audef->flags3 & UDEF3_LIGHTNING_BREATH) == 0) {
-            dmg = (i16)lord_roll_dice(app, (i16)aunit->level, 6);
+            dmg = (i16)lord_roll_dice(app.engine, (i16)aunit->level, 6);
             if (spell_save_vs_spell_half(app, de)) {
                 dmg >>= 1;
             }
@@ -649,12 +649,12 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
         } else {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s takes half damage from lightning.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d))),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d))),
                 app.hud.combat_msg_fb);
         }
     } else if (spell == 2) {
         i16 missiles = (i16)((aunit->level / 5) * 2 + 1);
-        i16 dmg = (i16)((i16)lord_roll_dice(app, missiles, 6) + missiles);
+        i16 dmg = (i16)((i16)lord_roll_dice(app.engine, missiles, 6) + missiles);
         if (spell_save_vs_spell_half(app, de)) {
             dmg >>= 1;
         }
@@ -666,7 +666,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
             if (app.engine.rand_range(3) == 0 && !spell_saving_throw(app, de, 3)) {
                 msg_show_modal(app, 
                     AssetStore::sprintf(msg_buf, "%s is charmed by %s.",
-                                       unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
+                                       unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d)),
                                        ent_format_unit_title(atk, buf_a)),
                     app.hud.combat_msg_fb);
                 combat_dec_if_active(app, de);
@@ -676,7 +676,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
             } else {
                 msg_show_modal(app, 
                     AssetStore::sprintf(msg_buf, "%s fails to charm %s.",
-                                       unit_capitalize_temp(app, ent_format_unit_title(atk, buf_d)),
+                                       unit_capitalize_temp(app.engine, ent_format_unit_title(atk, buf_d)),
                                        ent_format_unit_title(de, buf_a)),
                     app.hud.combat_msg_fb);
                 de->status_flags |= to_raw(EntStatus::CharmImmune);
@@ -686,7 +686,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
         if ((de->status_flags & to_raw(EntStatus::Charmed)) == 0 && !spell_saving_throw(app, de, 3)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s is charmed by %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
                 app.hud.combat_msg_fb);
             de->side = ae->side;
@@ -699,7 +699,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
         if ((dudef->flags3 & UDEF3_FIRE_IMMUNE) == 0) {
             i16 dmg;
             menu_step_time(app, 6);
-            dmg = (i16)((i16)lord_roll_dice(app, (i16)aunit->level, 6) + 1);
+            dmg = (i16)((i16)lord_roll_dice(app.engine, (i16)aunit->level, 6) + 1);
             if (spell_saving_throw(app, de, 3)) {
                 dmg >>= 1;
             }
@@ -709,7 +709,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
             if ((dudef->flags2 & UDEF2_FIRE_BREATH) != 0) {
                 msg_show_modal(app, 
                     AssetStore::sprintf(msg_buf, "%s takes half damage from fire.",
-                                       unit_capitalize_temp(app, ent_format_unit_title(de, buf_d))),
+                                       unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d))),
                     app.hud.combat_msg_fb);
                 dmg >>= 1;
             }
@@ -719,7 +719,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
         } else {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s is immune to fire.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d))),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d))),
                 app.hud.combat_msg_fb);
         }
     } else if (spell == 6) {
@@ -727,7 +727,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
             !spell_saving_throw(app, de, 3)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s is held by %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
                 app.hud.combat_msg_fb);
             combat_dec_if_active(app, de);
@@ -741,7 +741,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
             dunit->level < 5) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s is put to sleep by %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
                 app.hud.combat_msg_fb);
             combat_dec_if_active(app, de);
@@ -754,7 +754,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
         if (de->is_flying == 0 && (de->status_flags & to_raw(EntStatus::Webbed)) == 0) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s is entangled in a web created by %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
                 app.hud.combat_msg_fb);
             de->fx_flip = ae->beam_flip;
@@ -767,7 +767,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
         if ((de->status_flags & to_raw(EntStatus::Held)) == 0 && !spell_saving_throw(app, de, 3)) {
             msg_show_modal(app, 
                 AssetStore::sprintf(msg_buf, "%s is held by %s.",
-                                   unit_capitalize_temp(app, ent_format_unit_title(de, buf_d)),
+                                   unit_capitalize_temp(app.engine, ent_format_unit_title(de, buf_d)),
                                    ent_format_unit_title(atk, buf_a)),
                 app.hud.combat_msg_fb);
             combat_dec_if_active(app, de);
@@ -810,7 +810,7 @@ void spell_resolve_hit(GameApp &app, void *atk, i16 def_idx)
                 !spell_saving_throw(app, cur, 3)) {
                 msg_show_modal(app, 
                     AssetStore::sprintf(msg_buf, "%s is charmed by %s.",
-                                       unit_capitalize_temp(app, ent_format_unit_title(cur, buf_d)),
+                                       unit_capitalize_temp(app.engine, ent_format_unit_title(cur, buf_d)),
                                        ent_format_unit_title(atk, buf_a)),
                     app.hud.combat_msg_fb);
                 combat_dec_if_active(app, cur);
@@ -923,7 +923,7 @@ u8 spell_drain_unit_levels(GameApp &app, void *unit, u8 levels)
     u8 cls;
 
     while (levels != 0 && u->level != 0) {
-        lost_hp = (u16)(lost_hp + (u16)unit_roll_level_hp(app, u));
+        lost_hp = (u16)(lost_hp + (u16)unit_roll_level_hp(app.engine, u));
         u->level--;
         levels--;
     }

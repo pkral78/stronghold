@@ -7,8 +7,6 @@ namespace stronghold {
 
 #define FB_W 320
 #define FB_H 200
-#define MAP_W 148
-#define MAP_H 60
 
 static i16 rle_decode_row_impl(const u8 *rle, u8 *dst, i16 width, bool transparent, bool flip)
 {
@@ -82,44 +80,6 @@ static void draw_tile_marker_2x3(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb, bool dia
     off += FB_W;
     dst_fb[off] = c2;
     dst_fb[off + 1] = c2;
-}
-
-static void map_flags_rect_op(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask, bool is_or)
-{
-    i16 x;
-    i16 y;
-
-    if (flags == NULL || x2 < x1 || y2 < y1) {
-        return;
-    }
-    if (x2 < 0 || x1 >= MAP_W || y2 < 0 || y1 >= MAP_H) {
-        return;
-    }
-    if (x1 < 0) {
-        x1 = 0;
-    }
-    if (y1 < 0) {
-        y1 = 0;
-    }
-    if (x2 >= MAP_W) {
-        x2 = MAP_W - 1;
-    }
-    if (y2 >= MAP_H) {
-        y2 = MAP_H - 1;
-    }
-
-    for (y = y1; y <= y2; y++) {
-        u16 *row = flags + (i32)y * MAP_W;
-        if (is_or) {
-            for (x = x1; x <= x2; x++) {
-                row[x] |= mask;
-            }
-        } else {
-            for (x = x1; x <= x2; x++) {
-                row[x] &= mask;
-            }
-        }
-    }
 }
 
 i16 rle_decode_row(const u8 *rle, u8 *row_buf, i16 width)
@@ -294,16 +254,6 @@ void gfx_draw_map_slash(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb)
 void gfx_draw_map_backslash(i16 x, u8 y, u8 c1, u8 c2, u8 *dst_fb)
 {
     draw_tile_marker_2x3(x, y, c1, c2, dst_fb, false);
-}
-
-void gfx_map_flags_or_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask)
-{
-    map_flags_rect_op(flags, x1, y1, x2, y2, mask, true);
-}
-
-void gfx_map_flags_and_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask)
-{
-    map_flags_rect_op(flags, x1, y1, x2, y2, mask, false);
 }
 
 void gfx_set_palette_range(IVideo &video, const u8 *pal, i16 start, i16 count)

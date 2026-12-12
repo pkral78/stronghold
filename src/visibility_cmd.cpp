@@ -10,56 +10,42 @@ namespace stronghold {
 
 /* Computes sight radius of building `tile_def_idx` with elevation
  * scaling and region bonus. */
-i16 vis_bldg_sight_radius(GameApp &app, i16 tile_def_idx)
+i16 vis_bldg_sight_radius(GameEngine &engine, i16 tile_def_idx)
 {
-    TileDef *td;
-    i16 radius;
-    u8 slope;
-    u8 owner;
-
-    td = &app.world.tile_defs[(u16)tile_def_idx];
-    radius = kBldgDefs[td->bldg_id].sight_radius;
-    slope = render3d_tile_slope_class(app, td->x, td->y);
+    const WorldState &world = engine.world();
+    const TileDef *td = &world.tile_defs[static_cast<u16>(tile_def_idx)];
+    i16 radius = kBldgDefs[td->bldg_id].sight_radius;
+    u8 slope = render3d_tile_slope_class(engine, td->x, td->y);
     if (slope == 3) {
-        radius = (i16)((radius * 3) >> 1);
+        radius = static_cast<i16>((radius * 3) >> 1);
     } else if (slope == 4) {
-        radius = (i16)(radius << 1);
+        radius = static_cast<i16>(radius << 1);
     }
-    owner = td->region_idx;
-    if (owner != 0xFFU && (app.world.regions[owner]->flags & to_raw(RegionFlag::Observatory)) != 0) {
-        radius = (i16)(radius + 5);
+    u8 owner = td->region_idx;
+    if (owner != 0xFFU && (world.regions[owner]->flags & to_raw(RegionFlag::Observatory)) != 0) {
+        radius = static_cast<i16>(radius + 5);
     }
     return radius;
 }
 
-/* Recomputes bit 3 (0x0008, currently visible) of `engine_ctx().world.map_flags` from
- * all friendly units and lookout buildings when `engine_ctx().world.units_dirty`. */
-void cmd_clear_mode(GameApp &app)
+/* Recomputes bit 3 (0x0008, currently visible) of `world.map_flags` from
+ * all friendly units and lookout buildings when `world.units_dirty`. */
+void cmd_clear_mode(GameEngine &engine)
 {
-    u16 i;
-    i16 x1;
-    i16 y1;
-    i16 x2;
-    i16 y2;
-    i16 ux;
-    i16 uy;
-    i16 rad;
-    u8 utype;
-    u8 owner;
-    Unit *u;
-    TileDef *td;
+    WorldState &world = engine.world_mut();
 
-    if (!app.world.units_dirty) {
+    if (!world.units_dirty) {
         return;
     }
-    app.world.units_dirty = 0;
+    world.units_dirty = 0;
 
-    gfx_map_flags_and_rect(app.world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
+    gfx_map_flags_and_rect(world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
 
-    for (i = 0; i < app.world.unit_count; i++) {
-        u = &app.world.units[i];
-        utype = u->unit_type;
+    for (u16 i = 0; i < world.unit_count; i++) {
+        const Unit *u = &world.units[i];
+        u8 utype = u->unit_type;
         if (kUnitDefs[utype].side == 0) {
+            i16 rad;
             if (utype == 3) {
                 rad = 15;
             } else if (utype == 11) {
@@ -67,37 +53,37 @@ void cmd_clear_mode(GameApp &app)
             } else {
                 rad = 5;
             }
-            ux = u->x;
-            uy = u->y;
-            x1 = (i16)(offscreen_tile_to_map_x((i16)(ux - rad * 2)) - 2);
-            x2 = (i16)(offscreen_tile_to_map_x((i16)(ux + rad * 2)) + 1);
+            i16 ux = u->x;
+            i16 uy = u->y;
+            i16 x1 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
+            i16 x2 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
             if (x1 < 0) x1 = 0;
             if (x2 > 0x93) x2 = 0x93;
-            y1 = (i16)(uy - rad);
-            y2 = (i16)(uy + rad);
+            i16 y1 = static_cast<i16>(uy - rad);
+            i16 y2 = static_cast<i16>(uy + rad);
             if (y1 < 0) y1 = 0;
             if (y2 > 0x3B) y2 = 0x3B;
-            gfx_map_flags_or_rect(app.world.map_flags.data(), x1, y1, x2, y2, 8);
+            gfx_map_flags_or_rect(world.map_flags.data(), x1, y1, x2, y2, 8);
         }
     }
 
-    for (i = 0xF8U; i < app.world.tile_def_count; i++) {
-        td = &app.world.tile_defs[i];
+    for (u16 i = 0xF8U; i < world.tile_def_count; i++) {
+        const TileDef *td = &world.tile_defs[i];
         if (kBldgDefs[td->bldg_id].sight_radius != 0) {
-            owner = td->region_idx;
-            if (owner != 0xFFU && app.world.regions[owner]->side == 0) {
-                rad = vis_bldg_sight_radius(app, (i16)i);
-                ux = td->x;
-                uy = td->y;
-                x1 = (i16)(offscreen_tile_to_map_x((i16)(ux - rad * 2)) - 2);
-                x2 = (i16)(offscreen_tile_to_map_x((i16)(ux + rad * 2)) + 1);
+            u8 owner = td->region_idx;
+            if (owner != 0xFFU && world.regions[owner]->side == 0) {
+                i16 rad = vis_bldg_sight_radius(engine, static_cast<i16>(i));
+                i16 ux = td->x;
+                i16 uy = td->y;
+                i16 x1 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
+                i16 x2 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
                 if (x1 < 0) x1 = 0;
                 if (x2 > 0x93) x2 = 0x93;
-                y1 = (i16)(uy - rad);
-                y2 = (i16)(uy + rad);
+                i16 y1 = static_cast<i16>(uy - rad);
+                i16 y2 = static_cast<i16>(uy + rad);
                 if (y1 < 0) y1 = 0;
                 if (y2 > 0x3B) y2 = 0x3B;
-                gfx_map_flags_or_rect(app.world.map_flags.data(), x1, y1, x2, y2, 8);
+                gfx_map_flags_or_rect(world.map_flags.data(), x1, y1, x2, y2, 8);
             }
         }
     }
@@ -565,13 +551,13 @@ void cmd_apply_unit(GameApp &app, char cmd, i16 unit_idx, char *dirty_parties)
     u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Home) | to_raw(UnitOrder::Rally));
     if (cmd == 3) {
         u->order_flags |= to_raw(UnitOrder::Ready);
-        sim_update_unit_order(app, unit_idx, 0, 0, dirty_parties);
+        sim_update_unit_order(app.engine, unit_idx, 0, 0, dirty_parties);
     } else if (cmd == 4) {
         u->order_flags |= to_raw(UnitOrder::Home);
         u->home_x = u->x;
         u->home_y = u->y;
         u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally));
-        sim_update_unit_order(app, unit_idx, 0, 0, dirty_parties);
+        sim_update_unit_order(app.engine, unit_idx, 0, 0, dirty_parties);
     }
 }
 

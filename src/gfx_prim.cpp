@@ -388,11 +388,6 @@ u8 gfx_slope_shade_a(u8 e1, u8 e2, u8 e3)
     return (u8)(base - (u8)adj);
 }
 
-u8 gfx_slope_shade_b(u8 e1, u8 e2, u8 e3)
-{
-    return slope_base_shade(e1, e2, e3, 0xF2U);
-}
-
 void gfx_blit_transparent_row(u8 *dst, const u8 *src, u16 count)
 {
     u16 i;

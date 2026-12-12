@@ -33,7 +33,6 @@ i16  input_poll_event(GameApp &app);
 void hud_update_party_slot(GameApp &app, i16 party);
 void hud_set_stance(GameApp &app, i16 x, i16 y);
 void hud_redraw_panel(GameApp &app);
-u8   hud_can_toggle_view(GameApp &app);
 void hud_clear_card_bg(GameApp &app);
 i16  hud_is_gold_pixel(u8 col);
 void input_handle_click(GameApp &app);
@@ -63,17 +62,13 @@ i16   dialog_parse_digits(const char *str);
 i16   dialog_prompt_num(GameApp &app, const char *title, i16 row);
 
 /* Kingdom overview, character creation, lord sheet & census (src/ui_kingdom.c) */
-void  kingdom_reset_ui(GameApp &app);
 void  kingdom_enter_card_mode(GameApp &app);
 void  kingdom_clear_input_area(GameApp &app);
-u8    lord_roll_dice(GameApp &app, i16 num, i16 sides);
-void  lord_roll_stats(GameApp &app, void *reg);
 const char *kingdom_ordinal_suffix(u8 n);
 u8    lord_capped_level(void *reg);
 u8    lord_has_rank(void *reg);
 char  lord_rank_letter(void *reg);
 const char *lord_get_title(void *reg);
-u16   kingdom_get_popularity(GameApp &app);
 void  kingdom_draw_rjust(GameApp &app, const char *str, i16 right_x);
 void  kingdom_draw_rjust_col(GameApp &app, const char *str, i16 right_x, u8 color);
 void  lord_draw_sheet(GameApp &app, void *reg);
@@ -81,13 +76,11 @@ i16   lord_can_raise_stat(u8 stat_idx, void *reg);
 i16   lord_adjust_stats_ui(GameApp &app, void *reg);
 i16   lord_pick_alignment_ui(GameApp &app, void *reg);
 i16   lord_pick_gender_ui(GameApp &app, void *reg);
-i8    lord_wisdom_save_mod(u8 stat_val);
 void  lord_roll_hp(GameApp &app, void *reg);
 u8    lord_class_to_unit_type(u8 cls);
 std::unique_ptr<Region> lord_create(GameApp &app);
 void  kingdom_click_lord_row(GameApp &app, u8 reg_idx);
 void  kingdom_overview(GameApp &app);
-u8    kingdom_find_player_region(GameApp &app);
 u8    kingdom_find_next_leader(GameApp &app, u8 cur_reg);
 void  kingdom_show_leader(GameApp &app, u8 reg_idx);
 char *kingdom_fmt_commas(char *buf, u32 val);
@@ -142,18 +135,13 @@ void  unit_card_close(GameApp &app);
 void  unit_card_msg(GameApp &app, const char *msg);
 
 /* Building type selector & category lookup (src/build_select.c) */
-u8   build_select_region_class(GameApp &app, u8 reg_idx);
 u8   build_select_can_build_type(GameApp &app, u8 bldg_id, u8 reg_idx);
 void build_select_sort_menu(GameApp &app, i16 *ids, char **labels, i16 count, u8 reg_idx);
 u8   build_select_check_bldg_owner(GameApp &app, u8 group_id, u8 reg_idx);
 void build_select_run_menu(GameApp &app, u8 reg_idx);
-u8   build_select_group_first_bldg(u8 group_id);
-u8   build_select_group_rand_bldg(GameApp &app, u8 group_id);
 
 /* Building placement menus, region gold/funds, terrain queries & text fit (src/build_menu.c) */
 u8    build_menu_elev_blocked(GameApp &app, i16 x, i16 y);
-u8    build_menu_get_tile_bldg(GameApp &app, i16 x, i16 y);
-u16   build_menu_get_tile_obj(GameApp &app, i16 x, i16 y);
 i16   build_menu_next_party_on_tile(GameApp &app, i16 min_reg, i16 xm, i16 y, u16 *out_unit);
 u8    build_menu_find_builder_party(GameApp &app, i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_reg);
 u8    build_menu_choose_party(GameApp &app, i16 x, i16 y, u16 *unit_ptr);
@@ -165,7 +153,6 @@ u32   build_menu_get_region_fund(GameApp &app, u8 reg_idx);
 i16   build_menu_get_fund_pct(GameApp &app, u8 reg_idx);
 i32   build_menu_get_avail_gold(GameApp &app, u8 reg_idx);
 void  build_menu_spend_gold(GameApp &app, u8 reg_idx, u32 amount);
-u8    build_menu_is_clear_land(GameApp &app, i16 x, i16 y);
 u8    build_menu_next_outpost_rank(GameApp &app);
 u8    build_menu_arena_exists(GameApp &app, u8 bldg_id);
 void  build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi);
