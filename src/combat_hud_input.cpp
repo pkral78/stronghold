@@ -1,10 +1,11 @@
 /*
- * combat_hud.cpp: HUD/panel refresh, map scrolling, view toggle, bottom power/sun
- *                 bar, party focus slider feedback & debug hotkeys.
+ * combat_hud_input.cpp: Interactive HUD/panel orchestration, camera scrolling &
+ *                       2D map clicks, cursor-safe double-buffered redraws,
+ *                       wall-column / audio sync, and debug hotkeys.
  */
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
+
 #include "plat_input.hpp"
 #include "plat_video.hpp"
 #include "strong.hpp"
@@ -18,24 +19,331 @@ constexpr u8 s_nav_left_init[12]  = { 4, 0, 1, 2, 6, 4, 6, 8, 9, 10, 10, 6 };
 constexpr u8 s_nav_down_init[12]  = { 9, 8, 8, 7, 11, 7, 10, 7, 8, 9, 10, 10 };
 constexpr u8 s_nav_up_init[12]    = { 0, 1, 2, 3, 4, 3, 6, 3, 2, 0, 6, 4 };
 
-void sim_draw_sun_dial(GameApp &app)
+void push_wall_block_columns(GameApp &app)
 {
-    u16 idx;
-
-    app.hud.bottom_bar_mode = 1U;
-    if (app.world.season_day < 15U) {
-        idx = app.world.season_day;
-    } else {
-        idx = static_cast<u16>(app.world.season_day - 15U);
+    if (app.hud.wall_block_count != 0U) {
+        app.engine.set_blocked_wall_columns(app.hud.wall_block_cols.data(), app.hud.wall_block_count);
     }
-    if (idx > 14U) {
-        idx = 14U;
-    }
-    sprite_blit_rle(app, app.assets.hourglass_frames[(idx * 12U) / 15U], 0xC510U, app.screen_fb());
-    render2d_step_sun_anim(app);
 }
 
 } // namespace
+
+/* Sync visible build queue timers (core), refresh scaffold slots (render),
+ * and apply computed ambient audio loop track (audio). */
+void build_refresh_sprites(GameApp &app)
+{
+    build_sync_visible_timers(app.engine);
+    const i8 dig_track = app.renderer.terrain().refresh_build_sprites();
+    app.audio.set_dig_loop_track(dig_track);
+}
+
+/* Cycles alert palette entries (0xEF, 0xEE, 0xEB) and animates the sun icon. */
+void render2d_tick_fx(GameApp &app)
+{
+    RectBuf sun_rect = { 0x00D3, 0x00AF, 0x00DF, 0x00B2, app.screen_fb() };
+
+    if (sim_elapsed_ticks(app.engine, app.hud.pal_cycle_tick) >= 9UL) {
+        app.renderer.map2d().apply_alert_palette_cycle(app.plat.input.ticks());
+    }
+
+    if (app.hud.sun_anim_suppress == 0U && app.world.paused == 0U && app.hud.bottom_bar_mode == 1U &&
+        sim_elapsed_ticks(app.engine, app.hud.sun_anim_tick) >= 4UL) {
+        app.cursor.hide(&sun_rect);
+        app.renderer.map2d().step_sun_anim(app.plat.input.ticks());
+        app.cursor.show(&sun_rect);
+    }
+}
+
+void render2d_click_overview(GameApp &app, i16 x, i16 y, i16 btn)
+{
+    i16 nx = static_cast<i16>((app.hud.view_2d_x + x + 2) & ~3);
+    i16 ny = static_cast<i16>((y - 2) / 3 + app.hud.view_2d_y);
+
+    if (ny < 0) ny = 0;
+    if (nx < 4) nx = 4;
+    if (nx + 3 > 147) nx = 144;
+    if (ny > 57) ny = 57;
+
+    if (btn != 0 || app.world.map_seed_y != nx || app.world.map_seed_x != ny) {
+        sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+        app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
+        orders_flush_cur_tile(app.engine);
+        app.battle.view_ents_synced = 0U;
+        app.engine.set_camera_tile(nx, ny);
+        view_rebuild_screen(app, 1);
+    }
+}
+
+void minimap_click(GameApp &app, i16 x, i16 y, i16 btn)
+{
+    i16 nx = static_cast<i16>((app.hud.mini_2d_x + x + 2) & ~3);
+    i16 ny = static_cast<i16>((y - 2) / 3 + app.hud.mini_2d_y);
+
+    if (ny < 0) ny = 0;
+    if (nx < 4) nx = 4;
+    if (nx + 3 > 147) nx = 144;
+    if (ny > 57) ny = 57;
+
+    if (btn != 0 || app.world.map_seed_y != nx || app.world.map_seed_x != ny) {
+        sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+        app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
+        orders_flush_cur_tile(app.engine);
+        app.battle.view_ents_synced = 0U;
+        app.engine.set_camera_tile(nx, ny);
+        view_rebuild_screen(app, 1);
+    }
+}
+
+void minimap_refresh_2d(GameApp &app)
+{
+    const u8 cursor_free = static_cast<u8>(app.cursor.busy == 0U);
+
+    app.hud.mini_rect.fb = app.hud.combat_msg_fb;
+    if (cursor_free != 0U) {
+        app.cursor.hide(&app.hud.mini_rect);
+    }
+    app.renderer.map2d().draw_minimap();
+    if (cursor_free != 0U) {
+        app.cursor.show(&app.hud.mini_rect);
+    }
+    app.renderer.terrain().copy_rect(&app.hud.mini_rect);
+    if (cursor_free != 0U) {
+        app.cursor.flush();
+    }
+    app.hud.mini_rect.fb = app.screen_fb();
+}
+
+/* Redraw whichever 2D map panel is currently active plus the bottom status bar. */
+void render3d_draw_2d_views(GameApp &app)
+{
+    if (!app.hud.map_overlay_mode) {
+        app.renderer.map2d().draw_minimap();
+    } else {
+        app.renderer.map2d().draw_overview_map();
+    }
+    sim_refresh_bottom_bar(app);
+}
+
+/* Capture a rectangle from screen_fb into rect->fb while protecting cursor. */
+void render3d_capture_rect(GameApp &app, RectBuf *rect)
+{
+    u8 *dst_fb = rect->fb;
+
+    rect->fb = app.screen_fb();
+    app.cursor.hide(rect);
+    gfx_blit_rect(rect->x1, rect->y1, rect->x2, rect->y2, app.screen_fb(), dst_fb);
+    app.cursor.show(rect);
+    rect->fb = dst_fb;
+}
+
+/* Offscreen-render and sync the 2D overview and/or minimap panels. */
+void render3d_refresh_2d_views(GameApp &app)
+{
+    u8 *fb = static_cast<u8 *>(app.assets.alloc(0xFA0FUL));
+
+    if (app.hud.map_overlay_mode) {
+        app.hud.view_rect.fb = fb;
+        app.cursor.hide(&app.hud.view_rect);
+        app.renderer.map2d().draw_overview_map();
+        app.cursor.show(&app.hud.view_rect);
+        app.renderer.terrain().copy_rect(&app.hud.view_rect);
+        app.cursor.flush();
+        app.hud.view_rect.fb = app.screen_fb();
+    }
+
+    if (!app.hud.map_overlay_mode || !hud_can_toggle_view(app.engine)) {
+        app.hud.mini_rect.fb = fb;
+        app.cursor.hide(&app.hud.mini_rect);
+        app.renderer.map2d().draw_minimap();
+        app.cursor.show(&app.hud.mini_rect);
+        app.renderer.terrain().copy_rect(&app.hud.mini_rect);
+        app.cursor.flush();
+        app.hud.mini_rect.fb = app.screen_fb();
+    }
+
+    app.assets.free(fb);
+    sim_refresh_bottom_bar(app);
+}
+
+void render3d_render_mini_3d(GameApp &app)
+{
+    app.renderer.terrain().render_mini_3d(hud_can_toggle_view(app.engine) != 0U, app.renderer.map2d());
+}
+
+/* Full 3D isometric scene orchestration: minimap, camera elev, build slots,
+ * pure 3D terrain render, wall-column push to engine, entities, bottom bar. */
+void render3d_render_scene(GameApp &app)
+{
+    if (app.hud.map_overlay_mode) {
+        render3d_render_mini_3d(app);
+        app.renderer.map2d().draw_overview_map();
+        sim_refresh_bottom_bar(app);
+        return;
+    }
+
+    app.renderer.map2d().draw_minimap();
+    app.renderer.terrain().calc_cam_elev();
+    build_refresh_sprites(app);
+
+    app.config.sub_err = 0x24U;
+    if (app.config.debug_flag != 0U) {
+        std::printf("%d \r", 0x24);
+    }
+
+    app.renderer.terrain().render_terrain_and_horizon();
+    push_wall_block_columns(app);
+    (void)app.engine.consume_clear_ents_on_draw();
+
+    app.config.sub_err = 0x26U;
+    if (app.config.debug_flag != 0U) {
+        std::printf("%d \r", 0x26);
+    }
+
+    ent_draw_all(app);
+
+    app.config.sub_err = 0x27U;
+    if (app.config.debug_flag != 0U) {
+        std::printf("x:%d y:%d  %x %x %x %x   %x %x %x %x    \r",
+                    static_cast<int>(app.world.map_seed_y), static_cast<int>(app.world.map_seed_x),
+                    static_cast<unsigned>((app.world.map_flags[static_cast<i32>(app.world.map_seed_x) * 148 + app.world.map_seed_y - 2] >> 4) & 0xFU),
+                    static_cast<unsigned>((app.world.map_flags[static_cast<i32>(app.world.map_seed_x) * 148 + app.world.map_seed_y - 1] >> 4) & 0xFU),
+                    static_cast<unsigned>((app.world.map_flags[static_cast<i32>(app.world.map_seed_x) * 148 + app.world.map_seed_y + 0] >> 4) & 0xFU),
+                    static_cast<unsigned>((app.world.map_flags[static_cast<i32>(app.world.map_seed_x) * 148 + app.world.map_seed_y + 1] >> 4) & 0xFU),
+                    static_cast<unsigned>(app.world.map_flags[static_cast<i32>(app.world.map_seed_x + 1) * 148 + app.world.map_seed_y - 2] & 3U),
+                    static_cast<unsigned>(app.world.map_flags[static_cast<i32>(app.world.map_seed_x + 1) * 148 + app.world.map_seed_y - 1] & 3U),
+                    static_cast<unsigned>(app.world.map_flags[static_cast<i32>(app.world.map_seed_x + 1) * 148 + app.world.map_seed_y + 0] & 3U),
+                    static_cast<unsigned>(app.world.map_flags[static_cast<i32>(app.world.map_seed_x + 1) * 148 + app.world.map_seed_y + 1] & 3U));
+    }
+
+    sim_refresh_bottom_bar(app);
+}
+
+/* Offscreen-render and sync both main viewport and minimap with cursor safety. */
+void render3d_redraw_minimap(GameApp &app)
+{
+    u8 *fb = static_cast<u8 *>(app.assets.alloc(0xFA0FUL));
+    app.hud.view_rect.fb = fb;
+    app.hud.mini_rect.fb = fb;
+
+    app.cursor.hide(&app.hud.view_rect);
+    app.cursor.hide(&app.hud.mini_rect);
+    render3d_render_scene(app);
+    app.cursor.show(&app.hud.view_rect);
+    app.renderer.terrain().copy_rect(&app.hud.view_rect);
+    app.cursor.flush();
+    app.cursor.show(&app.hud.mini_rect);
+    app.renderer.terrain().copy_rect(&app.hud.mini_rect);
+
+    app.hud.mini_rect.fb = app.screen_fb();
+    app.hud.view_rect.fb = app.screen_fb();
+    app.assets.free(fb);
+}
+
+/* Offscreen-render and sync only the 3D minimap preview box. */
+void render3d_redraw_mini_3d(GameApp &app)
+{
+    u8 *fb = static_cast<u8 *>(app.assets.alloc(0xFA0FUL));
+    app.hud.mini_rect.fb = fb;
+
+    app.cursor.hide(&app.hud.mini_rect);
+    render3d_render_mini_3d(app);
+    app.cursor.show(&app.hud.mini_rect);
+    app.renderer.terrain().copy_rect(&app.hud.mini_rect);
+    app.cursor.flush();
+
+    app.hud.mini_rect.fb = app.screen_fb();
+    app.assets.free(fb);
+}
+
+/* Offscreen-render and blit both viewports without cursor hide/show wrapper. */
+void render3d_redraw_scene_raw(GameApp &app)
+{
+    u8 *fb = static_cast<u8 *>(app.assets.alloc(0xFA0FUL));
+    app.hud.view_rect.fb = fb;
+    app.hud.mini_rect.fb = fb;
+
+    app.config.sub_err = 0x22U;
+    render3d_render_scene(app);
+    app.config.sub_err = 0x23U;
+
+    app.renderer.terrain().copy_rect(&app.hud.view_rect);
+    app.renderer.terrain().copy_rect(&app.hud.mini_rect);
+
+    app.hud.mini_rect.fb = app.screen_fb();
+    app.hud.view_rect.fb = app.screen_fb();
+    app.assets.free(fb);
+}
+
+void entity_renderer_draw_battle(GameApp &app, const BattleFrameSnapshot &snap)
+{
+    app.config.sub_err = 0x2BU;
+    if (app.config.debug_flag != 0U) {
+        std::printf("%d \r", static_cast<int>(app.config.sub_err));
+    }
+    app.renderer.entities().draw_battle(snap, app.renderer.terrain());
+    push_wall_block_columns(app);
+    app.config.sub_err = 0x3AU;
+}
+
+void battle_render_entities(GameApp &app)
+{
+    battle_step_entities(app.engine);
+    entity_renderer_draw_battle(app, app.engine.last_battle_snapshot());
+}
+
+void ent_draw_all(GameApp &app)
+{
+    app.config.sub_err = 0x28U;
+    app.audio.purge(static_cast<char>(app.config.suppress_msgs == 0U));
+
+    app.renderer.entities().capture_view_backdrop();
+    app.config.sub_err = 0x2AU;
+
+    app.engine.sync_and_step_battle();
+    entity_renderer_draw_battle(app, app.engine.last_battle_snapshot());
+}
+
+void ent_draw_sparkle(GameApp &app)
+{
+    app.renderer.entities().draw_sparkle(app.engine.last_battle_snapshot());
+}
+
+void ent_step_all(GameApp &app)
+{
+    RectBuf view_clip = { 12, 7, 222, 150, app.screen_fb() };
+
+    app.battle.ent_map_dirty = 0U;
+    if (ent_any_anim_active(app.engine) != 0U) {
+        app.battle.ent_anim_active = 1U;
+    }
+
+    if (app.battle.ent_anim_active != 0U && app.hud.map_overlay_mode == 0U) {
+        app.battle.ent_frame_skip++;
+        if (app.battle.ent_frame_skip >= 3U) {
+            app.hud.fli_buf = app.assets.alloc(0xFA0FUL);
+            app.hud.combat_msg_fb = static_cast<u8 *>(app.hud.fli_buf);
+            view_clip.fb = app.hud.combat_msg_fb;
+
+            if (ent_any_anim_active(app.engine) == 0U) {
+                app.battle.ent_anim_active = 0U;
+            }
+            battle_render_entities(app);
+            app.battle.ent_frame_skip = 0U;
+            ent_draw_sparkle(app);
+
+            app.cursor.show(&view_clip);
+            gfx_blit_rect(12, 7, 222, 150, app.hud.combat_msg_fb, app.screen_fb());
+            app.plat.video.present_rect(12, 7, 222, 150);
+            app.cursor.flush();
+            app.assets.free(app.hud.fli_buf);
+            app.hud.fli_buf = nullptr;
+
+            if (app.battle.ent_map_dirty != 0U) {
+                render3d_refresh_2d_views(app);
+            }
+        }
+    }
+}
 
 /* Display party stance allocation summary in the bottom message bar. */
 void view_update_party_ui(GameApp &app, u8 party)
@@ -110,7 +418,7 @@ void orders_focus_party(GameApp &app, u8 party, i16 force)
     }
 }
 
-/* Draw bottom sun/hourglass dial or real-time battle balance meter. */
+/* Draw bottom sun/hourglass dial or real-time battle balance meter with cursor safety. */
 void sim_refresh_bottom_bar(GameApp &app)
 {
     RectBuf bar_rect  = { 0x00DF, 0x009F, 0x00E2, 0x00C4, app.screen_fb() };
@@ -124,7 +432,7 @@ void sim_refresh_bottom_bar(GameApp &app)
 
     if (hud_can_toggle_view(app.engine) == 0U) {
         if (hide_cur != 0U) app.cursor.hide(&full_rect);
-        sim_draw_sun_dial(app);
+        app.renderer.hud_renderer().draw_sun_dial(app.renderer.map2d(), app.plat.input.ticks());
         if (hide_cur != 0U) app.cursor.show(&full_rect);
         return;
     }
@@ -132,74 +440,26 @@ void sim_refresh_bottom_bar(GameApp &app)
     sim_sum_view_power(app.engine, &friendly, &enemy);
     if (friendly == 0U || enemy == 0U) {
         if (hide_cur != 0U) app.cursor.hide(&full_rect);
-        sim_draw_sun_dial(app);
+        app.renderer.hud_renderer().draw_sun_dial(app.renderer.map2d(), app.plat.input.ticks());
         if (hide_cur != 0U) app.cursor.show(&full_rect);
         return;
     }
 
     if (app.hud.bottom_bar_mode != 0U) {
         if (hide_cur != 0U) app.cursor.hide(&full_rect);
-        sprite_blit_rle(app, app.assets.powerbar_bg, 0xC510U, app.screen_fb());
-        sprite_blit_rle(app, app.assets.bottom_bar_sprite, 0xC51DU, app.screen_fb());
+        app.renderer.hud_renderer().draw_power_bar_chrome();
         if (hide_cur != 0U) app.cursor.show(&full_rect);
     }
 
     if (hide_cur != 0U) app.cursor.hide(&bar_rect);
-    app.hud.bottom_bar_mode = 0U;
-
-    u16 h1;
-    if (friendly == 0U && enemy != 0U) {
-        h1 = 0U;
-    } else if (friendly != 0U && enemy == 0U) {
-        h1 = 0x26U;
-    } else {
-        h1 = static_cast<u16>((friendly * 36UL) / (friendly + enemy) + 1UL);
-    }
-
-    if (app.battle.view_ents_synced != 0U) {
-        sim_sum_ent_hp(app.engine, &friendly, &enemy);
-        if (friendly != 0U || enemy != 0U) {
-            u16 h2;
-            if (friendly == 0U && enemy != 0U) {
-                h2 = 0U;
-            } else if (friendly != 0U && enemy == 0U) {
-                h2 = 0x26U;
-            } else {
-                h2 = static_cast<u16>((friendly * 36UL) / (friendly + enemy) + 1UL);
-            }
-            h1 = static_cast<u16>((h1 + h2) >> 1);
-        }
-    }
-
-    if (static_cast<i16>(0xC4 - h1) >= 0x9F) {
-        gfx_fill_rect(0xDF, 0x9F, 0xE2, static_cast<i16>(0xC4 - h1), 0x24U, app.screen_fb());
-    }
-    if (h1 != 0U) {
-        gfx_fill_rect(0xDF, static_cast<i16>(0xC5 - h1), 0xE2, 0xC4, 7U, app.screen_fb());
-    }
-
+    const u16 h1 = app.renderer.hud_renderer().compute_power_bar_height(friendly, enemy);
+    app.renderer.hud_renderer().draw_power_bar_fill(h1);
     if (hide_cur != 0U) app.cursor.show(&bar_rect);
 }
 
-/* Debug overlay: draw ground and air entity collision grids into bottom lines. */
 void combat_debug_draw_grids(GameApp &app)
 {
-    if (app.config.debug_flag == 0U) {
-        return;
-    }
-    for (i16 r = 0; r < 10; r++) {
-        for (i16 c = 0; c < 105; c++) {
-            app.screen_fb()[0xED80U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(app.battle.ent_grid_gnd[r][c] + 0x40U);
-        }
-    }
-    for (i16 r = 0; r < 10; r++) {
-        for (i16 c = 0; c < 105; c++) {
-            app.screen_fb()[0xEDF3U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(app.battle.ent_grid_air[r][c] + 0x40U);
-        }
-    }
-    app.plat.video.present();
+    app.renderer.hud_renderer().draw_debug_grids();
 }
 
 /* Debug key (Alt+Y): petrify the first active on-screen entity. */
@@ -274,7 +534,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
     menu_draw_view_btn(app);
     /* Preserve classic v1.0 camera-tile entry RNG anchor while keeping pure rendering/dissolve/beam/inspector refreshes 100% isolated on visual_rng. */
     app.engine.sync_camera_rng();
-    sprite_init_noise(app);
+    app.renderer.init_noise();
 
     app.config.sub_err = 9U;
     if (app.config.debug_flag != 0U) std::printf("%d \r", 9);
@@ -336,7 +596,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
 /* Refresh right-hand party panels, nav graph, and active party selection. */
 void view_refresh_panels(GameApp &app)
 {
-    sprite_init_noise(app);
+    app.renderer.init_noise();
     msg_reset_timer(app);
     unit_clear_entities(app.engine);
     orders_load_cur_tile(app.engine);
@@ -360,87 +620,27 @@ void view_refresh_panels(GameApp &app)
 /* Scroll camera North(0)/East(1)/South(2)/West(3) by normal or fast step. */
 void view_scroll_map(GameApp &app, i16 dir, i16 fast)
 {
-    u8 d = static_cast<u8>(dir);
+    const u8 compass_for_dir[4] = { 0U, 2U, 4U, 6U };
 
     sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
 
-    if (fast != 0) {
-        switch (d) {
-        case 0:
-            if (app.world.map_seed_x > 8) {
-                app.hud.compass_dir = 0U;
-                hud_redraw_panel(app);
-                orders_flush_cur_tile(app.engine);
-                app.world.map_seed_x = static_cast<i16>(app.world.map_seed_x - 8);
-                d = 0xFFU;
-            }
-            break;
-        case 1:
-            if (app.world.map_seed_y + 17 < 148) {
-                app.hud.compass_dir = 2U;
-                hud_redraw_panel(app);
-                orders_flush_cur_tile(app.engine);
-                app.world.map_seed_y = static_cast<i16>(app.world.map_seed_y + 16);
-                d = 0xFFU;
-            }
-            break;
-        case 2:
-            if (app.world.map_seed_x + 8 <= 57) {
-                app.hud.compass_dir = 4U;
-                hud_redraw_panel(app);
-                orders_flush_cur_tile(app.engine);
-                app.world.map_seed_x = static_cast<i16>(app.world.map_seed_x + 8);
-                d = 0xFFU;
-            }
-            break;
-        case 3:
-            if (app.world.map_seed_y - 17 >= 0) {
-                app.hud.compass_dir = 6U;
-                hud_redraw_panel(app);
-                orders_flush_cur_tile(app.engine);
-                app.world.map_seed_y = static_cast<i16>(app.world.map_seed_y - 16);
-                d = 0xFFU;
-            }
-            break;
-        }
+    if (dir < 0 || dir > 3) {
+        return;
     }
 
-    switch (d) {
-    case 0:
-        if (app.world.map_seed_x <= 1) return;
-        app.hud.compass_dir = 0U;
-        hud_redraw_panel(app);
-        orders_flush_cur_tile(app.engine);
-        app.world.map_seed_x--;
-        break;
-    case 1:
-        if (app.world.map_seed_y + 5 >= 148) return;
-        app.hud.compass_dir = 2U;
-        hud_redraw_panel(app);
-        orders_flush_cur_tile(app.engine);
-        app.world.map_seed_y = static_cast<i16>(app.world.map_seed_y + 4);
-        break;
-    case 2:
-        if (app.world.map_seed_x + 1 > 57) return;
-        app.hud.compass_dir = 4U;
-        hud_redraw_panel(app);
-        orders_flush_cur_tile(app.engine);
-        app.world.map_seed_x++;
-        break;
-    case 3:
-        if (app.world.map_seed_y - 6 < 0) return;
-        app.hud.compass_dir = 6U;
-        hud_redraw_panel(app);
-        orders_flush_cur_tile(app.engine);
-        app.world.map_seed_y = static_cast<i16>(app.world.map_seed_y - 4);
-        break;
+    /* Update compass visual before pan_camera mutates world_ (matches classic ordering) */
+    const u8 prev_compass = app.hud.compass_dir;
+    app.hud.compass_dir = compass_for_dir[dir];
+    if (!app.engine.pan_camera(dir, fast != 0)) {
+        app.hud.compass_dir = prev_compass;
+        return;
     }
+    hud_redraw_panel(app);
 
     if (app.hud.msg_active != 0U) {
         msg_show_vga(app, "");
     }
     app.hud.msg_active = 0U;
-    app.battle.view_ents_synced = 0U;
 
     app.config.sub_err = 0x33U;
     if (app.config.debug_flag != 0U) std::printf("%d \r", 0x33);

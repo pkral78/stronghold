@@ -3,7 +3,7 @@
 /*
  * GameApp: Single root owner of all Stronghold subsystems in strict RAII
  * destruction order:
- *   cursor -> engine -> events -> view_query -> audio -> hud -> assets -> (Platform&)
+ *   renderer -> cursor -> engine -> events -> view_query -> audio -> hud -> assets -> (Platform&)
  */
 
 #include "platform.hpp"
@@ -13,6 +13,7 @@
 #include "classic_bridge.hpp"
 #include "game_engine.hpp"
 #include "mouse_cursor.hpp"
+#include "renderer.hpp"
 
 namespace stronghold {
 
@@ -27,6 +28,7 @@ public:
         , events()
         , engine(p.fs, *this, events, view_query)
         , cursor(p.video, p.input, &audio, &engine.battle(), &hud, this, &engine.config())
+        , renderer(p.video, assets, hud, engine)
         , world(engine.world_mut())
         , battle(engine.battle_mut())
         , rng(engine.rng())
@@ -80,8 +82,9 @@ public:
     ClassicGameEvents  events;
     GameEngine         engine;
     MouseCursor        cursor;
+    GameRenderer       renderer;
 
-    /* Transitional reference aliases to engine-owned state (removed across Tasks 2-5) */
+    /* Transitional reference aliases to engine-owned state (removed in Task 5) */
     WorldState        &world;
     BattleScene       &battle;
     Rng               &rng;

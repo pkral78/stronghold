@@ -209,6 +209,22 @@ void world_free_temp_buffers(GameApp &app)
     app.events.on_session_reset();
 }
 
+/* Runtime bootstrap of VGA palette, 3 bitmap fonts & 4 mouse cursors */
+void assets_init_gfx(GameApp &app)
+{
+    assets_init_fonts_and_pal(app.assets, app.hud, app.plat.video, app.world, app.config);
+
+    u8 *fb_buf = static_cast<u8 *>(app.assets.alloc(0xFA0FUL));
+    for (i16 i = 0; i < 4; i++) {
+        gfx_fill_rect(0, 0, 17, 17, 0, fb_buf);
+        sprite_blit_rle(app.assets, app.assets.cursor_entries[i], 0, fb_buf);
+        assets_unload_entry(app.assets, app.assets.cursor_entries[i]);
+        app.cursor.save_under(fb_buf, 0, 0);
+        app.cursor.set_sprite_copy(static_cast<size_t>(i), app.cursor.save_buf.data());
+    }
+    app.assets.free(fb_buf);
+}
+
 /* Full system initialization called from GameApp::run() */
 void app_init(GameApp &app)
 {
@@ -230,6 +246,8 @@ void app_init(GameApp &app)
         manifest_init_dat(app, 0);
     }
 
+    app.audio.set_sfx_enabled(1U);
+    app.audio.set_music_enabled(1U);
     app.assets.set_dat_fd(app.assets.open_file(0));
     app.audio.init_dig(app.hud.audio_config());
     app.audio.init_midi(app.hud.audio_config());

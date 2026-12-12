@@ -3,6 +3,7 @@
  */
 #include <cstdio>
 #include <cstdlib>
+#include "sim.hpp"
 #include "gfx.hpp"
 
 namespace stronghold {

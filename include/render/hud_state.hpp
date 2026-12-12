@@ -12,7 +12,6 @@
 #include "asset_types.hpp"
 #include "platform.hpp"
 #include "asset_store.hpp"
-#include "rng.hpp"
 
 namespace stronghold {
 
@@ -134,8 +133,7 @@ public:
     void   *view_save_bot   = nullptr;
     void   *fli_buf         = nullptr;
 
-    /* Palette cycling, dithering & isolated visual PRNG (moves to GameRenderer in Task 4) */
-    Rng                  visual_rng{};
+    /* Palette cycling & dithering LUT (visual_rng lives on GameRenderer) */
     u8                  *remap_lut        = nullptr;
     std::array<u8, 8>    pal_hdr{};
     u32                  pal_cycle_tick   = 0U;
@@ -171,6 +169,13 @@ public:
     std::array<u16, 211> terrain_land{};
     std::array<i16, 211> terrain_slope{};
     std::array<u16, 211> terrain_y{};
+
+    /* Projected foreground wall-blocked X columns emitted by Terrain3DRenderer */
+    std::array<i16, 16>  wall_block_cols{};
+    u8                   wall_block_count = 0U;
+
+    /* Ambient digital loop track computed by Terrain3DRenderer::refresh_build_sprites */
+    i8                   pending_dig_track = -1;
 
     /* Camera, view mode & ambient HUD animations */
     u8    compass_dir       = 0U;

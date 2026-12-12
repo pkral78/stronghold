@@ -127,7 +127,7 @@ void GameEngine::compute_default_wall_columns()
         const u16 tile_idx = world_.map_objs[static_cast<size_t>(mx) * 60U + static_cast<size_t>(my)];
         if (tile_idx < world_.tile_defs.size()) {
             const u8 bldg = world_.tile_defs[tile_idx].bldg_id;
-            if ((kBldgDefs[bldg].wall_flags & 2U) != 0U) {
+            if (bldg < 248U && (kBldgDefs[bldg].wall_flags & 2U) != 0U) {
                 const i16 col2 = static_cast<i16>(105 + col * 48);
                 if (col2 >= 0 && count < 8U) {
                     cols[count++] = col2;

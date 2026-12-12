@@ -127,16 +127,19 @@ i8 lord_wisdom_save_mod(u8 stat_val)
 }
 
 /* Return region index of the primary player stronghold (reg->castle_rank != 0), or 0xFF. */
-u8 kingdom_find_player_region(GameEngine &engine)
+u8 kingdom_find_player_region(const WorldState &world)
 {
-    const WorldState &world = engine.world();
-
     for (u8 i = 0; i < world.region_count; i++) {
         if (world.regions[i]->castle_rank != 0) {
             return i;
         }
     }
     return 0xFF;
+}
+
+u8 kingdom_find_player_region(const GameEngine &engine)
+{
+    return kingdom_find_player_region(engine.world());
 }
 
 /* Average popularity (reg->morale) across all active player regions. */
@@ -175,22 +178,30 @@ void kingdom_reset_ui(GameEngine &engine)
     }
 }
 
-u8 build_menu_get_tile_bldg(GameEngine &engine, i16 x, i16 y)
+u8 build_menu_get_tile_bldg(const WorldState &world, i16 x, i16 y)
 {
-    const WorldState &world = engine.world();
     if (x >= 0 && x < kMapW && y >= 0 && y < 60) {
         return world.tile_defs[world.map_objs[static_cast<int>(x) * 60 + static_cast<int>(y)]].bldg_id;
     }
     return 0;
 }
 
-u16 build_menu_get_tile_obj(GameEngine &engine, i16 x, i16 y)
+u8 build_menu_get_tile_bldg(const GameEngine &engine, i16 x, i16 y)
 {
-    const WorldState &world = engine.world();
+    return build_menu_get_tile_bldg(engine.world(), x, y);
+}
+
+u16 build_menu_get_tile_obj(const WorldState &world, i16 x, i16 y)
+{
     if (x >= 0 && x < kMapW && y >= 0 && y < 60) {
         return world.map_objs[static_cast<int>(x) * 60 + static_cast<int>(y)];
     }
     return 0;
+}
+
+u16 build_menu_get_tile_obj(const GameEngine &engine, i16 x, i16 y)
+{
+    return build_menu_get_tile_obj(engine.world(), x, y);
 }
 
 u8 build_menu_is_clear_land(GameEngine &engine, i16 x, i16 y)
@@ -240,7 +251,7 @@ u8 build_select_group_rand_bldg(GameEngine &engine, u8 group_id)
 }
 
 /* Return 1 if toggling between isometric view and strategic map is permitted. */
-u8 hud_can_toggle_view(GameEngine &engine)
+u8 hud_can_toggle_view(const GameEngine &engine)
 {
     const WorldState &world = engine.world();
 

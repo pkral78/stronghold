@@ -93,7 +93,7 @@ void inspector_open_tab(GameApp &app, i16 tab)
     }
 
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) == 0 && td->condition < 3) {
-        app.play_music((u8)(app.hud.visual_rng.range(2U) + 0x3FU), 0);
+        app.play_music((u8)(app.renderer.visual_rng().range(2U) + 0x3FU), 0);
     }
 
     builder_res = (i8)build_menu_find_builder_party(app, app.world.map_seed_y, app.world.map_seed_x,

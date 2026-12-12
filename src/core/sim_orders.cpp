@@ -908,7 +908,7 @@ void sim_on_entity_stoned(GameEngine &engine)
     }
 }
 
-void sim_sum_view_power(GameEngine &engine, u32 *friendly_out, u32 *enemy_out)
+void sim_sum_view_power(const GameEngine &engine, u32 *friendly_out, u32 *enemy_out)
 {
     const WorldState &world = engine.world();
     *enemy_out = 0U;
@@ -928,7 +928,7 @@ void sim_sum_view_power(GameEngine &engine, u32 *friendly_out, u32 *enemy_out)
     }
 }
 
-void sim_sum_ent_hp(GameEngine &engine, u32 *friendly_out, u32 *enemy_out)
+void sim_sum_ent_hp(const GameEngine &engine, u32 *friendly_out, u32 *enemy_out)
 {
     const BattleScene &battle = engine.battle();
     *enemy_out = 0U;

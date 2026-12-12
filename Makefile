@@ -9,28 +9,33 @@
 #   make play32   -> launch build/dos32/STRONG.EXE interactively in DOSBox-X
 #   make clean    -> remove build/
 
-CORE_CPPFLAGS := -Iinclude/core -Isrc/plat/fs
+CORE_CPPFLAGS   := -Iinclude/core -Isrc/plat/fs
+RENDER_CPPFLAGS := -Iinclude/core -Iinclude/render -Isrc/plat -Isrc/plat/fs
 
-HOST_CXX           := clang++
-HOST_CORE_CXXFLAGS := -std=c++26 -Wall -Wextra -Werror -g -O1 \
-                      -fsanitize=address,undefined -fno-omit-frame-pointer \
-                      $(CORE_CPPFLAGS)
-HOST_CXXFLAGS      := -std=c++26 -Wall -Wextra -Werror -g -O1 \
-                      -fsanitize=address,undefined -fno-omit-frame-pointer \
-                      -Iinclude -Iinclude/core -Iinclude/render -Isrc/plat -Isrc/plat/fs
-HOST_LDFLAGS       := -fsanitize=address,undefined
+HOST_CXX             := clang++
+HOST_CORE_CXXFLAGS   := -std=c++26 -Wall -Wextra -Werror -g -O1 \
+                        -fsanitize=address,undefined -fno-omit-frame-pointer \
+                        $(CORE_CPPFLAGS)
+HOST_RENDER_CXXFLAGS := -std=c++26 -Wall -Wextra -Werror -g -O1 \
+                        -fsanitize=address,undefined -fno-omit-frame-pointer \
+                        $(RENDER_CPPFLAGS)
+HOST_CXXFLAGS        := -std=c++26 -Wall -Wextra -Werror -g -O1 \
+                        -fsanitize=address,undefined -fno-omit-frame-pointer \
+                        -Iinclude -Iinclude/core -Iinclude/render -Isrc/plat -Isrc/plat/fs
+HOST_LDFLAGS         := -fsanitize=address,undefined
 
-DOS_CXX           := toolchain/djgpp/bin/i586-pc-msdosdjgpp-g++
-DOS_CC            := toolchain/djgpp/bin/i586-pc-msdosdjgpp-gcc
-DOS_AR            := toolchain/djgpp/bin/i586-pc-msdosdjgpp-ar
-DOS_EXE2COFF      := toolchain/djgpp/bin/i586-pc-msdosdjgpp-exe2coff
-DOS_STUB          := toolchain/djgpp/share/cwsdpmi/bin/CWSDSTUB.EXE
-JWASM             ?= toolchain/jwasm/jwasm
-AIL32_DIR         := toolchain/ail32
-DOS_CORE_CXXFLAGS := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586 $(CORE_CPPFLAGS)
-DOS_CXXFLAGS      := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586 \
-                     -Iinclude -Iinclude/core -Iinclude/render -Isrc/plat -Isrc/plat/fs
-DOS_LDFLAGS       ?= -s
+DOS_CXX             := toolchain/djgpp/bin/i586-pc-msdosdjgpp-g++
+DOS_CC              := toolchain/djgpp/bin/i586-pc-msdosdjgpp-gcc
+DOS_AR              := toolchain/djgpp/bin/i586-pc-msdosdjgpp-ar
+DOS_EXE2COFF        := toolchain/djgpp/bin/i586-pc-msdosdjgpp-exe2coff
+DOS_STUB            := toolchain/djgpp/share/cwsdpmi/bin/CWSDSTUB.EXE
+JWASM               ?= toolchain/jwasm/jwasm
+AIL32_DIR           := toolchain/ail32
+DOS_CORE_CXXFLAGS   := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586 $(CORE_CPPFLAGS)
+DOS_RENDER_CXXFLAGS := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586 $(RENDER_CPPFLAGS)
+DOS_CXXFLAGS        := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586 \
+                       -Iinclude -Iinclude/core -Iinclude/render -Isrc/plat -Isrc/plat/fs
+DOS_LDFLAGS         ?= -s
 
 # Set DOS32_NULL_AUDIO=1 for silent fallback build (no AIL/32 or JWasm required)
 DOS32_NULL_AUDIO ?= 0
@@ -43,8 +48,9 @@ DOS32_AUDIO_SRC ?= src/plat/dos/plat_audio_ail32.cpp
 DOS_AIL32_OBJS  := build/dos32/obj/ail32/ail32.o build/dos32/obj/ail32/dllload.o
 endif
 
-CORE_HEADERS := $(wildcard include/core/*.hpp src/plat/fs/*.hpp)
-HEADERS      := $(wildcard include/*.hpp include/core/*.hpp include/render/*.hpp src/plat/*.hpp src/plat/fs/*.hpp src/plat/host/*.hpp src/plat/dos/*.hpp)
+CORE_HEADERS   := $(wildcard include/core/*.hpp src/plat/fs/*.hpp)
+RENDER_HEADERS := $(wildcard include/core/*.hpp include/render/*.hpp src/plat/*.hpp src/plat/fs/*.hpp)
+HEADERS        := $(wildcard include/*.hpp include/core/*.hpp include/render/*.hpp src/plat/*.hpp src/plat/fs/*.hpp src/plat/host/*.hpp src/plat/dos/*.hpp)
 
 # Layer 1: Headless Core Engine (compiled strictly with CORE_CPPFLAGS into libstronghold_core.a)
 CORE_SRCS := \
@@ -73,36 +79,43 @@ CORE_SRCS := \
 	src/core/unit_commands.cpp \
 	src/core/sim_orders.cpp
 
-# Layers 2/3 (linked against libstronghold_core.a)
-COMMON_SRCS := \
+# Layer 2: Read-Only Rendering & Asset Layer (compiled strictly with RENDER_CPPFLAGS, zero ui/)
+RENDER_SRCS := \
+	src/render/gfx_prim.cpp \
+	src/render/gfx_geom.cpp \
+	src/render/gfx_rle.cpp \
+	src/render/gfx_fli.cpp \
+	src/render/lbm_loader.cpp \
+	src/render/sprite_blit.cpp \
+	src/render/font_render.cpp \
+	src/render/palette_fade.cpp \
+	src/render/resource.cpp \
+	src/render/asset_packer.cpp \
+	src/render/manifest_core.cpp \
+	src/render/manifest_bldg.cpp \
+	src/render/manifest_ui.cpp \
+	src/render/unit_anims.cpp \
+	src/render/projection.cpp \
+	src/render/terrain_3d_renderer.cpp \
+	src/render/map_2d_renderer.cpp \
+	src/render/render_bldg.cpp \
+	src/render/entity_renderer.cpp \
+	src/render/hud_renderer.cpp \
+	src/render/game_renderer.cpp
+
+# Layer 3: Interactive UI, Audio, Cursor & Composition (linked against libstronghold_core.a)
+UI_SRCS := \
 	src/main.cpp \
 	src/classic_bridge.cpp \
 	src/app_boot.cpp \
-	src/projection.cpp \
-	src/render_bldg.cpp \
-	src/entity_renderer.cpp \
-	src/unit_anims.cpp \
-	src/gfx_prim.cpp \
-	src/gfx_rle.cpp \
-	src/gfx_fli.cpp \
-	src/gfx_geom.cpp \
 	src/mouse_cursor.cpp \
-	src/font_msg.cpp \
-	src/lbm_loader.cpp \
-	src/sprite_blit.cpp \
-	src/render_3d.cpp \
-	src/render_2d.cpp \
-	src/cutscene_fade.cpp \
-	src/video_fli.cpp \
 	src/audio.cpp \
-	src/resource.cpp \
 	src/config.cpp \
-	src/asset_packer.cpp \
-	src/manifest_core.cpp \
-	src/manifest_bldg.cpp \
-	src/manifest_ui.cpp \
+	src/msg_wait.cpp \
+	src/cutscene_player.cpp \
+	src/fli_player.cpp \
+	src/combat_hud_input.cpp \
 	src/visibility_cmd.cpp \
-	src/combat_hud.cpp \
 	src/hud_input.cpp \
 	src/ui_dialog.cpp \
 	src/ui_kingdom.cpp \
@@ -114,6 +127,8 @@ COMMON_SRCS := \
 	src/advisor_help.cpp \
 	src/title_demo.cpp \
 	src/ui_inspector.cpp
+
+COMMON_SRCS := $(RENDER_SRCS) $(UI_SRCS)
 
 HOST_SRCS := $(COMMON_SRCS) \
 	src/plat/host/plat_video_host.cpp \
@@ -153,6 +168,10 @@ $(HOST_CORE_LIB): $(HOST_CORE_OBJS)
 	rm -f $@
 	ar rcs $@ $(HOST_CORE_OBJS)
 
+build/host/obj/src/render/%.o: src/render/%.cpp $(RENDER_HEADERS)
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_RENDER_CXXFLAGS) -c $< -o $@
+
 build/host/obj/%.o: %.cpp $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -DSTRONGHOLD_HOST_DRIVER -c $< -o $@
@@ -173,6 +192,10 @@ $(DOS_CORE_LIB): $(DOS_CORE_OBJS)
 	@mkdir -p $(dir $@)
 	rm -f $@
 	$(DOS_AR) rcs $@ $(DOS_CORE_OBJS)
+
+build/dos32/obj/src/render/%.o: src/render/%.cpp $(RENDER_HEADERS)
+	@mkdir -p $(dir $@)
+	$(DOS_CXX) $(DOS_RENDER_CXXFLAGS) -c $< -o $@
 
 build/dos32/obj/src/plat/dos/plat_audio_ail32.o: src/plat/dos/plat_audio_ail32.cpp $(HEADERS) $(AIL32_DIR)/ail32.h $(AIL32_DIR)/dll.h
 	@mkdir -p $(dir $@)
@@ -229,28 +252,28 @@ build/tests/test_plat: tests/test_plat.cpp $(HOST_PLAT_SRCS) $(HOST_CORE_LIB) $(
 		$(HOST_PLAT_SRCS) \
 		$(HOST_CORE_LIB)
 
-build/tests/test_gfx_rng: tests/test_gfx_rng.cpp src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp $(HOST_PLAT_SRCS) $(HOST_CORE_LIB) $(HEADERS)
+build/tests/test_gfx_rng: tests/test_gfx_rng.cpp src/render/gfx_prim.cpp src/render/gfx_rle.cpp src/render/gfx_fli.cpp $(HOST_PLAT_SRCS) $(HOST_CORE_LIB) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_gfx_rng.cpp \
-		src/gfx_prim.cpp src/gfx_rle.cpp src/gfx_fli.cpp \
+		src/render/gfx_prim.cpp src/render/gfx_rle.cpp src/render/gfx_fli.cpp \
 		$(HOST_PLAT_SRCS) \
 		$(HOST_CORE_LIB)
 
-build/tests/test_dat_load: tests/test_dat_load.cpp src/resource.cpp src/audio.cpp src/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HOST_CORE_LIB) $(HEADERS)
+build/tests/test_dat_load: tests/test_dat_load.cpp src/render/resource.cpp src/audio.cpp src/render/gfx_prim.cpp $(HOST_PLAT_SRCS) $(HOST_CORE_LIB) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_dat_load.cpp \
-		src/resource.cpp src/audio.cpp src/gfx_prim.cpp \
+		src/render/resource.cpp src/audio.cpp src/render/gfx_prim.cpp \
 		$(HOST_PLAT_SRCS) \
 		$(HOST_CORE_LIB)
 
-build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp src/audio.cpp src/resource.cpp src/gfx_prim.cpp src/gfx_rle.cpp $(HOST_PLAT_SRCS) $(HOST_CORE_LIB) $(HEADERS)
+build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp src/audio.cpp src/render/resource.cpp src/render/gfx_prim.cpp src/render/gfx_rle.cpp $(HOST_PLAT_SRCS) $(HOST_CORE_LIB) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -o $@ \
 		tests/test_cursor_sync.cpp \
-		src/mouse_cursor.cpp src/audio.cpp src/resource.cpp \
-		src/gfx_prim.cpp src/gfx_rle.cpp \
+		src/mouse_cursor.cpp src/audio.cpp src/render/resource.cpp \
+		src/render/gfx_prim.cpp src/render/gfx_rle.cpp \
 		$(HOST_PLAT_SRCS) \
 		$(HOST_CORE_LIB)
 

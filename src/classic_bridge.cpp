@@ -87,7 +87,8 @@ bool ClassicViewQuery::any_visual_anim_active() const
 i8 ClassicViewQuery::anim_frame_dx(u8 unit_type, u8 anim_variant, u8 slot, u8 frame_num, i8 fallback_dx) const
 {
     AnimTable *tbl = assets_.resolve_anim_table(unit_type, anim_variant);
-    if (tbl == nullptr || slot >= 22U || tbl->frames[slot] == nullptr) {
+    if (tbl == nullptr || slot >= 22U || tbl->frames[slot] == nullptr ||
+        tbl->specs[slot] == nullptr || frame_num >= tbl->specs[slot]->num_frames) {
         return fallback_dx;
     }
     const u8 *frame = static_cast<const u8 *>(assets_.get_frame(tbl->frames[slot], frame_num));
@@ -100,7 +101,9 @@ i8 ClassicViewQuery::anim_frame_dx(u8 unit_type, u8 anim_variant, u8 slot, u8 fr
 i8 ClassicViewQuery::fx_frame_dx(u8 fx_slot, u8 frame_num, i8 fallback_dx) const
 {
     if (assets_.fx_anim_table == nullptr || fx_slot >= 22U ||
-        assets_.fx_anim_table->frames[fx_slot] == nullptr) {
+        assets_.fx_anim_table->frames[fx_slot] == nullptr ||
+        assets_.fx_anim_table->specs[fx_slot] == nullptr ||
+        frame_num >= assets_.fx_anim_table->specs[fx_slot]->num_frames) {
         return fallback_dx;
     }
     const u8 *frame = static_cast<const u8 *>(assets_.get_frame(assets_.fx_anim_table->frames[fx_slot], frame_num));

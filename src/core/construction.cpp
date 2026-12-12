@@ -224,7 +224,7 @@ u8 build_advance_at(GameEngine &engine, i16 x, i16 y, u8 side)
     return found;
 }
 
-u8 build_tile_in_view(GameEngine &engine, i16 x, i16 y)
+u8 build_tile_in_view(const GameEngine &engine, i16 x, i16 y)
 {
     const WorldState &world = engine.world();
     if (offscreen_tile_to_map_x(x) == offscreen_tile_to_map_x(world.map_seed_y) &&

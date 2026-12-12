@@ -83,16 +83,18 @@ void gfx_map_flags_and_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask
 }
 
 /*
- * Return 1 if tile (x, y) is dry land with front-edge elevation difference < 9.
+ * Pure read-only check: return 1 if tile (x, y) is dry land with front-edge elevation difference < 9.
+ * Optionally writes the classic flat_fail_reason code (1=water, 2=oob, 3=flat) to *out_reason.
  */
-u8 render3d_tile_flat(GameEngine &engine, i16 x, i16 y)
+u8 terrain_tile_is_flat(const WorldState &world, i16 x, i16 y, u16 *out_reason)
 {
-    WorldState &world = engine.world_mut();
     i16 e1, e2;
     i16 lo, hi;
 
     if (x < 0 || y < 0 || x + 1 > 147 || y + 1 > 59) {
-        world.flat_fail_reason = 2;
+        if (out_reason != nullptr) {
+            *out_reason = 2U;
+        }
         return 0;
     }
 
@@ -103,23 +105,34 @@ u8 render3d_tile_flat(GameEngine &engine, i16 x, i16 y)
         lo = (e2 < e1) ? e2 : e1;
         hi = (e2 > e1) ? e2 : e1;
         if (hi - lo < 9) {
-            world.flat_fail_reason = 3;
+            if (out_reason != nullptr) {
+                *out_reason = 3U;
+            }
             return 1;
         }
         return 0;
     }
 
-    world.flat_fail_reason = 1;
+    if (out_reason != nullptr) {
+        *out_reason = 1U;
+    }
     return 0;
+}
+
+/*
+ * Return 1 if tile (x, y) is dry land with front-edge elevation difference < 9.
+ */
+u8 render3d_tile_flat(GameEngine &engine, i16 x, i16 y)
+{
+    return terrain_tile_is_flat(engine.world(), x, y, &engine.world_mut().flat_fail_reason);
 }
 
 /*
  * Classify tile (x, y) terrain slope/water type:
  * 0 = water, 1 = shoreline (adjacent to water), 2 = mountain/steep, 3 = hill, 4 = flat plains.
  */
-u8 render3d_tile_slope_class(GameEngine &engine, i16 x, i16 y)
+u8 terrain_tile_slope_class(const WorldState &world, i16 x, i16 y)
 {
-    const WorldState &world = engine.world();
     u16 f = world.map_flags[static_cast<i32>(y) * 148 + static_cast<i32>(x)];
     u8 e_bl, e_br, e_tl, e_tr;
     u8 s1, s2;
@@ -159,6 +172,11 @@ u8 render3d_tile_slope_class(GameEngine &engine, i16 x, i16 y)
         return 3;
     }
     return 4;
+}
+
+u8 render3d_tile_slope_class(const GameEngine &engine, i16 x, i16 y)
+{
+    return terrain_tile_slope_class(engine.world(), x, y);
 }
 
 } // namespace stronghold

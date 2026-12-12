@@ -134,4 +134,43 @@ void fli_decode_color(const u8 *src, u8 *pal)
     }
 }
 
+void fli_decode_frame_chunks(IVideo &video, u8 *dst_fb, u16 chunk_count, const u8 *chunk_ptr, u8 *pal_out)
+{
+    u8 tmp_pal[768];
+
+    if (dst_fb == nullptr || chunk_ptr == nullptr) {
+        return;
+    }
+
+    for (i16 i = 0; i < static_cast<i16>(chunk_count); i++) {
+        const u32 chunk_size = rd_u32_le(chunk_ptr);
+        const u16 chunk_type = rd_u16_le(chunk_ptr + 4);
+        const u8 *data = chunk_ptr + 6;
+        switch (chunk_type) {
+        case 11: /* FLI_COLOR */
+            fli_decode_color(data, tmp_pal);
+            video.wait_vsync();
+            memcpy(pal_out, tmp_pal, 0x300);
+            gfx_set_palette_range(video, pal_out, 0, 0x100);
+            break;
+        case 12: /* FLI_LC (line delta compression) */
+            fli_decode_lc(data, dst_fb);
+            break;
+        case 13: /* FLI_BLACK */
+            fli_clear_words(dst_fb, 0x7D00U);
+            break;
+        case 15: /* FLI_BRUN (byte-wise RLE full frame) */
+            fli_decode_brun(data, dst_fb, 200);
+            break;
+        case 16: /* FLI_COPY (uncompressed 64000-byte frame) */
+            fli_copy_words(data, dst_fb, 0x7D00U);
+            break;
+        default:
+            break;
+        }
+        chunk_ptr += chunk_size;
+    }
+    video.present();
+}
+
 } // namespace stronghold

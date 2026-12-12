@@ -1089,6 +1089,9 @@ void battle_step_entities(GameEngine &engine)
             }
         }
     }
+    snap.sparkle_x = battle.sel_ent_x;
+    snap.sparkle_y = battle.sel_ent_y;
+    snap.sparkle_active = true;
 }
 
 } // namespace stronghold

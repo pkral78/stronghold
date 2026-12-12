@@ -17,39 +17,11 @@ namespace stronghold {
 
 class AudioEngine {
 public:
-    static constexpr size_t kSoundCount = 138U;
+    static constexpr size_t kSoundCount = AssetStore::kSoundCount;
 
-    /* Manifest file IDs for all 138 .VOC / .XMI audio resources */
-    static constexpr std::array<i16, kSoundCount> kSndFileIds = {
-         18,  19,  20,  21,  22,  24,  25,  59,  66,  67,  68,  69,
-         70,  71,  72,  73,  74,  75, 103, 104, 105, 106, 107, 108,
-        109, 110, 111, 112, 113, 114, 136, 163, 204, 205, 206, 207,
-        208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 223,
-        227, 262, 254, 233, 235, 239, 239, 239, 239, 229, 230, 222,
-        228, 231, 232, 279, 280, 253, 285, 286, 287, 239, 239, 268,
-        269, 270, 271, 272, 273, 244, 245, 246, 247, 248, 249, 297,
-        298, 226, 325, 297, 297, 334, 335, 336, 239, 338, 339, 340,
-        341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352,
-        353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364,
-        365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376,
-        377, 378, 379, 380, 381, 418
-    };
-
-    /* 1 = PCM .VOC (95 entries), 0 = XMIDI .XMI (43 entries) */
-    static constexpr std::array<u8, kSoundCount> kSndIsVoc = {
-        0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1,
-        1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1,
-        1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
-        0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        1, 1, 1, 1, 1, 1
-    };
+    /* Manifest file IDs & VOC flags live on AssetStore (zero audio.hpp in render/) */
+    static constexpr const auto &kSndFileIds = AssetStore::kSndFileIds;
+    static constexpr const auto &kSndIsVoc   = AssetStore::kSndIsVoc;
 
     AudioEngine(IAudio &hw, AssetStore &assets, IInput *input = nullptr,
                 IFatalHandler *fatal = nullptr);

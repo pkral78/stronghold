@@ -625,19 +625,13 @@ void hud_redraw_panel(GameApp &app)
     app.assets.free(buf);
 }
 
-/* Draws the action bullet at bottom-left and unlocks overview click. */
-void stronghold_draw_action_btn(GameApp &app)
+/* Debug dump of STRONG.DAT resident image stats (LRU removed in flat port). */
+void packer_dump_lru_lists(GameApp &app)
 {
-    sprite_blit_rle(app, app.assets.hud_buttons[7], 0xC306U, app.screen_fb());
-    app.hud.overview_unlocked = 1;
-}
-
-/* Draws the empty/inactive bottom-left message frame icon. */
-void stronghold_draw_msg_frame(GameApp &app)
-{
-    if (!app.config.suppress_msgs) {
-        sprite_blit_rle(app, app.assets.msg_frame_icon, 0xC306U, app.screen_fb());
-    }
+    std::printf("DAT entries=%lu image=%lu B \r",
+                static_cast<unsigned long>(app.assets.dat_entry_count()),
+                static_cast<unsigned long>(app.assets.dat_image_size()));
+    (void)input_wait_debug_key(app);
 }
 
 /* Updates the bottom message/action prompt based on cursor position

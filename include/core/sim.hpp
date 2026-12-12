@@ -20,24 +20,29 @@ i16  geom_sign_i16(i16 val);
 u8   gfx_slope_shade_b(u8 e1, u8 e2, u8 e3);
 void gfx_map_flags_or_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask);
 void gfx_map_flags_and_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask);
+u8   terrain_tile_is_flat(const WorldState &world, i16 x, i16 y, u16 *out_reason = nullptr);
+u8   terrain_tile_slope_class(const WorldState &world, i16 x, i16 y);
 u8   render3d_tile_flat(GameEngine &engine, i16 x, i16 y);
-u8   render3d_tile_slope_class(GameEngine &engine, i16 x, i16 y);
+u8   render3d_tile_slope_class(const GameEngine &engine, i16 x, i16 y);
 
 /* Pure domain helpers (src/core/core_helpers.cpp) */
 i16  offscreen_tile_to_map_x(i16 x);
 u8   lord_roll_dice(GameEngine &engine, i16 num, i16 sides);
 void lord_roll_stats(GameEngine &engine, void *reg);
 i8   lord_wisdom_save_mod(u8 stat_val);
-u8   kingdom_find_player_region(GameEngine &engine);
+u8   kingdom_find_player_region(const WorldState &world);
+u8   kingdom_find_player_region(const GameEngine &engine);
 u16  kingdom_get_popularity(GameEngine &engine);
 void kingdom_reset_ui(GameEngine &engine);
-u8   build_menu_get_tile_bldg(GameEngine &engine, i16 x, i16 y);
-u16  build_menu_get_tile_obj(GameEngine &engine, i16 x, i16 y);
+u8   build_menu_get_tile_bldg(const WorldState &world, i16 x, i16 y);
+u8   build_menu_get_tile_bldg(const GameEngine &engine, i16 x, i16 y);
+u16  build_menu_get_tile_obj(const WorldState &world, i16 x, i16 y);
+u16  build_menu_get_tile_obj(const GameEngine &engine, i16 x, i16 y);
 u8   build_menu_is_clear_land(GameEngine &engine, i16 x, i16 y);
 u8   build_select_region_class(GameEngine &engine, u8 reg_idx);
 u8   build_select_group_first_bldg(u8 group_id);
 u8   build_select_group_rand_bldg(GameEngine &engine, u8 group_id);
-u8   hud_can_toggle_view(GameEngine &engine);
+u8   hud_can_toggle_view(const GameEngine &engine);
 
 /* World / terrain generation & session lifecycle (src/core/world_gen.cpp) */
 void world_mark_water_tris(GameEngine &engine);
@@ -61,7 +66,7 @@ void app_normalize_answer(char *str);
 /* Construction queue, walls, bridges & flooding (src/core/construction.cpp) */
 void build_sync_visible_timers(GameEngine &engine);
 u8   build_advance_at(GameEngine &engine, i16 x, i16 y, u8 side);
-u8   build_tile_in_view(GameEngine &engine, i16 x, i16 y);
+u8   build_tile_in_view(const GameEngine &engine, i16 x, i16 y);
 u8   build_edge_steep(GameEngine &engine, i16 x, i16 y, u8 dir);
 void build_update_wall_tile(GameEngine &engine, i16 x, i16 y);
 void build_finish(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 reg_idx);
@@ -174,8 +179,8 @@ void          orders_calc_stance_pcts(TileOrderRec *order_rec, u8 party, u8 *bui
 void          sim_on_unit_exit_view(GameEngine &engine, void *unit, u8 dir);
 void          sim_tick(GameEngine &engine);
 void          sim_on_entity_stoned(GameEngine &engine);
-void          sim_sum_view_power(GameEngine &engine, u32 *friendly_out, u32 *enemy_out);
-void          sim_sum_ent_hp(GameEngine &engine, u32 *friendly_out, u32 *enemy_out);
+void          sim_sum_view_power(const GameEngine &engine, u32 *friendly_out, u32 *enemy_out);
+void          sim_sum_ent_hp(const GameEngine &engine, u32 *friendly_out, u32 *enemy_out);
 
 /* Off-screen battle resolver, stronghold capture, rusting & disease (src/core/battle_offscreen.cpp) */
 void offscreen_reset_world_sim(GameEngine &engine);
