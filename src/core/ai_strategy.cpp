@@ -9,9 +9,9 @@
 namespace stronghold {
 
 /* Finds a region unit not currently stationed at home that can be sent to (tx, ty). */
-i16 ai_find_raid_unit(GameEngine &engine, u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty)
+i16 KingdomAI::find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     i16 tx_m = offscreen_tile_to_map_x(tx);
     i16 hx_m = offscreen_tile_to_map_x(hx);
 
@@ -30,9 +30,9 @@ i16 ai_find_raid_unit(GameEngine &engine, u8 reg_idx, i16 hx, i16 hy, i16 tx, i1
 }
 
 /* Marks units already heading to (tx, ty) as busy and dispatches up to count more. */
-i16 ai_dispatch_raid(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 hy)
+i16 KingdomAI::dispatch_raid(u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 hy)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
 
     for (u16 i = 0; i < world.unit_count; i++) {
         Unit *u = &world.units[i];
@@ -50,7 +50,7 @@ i16 ai_dispatch_raid(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty, i
         i16 sent = 0;
         i16 idx;
         while (sent < static_cast<i16>(count) &&
-               (idx = ai_find_raid_unit(engine, reg_idx, hx, hy, tx, ty)) >= 0) {
+               (idx = find_raid_unit(reg_idx, hx, hy, tx, ty)) >= 0) {
             Unit *u = &world.units[static_cast<u16>(idx)];
             u->path_len = 0;
             u->dest_x = tx;
@@ -63,9 +63,9 @@ i16 ai_dispatch_raid(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty, i
 }
 
 /* Finds the nearest eligible unit belonging to reg_idx to (tx, ty). */
-u8 ai_find_nearest_unit(GameEngine &engine, u16 *out_idx, u8 allow_busy, u8 reg_idx, i16 tx, i16 ty)
+u8 KingdomAI::find_nearest_unit(u16 *out_idx, u8 allow_busy, u8 reg_idx, i16 tx, i16 ty) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     u16 best_dist = 0xFFFFU;
     i16 tx_m = offscreen_tile_to_map_x(tx);
 
@@ -87,9 +87,9 @@ u8 ai_find_nearest_unit(GameEngine &engine, u16 *out_idx, u8 allow_busy, u8 reg_
 }
 
 /* Ensures at least count units from reg_idx are at or heading to (tx, ty). */
-void ai_dispatch_units(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_busy)
+void KingdomAI::dispatch_units(u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_busy)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     i16 have = 0;
     u16 i;
 
@@ -112,7 +112,7 @@ void ai_dispatch_units(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty,
         }
     }
 
-    while (have < static_cast<i16>(count) && ai_find_nearest_unit(engine, &i, mark_busy, reg_idx, tx, ty)) {
+    while (have < static_cast<i16>(count) && find_nearest_unit(&i, mark_busy, reg_idx, tx, ty)) {
         Unit *u = &world.units[i];
         u->path_len = 0;
         u->dest_x = tx;
@@ -125,9 +125,9 @@ void ai_dispatch_units(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty,
 }
 
 /* Dispatches up to count units of reg_idx to waypoint (x, y). */
-void ai_add_waypoint(GameEngine &engine, u8 reg_idx, u8 kind, i16 x, i16 y)
+void KingdomAI::add_waypoint(u8 reg_idx, u8 kind, i16 x, i16 y)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     i16 have = 0;
     u16 i;
 
@@ -145,21 +145,21 @@ void ai_add_waypoint(GameEngine &engine, u8 reg_idx, u8 kind, i16 x, i16 y)
         }
     }
 
-    while (have < static_cast<i16>(kind) && ai_find_nearest_unit(engine, &i, 2, reg_idx, x, y)) {
+    while (have < static_cast<i16>(kind) && find_nearest_unit(&i, 2, reg_idx, x, y)) {
         Unit *u = &world.units[i];
         u->path_len = 0;
         u->dest_x = x;
         u->dest_y = y;
         have++;
     }
-    while (have < static_cast<i16>(kind) && ai_find_nearest_unit(engine, &i, 1, reg_idx, x, y)) {
+    while (have < static_cast<i16>(kind) && find_nearest_unit(&i, 1, reg_idx, x, y)) {
         Unit *u = &world.units[i];
         u->path_len = 0;
         u->dest_x = x;
         u->dest_y = y;
         have++;
     }
-    while (have < static_cast<i16>(kind) && ai_find_nearest_unit(engine, &i, 0, reg_idx, x, y)) {
+    while (have < static_cast<i16>(kind) && find_nearest_unit(&i, 0, reg_idx, x, y)) {
         Unit *u = &world.units[i];
         u->path_len = 0;
         u->dest_x = x;
@@ -170,7 +170,7 @@ void ai_add_waypoint(GameEngine &engine, u8 reg_idx, u8 kind, i16 x, i16 y)
 
 /* Spiral search for the nearest passable tile.
  * Preserves the original 1993 sign-multiplier quirk (uses sy for both axes). */
-u8 ai_find_passable_near(GameEngine &engine, i16 *x, i16 *y)
+u8 KingdomAI::find_passable_near(i16 *x, i16 *y)
 {
     i16 bx = *x;
     i16 by = *y;
@@ -182,7 +182,7 @@ u8 ai_find_passable_near(GameEngine &engine, i16 *x, i16 *y)
                     for (i8 sy = -1; sy <= -1 || (dy != 0 && sy <= 1); sy = static_cast<i8>(sy + 2)) {
                         i16 cx = static_cast<i16>(bx + static_cast<i16>(dx) * static_cast<i16>(sy));
                         i16 cy = static_cast<i16>(by + static_cast<i16>(dy) * static_cast<i16>(sy));
-                        if (sim_tile_passable(engine, cx, cy)) {
+                        if (sim_tile_passable(engine_, cx, cy)) {
                             *x = cx;
                             *y = cy;
                             return 1;
@@ -196,9 +196,9 @@ u8 ai_find_passable_near(GameEngine &engine, i16 *x, i16 *y)
 }
 
 /* Clears the bit-3 busy/raid flag on all units belonging to reg_idx. */
-void ai_clear_busy_flags(GameEngine &engine, u8 reg_idx)
+void KingdomAI::clear_busy_flags(u8 reg_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
 
     for (u16 i = 0; i < world.unit_count; i++) {
         Unit *u = &world.units[i];
@@ -209,9 +209,9 @@ void ai_clear_busy_flags(GameEngine &engine, u8 reg_idx)
 }
 
 /* Counts forces per region, triggers AI defense/raids/patrols, then disperses crowds. */
-void ai_strategic_tick(GameEngine &engine)
+void KingdomAI::strategic_tick()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     u16 r, u_idx, target_u;
     u16 near_enemy_dist, near_reg_dist;
     i16 home_xm;
@@ -295,7 +295,7 @@ void ai_strategic_tick(GameEngine &engine)
         rx = reg->castle_x;
         ry = reg->castle_y;
 
-        ai_check_war_trigger(engine, static_cast<u8>(r));
+        check_war_trigger(static_cast<u8>(r));
 
         if (reg->target_unit == -1) {
             near_enemy_dist = 0xFFFFU;
@@ -308,41 +308,41 @@ void ai_strategic_tick(GameEngine &engine)
         }
 
         if (reg->near_enemies != 0 && near_enemy_dist < 10U) {
-            ai_clear_busy_flags(engine, static_cast<u8>(r));
+            clear_busy_flags(static_cast<u8>(r));
             if (reg->home_units >= 10U && target_u != 0xFFFFU) {
                 u = &world.units[target_u];
-                ai_dispatch_units(engine, static_cast<u8>(r), 5, u->x, u->y, 1);
+                dispatch_units(static_cast<u8>(r), 5, u->x, u->y, 1);
             }
-            ai_dispatch_units(engine, static_cast<u8>(r), 10, rx, ry, 0);
+            dispatch_units(static_cast<u8>(r), 10, rx, ry, 0);
             reg->ai_state = 1;
         } else if (reg->target_region != 0xFFU && (reg->flags & to_raw(RegionFlag::AtWar)) != 0) {
             u8 tgt = reg->target_region;
             Region *tgt_reg = world.regions[tgt].get();
             i16 trx = tgt_reg->castle_x;
             i16 try_ = tgt_reg->castle_y;
-            ai_clear_busy_flags(engine, static_cast<u8>(r));
+            clear_busy_flags(static_cast<u8>(r));
             if (reg->home_units >= 15U) {
-                ai_dispatch_raid(engine, static_cast<u8>(r), 10, trx, try_, rx, ry);
+                dispatch_raid(static_cast<u8>(r), 10, trx, try_, rx, ry);
                 if (reg->ai_state != 2) {
                     (void)std::snprintf(msg_buf, sizeof(msg_buf),
                                         "Spies report %s heading towards stronghold. (%d, %d)",
                                         kUnitDefs[reg->unit_type].name,
                                         static_cast<int>(offscreen_tile_to_map_x(trx)),
                                         static_cast<int>(try_));
-                    engine.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
+                    engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
                 }
             }
-            ai_dispatch_units(engine, static_cast<u8>(r), 15, rx, ry, 0);
+            dispatch_units(static_cast<u8>(r), 15, rx, ry, 0);
             reg->ai_state = 2;
         } else if (reg->home_units < 10U) {
-            ai_dispatch_units(engine, static_cast<u8>(r), 10, rx, ry, 0);
+            dispatch_units(static_cast<u8>(r), 10, rx, ry, 0);
             reg->ai_state = 0;
         } else {
             reg->ai_state = 0;
-            i16 pwr = ai_monster_power(reg->unit_type);
+            i16 pwr = monster_power(reg->unit_type);
             if (static_cast<i16>(world.monster_threat) < pwr) {
-                i16 px = static_cast<i16>(rx - 20 + static_cast<i16>(engine.rand_range(40)));
-                i16 py = static_cast<i16>(ry - 10 + static_cast<i16>(engine.rand_range(20)));
+                i16 px = static_cast<i16>(rx - 20 + static_cast<i16>(engine_.rand_range(40)));
+                i16 py = static_cast<i16>(ry - 10 + static_cast<i16>(engine_.rand_range(20)));
                 if (px < 4) {
                     px = 4;
                 }
@@ -355,18 +355,18 @@ void ai_strategic_tick(GameEngine &engine)
                 if (py > 58) {
                     py = 58;
                 }
-                ai_add_waypoint(engine, static_cast<u8>(r), 1, px, py);
+                add_waypoint(static_cast<u8>(r), 1, px, py);
             }
         }
     }
 
-    ai_disperse_crowds(engine);
+    disperse_crowds();
 }
 
 /* Counts same-side units on tile (x, y), returning 0xFF if an enemy is present. */
-i16 ai_count_tile_units(GameEngine &engine, i16 x, i16 y, char is_enemy, u8 *has_home)
+i16 KingdomAI::count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     i16 xm = offscreen_tile_to_map_x(x);
     i16 count = 0;
 
@@ -390,9 +390,9 @@ i16 ai_count_tile_units(GameEngine &engine, i16 x, i16 y, char is_enemy, u8 *has
 }
 
 /* Nudges idle stacked units onto less-crowded adjacent tiles. */
-void ai_disperse_crowds(GameEngine &engine)
+void KingdomAI::disperse_crowds()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     u16 i, j;
     u16 pick;
     u16 stack_cnt;
@@ -447,13 +447,13 @@ void ai_disperse_crowds(GameEngine &engine)
 
             if (pick != 0xFFFFU && stack_cnt > 1U) {
                 Unit *up = &world.units[pick];
-                start_dir = static_cast<u8>(engine.rand_range(4));
+                start_dir = static_cast<u8>(engine_.rand_range(4));
                 dir = start_dir;
                 do {
                     nx = offscreen_tile_to_map_x(static_cast<i16>(up->x + kDirDx[dir] * 4));
                     ny = static_cast<i16>(up->y + kDirDy[dir]);
-                    if (sim_tile_passable(engine, nx, ny)) {
-                        u16 adj_cnt = static_cast<u16>(ai_count_tile_units(engine, nx, ny, is_enemy, &has_home));
+                    if (sim_tile_passable(engine_, nx, ny)) {
+                        u16 adj_cnt = static_cast<u16>(count_tile_units(nx, ny, is_enemy, &has_home));
                         if (adj_cnt < stack_cnt) {
                             up->dest_x = nx;
                             up->dest_y = ny;
@@ -473,9 +473,9 @@ void ai_disperse_crowds(GameEngine &engine)
 }
 
 /* Chance for an enemy stronghold to declare war when one of its units dies. */
-void ai_on_unit_casualty(GameEngine &engine, u8 reg_idx)
+void KingdomAI::on_unit_casualty(u8 reg_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     char msg_buf[81];
 
     if (reg_idx == 0xFFU) {
@@ -488,19 +488,19 @@ void ai_on_unit_casualty(GameEngine &engine, u8 reg_idx)
                                    static_cast<u16>(kUnitDefs[unit_id].base_level) +
                                    static_cast<u16>(kUnitDefs[unit_id].power_bonus));
         if (pwr < world.monster_threat && (reg->flags & to_raw(RegionFlag::AtWar)) == 0 &&
-            static_cast<i16>(engine.rand_range(100)) < static_cast<i16>(world.monster_threat - pwr)) {
+            static_cast<i16>(engine_.rand_range(100)) < static_cast<i16>(world.monster_threat - pwr)) {
             reg->war_timer = 25;
-            engine.events().on_music_track(0x52);
+            engine_.events().on_music_track(0x52);
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is attacking.",
-                                unit_capitalize_temp(engine, reg->name));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                                unit_capitalize_temp(engine_, reg->name));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
             reg->flags |= to_raw(RegionFlag::AtWar);
         }
     }
 }
 
 /* Returns sum of monster threat ratings (undead_hd + base_level + power_bonus). */
-i16 ai_monster_power(u8 unit_type)
+i16 KingdomAI::monster_power(u8 unit_type) noexcept
 {
     return static_cast<i16>(static_cast<i16>(kUnitDefs[unit_type].undead_hd) +
                             static_cast<i16>(kUnitDefs[unit_type].base_level) +
@@ -508,11 +508,11 @@ i16 ai_monster_power(u8 unit_type)
 }
 
 /* Periodic chance for a strong monster lord to launch an attack on a neighbor. */
-void ai_check_war_trigger(GameEngine &engine, u8 reg_idx)
+void KingdomAI::check_war_trigger(u8 reg_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Region *reg = world.regions[reg_idx].get();
-    i16 pwr = ai_monster_power(reg->unit_type);
+    i16 pwr = monster_power(reg->unit_type);
     char msg_buf[81];
 
     if (pwr < static_cast<i16>(world.monster_threat) &&
@@ -523,22 +523,22 @@ void ai_check_war_trigger(GameEngine &engine, u8 reg_idx)
         reg->target_region != 0xFFU) {
         u8 target = reg->target_region;
         u16 tgt_units = world.regions[target]->total_units;
-        if ((tgt_units < 80U || engine.rand_range(40) == 0) && reg->abilities[1] >= 9) {
+        if ((tgt_units < 80U || engine_.rand_range(40) == 0) && reg->abilities[1] >= 9) {
             u8 roll;
             if (tgt_units < 40U) {
                 if (tgt_units < 20U) {
                     return;
                 }
-                roll = static_cast<u8>(engine.rand_range(120));
+                roll = static_cast<u8>(engine_.rand_range(120));
             } else {
-                roll = static_cast<u8>(engine.rand_range(80));
+                roll = static_cast<u8>(engine_.rand_range(80));
             }
             if (roll == 0) {
-                engine.events().on_music_track(0x52);
+                engine_.events().on_music_track(0x52);
                 reg->war_timer = 25;
                 (void)std::snprintf(msg_buf, sizeof(msg_buf), "Intelligence reports %s attacking.",
-                                    unit_capitalize_temp(engine, reg->name));
-                engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                                    unit_capitalize_temp(engine_, reg->name));
+                engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
                 reg->flags |= to_raw(RegionFlag::AtWar);
             }
         }
@@ -546,9 +546,9 @@ void ai_check_war_trigger(GameEngine &engine, u8 reg_idx)
 }
 
 /* Decrements enemy attack/cooldown timer; switches attack state to cooldown. */
-void ai_tick_war_timer(GameEngine &engine, i16 reg_idx)
+void KingdomAI::tick_war_timer(i16 reg_idx)
 {
-    Region *reg = engine.world_mut().regions[static_cast<u16>(reg_idx)].get();
+    Region *reg = engine_.world_mut().regions[static_cast<u16>(reg_idx)].get();
 
     if (reg->side != 0) {
         i16 timer = reg->war_timer;

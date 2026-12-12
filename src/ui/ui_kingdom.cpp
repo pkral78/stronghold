@@ -307,7 +307,7 @@ void lord_draw_sheet(GameApp &app, void *reg)
         kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)(i16)r->population), 0x7D);
 
         app.hud.text_x = 0x82;
-        region_init_ai(app.engine, r->self_idx);
+        app.engine.economy().init_region_ai(r->self_idx);
         font_draw_clipped(app, "Food prod.", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)r->food_prod), 0xDC);
 
@@ -366,7 +366,7 @@ void lord_draw_sheet(GameApp &app, void *reg)
         font_draw_clipped(app, "Common fund", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)COMMON_FUND), 0xDC);
 
-        preg = kingdom_find_player_region(app.engine);
+        preg = app.engine.kingdom().find_player_region();
         app.hud.text_y = (u16)(app.hud.text_y + 15U);
         if (r->castle_rank != 0 && preg != 0xFF && app.engine.world_mut().regions[preg]->castle_rank < 9) {
             kingdom_draw_rjust_col(app, "popularity", 0x7D, 0xE0);
@@ -375,14 +375,14 @@ void lord_draw_sheet(GameApp &app, void *reg)
             app.hud.text_y = (u16)(app.hud.text_y + 10U);
             app.hud.text_x = 0x11;
             font_draw_clipped(app, "Current", app.assets.font_2, 222, 0xE0);
-            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)kingdom_get_popularity(app.engine)), 0x7D);
+            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)app.engine.kingdom().get_popularity()), 0x7D);
             kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)app.engine.world_mut().player_bldg_count), 0xDC);
 
             app.hud.text_y = (u16)(app.hud.text_y + 10U);
             app.hud.text_x = 0x11;
             font_draw_clipped(app, "to promote", app.assets.font_2, 222, 0xE0);
-            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)victory_needed_popularity(app.engine)), 0x7D);
-            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)victory_needed_buildings(app.engine)), 0xDC);
+            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)app.engine.seasons().needed_popularity()), 0x7D);
+            kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)app.engine.seasons().needed_buildings()), 0xDC);
         }
     }
     app.plat.video.present();
@@ -535,7 +535,7 @@ void lord_roll_hp(GameApp &app, void *reg)
 
     for (i = 0; i < (int)r->level; i++) {
         roll = (int)app.engine.rand_range((u16)s_hd_by_class[(u8)r->char_class]) +
-               (int)lord_wisdom_save_mod(r->abilities[4]) + 1;
+               (int)KingdomRules::wisdom_save_mod(r->abilities[4]) + 1;
         if (roll < 1) {
             roll = 1;
         }
@@ -600,7 +600,7 @@ std::unique_ptr<Region> lord_create(GameApp &app)
                 }
                 app.engine.rng().seed(app.engine.world_mut().lord_roll_seed);
                 kingdom_enter_card_mode(app);
-                lord_roll_stats(app.engine, reg);
+                app.engine.kingdom().roll_stats(reg);
                 lord_draw_sheet(app, reg);
 
                 codes[0] = 1;
@@ -827,9 +827,9 @@ void kingdom_overview(GameApp &app)
     choice = (u16)menu_run(app, s_place_cont, 2, NULL, 0);
     if (choice == 1) {
         if (app.engine.world_mut().player_party_count == 1) {
-            place_stronghold(app.engine, 2);
+            app.engine.construction().place_stronghold(2);
         } else {
-            place_stronghold(app.engine, 1);
+            app.engine.construction().place_stronghold(1);
         }
         view_redraw_all(app);
     } else {
@@ -844,7 +844,7 @@ void kingdom_overview(GameApp &app)
  * ------------------------------------------------------------------------- */
 u8 kingdom_find_next_leader(GameApp &app, u8 cur_reg)
 {
-    u8 preg = kingdom_find_player_region(app.engine);
+    u8 preg = app.engine.kingdom().find_player_region();
     u8 side = app.engine.world_mut().regions[cur_reg]->side;
     u8 i = cur_reg;
 
@@ -882,7 +882,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
     int nitems;
 
     minimap_refresh_2d(app);
-    pop = kingdom_get_popularity(app.engine);
+    pop = app.engine.kingdom().get_popularity();
     unit_card_draw_bg(app);
     app.hud.saved_map_y = app.engine.world_mut().map_seed_y;
     app.hud.saved_map_x = app.engine.world_mut().map_seed_x;
@@ -908,7 +908,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
         app.hud.unit_filter_mode = -1;
 
         lord_draw_sheet(app, reg);
-        preg = kingdom_find_player_region(app.engine);
+        preg = app.engine.kingdom().find_player_region();
 
         if (custom_prompt == 0) {
             if (preg == reg_idx) {
@@ -971,7 +971,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
         codes[nitems++] = 1;
 
         if (reg->side == 0 && played_snd == 0) {
-            if ((int)victory_needed_popularity(app.engine) <= (int)pop) {
+            if ((int)app.engine.seasons().needed_popularity() <= (int)pop) {
                 app.hud.menu_open_snd = 0x41;
             } else if ((int)pop <= 30) {
                 app.hud.menu_open_snd = 0x5B;
@@ -1353,7 +1353,7 @@ void kingdom_highlight_property(GameApp &app, char reg_idx, i16 grp)
                 AssetStore::sprintf(msg_buf,
                                    "The damaged structures belonging to %s the %s are highlighted in red.",
                                    app.engine.world_mut().regions[(u8)reg_idx]->name,
-                                   region_get_class_name(app.engine, (u8)reg_idx)));
+                                   app.engine.economy().region_class_name((u8)reg_idx)));
         }
     } else {
         i = 0;
@@ -1372,7 +1372,7 @@ void kingdom_highlight_property(GameApp &app, char reg_idx, i16 grp)
                                        "The %s belonging to %s the %s are highlighted in red.",
                                        s_prop_groups[i].label,
                                        app.engine.world_mut().regions[(u8)reg_idx]->name,
-                                       region_get_class_name(app.engine, (u8)reg_idx)));
+                                       app.engine.economy().region_class_name((u8)reg_idx)));
             }
         }
     }
@@ -1537,7 +1537,7 @@ void kingdom_highlight_census(GameApp &app, char reg_idx, i16 band, const char *
                 AssetStore::sprintf(msg_buf,
                                    "All units loyal to %s the %s are displayed.",
                                    app.engine.world_mut().regions[(u8)reg_idx]->name,
-                                   region_get_class_name(app.engine, (u8)reg_idx)));
+                                   app.engine.economy().region_class_name((u8)reg_idx)));
         }
     } else if ((i8)reg_idx == -1) {
         msg_show_vga(app, 
@@ -1548,7 +1548,7 @@ void kingdom_highlight_census(GameApp &app, char reg_idx, i16 band, const char *
                                "Only units of %s loyal to %s the %s are displayed.",
                                label,
                                app.engine.world_mut().regions[(u8)reg_idx]->name,
-                               region_get_class_name(app.engine, (u8)reg_idx)));
+                               app.engine.economy().region_class_name((u8)reg_idx)));
     }
     app.plat.video.present();
 }

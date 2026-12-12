@@ -18,9 +18,9 @@ constexpr i16 kMapH = 60;  /* 0x3C */
 } // namespace
 
 /* Mark water triangle bits (1 and 2) in world.map across full map */
-void world_mark_water_tris(GameEngine &engine)
+void WorldGenerator::mark_water_tris()
 {
-    WorldMap &map = engine.world_mut().map;
+    WorldMap &map = engine_.world_mut().map;
 
     for (i16 y = 0; y < kMapH - 1; y++) {
         for (i16 x = 0; x < kMapW - 1; x++) {
@@ -50,9 +50,9 @@ void world_mark_water_tris(GameEngine &engine)
 }
 
 /* Procedural heightmap, river carving, forest & rock placement */
-void world_gen_map(GameEngine &engine)
+void WorldGenerator::generate_map()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     WorldMap &map = world.map;
     i8 drift[kMapW];
     i8 cur_drift = 0;
@@ -62,8 +62,8 @@ void world_gen_map(GameEngine &engine)
     u8 tile_type;
 
     for (x = 0; x < kMapW; x++) {
-        if (engine.rand_range(10) == 0) {
-            cur_drift = static_cast<i8>(cur_drift + static_cast<i16>(engine.rand_range(2)) * 2 - 1);
+        if (engine_.rand_range(10) == 0) {
+            cur_drift = static_cast<i8>(cur_drift + static_cast<i16>(engine_.rand_range(2)) * 2 - 1);
             if (cur_drift < -1) cur_drift = -1;
             if (cur_drift >  1) cur_drift =  1;
         }
@@ -93,24 +93,24 @@ void world_gen_map(GameEngine &engine)
                 elev >>= 1;
 
                 if (x != 0 && drift[x - 1] != drift[x]) {
-                    r = static_cast<i16>(engine.rand_range(8));
+                    r = static_cast<i16>(engine_.rand_range(8));
                     if (r == 1) drift[x] = drift[x - 1];
                     else if (r == 2) drift[x - 1] = drift[x];
                 }
 
-                if (engine.rand_range(16) == 0) {
+                if (engine_.rand_range(16) == 0) {
                     if (x != 0) {
-                        cur_drift = static_cast<i8>(drift[x - 1] + static_cast<i16>(engine.rand_range(2)) * 2 - 1);
+                        cur_drift = static_cast<i8>(drift[x - 1] + static_cast<i16>(engine_.rand_range(2)) * 2 - 1);
                         if (cur_drift < -1) cur_drift = -1;
                         if (cur_drift >  1) cur_drift =  1;
                         drift[x] = cur_drift;
                     }
-                    if      (elev <  1) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(9))  - 2);
-                    else if (elev < 22) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(8))  - 5);
-                    else if (elev < 43) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(16)) - 8);
-                    else if (elev < 65) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(11)) - 5);
-                    else if (elev < 86) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(8))  - 4);
-                    else                slope = static_cast<i16>(static_cast<i16>(engine.rand_range(17)) - 8);
+                    if      (elev <  1) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(9))  - 2);
+                    else if (elev < 22) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(8))  - 5);
+                    else if (elev < 43) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(16)) - 8);
+                    else if (elev < 65) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(11)) - 5);
+                    else if (elev < 86) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(8))  - 4);
+                    else                slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(17)) - 8);
                 }
 
                 if      (elev <  1) jitter = 11;
@@ -120,7 +120,7 @@ void world_gen_map(GameEngine &engine)
                 else if (elev < 86) jitter = 19;
                 else                jitter = 9;
 
-                elev = static_cast<i16>(slope + elev + (static_cast<i16>(engine.rand_range(jitter)) - (jitter >> 1)) + 1);
+                elev = static_cast<i16>(slope + elev + (static_cast<i16>(engine_.rand_range(jitter)) - (jitter >> 1)) + 1);
                 if (elev < -35) {
                     elev  = -35;
                     slope = static_cast<i16>(std::abs(slope));
@@ -146,24 +146,24 @@ void world_gen_map(GameEngine &engine)
                 elev >>= 1;
 
                 if (x != kMapW - 1 && drift[x + 1] != drift[x]) {
-                    r = static_cast<i16>(engine.rand_range(16));
+                    r = static_cast<i16>(engine_.rand_range(16));
                     if (r == 1) drift[x] = drift[x + 1];
                     else if (r == 2) drift[x + 1] = drift[x];
                 }
 
-                if (engine.rand_range(16) == 0) {
+                if (engine_.rand_range(16) == 0) {
                     if (x != kMapW - 1) {
-                        cur_drift = static_cast<i8>(drift[x + 1] + static_cast<i16>(engine.rand_range(2)) * 2 - 1);
+                        cur_drift = static_cast<i8>(drift[x + 1] + static_cast<i16>(engine_.rand_range(2)) * 2 - 1);
                         if (cur_drift < -1) cur_drift = -1;
                         if (cur_drift >  1) cur_drift =  1;
                         drift[x] = cur_drift;
                     }
-                    if      (elev <  1) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(9))  - 2);
-                    else if (elev < 22) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(8))  - 5);
-                    else if (elev < 43) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(16)) - 8);
-                    else if (elev < 65) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(11)) - 5);
-                    else if (elev < 86) slope = static_cast<i16>(static_cast<i16>(engine.rand_range(8))  - 4);
-                    else                slope = static_cast<i16>(static_cast<i16>(engine.rand_range(17)) - 8);
+                    if      (elev <  1) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(9))  - 2);
+                    else if (elev < 22) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(8))  - 5);
+                    else if (elev < 43) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(16)) - 8);
+                    else if (elev < 65) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(11)) - 5);
+                    else if (elev < 86) slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(8))  - 4);
+                    else                slope = static_cast<i16>(static_cast<i16>(engine_.rand_range(17)) - 8);
                 }
 
                 if      (elev <  1) jitter = 11;
@@ -173,7 +173,7 @@ void world_gen_map(GameEngine &engine)
                 else if (elev < 86) jitter = 19;
                 else                jitter = 9;
 
-                elev = static_cast<i16>(slope + elev + (static_cast<i16>(engine.rand_range(jitter)) - (jitter >> 1)) + 1);
+                elev = static_cast<i16>(slope + elev + (static_cast<i16>(engine_.rand_range(jitter)) - (jitter >> 1)) + 1);
                 if (elev < -127) {
                     elev  = -127;
                     slope = static_cast<i16>(std::abs(slope));
@@ -205,9 +205,9 @@ void world_gen_map(GameEngine &engine)
         }
     }
 
-    world_mark_water_tris(engine);
-    world_carve_rivers(engine);
-    world_mark_water_tris(engine);
+    mark_water_tris();
+    carve_rivers();
+    mark_water_tris();
 
     /* Scatter trees (0x3d..0x42) and rocks/features (0x67..0x6f) by elevation */
     for (y = 0; y < kMapH - 1; y++) {
@@ -218,48 +218,48 @@ void world_gen_map(GameEngine &engine)
                 map.water_mask(x, y) == 0U) {
                 elev = map.elev(x, y);
                 if (elev > 0x6A) {
-                    r = static_cast<i16>(engine.rand_range(4));
+                    r = static_cast<i16>(engine_.rand_range(4));
                     if ((r == 2 || r == 3) && map.is_flat(x, y, &world.flat_fail_reason)) {
-                        map.set_obj(x, y, static_cast<u16>(engine.rand_range(9) + 0x67));
+                        map.set_obj(x, y, static_cast<u16>(engine_.rand_range(9) + 0x67));
                     }
                 } else if (elev > 0x55) {
-                    r = static_cast<i16>(engine.rand_range(4));
+                    r = static_cast<i16>(engine_.rand_range(4));
                     if (r == 1 && map.is_flat(x, y, &world.flat_fail_reason)) {
-                        if (engine.rand_range(2) == 0) {
-                            map.set_obj(x, y, static_cast<u16>(engine.rand_range(6) + 0x3D));
+                        if (engine_.rand_range(2) == 0) {
+                            map.set_obj(x, y, static_cast<u16>(engine_.rand_range(6) + 0x3D));
                         } else {
-                            map.set_obj(x, y, static_cast<u16>(engine.rand_range(9) + 0x67));
+                            map.set_obj(x, y, static_cast<u16>(engine_.rand_range(9) + 0x67));
                         }
                     } else if (r == 3 && map.is_flat(x, y, &world.flat_fail_reason)) {
-                        map.set_obj(x, y, static_cast<u16>(engine.rand_range(9) + 0x67));
+                        map.set_obj(x, y, static_cast<u16>(engine_.rand_range(9) + 0x67));
                     }
                 } else if (elev > 0x3F) {
-                    if (engine.rand_range(4) == 3 && map.is_flat(x, y, &world.flat_fail_reason) &&
-                        engine.rand_range(2) != 0) {
-                        map.set_obj(x, y, static_cast<u16>(engine.rand_range(9) + 0x67));
+                    if (engine_.rand_range(4) == 3 && map.is_flat(x, y, &world.flat_fail_reason) &&
+                        engine_.rand_range(2) != 0) {
+                        map.set_obj(x, y, static_cast<u16>(engine_.rand_range(9) + 0x67));
                     }
                 } else if (elev > 0x2A) {
-                    r = static_cast<i16>(engine.rand_range(4));
+                    r = static_cast<i16>(engine_.rand_range(4));
                     if (r == 1) {
-                        map.set_obj(x, y, static_cast<u16>(engine.rand_range(6) + 0x3D));
+                        map.set_obj(x, y, static_cast<u16>(engine_.rand_range(6) + 0x3D));
                     } else if (r == 3 && map.is_flat(x, y, &world.flat_fail_reason)) {
-                        map.set_obj(x, y, static_cast<u16>(engine.rand_range(9) + 0x67));
+                        map.set_obj(x, y, static_cast<u16>(engine_.rand_range(9) + 0x67));
                     }
                 } else if (elev > 0x15) {
-                    switch (engine.rand_range(4)) {
+                    switch (engine_.rand_range(4)) {
                         case 0:
                         case 1:
                         case 2:
                         case 3:
-                            map.set_obj(x, y, static_cast<u16>(engine.rand_range(6) + 0x3D));
+                            map.set_obj(x, y, static_cast<u16>(engine_.rand_range(6) + 0x3D));
                             break;
                     }
                 } else {
-                    r = static_cast<i16>(engine.rand_range(4));
+                    r = static_cast<i16>(engine_.rand_range(4));
                     if (r == 2) {
-                        map.set_obj(x, y, static_cast<u16>(engine.rand_range(6) + 0x3D));
-                    } else if (r == 3 && map.is_flat(x, y, &world.flat_fail_reason) && engine.rand_range(2) == 0) {
-                        map.set_obj(x, y, static_cast<u16>(engine.rand_range(9) + 0x67));
+                        map.set_obj(x, y, static_cast<u16>(engine_.rand_range(6) + 0x3D));
+                    } else if (r == 3 && map.is_flat(x, y, &world.flat_fail_reason) && engine_.rand_range(2) == 0) {
+                        map.set_obj(x, y, static_cast<u16>(engine_.rand_range(9) + 0x67));
                     }
                 }
             }
@@ -271,7 +271,7 @@ void world_gen_map(GameEngine &engine)
         for (x = 1; x < kMapW - 2; x++) {
             const i8 e_cur = map.elev(x, y);
             const i8 e_r   = map.elev(static_cast<i16>(x + 1), y);
-            if (engine.rand_range(2) == 0 &&
+            if (engine_.rand_range(2) == 0 &&
                 map.elev(static_cast<i16>(x - 1), y) != 0 &&
                 map.elev(static_cast<i16>(x - 1), static_cast<i16>(y + 1)) != 0 &&
                 e_cur != 0 &&
@@ -291,73 +291,73 @@ void world_gen_map(GameEngine &engine)
                 tile_type = world.tile_defs[obj_id].bldg_id;
                 if (kBldgDefs[tile_type].width_tiles < 2 &&
                     map.tile_slope_class(x, y) < 3U) {
-                    map.set_obj(static_cast<i16>(x - 1), y, static_cast<u16>(engine.rand_range(5) + 0x92));
+                    map.set_obj(static_cast<i16>(x - 1), y, static_cast<u16>(engine_.rand_range(5) + 0x92));
                     map.set_obj(x, y, 0U);
                 }
             }
         }
     }
 
-    world_mark_slopes(engine);
+    mark_slopes();
 }
 
 /* Initialize first 248 (0xf8) base tile definitions (9 bytes each) */
-void world_init_tile_defs(GameEngine &engine)
+void WorldGenerator::init_tile_defs()
 {
-    engine.world_mut().init_tile_defs();
+    engine_.world_mut().init_tile_defs();
 }
 
 /* Reset active unit count to 0 */
-void world_clear_units(GameEngine &engine)
+void WorldGenerator::clear_units()
 {
-    engine.world_mut().clear_units();
+    engine_.world_mut().clear_units();
 }
 
 /* Purge audio, reset session world state, and notify UI/render to free temp buffers */
-void world_reset_session(GameEngine &engine)
+void WorldGenerator::reset_session()
 {
-    engine.events().on_audio_purge();
-    engine.world_mut().reset_session();
-    engine.config_mut().capitalize_buf[0] = '\0';
-    engine.flush_temp_strings();
-    engine.events().on_session_reset();
+    engine_.events().on_audio_purge();
+    engine_.world_mut().reset_session();
+    engine_.config_mut().capitalize_buf[0] = '\0';
+    engine_.flush_temp_strings();
+    engine_.events().on_session_reset();
 }
 
 /* Reset all kingdom/world state and generate a new map */
-void world_new_game(GameEngine &engine)
+void WorldGenerator::new_game()
 {
-    WorldState &world   = engine.world_mut();
-    BattleScene &battle = engine.battle_mut();
-    EngineConfig &cfg   = engine.config_mut();
+    WorldState &world   = engine_.world_mut();
+    BattleScene &battle = engine_.battle_mut();
+    EngineConfig &cfg   = engine_.config_mut();
 
     world.tile_def_count = 0xF8;
-    world_init_tile_defs(engine);
+    init_tile_defs();
     battle.view_ents_synced = 0;
-    world_reset_session(engine);
+    reset_session();
 
-    world.region_count      = 0;
+    world.region_count       = 0;
     world.player_party_count = 0;
-    world.max_party_members = 5;
-    world.pending_place_reg = 0;
-    world.build_queue_count = 0;
-    world.ai_tick_timer     = 0;
-    world.season_tick_timer = 0;
-    world.econ_tick_timer   = 0;
-    world.sim_tick_count    = 0UL;
-    world.enemy_wave        = 0;
+    world.max_party_members  = 5;
+    world.pending_place_reg  = 0;
+    world.build_queue_count  = 0;
+    world.ai_tick_timer      = 0;
+    world.season_tick_timer  = 0;
+    world.econ_tick_timer    = 0;
+    world.sim_tick_count     = 0UL;
+    world.enemy_wave         = 0;
 
-    world.season_idx = static_cast<u8>(engine.rand_range(4) * 3);
+    world.season_idx = static_cast<u8>(engine_.rand_range(4) * 3);
     if (cfg.suppress_msgs == 0) {
-        world.river_count = static_cast<u8>(engine.rand_range(40));
+        world.river_count = static_cast<u8>(engine_.rand_range(40));
     } else {
         world.season_idx  = 0;
         world.river_count = 20;
     }
 
-    world_gen_map(engine);
-    orders_clear_all(engine);
-    world_clear_units(engine);
-    offscreen_reset_world_sim(engine);
+    generate_map();
+    orders_clear_all(engine_);
+    clear_units();
+    offscreen_reset_world_sim(engine_);
 
     world.map_seed_y        = 0x48;
     world.map_seed_x        = 0x1E;
@@ -381,14 +381,14 @@ void world_new_game(GameEngine &engine)
     world.outpost_count = 0;
     world.events_dirty  = 0;
 
-    kingdom_reset_ui(engine);
-    engine.events().on_world_loaded();
+    engine_.kingdom().reset_party_flags();
+    engine_.events().on_world_loaded();
 }
 
 /* Check if stepping into (x, y) from dir avoids touching existing water */
-i16 world_river_dir_clear(GameEngine &engine, i16 x, i16 y, u8 dir)
+i16 WorldGenerator::river_dir_clear(i16 x, i16 y, u8 dir) const
 {
-    const WorldMap &map = engine.world().map;
+    const WorldMap &map = engine_.world().map;
     for (u8 d = 0; d < 4; d++) {
         if (d != static_cast<u8>(dir ^ 2U) &&
             map.water_mask(static_cast<i16>(x + kDirDx[d]), static_cast<i16>(y + kDirDy[d])) != 0U) {
@@ -399,16 +399,16 @@ i16 world_river_dir_clear(GameEngine &engine, i16 x, i16 y, u8 dir)
 }
 
 /* Choose next downhill direction for river carving */
-u8 world_pick_river_dir(GameEngine &engine, i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
+u8 WorldGenerator::pick_river_dir(i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt)
 {
-    const WorldMap &map = engine.world().map;
+    const WorldMap &map = engine_.world().map;
     u16 best_clean_elev, best_any_elev, cand_elev;
     u8 best_clean = 0xFF, best_any = 0xFF, any_clean = 0xFF, fallback = 0xFF;
     u8 start_dir, d, turn;
 
     best_clean_elev = static_cast<u16>(map.quad_elev_sum(x, y) + 20);
     best_any_elev   = best_clean_elev;
-    start_dir       = static_cast<u8>(engine.rand_range(4));
+    start_dir       = static_cast<u8>(engine_.rand_range(4));
     d               = start_dir;
 
     do {
@@ -421,7 +421,7 @@ u8 world_pick_river_dir(GameEngine &engine, i16 x, i16 y, char prev_dir, u8 *tur
                 best_any      = d;
                 best_any_elev = cand_elev;
             }
-            if (world_river_dir_clear(engine, static_cast<i16>(x + kDirDx[d]), static_cast<i16>(y + kDirDy[d]), d)) {
+            if (river_dir_clear(static_cast<i16>(x + kDirDx[d]), static_cast<i16>(y + kDirDy[d]), d)) {
                 any_clean = d;
                 if (cand_elev <= best_clean_elev) {
                     best_clean      = d;
@@ -450,9 +450,9 @@ u8 world_pick_river_dir(GameEngine &engine, i16 x, i16 y, char prev_dir, u8 *tur
 }
 
 /* Mark water triangle flags for a single tile (x, y) */
-void world_mark_water_cell(GameEngine &engine, i16 x, i16 y)
+void WorldGenerator::mark_water_cell(i16 x, i16 y)
 {
-    WorldMap &map = engine.world_mut().map;
+    WorldMap &map = engine_.world_mut().map;
 
     if (x < 0 || x >= kMapW - 1 || y < 0 || y >= kMapH - 1) {
         return;
@@ -482,16 +482,16 @@ void world_mark_water_cell(GameEngine &engine, i16 x, i16 y)
 }
 
 /* Carve world.river_count rivers downhill toward the sea */
-void world_carve_rivers(GameEngine &engine)
+void WorldGenerator::carve_rivers()
 {
     static constexpr u8 river_bits[16] = { 3, 6, 0, 1, 5, 3, 1, 0, 0, 2, 3, 5, 2, 0, 6, 3 };
     static constexpr u8 corner_lut[8]  = { 0, 1, 1, 2, 2, 3, 3, 0 };
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     WorldMap &map = world.map;
 
     for (i16 r = 0; r < static_cast<i16>(world.river_count); r++) {
-        i16 x = static_cast<i16>(engine.rand_range(kMapW - 1));
-        i16 y = static_cast<i16>(engine.rand_range(kMapH - 1));
+        i16 x = static_cast<i16>(engine_.rand_range(kMapW - 1));
+        i16 y = static_cast<i16>(engine_.rand_range(kMapH - 1));
 
         u8 min_e = 100;
         u8 e1;
@@ -506,16 +506,16 @@ void world_carve_rivers(GameEngine &engine)
         map.set_elev(static_cast<i16>(x + 1), static_cast<i16>(y + 1), static_cast<i8>(min_e));
 
         if (min_e == 0) {
-            world_mark_water_cell(engine, x, y);
-            world_mark_water_cell(engine, static_cast<i16>(x - 1), y);
-            world_mark_water_cell(engine, static_cast<i16>(x + 1), y);
-            world_mark_water_cell(engine, x, static_cast<i16>(y - 1));
-            world_mark_water_cell(engine, x, static_cast<i16>(y + 1));
+            mark_water_cell(x, y);
+            mark_water_cell(static_cast<i16>(x - 1), y);
+            mark_water_cell(static_cast<i16>(x + 1), y);
+            mark_water_cell(x, static_cast<i16>(y - 1));
+            mark_water_cell(x, static_cast<i16>(y + 1));
         }
 
         u8 turn_dir = 0;
         u8 turn_cnt = 0;
-        u8 cur_dir  = static_cast<u8>(engine.rand_range(4));
+        u8 cur_dir  = static_cast<u8>(engine_.rand_range(4));
 
         while (x >= 0 && x < kMapW - 1 && y >= 0 && y < kMapH - 1) {
             if (map.elev(x, y) == 0 &&
@@ -531,7 +531,7 @@ void world_carve_rivers(GameEngine &engine)
                 map.flags_mut(x, y) |= 3U;
             }
 
-            u8 next_dir = world_pick_river_dir(engine, x, y, static_cast<char>(cur_dir), &turn_dir, &turn_cnt);
+            u8 next_dir = pick_river_dir(x, y, static_cast<char>(cur_dir), &turn_dir, &turn_cnt);
             if (next_dir == 0xFF || cur_dir == static_cast<u8>(next_dir ^ 2U) ||
                 river_bits[static_cast<u16>(cur_dir) * 4U + static_cast<u16>(next_dir)] == 0) {
                 break;
@@ -554,11 +554,11 @@ void world_carve_rivers(GameEngine &engine)
                          static_cast<i16>(y + (corner_lut[next_dir * 2 + 1] >> 1)), static_cast<i8>(min_e));
 
             if (min_e == 0) {
-                world_mark_water_cell(engine, x, y);
-                world_mark_water_cell(engine, static_cast<i16>(x - 1), y);
-                world_mark_water_cell(engine, static_cast<i16>(x + 1), y);
-                world_mark_water_cell(engine, x, static_cast<i16>(y - 1));
-                world_mark_water_cell(engine, x, static_cast<i16>(y + 1));
+                mark_water_cell(x, y);
+                mark_water_cell(static_cast<i16>(x - 1), y);
+                mark_water_cell(static_cast<i16>(x + 1), y);
+                mark_water_cell(x, static_cast<i16>(y - 1));
+                mark_water_cell(x, static_cast<i16>(y + 1));
             }
 
             x = static_cast<i16>(x + kDirDx[next_dir]);
@@ -569,14 +569,14 @@ void world_carve_rivers(GameEngine &engine)
 }
 
 /* Precompute steep-slope impassability bits (bits 4..7) in world.map */
-void world_mark_slopes(GameEngine &engine)
+void WorldGenerator::mark_slopes()
 {
-    WorldMap &map = engine.world_mut().map;
+    WorldMap &map = engine_.world_mut().map;
 
     for (i16 x = 0; x < kMapW; x++) {
         for (i16 y = 0; y < kMapH; y++) {
             for (u8 d = 0; d < 4; d++) {
-                if (build_edge_steep(engine, x, y, d) != 0) {
+                if (engine_.construction().edge_steep(x, y, d) != 0) {
                     map.flags_mut(x, y) |= static_cast<u16>(0x10U << d);
                 }
             }
@@ -585,7 +585,7 @@ void world_mark_slopes(GameEngine &engine)
 }
 
 /* Strip spaces and lowercase answer string in-place */
-void app_normalize_answer(char *str)
+void WorldGenerator::normalize_answer(char *str) noexcept
 {
     if (str == nullptr) {
         return;

@@ -319,7 +319,7 @@ void app_check_manual(GameApp &app)
         hint[1] = '\0';
 
         ScopedAssetStr input{ app.assets, dialog_prompt_text(app, nullptr, 6, hint) };
-        app_normalize_answer(input.ptr);
+        WorldGenerator::normalize_answer(input.ptr);
 
         if (app.hud.dialog_cancelled != 0) {
             if (app.engine.world_mut().game_in_progress != 0) {

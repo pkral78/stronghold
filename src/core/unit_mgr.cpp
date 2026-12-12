@@ -626,7 +626,7 @@ u8 unit_roll_level_hp(GameEngine &engine, Unit *unit)
     }
 
     i16 hp = (unit->level <= 9U)
-                 ? static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, 1, static_cast<i16>(die))) +
+                 ? static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(1, static_cast<i16>(die))) +
                                     static_cast<i16>(ent_get_stat_mod(engine, unit->region_idx, 4U)))
                  : static_cast<i16>(post9);
     if (hp < 1) {
@@ -836,7 +836,7 @@ u16 unit_pick_cull_unit(GameEngine &engine)
         u16 i = start_idx;
         do {
             const Unit *u = &world.units[i];
-            if (u->region_idx == max_enemy_reg && build_tile_in_view(engine, u->x, u->y) == 0U) {
+            if (u->region_idx == max_enemy_reg && engine.construction().tile_in_view(u->x, u->y) == 0U) {
                 return i;
             }
             i++;
@@ -850,7 +850,7 @@ u16 unit_pick_cull_unit(GameEngine &engine)
         do {
             const Unit *u = &world.units[i];
             if (u->region_idx == max_friend_reg &&
-                build_tile_in_view(engine, u->x, u->y) == 0U &&
+                engine.construction().tile_in_view(u->x, u->y) == 0U &&
                 (u->order_flags & (to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Home))) == 0U) {
                 return i;
             }

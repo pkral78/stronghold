@@ -10,9 +10,9 @@
 namespace stronghold {
 
 /* Return 1 if no enemy stronghold/region remains active, else 0 */
-u8 victory_all_enemies_defeated(GameEngine &engine)
+u8 SeasonVictorySim::all_enemies_defeated() const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
 
     for (i16 i = 0; i < static_cast<i16>(world.region_count); i++) {
         const Region *reg = world.regions[i].get();
@@ -24,13 +24,13 @@ u8 victory_all_enemies_defeated(GameEngine &engine)
 }
 
 /* Promote player's castle rank (1..9) and check victory condition */
-u8 victory_promote_castle(GameEngine &engine, u8 is_growth)
+u8 SeasonVictorySim::promote_castle(u8 is_growth)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     char title_buf[80];
     char name_buf[80];
 
-    u8 reg_idx = kingdom_find_player_region(engine);
+    u8 reg_idx = engine_.kingdom().find_player_region();
     if (reg_idx == 0xFFU) {
         return 0;
     }
@@ -48,37 +48,37 @@ u8 victory_promote_castle(GameEngine &engine, u8 is_growth)
     if (static_cast<u8>(world.victory_recorded) == 0 &&
         ((world.enemy_wave > 1 &&
           reg->alignment == 2 &&
-          victory_all_enemies_defeated(engine)) ||
+          all_enemies_defeated()) ||
          (reg->castle_rank > 8 &&
           (reg->alignment == 0 ||
            (reg->alignment == 1 &&
-            victory_all_enemies_defeated(engine)))))) {
+            all_enemies_defeated()))))) {
         won = 1;
     } else {
         won = 0;
     }
 
     const char *lord_name = unit_format_lord_name(name_buf, reg->name);
-    engine.events().on_promotion(won ? 2U : 0U, lord_name, title_buf, is_growth);
+    engine_.events().on_promotion(won ? 2U : 0U, lord_name, title_buf, is_growth);
 
     if (won) {
-        engine.events().on_campaign_victory(lord_name, title_buf);
+        engine_.events().on_campaign_victory(lord_name, title_buf);
     }
 
     return 1;
 }
 
 /* Trigger castle promotion when an enemy region is defeated */
-u8 victory_on_enemy_defeated(GameEngine &engine, u8 region_idx)
+u8 SeasonVictorySim::on_enemy_defeated(u8 region_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Region *reg = world.regions[region_idx].get();
 
     if (reg->side == 0) {
         return 0;
     }
 
-    u8 slot = enemy_get_tier_slot(kUnitDefs[reg->unit_type].monster_tier);
+    u8 slot = KingdomAI::get_tier_slot(kUnitDefs[reg->unit_type].monster_tier);
     if (slot < 2) {
         if (world.enemy_tier_defeated[slot] != 0) {
             return 0;
@@ -86,13 +86,13 @@ u8 victory_on_enemy_defeated(GameEngine &engine, u8 region_idx)
         world.enemy_tier_defeated[slot] = 1;
     }
 
-    return victory_promote_castle(engine, 0);
+    return promote_castle(0);
 }
 
 /* Count player-controlled functional buildings into world.player_bldg_count */
-void victory_count_player_buildings(GameEngine &engine)
+void SeasonVictorySim::count_player_buildings()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
 
     world.player_bldg_count = 0;
     for (u16 i = 0xF8U; i < world.tile_def_count; i++) {
@@ -116,16 +116,16 @@ void victory_count_player_buildings(GameEngine &engine)
 }
 
 /* Evaluate building count & popularity thresholds for castle promotion */
-void victory_check_castle_growth(GameEngine &engine)
+void SeasonVictorySim::check_castle_growth()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
 
-    victory_count_player_buildings(engine);
-    u8 reg_idx = kingdom_find_player_region(engine);
+    count_player_buildings();
+    u8 reg_idx = engine_.kingdom().find_player_region();
     if (reg_idx != 0xFFU && world.regions[reg_idx]->castle_rank < 9) {
-        if (static_cast<u16>(victory_needed_popularity(engine)) <= kingdom_get_popularity(engine)) {
-            if (victory_needed_buildings(engine) <= world.player_bldg_count) {
-                if (victory_promote_castle(engine, 1)) {
+        if (static_cast<u16>(needed_popularity()) <= engine_.kingdom().get_popularity()) {
+            if (needed_buildings() <= world.player_bldg_count) {
+                if (promote_castle(1)) {
                     world.growth_promotions++;
                 }
             }
@@ -134,10 +134,10 @@ void victory_check_castle_growth(GameEngine &engine)
 }
 
 /* Required building count for next castle rank */
-u16 victory_needed_buildings(GameEngine &engine)
+u16 SeasonVictorySim::needed_buildings() const
 {
-    const WorldState &world = engine.world();
-    u8 reg_idx = kingdom_find_player_region(engine);
+    const WorldState &world = engine_.world();
+    u8 reg_idx = engine_.kingdom().find_player_region();
     if (reg_idx == 0xFFU) {
         return 0;
     }
@@ -148,10 +148,10 @@ u16 victory_needed_buildings(GameEngine &engine)
 }
 
 /* Required popularity percentage for next castle rank */
-u8 victory_needed_popularity(GameEngine &engine)
+u8 SeasonVictorySim::needed_popularity() const
 {
-    const WorldState &world = engine.world();
-    u8 reg_idx = kingdom_find_player_region(engine);
+    const WorldState &world = engine_.world();
+    u8 reg_idx = engine_.kingdom().find_player_region();
     if (reg_idx == 0xFFU) {
         return 100;
     }
@@ -173,9 +173,9 @@ u8 victory_needed_popularity(GameEngine &engine)
 }
 
 /* Advance season counter, emit season lifecycle events & trigger seasonal repairs */
-void season_advance(GameEngine &engine)
+void SeasonVictorySim::advance_season()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     u8 new_season = world.cur_season;
 
     world.season_day++;
@@ -207,9 +207,9 @@ void season_advance(GameEngine &engine)
         const u8 old_season = world.cur_season;
         const bool is_summer = (new_season == 0U && world.season_day == 15U);
 
-        engine.events().on_season_will_change(old_season);
+        engine_.events().on_season_will_change(old_season);
         world.cur_season = new_season;
-        engine.events().on_season_changed(new_season, is_summer);
+        engine_.events().on_season_changed(new_season, is_summer);
         world.force_season_flag = 0;
 
         u8 season_4;
@@ -221,7 +221,7 @@ void season_advance(GameEngine &engine)
             season_4 = static_cast<u8>(new_season + 1U);
         }
 
-        season_repair_buildings(engine, season_4);
+        repair_buildings(season_4);
 
         if (static_cast<u8>(world.monster_threat) < 100U) {
             switch (world.difficulty) {
@@ -244,9 +244,9 @@ void season_advance(GameEngine &engine)
 }
 
 /* Return 1 if all 4 map corners of tile_idx belong to region_idx's side */
-u8 victory_tile_owned_by(GameEngine &engine, i16 tile_idx, u8 region_idx)
+u8 SeasonVictorySim::tile_owned_by(i16 tile_idx, u8 region_idx) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     const TileDef *td = &world.tile_defs[static_cast<u16>(tile_idx)];
     i16 mx = offscreen_tile_to_map_x(td->x);
     i16 ty = td->y;
@@ -260,10 +260,10 @@ u8 victory_tile_owned_by(GameEngine &engine, i16 tile_idx, u8 region_idx)
 }
 
 /* Repair damaged buildings in eligible regions at season change */
-void season_repair_buildings(GameEngine &engine, u8 season_4)
+void SeasonVictorySim::repair_buildings(u8 season_4)
 {
     static constexpr u8 thresh[4] = { 1, 3, 2, 4 };
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     char msg_buf[120];
     i16 repaired = 0;
 
@@ -273,7 +273,7 @@ void season_repair_buildings(GameEngine &engine, u8 season_4)
                 TileDef *td = &world.tile_defs[i];
                 if (td->region_idx == reg_idx &&
                     td->condition < 8 &&
-                    victory_tile_owned_by(engine, static_cast<i16>(i), reg_idx)) {
+                    tile_owned_by(static_cast<i16>(i), reg_idx)) {
                     td->condition = 8;
                     repaired++;
                 }
@@ -282,10 +282,10 @@ void season_repair_buildings(GameEngine &engine, u8 season_4)
     }
 
     if (repaired > 0) {
-        engine.events().on_wait_ticks(36UL);
+        engine_.events().on_wait_ticks(36UL);
         (void)std::snprintf(msg_buf, sizeof(msg_buf), "%d building%s repaired.",
                             static_cast<int>(repaired), combat_plural_s(repaired));
-        engine.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
+        engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
     }
 }
 

@@ -65,7 +65,7 @@ CORE_SRCS := \
 	src/core/data_files.cpp \
 	src/core/data_rules.cpp \
 	src/core/world_map.cpp \
-	src/core/core_helpers.cpp \
+	src/core/kingdom_rules.cpp \
 	src/core/pathfind.cpp \
 	src/core/world_gen.cpp \
 	src/core/construction.cpp \

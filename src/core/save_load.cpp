@@ -44,15 +44,15 @@ void SaveSerializer::post_load_fixup()
         if ((kBldgDefs[td->bldg_id].wall_flags & 3U) != 0U) {
             const i16 tx = td->x;
             const i16 ty = td->y;
-            build_update_wall_tile(engine_, tx, ty);
-            build_update_wall_tile(engine_, static_cast<i16>(tx - 1), ty);
-            build_update_wall_tile(engine_, tx, static_cast<i16>(ty + 1));
+            engine_.construction().update_wall_tile(tx, ty);
+            engine_.construction().update_wall_tile(static_cast<i16>(tx - 1), ty);
+            engine_.construction().update_wall_tile(tx, static_cast<i16>(ty + 1));
         }
     }
 
     sim_recount_units(engine_);
-    victory_count_player_buildings(engine_);
-    kingdom_reset_ui(engine_);
+    engine_.seasons().count_player_buildings();
+    engine_.kingdom().reset_party_flags();
     engine_.events().on_world_loaded();
     world.events_dirty = 0U;
 }
@@ -71,7 +71,7 @@ u8 SaveSerializer::load_impl(BinaryReader &reader)
     if (reader.valid()) {
         world.game_in_progress = 0U;
         battle.view_ents_synced = 0U;
-        world_reset_session(engine_);
+        engine_.world_gen().reset_session();
 
         if (reader.read(magic_buf) &&
             std::memcmp(magic_buf, kSaveMagic, sizeof(kSaveMagic)) == 0 &&

@@ -47,7 +47,7 @@ u8 build_select_can_build_type(GameApp &app, u8 bldg_id, u8 reg_idx)
         return 0;
     }
 
-    player_reg = kingdom_find_player_region(app.engine);
+    player_reg = app.engine.kingdom().find_player_region();
     if (player_reg == 0xFFU) {
         return 0;
     }
@@ -84,9 +84,9 @@ void build_select_sort_menu(GameApp &app, i16 *ids, char **labels, i16 count, u8
     char *tmp_lbl;
 
     for (i = 0; i < count - 1; i++) {
-        cost_i = kBldgDefs[build_select_group_first_bldg((u8)ids[i])].cost;
+        cost_i = kBldgDefs[KingdomRules::group_first_bldg((u8)ids[i])].cost;
         for (j = (i16)(i + 1); j < count; j++) {
-            cost_j = kBldgDefs[build_select_group_first_bldg((u8)ids[j])].cost;
+            cost_j = kBldgDefs[KingdomRules::group_first_bldg((u8)ids[j])].cost;
             if (cost_j < cost_i) {
                 tmp_id = ids[j];
                 ids[j] = ids[i];
@@ -96,17 +96,17 @@ void build_select_sort_menu(GameApp &app, i16 *ids, char **labels, i16 count, u8
                 labels[j] = labels[i];
                 labels[i] = tmp_lbl;
 
-                cost_i = kBldgDefs[build_select_group_first_bldg((u8)ids[i])].cost;
+                cost_i = kBldgDefs[KingdomRules::group_first_bldg((u8)ids[i])].cost;
             }
         }
     }
 
     for (i = 0; i < count; i++) {
-        cost_i = kBldgDefs[build_select_group_first_bldg((u8)ids[i])].cost;
+        cost_i = kBldgDefs[KingdomRules::group_first_bldg((u8)ids[i])].cost;
         tmp_lbl = labels[i];
         if ((i32)cost_i > build_menu_get_avail_gold(app, reg_idx)) {
             tmp_lbl[0] = '%';
-        } else if (build_select_can_build_type(app, build_select_group_first_bldg((u8)ids[i]), reg_idx)) {
+        } else if (build_select_can_build_type(app, KingdomRules::group_first_bldg((u8)ids[i]), reg_idx)) {
             tmp_lbl[0] = '@';
         } else {
             tmp_lbl[0] = '%';
@@ -118,8 +118,8 @@ void build_select_sort_menu(GameApp &app, i16 *ids, char **labels, i16 count, u8
  * is restricted to the player's capital region). */
 u8 build_select_check_bldg_owner(GameApp &app, u8 group_id, u8 reg_idx)
 {
-    if (kBldgDefs[build_select_group_first_bldg(group_id)].group_id == 0x17) {
-        if (kingdom_find_player_region(app.engine) == reg_idx) {
+    if (kBldgDefs[KingdomRules::group_first_bldg(group_id)].group_id == 0x17) {
+        if (app.engine.kingdom().find_player_region() == reg_idx) {
             return 1;
         }
         return 0;
@@ -144,13 +144,13 @@ void build_select_run_menu(GameApp &app, u8 reg_idx)
     unit_type = app.engine.world_mut().regions[reg_idx]->unit_type;
     class_bit = (u8)(1U << ((u8)kUnitDefs[unit_type].char_class & 0x1FU));
 
-    ids[0] = (i16)build_select_region_class(app.engine, reg_idx);
+    ids[0] = (i16)app.engine.kingdom().region_class(reg_idx);
     std::strcpy(label_bufs[0], s_group_names[ids[0]]);
     labels[0] = label_bufs[0];
     count = 1;
 
     for (g = 7; g <= 48; g++) {
-        bldg_id = build_select_group_first_bldg((u8)g);
+        bldg_id = KingdomRules::group_first_bldg((u8)g);
         if ((kBldgDefs[bldg_id].class_mask & class_bit) != 0 &&
             kBldgDefs[bldg_id].is_upgraded_tier == 0 &&
             build_select_check_bldg_owner(app, (u8)g, reg_idx)) {
@@ -163,7 +163,7 @@ void build_select_run_menu(GameApp &app, u8 reg_idx)
 
     build_select_sort_menu(app, ids, labels, count, reg_idx);
 
-    bldg_id = build_select_group_first_bldg(app.engine.world_mut().regions[reg_idx]->ai_build_grp);
+    bldg_id = KingdomRules::group_first_bldg(app.engine.world_mut().regions[reg_idx]->ai_build_grp);
     AssetStore::sprintf(
         prompt,
         "Building is now %s.  Select type of building.",

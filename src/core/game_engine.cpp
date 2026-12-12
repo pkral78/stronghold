@@ -68,19 +68,19 @@ void GameEngine::flush_temp_strings()
 
 void GameEngine::new_game()
 {
-    world_new_game(*this);
+    world_gen_.new_game();
 }
 
 void GameEngine::new_game(u32 seed)
 {
     world_.world_seed = seed;
     rng_.seed(seed);
-    world_new_game(*this);
+    world_gen_.new_game();
 }
 
 void GameEngine::reset_session()
 {
-    world_reset_session(*this);
+    world_gen_.reset_session();
 }
 
 void GameEngine::step_simulation()

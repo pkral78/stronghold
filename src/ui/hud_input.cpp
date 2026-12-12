@@ -44,7 +44,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
             hud_clear_sparkle(app);
         }
         max_lvl = orders_get_max_priority(app.engine, app.hud.active_party);
-        if (build_tile_region_owner(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x) < 0) {
+        if (app.engine.construction().tile_region_owner(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x) < 0) {
             max_lvl = 0;
         }
         if (level < 0) {
@@ -266,14 +266,14 @@ void hud_step_build_queue(GameApp &app)
                 q->state = 2;
                 tx = q->x;
                 ty = q->y;
-                if (build_tile_in_view(app.engine, tx, ty) && q->bldg_id != 0) {
+                if (app.engine.construction().tile_in_view(tx, ty) && q->bldg_id != 0) {
                     app.play_music(0x50, 0);
                 }
-                if (region_reveal_tile(app.engine, (u8)tx, (u8)ty)) {
+                if (app.engine.economy().reveal_tile((u8)tx, (u8)ty)) {
                     need_minimap = 1;
                 }
-                if (!build_check_special(app.engine, tx, ty, q->bldg_id, q->region_idx)) {
-                    build_finish(app.engine, tx, ty, q->bldg_id, q->region_idx);
+                if (!app.engine.construction().check_special(tx, ty, q->bldg_id, q->region_idx)) {
+                    app.engine.construction().finish_build(tx, ty, q->bldg_id, q->region_idx);
                 }
                 q->timer = 0;
             }
@@ -381,7 +381,7 @@ u16 input_wait_debug_key(GameApp &app)
         audio.set_sfx_enabled(static_cast<u8>(!audio.sfx_enabled()));
     } else if (app.hud.anim_enabled) {
         if (k == Key::AltQ) {
-            enemy_debug_spawn(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
+            app.engine.ai().debug_spawn(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
         } else if (k == Key::AltR && !app.engine.world_mut().promo_reentry) {
             app.engine.world_mut().promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
@@ -394,7 +394,7 @@ u16 input_wait_debug_key(GameApp &app)
         } else if (k == Key::AltP && !app.engine.world_mut().promo_reentry) {
             app.engine.world_mut().promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
-            victory_promote_castle(app.engine, (u8)app.engine.rand_range(2));
+            app.engine.seasons().promote_castle((u8)app.engine.rand_range(2));
             app.cursor.hide(&app.hud.screen_rect);
             app.engine.world_mut().promo_reentry = 0;
         } else if (k == Key::AltS) {
@@ -652,7 +652,7 @@ void stronghold_update_nav_nodes(GameApp &app)
                 counts[reg->side]++;
                 if (reg->castle_x == app.engine.world_mut().map_seed_y &&
                     reg->castle_y == app.engine.world_mut().map_seed_x) {
-                    if (!hud_can_toggle_view(app.engine)) {
+                    if (!app.engine.kingdom().can_toggle_view(app.engine.config())) {
                         return;
                     }
                     name = reg->name;
@@ -667,7 +667,7 @@ void stronghold_update_nav_nodes(GameApp &app)
 
         if (app.engine.world_mut().pending_place_reg != 0) {
             name = app.engine.world_mut().regions[app.engine.world_mut().pending_place_reg - 1]->name;
-            if (stronghold_can_place(app.engine)) {
+            if (app.engine.construction().can_place_stronghold()) {
                 msg_show_vga(app, app.assets.fmt_temp("Place %s.", name));
             } else {
                 msg_show_vga(app, app.assets.fmt_temp("View %s. (Cannot place)", name));
@@ -779,14 +779,14 @@ void input_handle_click(GameApp &app)
     if (!app.cursor.drag &&
         ((x > 0xDE && x < 0xEE && y > 7 && y < 0x33) ||
          (app.hud.map_overlay_mode && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
-          hud_can_toggle_view(app.engine)))) {
+          app.engine.kingdom().can_toggle_view(app.engine.config())))) {
         view_toggle(app);
         return;
     }
 
     /* Minimap click */
     if (!app.cursor.drag && x > 0xEE && x < 0x135 && y > 6 && y < 0x37 &&
-        (!app.hud.map_overlay_mode || !hud_can_toggle_view(app.engine))) {
+        (!app.hud.map_overlay_mode || !app.engine.kingdom().can_toggle_view(app.engine.config()))) {
         minimap_click(app, (i16)((x - 0xEF) >> 1), (i16)(y - 7), 0);
         return;
     }

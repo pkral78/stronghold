@@ -105,7 +105,7 @@ void demo_end(GameApp &app, char mode, u8 *pal)
     app.hud.bottom_bar_mode = 0;
     app.engine.world_mut().game_in_progress = 0;
     app.engine.battle_mut().view_ents_synced = 0;
-    world_reset_session(app.engine);
+    app.engine.world_gen().reset_session();
     app.audio.set_midi_loop_track(-1);
     app.audio.set_dig_loop_track(-1);
     app.stop_audio();
@@ -298,38 +298,38 @@ u8 title_run_screen(GameApp &app)
     app.hud.party_mode = 0;
     app.engine.world_mut().difficulty = 0;
     app.engine.config_mut().suppress_msgs = 1;
-    world_new_game(app.engine);
+    app.engine.world_gen().new_game();
     app.engine.config_mut().suppress_msgs = 0;
     app.engine.rng().seed(0xDAUL);
 
     app.engine.world_mut().spawn_y = 0x58;
     app.engine.world_mut().spawn_x = 0x24;
-    reg_nasher = enemy_create_lord(app.engine, 10, 1, 2, 100);
+    reg_nasher = app.engine.ai().create_enemy_lord(10, 1, 2, 100);
     app.engine.world_mut().map_seed_y = app.engine.world_mut().spawn_y;
     app.engine.world_mut().map_seed_x = app.engine.world_mut().spawn_x;
     strcpy(app.engine.world_mut().regions[reg_nasher]->name, "Nasher");
 
-    reg_fordor = enemy_create_lord(app.engine, 10, 1, 2, 100);
+    reg_fordor = app.engine.ai().create_enemy_lord(10, 1, 2, 100);
     strcpy(app.engine.world_mut().regions[reg_fordor]->name, "Fordor");
 
-    reg_kaunas = enemy_create_lord(app.engine, 10, 1, 2, 100);
+    reg_kaunas = app.engine.ai().create_enemy_lord(10, 1, 2, 100);
     strcpy(app.engine.world_mut().regions[reg_kaunas]->name, "Kaunas");
 
     demo_populate_city(app, reg_nasher);
 
     for (y = -2; y < 3; y++) {
         for (x = -1; x < 1; x++) {
-            place_bldg(app.engine, (i16)(y + 0x48), (i16)(x + 0x24), 0, 0xFF);
+            app.engine.construction().place_bldg((i16)(y + 0x48), (i16)(x + 0x24), 0, 0xFF);
         }
     }
-    place_bldg(app.engine, 0x49, 0x24, 0x40, 0xFF);
-    place_bldg(app.engine, 0x47, 0x23, 0x3E, 0xFF);
-    place_bldg(app.engine, 0x46, 0x23, 0x26, 0xFF);
-    place_bldg(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0, 0xFF);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x8C, 0xFF);
+    app.engine.construction().place_bldg(0x49, 0x24, 0x40, 0xFF);
+    app.engine.construction().place_bldg(0x47, 0x23, 0x3E, 0xFF);
+    app.engine.construction().place_bldg(0x46, 0x23, 0x26, 0xFF);
+    app.engine.construction().place_bldg(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0, 0xFF);
+    app.engine.construction().place_bldg((i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x8C, 0xFF);
 
-    enemy_create_lord(app.engine, 4, 1, 1, 100);
-    reg_mindark = enemy_create_lord(app.engine, 0x1A, 1, 1, 100);
+    app.engine.ai().create_enemy_lord(4, 1, 1, 100);
+    reg_mindark = app.engine.ai().create_enemy_lord(0x1A, 1, 1, 100);
     strcpy(app.engine.world_mut().regions[reg_mindark]->name, "Mindark");
 
     unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 1, 1, 1);
@@ -530,8 +530,8 @@ u8 title_run_screen(GameApp &app)
     menu_redraw_world(app);
     app.engine.world_mut().map_seed_y = 0x68;
     app.engine.world_mut().map_seed_x = 0x10;
-    place_bldg(app.engine, 0x68, 0x10, 0, 0xFF);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x86, 0xFF);
+    app.engine.construction().place_bldg(0x68, 0x10, 0, 0xFF);
+    app.engine.construction().place_bldg((i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x86, 0xFF);
     unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x0D, 1, 1);
     unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x21, 1, 1);
     unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x16, 1, 1);
@@ -612,14 +612,14 @@ u8 title_run_screen(GameApp &app)
     app.cursor.hide(&app.hud.screen_rect);
     app.engine.world_mut().spawn_y = 0x58;
     app.engine.world_mut().spawn_x = 0x1E;
-    reg_final = enemy_create_lord(app.engine, 11, 1, 2, 100);
+    reg_final = app.engine.ai().create_enemy_lord(11, 1, 2, 100);
     app.engine.world_mut().map_seed_y = app.engine.world_mut().spawn_y;
     app.engine.world_mut().map_seed_x = (i16)(app.engine.world_mut().spawn_x + 2);
     demo_populate_city(app, reg_nasher);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, app.engine.world_mut().map_seed_y,            (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), (i16)(app.engine.world_mut().map_seed_x - 2), 0x8B, reg_final);
+    app.engine.construction().place_bldg((i16)(app.engine.world_mut().map_seed_y - 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
+    app.engine.construction().place_bldg(app.engine.world_mut().map_seed_y,            (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
+    app.engine.construction().place_bldg((i16)(app.engine.world_mut().map_seed_y + 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
+    app.engine.construction().place_bldg((i16)(app.engine.world_mut().map_seed_y - 2), (i16)(app.engine.world_mut().map_seed_x - 2), 0x8B, reg_final);
     app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     fade_game_palette(app, 1);

@@ -180,7 +180,7 @@ void Map2DRenderer::draw_minimap_units()
 
 void Map2DRenderer::draw_minimap_castles()
 {
-    const u8 player_reg = kingdom_find_player_region(world_);
+    const u8 player_reg = KingdomRules::find_player_region(world_);
     for (u8 i = 0U; i < world_.region_count; i++) {
         const Region *reg = world_.regions[i].get();
         if (reg->is_active != 0U) {
@@ -373,7 +373,7 @@ void Map2DRenderer::draw_overview_castles()
         return;
     }
 
-    const u8 player_reg = kingdom_find_player_region(world_);
+    const u8 player_reg = KingdomRules::find_player_region(world_);
     for (u8 i = 0U; i < world_.region_count; i++) {
         const Region *reg = world_.regions[i].get();
         if (reg->is_active != 0U) {

@@ -113,10 +113,15 @@ template <typename T>
 concept CanBinaryRead = requires(BinaryReader &r, T &v) { r.read(v); };
 
 template <typename T>
+concept CanBinaryReadU8As = requires(BinaryReader &r, T &v) { r.read_u8_as(v); };
+
+template <typename T>
 concept CanBinaryWrite = requires(BinaryWriter &w, const T &v) { w.write(v); };
 
 static_assert(CanBinaryRead<u16> && CanBinaryWrite<u16>,
               "Trivially copyable u16 must satisfy BinaryReader/BinaryWriter");
+static_assert(CanBinaryReadU8As<u16> && !CanBinaryReadU8As<const u16>,
+              "read_u8_as must accept mutable integral and reject const integral");
 static_assert(!CanBinaryRead<std::string> && !CanBinaryWrite<std::string>,
               "Non-trivially-copyable std::string must be rejected by BinaryReader/BinaryWriter");
 
@@ -163,6 +168,33 @@ void test_core_templates()
     row_grid.and_rect(10, 20, 11, 21, 0xFFF7U);
     assert(row_grid.at(10, 20) == 0x0000U);
     assert(row_grid.at(12, 22) == 0x0008U);
+
+    /* OOB & inverted rect clamping for or_rect / and_rect */
+    row_grid.fill(0U);
+    row_grid.or_rect(20, 20, 10, 25, 0x00FFU);    /* inverted X -> no-op */
+    row_grid.or_rect(10, 25, 20, 20, 0x00FFU);    /* inverted Y -> no-op */
+    row_grid.or_rect(-10, -10, -1, -1, 0x00FFU);  /* fully negative OOB -> no-op */
+    row_grid.or_rect(148, 60, 200, 100, 0x00FFU); /* fully positive OOB -> no-op */
+    assert(row_grid.at(0, 0) == 0U && row_grid.at(147, 59) == 0U && row_grid.at(10, 20) == 0U);
+
+    row_grid.or_rect(-5, -5, 1, 1, 0x000FU);      /* partially OOB top-left -> clamps to (0..1, 0..1) */
+    assert(row_grid.at(0, 0) == 0x000FU);
+    assert(row_grid.at(1, 1) == 0x000FU);
+    assert(row_grid.at(2, 0) == 0x0000U);
+    assert(row_grid.at(0, 2) == 0x0000U);
+
+    row_grid.or_rect(146, 58, 200, 99, 0x00F0U);  /* partially OOB bottom-right -> clamps to (146..147, 58..59) */
+    assert(row_grid.at(146, 58) == 0x00F0U);
+    assert(row_grid.at(147, 59) == 0x00F0U);
+    assert(row_grid.at(145, 58) == 0x0000U);
+
+    row_grid.and_rect(10, 10, 5, 5, 0x0000U);     /* inverted -> no-op */
+    row_grid.and_rect(-3, -3, 0, 0, 0x0000U);     /* clamps to (0, 0) only */
+    assert(row_grid.at(0, 0) == 0x0000U);
+    assert(row_grid.at(1, 1) == 0x000FU);
+    row_grid.and_rect(147, 59, 200, 200, 0x0000U);/* clamps to (147, 59) only */
+    assert(row_grid.at(147, 59) == 0x0000U);
+    assert(row_grid.at(146, 58) == 0x00F0U);
 
     /* 2. HeapGrid2D<u16, 148, 60, ColMajor> (Review Focus #1) */
     HeapGrid2D<u16, 148, 60, GridLayout::ColMajor> col_grid;

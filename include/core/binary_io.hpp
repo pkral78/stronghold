@@ -71,7 +71,8 @@ public:
         return read_bytes(dst.data(), dst.size_bytes());
     }
 
-    template <std::integral T>
+    template <typename T>
+        requires (std::integral<T> && !std::is_const_v<T>)
     bool read_u8_as(T &out) noexcept
     {
         u8 tmp = 0U;

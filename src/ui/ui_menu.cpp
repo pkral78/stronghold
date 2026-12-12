@@ -63,7 +63,7 @@ void menu_toggle_view_btn(GameApp &app)
 /* Draws the 2D/3D view toggle button (disabled, 3D, or 2D). */
 void menu_draw_view_btn(GameApp &app)
 {
-    if (!hud_can_toggle_view(app.engine) || app.engine.config_mut().suppress_msgs) {
+    if (!app.engine.kingdom().can_toggle_view(app.engine.config()) || app.engine.config_mut().suppress_msgs) {
         sprite_blit(app, app.assets.hud_buttons[1], 0xDF, 8, &app.hud.screen_rect, 16, 0);
     } else if (!app.hud.map_overlay_mode) {
         sprite_blit(app, app.assets.hud_buttons[3], 0xDF, 8, &app.hud.screen_rect, 16, 0);

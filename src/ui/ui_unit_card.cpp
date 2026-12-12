@@ -567,7 +567,7 @@ void unit_card_set_home(GameApp &app, u8 ent_idx)
     def = e->unit_def;
     u = &app.engine.world_mut().units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
+    wx = app.engine.construction().wrap_map_x(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
     u->x = wx;
     u->y = app.engine.world_mut().map_seed_x;
     u->home_x = wx;
@@ -600,7 +600,7 @@ void unit_card_clear_home(GameApp &app, u8 ent_idx)
     def = e->unit_def;
     u = &app.engine.world_mut().units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
+    wx = app.engine.construction().wrap_map_x(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
     u->x = wx;
     u->y = app.engine.world_mut().map_seed_x;
     u->home_x = wx;

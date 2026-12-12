@@ -15,117 +15,6 @@
 
 namespace stronghold {
 
-/* Pure domain helpers (src/core/core_helpers.cpp) */
-i16  offscreen_tile_to_map_x(i16 x);
-u8   lord_roll_dice(GameEngine &engine, i16 num, i16 sides);
-void lord_roll_stats(GameEngine &engine, void *reg);
-i8   lord_wisdom_save_mod(u8 stat_val);
-u8   kingdom_find_player_region(const WorldState &world);
-u8   kingdom_find_player_region(const GameEngine &engine);
-u16  kingdom_get_popularity(GameEngine &engine);
-void kingdom_reset_ui(GameEngine &engine);
-u8   build_menu_get_tile_bldg(const WorldState &world, i16 x, i16 y);
-u8   build_menu_get_tile_bldg(const GameEngine &engine, i16 x, i16 y);
-u16  build_menu_get_tile_obj(const WorldState &world, i16 x, i16 y);
-u16  build_menu_get_tile_obj(const GameEngine &engine, i16 x, i16 y);
-u8   build_menu_is_clear_land(GameEngine &engine, i16 x, i16 y);
-u8   build_select_region_class(GameEngine &engine, u8 reg_idx);
-u8   build_select_group_first_bldg(u8 group_id);
-u8   build_select_group_rand_bldg(GameEngine &engine, u8 group_id);
-u8   hud_can_toggle_view(const GameEngine &engine);
-
-/* World / terrain generation & session lifecycle (src/core/world_gen.cpp) */
-void world_mark_water_tris(GameEngine &engine);
-void world_gen_map(GameEngine &engine);
-void world_init_tile_defs(GameEngine &engine);
-void world_clear_units(GameEngine &engine);
-void world_reset_session(GameEngine &engine);
-void world_new_game(GameEngine &engine);
-i16  world_river_dir_clear(GameEngine &engine, i16 x, i16 y, u8 dir);
-u8   world_pick_river_dir(GameEngine &engine, i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt);
-void world_mark_water_cell(GameEngine &engine, i16 x, i16 y);
-void world_carve_rivers(GameEngine &engine);
-void world_mark_slopes(GameEngine &engine);
-void app_normalize_answer(char *str);
-
-/* Construction queue, walls, bridges & flooding (src/core/construction.cpp) */
-void build_sync_visible_timers(GameEngine &engine);
-u8   build_advance_at(GameEngine &engine, i16 x, i16 y, u8 side);
-u8   build_tile_in_view(const GameEngine &engine, i16 x, i16 y);
-u8   build_edge_steep(GameEngine &engine, i16 x, i16 y, u8 dir);
-void build_update_wall_tile(GameEngine &engine, i16 x, i16 y);
-void build_finish(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 reg_idx);
-void build_cancel(GameEngine &engine, i16 queue_idx);
-void build_start(GameEngine &engine, u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx, char flag, u8 build_time_override = 0);
-void build_queue(GameEngine &engine, u8 bldg_id, i16 x, i16 y, void *dirty_ptr, u8 reg_idx);
-i16  build_find_at(GameEngine &engine, i16 x, i16 y);
-void build_update_state(GameEngine &engine);
-u8   build_check_special(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 reg_idx);
-i16  build_tile_region_owner(GameEngine &engine, i16 x, i16 y);
-i16  build_wrap_map_x(GameEngine &engine, i16 x, i16 y);
-
-/* Stronghold placement, building slots & wave spawning (src/core/stronghold_place.cpp) */
-void stronghold_spawn_undead_minion(GameEngine &engine, i16 sx, i16 sy, i16 tx, i16 ty, u8 level, u8 reg_idx, u8 mode);
-void stronghold_spawn_wave_unit(GameEngine &engine, u8 reg_idx, i16 tx, i16 ty, i16 mode);
-void place_stronghold(GameEngine &engine, char mode);
-u16  place_bldg(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 region_idx);
-u8   place_tile_occupied(GameEngine &engine, i16 x, i16 y);
-u8   stronghold_can_place(GameEngine &engine);
-
-/* Region economy, morale, visibility & seasonal tick (src/core/economy.cpp) */
-const char *region_get_class_name(GameEngine &engine, u8 reg_idx);
-i16   econ_calc_bldg_food(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y);
-i16   econ_calc_bldg_income(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y);
-void  region_init_ai(GameEngine &engine, u8 reg_idx);
-i8    econ_wrap_mod6(i8 val);
-void  econ_tick(GameEngine &engine);
-void  region_expand_border(GameEngine &engine, u8 reg_idx, u8 *flag_ptr);
-void  econ_season_tick(GameEngine &engine);
-u8    region_reveal_tile(GameEngine &engine, u8 x, u8 y);
-u8    region_calc_morale(GameEngine &engine, u8 reg_idx);
-
-/* AI strategic commander, raid dispatch, dispersion & war declarations (src/core/ai_strategy.cpp) */
-i16  ai_find_raid_unit(GameEngine &engine, u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty);
-i16  ai_dispatch_raid(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 hy);
-u8   ai_find_nearest_unit(GameEngine &engine, u16 *out_idx, u8 allow_busy, u8 reg_idx, i16 tx, i16 ty);
-void ai_dispatch_units(GameEngine &engine, u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_busy);
-void ai_add_waypoint(GameEngine &engine, u8 reg_idx, u8 kind, i16 x, i16 y);
-u8   ai_find_passable_near(GameEngine &engine, i16 *x, i16 *y);
-void ai_clear_busy_flags(GameEngine &engine, u8 reg_idx);
-void ai_strategic_tick(GameEngine &engine);
-i16  ai_count_tile_units(GameEngine &engine, i16 x, i16 y, char is_enemy, u8 *has_home);
-void ai_disperse_crowds(GameEngine &engine);
-void ai_on_unit_casualty(GameEngine &engine, u8 reg_idx);
-i16  ai_monster_power(u8 unit_type);
-void ai_check_war_trigger(GameEngine &engine, u8 reg_idx);
-void ai_tick_war_timer(GameEngine &engine, i16 reg_idx);
-
-/* BFS pathfinding & wall/bridge breaching (src/core/pathfind.cpp) */
-void path_flood_fill(GameEngine &engine, i16 start_x, i16 start_y, u8 flags);
-u8   path_find(GameEngine &engine, i16 unit_idx);
-u8   path_try_breach_wall(GameEngine &engine, i16 unit_idx, void *a, void *b);
-
-/* Enemy wave spawner & lord creation (src/core/enemy_spawn.cpp) */
-u16  enemy_wave2_unit_count(GameEngine &engine);
-void enemy_spawn_wave(GameEngine &engine, u8 flags);
-u8   enemy_pick_monster_type(GameEngine &engine, u8 tier);
-u8   enemy_get_tier_slot(u8 monster_id);
-u8   enemy_init_region(GameEngine &engine, u8 monster_id, i16 x, i16 y);
-u8   enemy_create_lord(GameEngine &engine, u8 unit_id, i16 count, char mode, u8 scatter_pct);
-void enemy_debug_spawn(GameEngine &engine, i16 x, i16 y);
-
-/* Castle promotion, victory checks & seasonal transitions (src/core/seasons_victory.cpp) */
-u8   victory_all_enemies_defeated(GameEngine &engine);
-u8   victory_promote_castle(GameEngine &engine, u8 is_growth);
-u8   victory_on_enemy_defeated(GameEngine &engine, u8 region_idx);
-void victory_count_player_buildings(GameEngine &engine);
-void victory_check_castle_growth(GameEngine &engine);
-u16  victory_needed_buildings(GameEngine &engine);
-u8   victory_needed_popularity(GameEngine &engine);
-void season_advance(GameEngine &engine);
-u8   victory_tile_owned_by(GameEngine &engine, i16 tile_idx, u8 region_idx);
-void season_repair_buildings(GameEngine &engine, u8 season_4);
-
 /* Tile passability, unit orders & simulation tick (src/core/sim_orders.cpp) */
 u8            sim_tile_has_water(GameEngine &engine, i16 x, i16 y);
 u8            sim_tile_dry_south(GameEngine &engine, i16 x, i16 y);
@@ -157,6 +46,7 @@ void          sim_sum_view_power(const GameEngine &engine, u32 *friendly_out, u3
 void          sim_sum_ent_hp(const GameEngine &engine, u32 *friendly_out, u32 *enemy_out);
 
 /* Off-screen battle resolver, stronghold capture, rusting & disease (src/core/battle_offscreen.cpp) */
+i16  offscreen_tile_to_map_x(i16 x);
 void offscreen_reset_world_sim(GameEngine &engine);
 i8   offscreen_unit_combat_rating(GameEngine &engine, i16 unit_idx);
 void battle_offscreen_resolve_tile(GameEngine &engine, u16 first_idx);

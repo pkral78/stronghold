@@ -250,8 +250,8 @@ i8 Terrain3DRenderer::refresh_build_sprites()
             i16 total_w = 0;
 
             for (i16 i = -2; i <= 1; i++) {
-                const u16 obj = build_menu_get_tile_obj(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
-                const u8 bldg_id = build_menu_get_tile_bldg(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
+                const u16 obj = KingdomRules::tile_obj(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
+                const u8 bldg_id = KingdomRules::tile_bldg(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
                 const u8 owner = world_.tile_defs[obj].region_idx;
                 if (obj >= 0xF8U && owner != 0xFFU &&
                     world_.regions[owner]->side == 0U &&

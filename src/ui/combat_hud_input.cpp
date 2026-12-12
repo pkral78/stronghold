@@ -30,7 +30,7 @@ void push_wall_block_columns(GameApp &app)
  * and apply computed ambient audio loop track (audio). */
 void build_refresh_sprites(GameApp &app)
 {
-    build_sync_visible_timers(app.engine);
+    app.engine.construction().sync_visible_timers();
     const i8 dig_track = app.renderer.terrain().refresh_build_sprites();
     app.audio.set_dig_loop_track(dig_track);
 }
@@ -149,7 +149,7 @@ void render3d_refresh_2d_views(GameApp &app)
         app.hud.view_rect.fb = app.screen_fb();
     }
 
-    if (!app.hud.map_overlay_mode || !hud_can_toggle_view(app.engine)) {
+    if (!app.hud.map_overlay_mode || !app.engine.kingdom().can_toggle_view(app.engine.config())) {
         app.hud.mini_rect.fb = fb;
         app.cursor.hide(&app.hud.mini_rect);
         app.renderer.map2d().draw_minimap();
@@ -165,7 +165,7 @@ void render3d_refresh_2d_views(GameApp &app)
 
 void render3d_render_mini_3d(GameApp &app)
 {
-    app.renderer.terrain().render_mini_3d(hud_can_toggle_view(app.engine) != 0U, app.renderer.map2d());
+    app.renderer.terrain().render_mini_3d(app.engine.kingdom().can_toggle_view(app.engine.config()) != 0U, app.renderer.map2d());
 }
 
 /* Full 3D isometric scene orchestration: minimap, camera elev, build slots,
@@ -395,7 +395,7 @@ void orders_focus_party(GameApp &app, u8 party, i16 force)
     if (reg_idx == -1) {
         return;
     }
-    if (build_tile_region_owner(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x) < 0) {
+    if (app.engine.construction().tile_region_owner(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x) < 0) {
         msg_show(app, "You cannot attract units to this location.", app.screen_fb());
         app.engine.world_mut().cur_stance.priority[party] = 0U;
         return;
@@ -429,7 +429,7 @@ void sim_refresh_bottom_bar(GameApp &app)
     }
     const u8 hide_cur = (app.cursor.busy == 0U) ? 1U : 0U;
 
-    if (hud_can_toggle_view(app.engine) == 0U) {
+    if (app.engine.kingdom().can_toggle_view(app.engine.config()) == 0U) {
         if (hide_cur != 0U) app.cursor.hide(&full_rect);
         app.renderer.hud_renderer().draw_sun_dial(app.renderer.map2d(), app.plat.input.ticks());
         if (hide_cur != 0U) app.cursor.show(&full_rect);
@@ -526,7 +526,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
 
     cmd_clear_mode(app.engine);
     app.hud.map_overlay_mode = app.hud.view_2d_pref;
-    if (app.hud.view_2d_pref == 0U && hud_can_toggle_view(app.engine) == 0U) {
+    if (app.hud.view_2d_pref == 0U && app.engine.kingdom().can_toggle_view(app.engine.config()) == 0U) {
         app.hud.map_overlay_mode = 1U;
     }
 
@@ -656,7 +656,7 @@ void view_toggle(GameApp &app)
     app.hud.map_overlay_mode = app.hud.view_2d_pref;
     menu_toggle_view_btn(app);
 
-    if (hud_can_toggle_view(app.engine) == 0U) {
+    if (app.engine.kingdom().can_toggle_view(app.engine.config()) == 0U) {
         app.hud.map_overlay_mode = 1U;
         msg_show_vga(app, "You cannot see the terrain here.");
         app.stop_audio();

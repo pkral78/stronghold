@@ -21,6 +21,13 @@
 #include "world_state.hpp"
 #include "battle_scene.hpp"
 #include "save_serializer.hpp"
+#include "kingdom_rules.hpp"
+#include "world_generator.hpp"
+#include "pathfinder.hpp"
+#include "construction_sim.hpp"
+#include "economy_sim.hpp"
+#include "kingdom_ai.hpp"
+#include "season_victory_sim.hpp"
 
 namespace stronghold {
 
@@ -49,8 +56,22 @@ public:
     EngineConfig        &config_mut() noexcept { return config_; }
     BattleFrameSnapshot &battle_snapshot_mut() noexcept { return last_battle_snapshot_; }
     Rng                 &rng() noexcept { return rng_; }
-    SaveSerializer      &saves() noexcept { return saves_; }
-    const SaveSerializer &saves() const noexcept { return saves_; }
+    SaveSerializer        &saves() noexcept { return saves_; }
+    const SaveSerializer  &saves() const noexcept { return saves_; }
+    KingdomRules          &kingdom() noexcept { return kingdom_; }
+    const KingdomRules    &kingdom() const noexcept { return kingdom_; }
+    WorldGenerator        &world_gen() noexcept { return world_gen_; }
+    const WorldGenerator  &world_gen() const noexcept { return world_gen_; }
+    Pathfinder            &pathfinder() noexcept { return pathfinder_; }
+    const Pathfinder      &pathfinder() const noexcept { return pathfinder_; }
+    ConstructionSim       &construction() noexcept { return construction_; }
+    const ConstructionSim &construction() const noexcept { return construction_; }
+    EconomySim            &economy() noexcept { return economy_; }
+    const EconomySim      &economy() const noexcept { return economy_; }
+    KingdomAI             &ai() noexcept { return ai_; }
+    const KingdomAI       &ai() const noexcept { return ai_; }
+    SeasonVictorySim      &seasons() noexcept { return seasons_; }
+    const SeasonVictorySim &seasons() const noexcept { return seasons_; }
 
     /* Injected platform/observer interfaces */
     IFileSystem      &fs() noexcept { return fs_; }
@@ -97,6 +118,13 @@ private:
     BattleScene         battle_{};
     BattleFrameSnapshot last_battle_snapshot_{};
     SaveSerializer      saves_{*this};
+    KingdomRules        kingdom_{world_, rng_};
+    WorldGenerator      world_gen_{*this};
+    Pathfinder          pathfinder_{*this};
+    ConstructionSim     construction_{*this};
+    EconomySim          economy_{*this};
+    KingdomAI           ai_{*this};
+    SeasonVictorySim    seasons_{*this};
 
     std::array<std::string, kTempStrSlots> temp_strings_{};
     u8                                     temp_str_idx_ = 0U;

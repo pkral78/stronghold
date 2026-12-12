@@ -10,9 +10,9 @@ namespace stronghold {
 
 /* Runs a breadth-first wave expansion of radius 80 centered on
  * `(start_x, start_y)` into `world.pathfind_grid` (161 x 161 = 0x6541 bytes). */
-void path_flood_fill(GameEngine &engine, i16 start_x, i16 start_y, u8 flags)
+void Pathfinder::flood_fill(i16 start_x, i16 start_y, u8 flags)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     i16 qx0[300];
     i16 qy0[300];
     i16 qx1[300];
@@ -58,28 +58,28 @@ void path_flood_fill(GameEngine &engine, i16 start_x, i16 start_y, u8 flags)
             cell = static_cast<i32>(cx + off_x) * 161 + (cy + off_y);
 
             if (grid[cell - 161] == 0 &&
-                !sim_tile_blocked(engine, cx, cy, 3, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine_, cx, cy, 3, flags) && nxt_cnt < 300) {
                 grid[cell - 161] = step;
                 nxt_x[nxt_cnt] = static_cast<i16>(cx - 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell + 161] == 0 &&
-                !sim_tile_blocked(engine, cx, cy, 1, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine_, cx, cy, 1, flags) && nxt_cnt < 300) {
                 grid[cell + 161] = step;
                 nxt_x[nxt_cnt] = static_cast<i16>(cx + 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell - 1] == 0 &&
-                !sim_tile_blocked(engine, cx, cy, 0, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine_, cx, cy, 0, flags) && nxt_cnt < 300) {
                 grid[cell - 1] = step;
                 nxt_x[nxt_cnt] = cx;
                 nxt_y[nxt_cnt] = static_cast<i16>(cy - 1);
                 nxt_cnt++;
             }
             if (grid[cell + 1] == 0 &&
-                !sim_tile_blocked(engine, cx, cy, 2, flags) && nxt_cnt < 300) {
+                !sim_tile_blocked(engine_, cx, cy, 2, flags) && nxt_cnt < 300) {
                 grid[cell + 1] = step;
                 nxt_x[nxt_cnt] = cx;
                 nxt_y[nxt_cnt] = static_cast<i16>(cy + 1);
@@ -99,9 +99,9 @@ void path_flood_fill(GameEngine &engine, i16 start_x, i16 start_y, u8 flags)
 
 /* Computes a packed 2-bit direction path (up to 80 steps) for unit
  * `unit_idx` toward its destination `(unit->tx, unit->ty)`. */
-u8 path_find(GameEngine &engine, i16 unit_idx)
+u8 Pathfinder::find_path(i16 unit_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     u8 steps[80];
     Unit *u;
     u8 *grid;
@@ -129,7 +129,7 @@ u8 path_find(GameEngine &engine, i16 unit_idx)
     }
 
     world.path_req_cnt++;
-    path_flood_fill(engine, u->x, u->y, kUnitDefs[unit_type].side);
+    flood_fill(u->x, u->y, kUnitDefs[unit_type].side);
 
     gx = static_cast<i16>(u->dest_x - (u->x - 0x50));
     if (gx < 0) gx = 0;
@@ -190,7 +190,7 @@ u8 path_find(GameEngine &engine, i16 unit_idx)
             dir++;
         }
         if (dir >= 4) {
-            engine.fatal_error(0x19);
+            engine_.fatal_error(0x19);
         }
         steps[nsteps++] = static_cast<u8>(dir ^ 2U);
         gx = static_cast<i16>(gx + kDirDx[dir]);
@@ -216,9 +216,9 @@ u8 path_find(GameEngine &engine, i16 unit_idx)
 }
 
 /* Attempts to place a bridge across water toward a blocked target. */
-u8 path_try_breach_wall(GameEngine &engine, i16 unit_idx, void *a, void *b)
+u8 Pathfinder::try_breach_wall(i16 unit_idx, void *a, void *b)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Unit *u;
     i16 ux;
     i16 uy;
@@ -260,7 +260,7 @@ u8 path_try_breach_wall(GameEngine &engine, i16 unit_idx, void *a, void *b)
     }
 
     if (dx != 0 && dy != 0) {
-        if (engine.rand_range(2) == 0) {
+        if (engine_.rand_range(2) == 0) {
             dx = 0;
         } else {
             dy = 0;
@@ -268,22 +268,22 @@ u8 path_try_breach_wall(GameEngine &engine, i16 unit_idx, void *a, void *b)
     }
 
     bldg_id = (dx != 0) ? 0xA0U : 0xA1U;
-    cur_bldg = build_menu_get_tile_bldg(engine, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy));
+    cur_bldg = engine_.kingdom().tile_bldg(static_cast<i16>(ux + dx), static_cast<i16>(uy + dy));
     ok = 0;
     if ((kBldgDefs[cur_bldg].wall_flags & 0x0CU) == 0) {
-        build_queue(engine, bldg_id, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), a, u->region_idx);
+        engine_.construction().queue_build(bldg_id, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), a, u->region_idx);
         ok = 1;
     }
     if (!ok) {
         return 0;
     }
 
-    sim_update_unit_order(engine, unit_idx, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), b);
+    sim_update_unit_order(engine_, unit_idx, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), b);
     u->home_x = static_cast<i16>(ux + dx);
     u->home_y = static_cast<i16>(uy + dy);
     u->order_flags |= to_raw(UnitOrder::Home);
     u->order_flags &= static_cast<u8>(~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally)));
-    ai_add_waypoint(engine, u->region_idx, 1, tx, ty);
+    engine_.ai().add_waypoint(u->region_idx, 1, tx, ty);
     return 1;
 }
 

@@ -445,7 +445,7 @@ void sim_recount_units(GameEngine &engine)
                     engine.events().on_message(MsgTarget::ModalBanner, msg, false);
                 }
                 u->in_combat = 1U;
-                if (build_tile_in_view(engine, ux, uy) != 0U) {
+                if (engine.construction().tile_in_view(ux, uy) != 0U) {
                     if (kUnitDefs[u->unit_type].side == 0U) {
                         friendly_new = 1U;
                     } else {
@@ -455,7 +455,7 @@ void sim_recount_units(GameEngine &engine)
             }
         } else {
             if (u->in_combat != 0U) {
-                if (build_tile_in_view(engine, ux, uy) != 0U) {
+                if (engine.construction().tile_in_view(ux, uy) != 0U) {
                     if (kUnitDefs[u->unit_type].side == 0U) {
                         engine.events().on_music_track(0x26U);
                     } else {
@@ -484,7 +484,7 @@ void sim_recount_units(GameEngine &engine)
     if (cfg.debug_flag != 0U) {
         std::printf("%d \r", static_cast<int>(cfg.sub_err));
     }
-    build_update_state(engine);
+    engine.construction().update_state();
 }
 
 void sim_tick_units(GameEngine &engine)
@@ -561,7 +561,7 @@ void sim_tick_units(GameEngine &engine)
                 ux = static_cast<i16>(ux + sx);
                 u->x = ux;
                 u->move_dir = static_cast<u8>(2 - sx);
-            } else if (path_find(engine, static_cast<i16>(i)) != 0U) {
+            } else if (engine.pathfinder().find_path(static_cast<i16>(i)) != 0U) {
                 const u8 step_idx = u->path_idx;
                 u->move_dir = static_cast<u8>((u->path_steps[step_idx >> 2] >> ((step_idx & 3U) << 1)) & 3U);
                 if (sim_tile_blocked(engine, ox, oy, u->move_dir, is_enemy) == 0U) {
@@ -571,7 +571,7 @@ void sim_tick_units(GameEngine &engine)
                     u->y = uy;
                     u->path_idx++;
                 }
-            } else if (path_try_breach_wall(engine, static_cast<i16>(i), &moved, dirty_parties) == 0U) {
+            } else if (engine.pathfinder().try_breach_wall(static_cast<i16>(i), &moved, dirty_parties) == 0U) {
                 if (kUnitDefs[u->unit_type].side == 0U) {
                     sim_update_unit_order(engine, static_cast<i16>(i), u->home_x, u->home_y, dirty_parties);
                 }
@@ -657,7 +657,7 @@ void sim_tick_units(GameEngine &engine)
                     static_cast<unsigned>(world.path_fail_cnt),
                     static_cast<unsigned>(world.path_req_cnt));
     }
-    build_update_state(engine);
+    engine.construction().update_state();
     cfg.sub_err = 0x0CU;
     if (cfg.debug_flag != 0U) {
         std::printf("%d %u %u  \r", static_cast<int>(cfg.sub_err),
@@ -828,7 +828,7 @@ void sim_on_unit_exit_view(GameEngine &engine, void *unit, u8 dir)
 do_move:
     const i16 ty = static_cast<i16>(u->y + static_cast<i16>(kDirDy[dir]));
     u->y = ty;
-    u->x = build_wrap_map_x(engine, static_cast<i16>(tx + static_cast<i16>(kDirDx[dir])), ty);
+    u->x = engine.construction().wrap_map_x(static_cast<i16>(tx + static_cast<i16>(kDirDx[dir])), ty);
     sim_recount_units(engine);
     engine.battle_mut().ent_map_dirty = 1U;
 }
@@ -854,7 +854,7 @@ void sim_tick(GameEngine &engine)
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
             }
-            ai_strategic_tick(engine);
+            engine.ai().strategic_tick();
         }
         world.season_tick_timer++;
         if (world.season_tick_timer > 14U) {
@@ -863,13 +863,13 @@ void sim_tick(GameEngine &engine)
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
             }
-            econ_season_tick(engine);
-            victory_check_castle_growth(engine);
+            engine.economy().season_tick();
+            engine.seasons().check_castle_growth();
             cmd_clear_mode(engine);
-            season_advance(engine);
+            engine.seasons().advance_season();
         }
         if (world.force_season_flag != 0U) {
-            season_advance(engine);
+            engine.seasons().advance_season();
         }
         world.econ_tick_timer++;
         if (world.econ_tick_timer > 4U) {
@@ -878,7 +878,7 @@ void sim_tick(GameEngine &engine)
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
             }
-            econ_tick(engine);
+            engine.economy().tick();
             cfg.sub_err = 0x3CU;
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
@@ -895,7 +895,7 @@ void sim_on_entity_stoned(GameEngine &engine)
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        if (build_tile_in_view(engine, u->x, u->y) != 0U) {
+        if (engine.construction().tile_in_view(u->x, u->y) != 0U) {
             for (i16 missing = sim_missing_view_ents(engine, static_cast<i16>(i)); missing != 0; missing--) {
                 const i8 side = ((u->move_dir & 1U) == 0U)
                                     ? static_cast<i8>(0)
@@ -915,7 +915,7 @@ void sim_sum_view_power(const GameEngine &engine, u32 *friendly_out, u32 *enemy_
     *friendly_out = 0U;
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        if (build_tile_in_view(engine, u->x, u->y) != 0U) {
+        if (engine.construction().tile_in_view(u->x, u->y) != 0U) {
             const i16 power = static_cast<i16>(static_cast<u16>(u->count) *
                                                static_cast<u16>(u->level) *
                                                static_cast<u16>(u->level));

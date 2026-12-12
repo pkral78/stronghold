@@ -1077,7 +1077,7 @@ void battle_step_entities(GameEngine &engine)
     /* Clean up depleted in-view units that have no remaining display entities */
     for (i16 uidx = static_cast<i16>(static_cast<i16>(world.unit_count) - 1); uidx >= 0; uidx--) {
         const Unit *u = &world.units[static_cast<u16>(uidx)];
-        if (u->count == 0U && build_tile_in_view(engine, u->x, u->y) != 0U) {
+        if (u->count == 0U && engine.construction().tile_in_view(u->x, u->y) != 0U) {
             i16 i;
             for (i = static_cast<i16>(static_cast<i16>(battle.entity_count) - 1); i >= 0; i--) {
                 if (battle.entities[i].unit_idx == uidx) {

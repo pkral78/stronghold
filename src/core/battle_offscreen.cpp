@@ -10,6 +10,12 @@
 
 namespace stronghold {
 
+/* Snaps tile X coordinate to its 4-tile sector center. */
+i16 offscreen_tile_to_map_x(i16 x)
+{
+    return static_cast<i16>((x + 2) & ~3);
+}
+
 /* Recomputes the in_combat flag for every unit pair sharing a tile. */
 void offscreen_reset_world_sim(GameEngine &engine)
 {
@@ -194,7 +200,7 @@ void battle_offscreen_resolve_tile(GameEngine &engine, u16 first_idx)
         }
         vu->count = static_cast<u8>(vu->count - static_cast<u8>(losses));
         combat_award_kill_xp(engine, vu, static_cast<u8>(losses), ku);
-        ai_on_unit_casualty(engine, vu->region_idx);
+        engine.ai().on_unit_casualty(vu->region_idx);
 
         if (vu->count == 0U) {
             return;
@@ -271,7 +277,7 @@ void battle_offscreen_tick(GameEngine &engine, u8 *dirty_out)
     for (i16 j = static_cast<i16>(static_cast<i16>(world.unit_count) - 1); j >= 0; j--) {
         Unit *u = &world.units[static_cast<u16>(j)];
         if (u->count == 0U) {
-            if (!is_2d && build_tile_in_view(engine, u->x, u->y) != 0U) {
+            if (!is_2d && engine.construction().tile_in_view(u->x, u->y) != 0U) {
                 i16 k;
                 for (k = static_cast<i16>(static_cast<i16>(battle.entity_count) - 1); k >= 0; k--) {
                     if (battle.entities[k].unit_idx == j) {
@@ -308,7 +314,7 @@ u8 offscreen_stronghold_vulnerable(GameEngine &engine, u8 reg_idx)
     const Region *reg = world.regions[reg_idx].get();
     const i16 rx = reg->castle_x;
     const i16 ry = reg->castle_y;
-    const u16 obj = (reg_idx == kingdom_find_player_region(engine))
+    const u16 obj = (reg_idx == engine.kingdom().find_player_region())
                         ? world.map.obj(static_cast<i16>(rx - 2), ry)
                         : world.map.obj(static_cast<i16>(rx - 1), ry);
 
@@ -369,7 +375,7 @@ void battle_offscreen_tick_events(GameEngine &engine)
             engine.events().on_audio_stop();
             cfg.debug_kill_enemy = 0U;
             cfg.debug_kill_player = 0U;
-            const u8 player_reg = kingdom_find_player_region(engine);
+            const u8 player_reg = engine.kingdom().find_player_region();
 
             if (side == 0U) {
                 engine.events().on_music_track(0x44U);
@@ -392,21 +398,21 @@ void battle_offscreen_tick_events(GameEngine &engine)
             engine.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
 
             if (player_reg == static_cast<u8>(r)) {
-                build_queue(engine, 0U, static_cast<i16>(rx - 2), ry, &tmp_flag, 0xFFU);
+                engine.construction().queue_build(0U, static_cast<i16>(rx - 2), ry, &tmp_flag, 0xFFU);
             } else {
-                build_queue(engine, 0U, static_cast<i16>(rx - 1), ry, &tmp_flag, 0xFFU);
+                engine.construction().queue_build(0U, static_cast<i16>(rx - 1), ry, &tmp_flag, 0xFFU);
             }
 
             engine.events().on_ambient_track(0xFFU);
             reg->is_active = 0U;
             any_fallen = 1U;
-            kingdom_reset_ui(engine);
+            engine.kingdom().reset_party_flags();
             engine.events().on_wait_sound(0x5AU);
 
             std::memset(sides_alive, 0, sizeof(sides_alive));
             if (side == 0U) {
                 engine.events().on_stronghold_fallen(4U, kUnitDefs[reg->unit_type].name, 1U, true);
-            } else if (victory_on_enemy_defeated(engine, static_cast<u8>(r)) == 0U) {
+            } else if (engine.seasons().on_enemy_defeated(static_cast<u8>(r)) == 0U) {
                 for (i16 i = 0; i < static_cast<i16>(world.region_count); i++) {
                     if (world.regions[i]->is_active != 0U) {
                         sides_alive[world.regions[i]->side] = 1U;
@@ -430,7 +436,7 @@ void battle_offscreen_tick_events(GameEngine &engine)
     }
 
     if (any_fallen != 0U) {
-        const u8 player_reg = kingdom_find_player_region(engine);
+        const u8 player_reg = engine.kingdom().find_player_region();
         std::memset(sides_alive, 0, sizeof(sides_alive));
         for (u16 r = 0U; r < world.region_count; r++) {
             if (world.regions[r]->is_active != 0U) {
@@ -442,7 +448,7 @@ void battle_offscreen_tick_events(GameEngine &engine)
             cfg.hud_dirty = 1U;
             engine.events().on_campaign_defeat(nullptr);
         } else if (sides_alive[1] == 0U && world.enemy_wave == 1U) {
-            enemy_spawn_wave(engine, 1U);
+            engine.ai().spawn_wave(1U);
         } else if (enemy_fallen != 0U && sides_alive[1] == 0U && world.enemy_wave >= 2U) {
             engine.events().on_all_enemies_defeated(won_game != 0U);
         }
@@ -459,7 +465,7 @@ void offscreen_try_rust_weapon(GameEngine &engine, i16 unit_idx)
             const i8 b = ent_get_unit_weapon_bonus(u);
             if (b >= 0) {
                 const u8 base = static_cast<u8>(u->equip_packed - (u->equip_packed % 6U));
-                u->equip_packed = static_cast<u8>(base + static_cast<u8>(econ_wrap_mod6(static_cast<i8>(b - 1))));
+                u->equip_packed = static_cast<u8>(base + static_cast<u8>(EconomySim::wrap_mod6(static_cast<i8>(b - 1))));
             }
         }
     }
@@ -546,7 +552,7 @@ void offscreen_tick_unit_disease(GameEngine &engine, i16 unit_idx)
         }
         if (cured == 0U) {
             for (i16 dx = 0; dx < 4; dx++) {
-                const u8 bid = build_menu_get_tile_bldg(engine, static_cast<i16>(xm + dx - 2), uy);
+                const u8 bid = engine.kingdom().tile_bldg(static_cast<i16>(xm + dx - 2), uy);
                 if ((kBldgDefs[bid].flags & to_raw(BldgFlag::CureDisease)) != 0U) {
                     cured = 1U;
                     break;

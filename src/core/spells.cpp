@@ -454,7 +454,7 @@ void spell_resolve_hit(GameEngine &engine, void *atk, i16 def_idx)
     if (spell == 1U) {
         i16 dmg;
         if ((audef->flags3 & UDEF3_LIGHTNING_BREATH) == 0U) {
-            dmg = static_cast<i16>(lord_roll_dice(engine, static_cast<i16>(aunit->level), 6));
+            dmg = static_cast<i16>(engine.kingdom().roll_dice(static_cast<i16>(aunit->level), 6));
             if (spell_save_vs_spell_half(engine, de) != 0U) {
                 dmg >>= 1;
             }
@@ -478,7 +478,7 @@ void spell_resolve_hit(GameEngine &engine, void *atk, i16 def_idx)
         }
     } else if (spell == 2U) {
         const i16 missiles = static_cast<i16>((aunit->level / 5U) * 2U + 1U);
-        i16 dmg = static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, missiles, 6)) + missiles);
+        i16 dmg = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(missiles, 6)) + missiles);
         if (spell_save_vs_spell_half(engine, de) != 0U) {
             dmg >>= 1;
         }
@@ -520,7 +520,7 @@ void spell_resolve_hit(GameEngine &engine, void *atk, i16 def_idx)
         engine.events().on_sfx(0x4CU, de->x);
         if ((dudef->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
             engine.events().on_spell_impact_delay(6U);
-            i16 dmg = static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, static_cast<i16>(aunit->level), 6)) + 1);
+            i16 dmg = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(static_cast<i16>(aunit->level), 6)) + 1);
             if (spell_saving_throw(engine, de, 3) != 0U) {
                 dmg >>= 1;
             }
@@ -692,7 +692,7 @@ u8 spell_saving_throw(GameEngine &engine, void *ent, i16 save_type)
 
     i8 target = static_cast<i8>(row[save_type + 1]);
     if (save_type == 3 && unit->region_idx != 0xFFU) {
-        target = static_cast<i8>(target - lord_wisdom_save_mod(engine.world().regions[unit->region_idx]->abilities[2]));
+        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(engine.world().regions[unit->region_idx]->abilities[2]));
     }
     return (static_cast<i16>(engine.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
 }
@@ -722,7 +722,7 @@ u8 spell_unit_saving_throw(GameEngine &engine, void *unit, u8 save_type)
     i8 target = static_cast<i8>(row[save_type + 1]);
     if (save_type == 3U && u->region_idx != 0xFFU) {
         world.regions[u->region_idx]->abilities[2] = 18U;
-        target = static_cast<i8>(target - lord_wisdom_save_mod(world.regions[u->region_idx]->abilities[2]));
+        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(world.regions[u->region_idx]->abilities[2]));
     }
     return (static_cast<i16>(engine.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
 }

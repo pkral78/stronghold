@@ -200,7 +200,7 @@ u8 combat_kill_entity(GameEngine &engine, void *killer, void *victim)
     }
 
     ent_reset_anim(engine, v);
-    ai_on_unit_casualty(engine, engine.world().units[static_cast<u16>(v->unit_idx)].region_idx);
+    engine.ai().on_unit_casualty(engine.world().units[static_cast<u16>(v->unit_idx)].region_idx);
 
     if ((v->status_flags & to_raw(EntStatus::Incapacitated)) == 0U) {
         combat_dec_unit_count(engine, v);
@@ -222,7 +222,7 @@ void combat_blast_spore_aoe(GameEngine &engine, i16 ent_idx)
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
         DisplayEntity *dst = &battle.entities[i];
         if (i != ent_idx && std::abs(static_cast<int>(src->x) - static_cast<int>(dst->x)) < 50) {
-            i16 dmg = static_cast<i16>(lord_roll_dice(engine, 6, 6));
+            i16 dmg = static_cast<i16>(engine.kingdom().roll_dice(6, 6));
             if (spell_saving_throw(engine, dst, 1) != 0U) {
                 dmg >>= 1;
             }
@@ -274,12 +274,12 @@ u8 combat_turn_undead_roll(GameEngine &engine, u8 undead_hd, u8 cleric_lv)
     const u8 rank = ent_cleric_turn_rank(cleric_lv);
 
     if (static_cast<i16>(rank) + 1 >= static_cast<i16>(undead_hd) + 15) {
-        return lord_roll_dice(engine, 4, 6);
+        return engine.kingdom().roll_dice(4, 6);
     }
     if (static_cast<i16>(rank) + 1 >= static_cast<i16>(undead_hd) + 10) {
-        return lord_roll_dice(engine, 3, 6);
+        return engine.kingdom().roll_dice(3, 6);
     }
-    return lord_roll_dice(engine, 2, 6);
+    return engine.kingdom().roll_dice(2, 6);
 }
 
 /* Return 1 if cleric destroys undead outright ("D" result on BECMI Turn table). */
@@ -313,7 +313,7 @@ u8 combat_try_turn_undead(GameEngine &engine, void *ent)
         return 0U;
     }
 
-    const u8 roll = lord_roll_dice(engine, 2, 6);
+    const u8 roll = engine.kingdom().roll_dice(2, 6);
     if (roll < combat_turn_undead_target(target_hd, e->unit->level)) {
         (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s fails to turn.",
                             unit_capitalize_temp(engine, ent_format_unit_title(e, title_buf)));
@@ -504,19 +504,19 @@ void combat_cast_cure_spell(GameEngine &engine, void *caster, i16 target_idx)
 
     switch (tier) {
     case 0:
-        heal = static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, 1, 6)) + 1);
+        heal = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(1, 6)) + 1);
         break;
     case 1:
-        heal = static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, 2, 6)) + 2);
+        heal = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(2, 6)) + 2);
         break;
     case 2:
-        heal = static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, 3, 6)) + 3);
+        heal = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(3, 6)) + 3);
         break;
     case 3:
         heal = static_cast<i16>(static_cast<i16>(tgt->max_hp) - static_cast<i16>(tgt->cur_hp) -
-                                static_cast<i16>(lord_roll_dice(engine, 1, 6)));
+                                static_cast<i16>(engine.kingdom().roll_dice(1, 6)));
         if (heal < 6) {
-            heal = static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, 3, 6)) + 3);
+            heal = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(3, 6)) + 3);
             tier = 2U;
         }
         break;
@@ -586,8 +586,8 @@ void combat_resolve_attack(GameEngine &engine, void *atk, i16 target_idx)
             dmg >>= 1;
         }
     } else {
-        dmg = static_cast<i16>(static_cast<i16>(lord_roll_dice(engine, static_cast<i16>(ad->dmg_dice_num),
-                                                               static_cast<i16>(ad->dmg_dice_sides))) +
+        dmg = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(static_cast<i16>(ad->dmg_dice_num),
+                                                                           static_cast<i16>(ad->dmg_dice_sides))) +
                                static_cast<i16>(ad->dmg_bonus) +
                                static_cast<i16>(ent_get_weapon_bonus(a)));
     }

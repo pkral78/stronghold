@@ -979,7 +979,7 @@ void dialog_new_world(GameApp &app)
     app.engine.world_mut().difficulty = choice;
     app.engine.world_mut().world_id = world_idx;
     msg_show_vga(app, "Resetting game...");
-    world_new_game(app.engine);
+    app.engine.world_gen().new_game();
     msg_show_vga(app, "New world complete.");
 }
 
