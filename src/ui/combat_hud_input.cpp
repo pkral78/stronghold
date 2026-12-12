@@ -63,7 +63,7 @@ void render2d_click_overview(GameApp &app, i16 x, i16 y, i16 btn)
     if (ny > 57) ny = 57;
 
     if (btn != 0 || app.engine.world_mut().map_seed_y != nx || app.engine.world_mut().map_seed_x != ny) {
-        sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+        app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
         orders_flush_cur_tile(app.engine);
         app.engine.battle_mut().view_ents_synced = 0U;
@@ -83,7 +83,7 @@ void minimap_click(GameApp &app, i16 x, i16 y, i16 btn)
     if (ny > 57) ny = 57;
 
     if (btn != 0 || app.engine.world_mut().map_seed_y != nx || app.engine.world_mut().map_seed_x != ny) {
-        sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+        app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
         orders_flush_cur_tile(app.engine);
         app.engine.battle_mut().view_ents_synced = 0U;
@@ -621,7 +621,7 @@ void view_scroll_map(GameApp &app, i16 dir, i16 fast)
 {
     const u8 compass_for_dir[4] = { 0U, 2U, 4U, 6U };
 
-    sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
 
     if (dir < 0 || dir > 3) {
         return;
@@ -705,12 +705,12 @@ void view_refresh_hud(GameApp &app)
     app.hud.saved_active_party = app.hud.active_party;
     app.hud.saved_party_mode = app.hud.party_mode;
 
-    sprite_blit_rle(app, app.assets.hud_buttons[4], 0xE249U, app.screen_fb());
-    sprite_blit_rle(app, app.assets.hud_buttons[5], 0xE249U, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[4], 0xE249U, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[5], 0xE249U, app.screen_fb());
     app.plat.video.present();
     dialog_run_system_menu(app);
-    sprite_blit_rle(app, app.assets.hud_buttons[4], 0xE249U, app.screen_fb());
-    sprite_blit_rle(app, app.assets.hud_buttons[6], 0xE249U, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[4], 0xE249U, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[6], 0xE249U, app.screen_fb());
     app.plat.video.present();
 
     view_redraw_all(app);

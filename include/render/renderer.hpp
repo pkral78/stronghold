@@ -1,8 +1,9 @@
 #pragma once
 
 /*
- * Read-only OOP rendering layer: Terrain3DRenderer, Map2DRenderer,
- * EntityRenderer, HudRenderer, and GameRenderer (owning isolated visual_rng_).
+ * Read-only OOP rendering layer: SpriteBlitter, FontRenderer, PaletteFader,
+ * AssetPacker, Terrain3DRenderer, Map2DRenderer, EntityRenderer, HudRenderer,
+ * and GameRenderer (owning isolated visual_rng_).
  *
  * Strictly reads const WorldState&, const BattleScene&, const EngineConfig&,
  * const BattleFrameSnapshot&, and const GameEngine& with zero mutable casts
@@ -19,20 +20,25 @@
 #include "asset_types.hpp"
 #include "asset_store.hpp"
 #include "hud_state.hpp"
+#include "sprite_blitter.hpp"
+#include "font_renderer.hpp"
+#include "palette_fader.hpp"
+#include "asset_packer.hpp"
 
 namespace stronghold {
 
 class Map2DRenderer;
 
 /*
- * 3D isometric terrain, building, wall, foliage, construction-overlay,
- * foreground cutaway, and 3D minimap preview renderer.
+ * 3D isometric terrain, projection LUT, monochrome remap LUT, building, wall,
+ * foliage, construction-overlay, foreground cutaway, and 3D minimap renderer.
  */
 class Terrain3DRenderer {
 public:
     Terrain3DRenderer(const WorldState &world, const BattleScene &battle,
                       const EngineConfig &config, HudState &hud,
-                      AssetStore &assets, IVideo &video, Rng &visual_rng) noexcept
+                      AssetStore &assets, IVideo &video, Rng &visual_rng,
+                      SpriteBlitter &blitter, FontRenderer &font) noexcept
         : world_(world)
         , battle_(battle)
         , config_(config)
@@ -40,8 +46,14 @@ public:
         , assets_(assets)
         , video_(video)
         , visual_rng_(visual_rng)
+        , blitter_(blitter)
+        , font_(font)
     {
     }
+
+    /* Precompute isometric 3D/minimap projection LUTs & monochrome remap LUT (projection.cpp) */
+    void build_proj_tables();
+    void build_remap_lut();
 
     i16  rel_elev(i16 dx, i16 dy) const noexcept;
     u8   rel_flags(i16 dx, i16 dy) const noexcept;
@@ -82,6 +94,8 @@ private:
     AssetStore         &assets_;
     IVideo             &video_;
     Rng                &visual_rng_;
+    SpriteBlitter      &blitter_;
+    FontRenderer       &font_;
 };
 
 /*
@@ -91,13 +105,16 @@ class Map2DRenderer {
 public:
     Map2DRenderer(const WorldState &world, const BattleScene &battle,
                   const EngineConfig &config, HudState &hud,
-                  AssetStore &assets, IVideo &video) noexcept
+                  AssetStore &assets, IVideo &video,
+                  SpriteBlitter &blitter, FontRenderer &font) noexcept
         : world_(world)
         , battle_(battle)
         , config_(config)
         , hud_(hud)
         , assets_(assets)
         , video_(video)
+        , blitter_(blitter)
+        , font_(font)
     {
     }
 
@@ -130,6 +147,8 @@ private:
     HudState           &hud_;
     AssetStore         &assets_;
     IVideo             &video_;
+    SpriteBlitter      &blitter_;
+    FontRenderer       &font_;
 };
 
 /*
@@ -140,7 +159,8 @@ class EntityRenderer {
 public:
     EntityRenderer(const WorldState &world, const BattleScene &battle,
                    const EngineConfig &config, HudState &hud,
-                   AssetStore &assets, IVideo &video, Rng &visual_rng) noexcept
+                   AssetStore &assets, IVideo &video, Rng &visual_rng,
+                   SpriteBlitter &blitter) noexcept
         : world_(world)
         , battle_(battle)
         , config_(config)
@@ -148,6 +168,7 @@ public:
         , assets_(assets)
         , video_(video)
         , visual_rng_(visual_rng)
+        , blitter_(blitter)
     {
     }
 
@@ -175,6 +196,7 @@ private:
     AssetStore         &assets_;
     IVideo             &video_;
     Rng                &visual_rng_;
+    SpriteBlitter      &blitter_;
 };
 
 /*
@@ -185,7 +207,8 @@ class HudRenderer {
 public:
     HudRenderer(const WorldState &world, const BattleScene &battle,
                 const EngineConfig &config, const GameEngine &engine,
-                HudState &hud, AssetStore &assets, IVideo &video) noexcept
+                HudState &hud, AssetStore &assets, IVideo &video,
+                SpriteBlitter &blitter, FontRenderer &font) noexcept
         : world_(world)
         , battle_(battle)
         , config_(config)
@@ -193,6 +216,8 @@ public:
         , hud_(hud)
         , assets_(assets)
         , video_(video)
+        , blitter_(blitter)
+        , font_(font)
     {
     }
 
@@ -216,11 +241,15 @@ private:
     HudState           &hud_;
     AssetStore         &assets_;
     IVideo             &video_;
+    SpriteBlitter      &blitter_;
+    FontRenderer       &font_;
 };
 
 /*
  * Root read-only rendering facade owning isolated visual_rng_ and composing
- * Terrain3DRenderer, Map2DRenderer, EntityRenderer, and HudRenderer.
+ * all Layer-2 render/asset subsystems in strict acyclic order:
+ *   visual_rng_ -> blitter_ -> font_ -> palette_ -> packer_
+ *   -> terrain3d_ -> map2d_ -> entities_ -> hud_
  */
 class GameRenderer {
 public:
@@ -234,15 +263,24 @@ public:
     GameRenderer &operator=(GameRenderer &&) = delete;
 
     IVideo            &video() noexcept { return video_; }
+    AssetStore        &assets() noexcept { return assets_; }
+    HudState          &hud_state() noexcept { return hud_state_; }
     void               present() { video_.present(); }
     Rng               &visual_rng() noexcept { return visual_rng_; }
     const Rng         &visual_rng() const noexcept { return visual_rng_; }
-    Terrain3DRenderer &terrain() noexcept { return terrain_; }
+
+    SpriteBlitter     &blitter() noexcept { return blitter_; }
+    FontRenderer      &font() noexcept { return font_; }
+    PaletteFader      &palette() noexcept { return palette_; }
+    AssetPacker       &packer() noexcept { return packer_; }
+    Terrain3DRenderer &terrain3d() noexcept { return terrain3d_; }
+    Terrain3DRenderer &terrain() noexcept { return terrain3d_; }
     Map2DRenderer     &map2d() noexcept { return map2d_; }
     EntityRenderer    &entities() noexcept { return entities_; }
-    HudRenderer       &hud_renderer() noexcept { return hud_renderer_; }
+    HudRenderer       &hud() noexcept { return hud_; }
+    HudRenderer       &hud_renderer() noexcept { return hud_; }
 
-    /* Noise LUT, projection LUTs, monochrome remap LUT & seasonal palette */
+    /* Convenience delegates preserving existing GameRenderer facade */
     void      init_noise();
     void      build_proj_tables();
     void      build_remap_lut();
@@ -251,14 +289,18 @@ public:
 private:
     IVideo            &video_;
     AssetStore        &assets_;
-    HudState          &hud_;
+    HudState          &hud_state_;
     const GameEngine  &engine_;
     Rng                visual_rng_{};
 
-    Terrain3DRenderer  terrain_;
+    SpriteBlitter      blitter_;
+    FontRenderer       font_;
+    PaletteFader       palette_;
+    AssetPacker        packer_;
+    Terrain3DRenderer  terrain3d_;
     Map2DRenderer      map2d_;
     EntityRenderer     entities_;
-    HudRenderer        hud_renderer_;
+    HudRenderer        hud_;
 };
 
 } // namespace stronghold

@@ -189,7 +189,7 @@ void cmd_command_region(GameApp &app, u8 party)
     rect = app.hud.view_rect;
     rect.fb = app.screen_fb();
     app.cursor.hide(&rect);
-    saved_bg = sprite_capture_rle(app, app.screen_fb(), 12, 7, 222, 150);
+    saved_bg = app.renderer.blitter().capture_rle(app.screen_fb(), 12, 7, 222, 150);
     app.cursor.show(&rect);
 
     off_fb = (u8 *)app.assets.alloc(0xFA0FUL);
@@ -215,8 +215,8 @@ void cmd_command_region(GameApp &app, u8 party)
             prev_ky = ky;
             y1 = ky;
             rect.fb = off_fb;
-            sprite_blit_rle(app, saved_bg, 0x08CCU, off_fb);
-            sprite_blit_clipped(app, app.assets.cursor_entries[3], (i16)(kx - 6), (i16)(ky - 5), &rect, 0);
+            app.renderer.blitter().blit_rle(saved_bg, 0x08CCU, off_fb);
+            app.renderer.blitter().blit_clipped(app.assets.cursor_entries[3], (i16)(kx - 6), (i16)(ky - 5), &rect, 0);
             app.cursor.show(&rect);
             render3d_copy_rect(app, &rect);
             app.cursor.flush();
@@ -265,7 +265,7 @@ void cmd_command_region(GameApp &app, u8 party)
 
             if (prev_x2 != x2 || prev_y2 != y2) {
                 rect.fb = off_fb;
-                sprite_blit_rle(app, saved_bg, 0x08CCU, off_fb);
+                app.renderer.blitter().blit_rle(saved_bg, 0x08CCU, off_fb);
                 gfx_draw_line_raw(x1, y1, x2, y1, 0xFF, off_fb);
                 gfx_draw_line_raw(x1, y1, x1, y2, 0xFF, off_fb);
                 gfx_draw_line_raw(x2, y1, x2, y2, 0xFF, off_fb);
@@ -402,7 +402,7 @@ abort_sel:
 
 cleanup:
     rect.fb = off_fb;
-    sprite_blit_rle(app, saved_bg, 0x08CCU, off_fb);
+    app.renderer.blitter().blit_rle(saved_bg, 0x08CCU, off_fb);
     app.cursor.show(&rect);
     render3d_copy_rect(app, &rect);
     app.cursor.flush();

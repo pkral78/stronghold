@@ -158,11 +158,10 @@ void hud_redraw_view(GameApp &app)
     }
 
     if (!app.hud.sparkle_suppress) {
-        app.hud.sparkle_save_buf = sprite_capture_rle(app, 
-            app.screen_fb(),
+        app.hud.sparkle_save_buf = app.renderer.blitter().capture_rle(app.screen_fb(),
             app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
             (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
-        sprite_blit_rle(app, app.assets.star_sparkle[0],
+        app.renderer.blitter().blit_rle(app.assets.star_sparkle[0],
                        (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
         app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
                                 (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
@@ -195,10 +194,10 @@ void hud_tick_anim(GameApp &app)
                 rect.fb = app.screen_fb();
 
                 app.cursor.hide(&rect);
-                sprite_blit_rle(app, app.hud.sparkle_save_buf,
+                app.renderer.blitter().blit_rle(app.hud.sparkle_save_buf,
                                (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
                 if (app.hud.sparkle_frame < 4) {
-                    sprite_blit_rle(app, app.assets.star_sparkle[app.hud.sparkle_frame],
+                    app.renderer.blitter().blit_rle(app.assets.star_sparkle[app.hud.sparkle_frame],
                                    (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
                 }
                 app.cursor.show(&rect);
@@ -215,7 +214,7 @@ void hud_clear_sparkle(GameApp &app)
 {
     if (app.hud.sparkle_frame != 0 && app.hud.sparkle_save_buf != NULL) {
         app.hud.sparkle_frame = 0;
-        sprite_blit_rle(app, app.hud.sparkle_save_buf,
+        app.renderer.blitter().blit_rle(app.hud.sparkle_save_buf,
                        (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
         app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
                                 (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
@@ -516,7 +515,7 @@ void hud_update_party_slot(GameApp &app, i16 party)
 
     if (app.engine.world_mut().party_exists[party] != -1) {
         base_y = HudState::kPartyBarY[party];
-        sprite_blit_rle(app, app.assets.mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), app.hud.vga_fb);
+        app.renderer.blitter().blit_rle(app.assets.mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), app.hud.vga_fb);
         tx = (i16)(hud_mini_tri_x(app, party) + 2);
         ty = hud_mini_tri_y(app, party);
 
@@ -584,32 +583,31 @@ void hud_redraw_panel(GameApp &app)
     buf = (u8 *)app.assets.alloc(0xFA0FUL);
     app.hud.vga_fb = buf;
 
-    sprite_blit_rle(app, app.assets.panel_bgs[2], 0x4826U, app.hud.vga_fb);
+    app.renderer.blitter().blit_rle(app.assets.panel_bgs[2], 0x4826U, app.hud.vga_fb);
 
     if (app.hud.active_party == 5) {
-        sprite_blit_rle(app, app.assets.portrait_sprites[app.hud.compass_dir], 0x4975U, app.hud.vga_fb);
+        app.renderer.blitter().blit_rle(app.assets.portrait_sprites[app.hud.compass_dir], 0x4975U, app.hud.vga_fb);
         app.hud.text_x = 0xEA;
         app.hud.text_y = 0x62;
-        font_draw_line(app, "Movement", app.assets.font, 0x13F, 0x0E);
+        app.renderer.font().draw_line("Movement", app.assets.font, 0x13F, 0x0E);
     } else if (app.hud.active_party <= 4 && app.engine.world_mut().party_exists[app.hud.active_party] != -1) {
-        sprite_blit_rle(app, app.assets.panel_bgs[1], 0x482AU, app.hud.vga_fb);
+        app.renderer.blitter().blit_rle(app.assets.panel_bgs[1], 0x482AU, app.hud.vga_fb);
 
         app.hud.text_x = 0xE6;
         app.hud.text_y = 0x3E;
-        font_draw_line(app, "Recruit", app.assets.font_2, 0x13F, 0x0E);
+        app.renderer.font().draw_line("Recruit", app.assets.font_2, 0x13F, 0x0E);
 
         app.hud.text_x = 0x11E;
         app.hud.text_y = 0x3E;
-        font_draw_line(app, "Train", app.assets.font_2, 0x13F, 0x0E);
+        app.renderer.font().draw_line("Train", app.assets.font_2, 0x13F, 0x0E);
 
         app.hud.text_x = 0x104;
         app.hud.text_y = 0x5B;
-        font_draw_line(app, "Build", app.assets.font_2, 0x13F, 0x0E);
+        app.renderer.font().draw_line("Build", app.assets.font_2, 0x13F, 0x0E);
 
         app.hud.text_x = 0xEA;
         app.hud.text_y = 0x62;
-        font_draw_line(app, 
-            build_menu_fit_text(name_buf,
+        app.renderer.font().draw_line(build_menu_fit_text(name_buf,
                            app.engine.world_mut().regions[(u8)app.engine.world_mut().party_exists[app.hud.active_party]]->name,
                            app.assets.font, 0x54, 3),
             app.assets.font, 0x13F, 0x0E);
@@ -701,15 +699,8 @@ void stronghold_update_nav_nodes(GameApp &app)
  */
 void hud_clear_card_bg(GameApp &app)
 {
-    if (app.hud.view_save_top != NULL) {
-        app.assets.free(app.hud.view_save_top);
-    }
-    app.hud.view_save_top = NULL;
-
-    if (app.hud.view_save_bot != NULL) {
-        app.assets.free(app.hud.view_save_bot);
-    }
-    app.hud.view_save_bot = NULL;
+    app.hud.view_save_top.reset();
+    app.hud.view_save_bot.reset();
 
     app.engine.config_mut().capitalize_buf[0] = '\0';
 

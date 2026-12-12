@@ -4,6 +4,7 @@
 #include <cstring>
 
 namespace stronghold {
+inline namespace gfx {
 
 #define FB_W 320
 #define FB_H 200
@@ -264,4 +265,5 @@ void gfx_set_palette_range(IVideo &video, const u8 *pal, i16 start, i16 count)
     video.set_palette_range(pal, static_cast<u8>(start), static_cast<u16>(count));
 }
 
+} // namespace gfx
 } // namespace stronghold

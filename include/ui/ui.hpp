@@ -61,7 +61,6 @@ void msg_show_modal(GameApp &app, const char *msg, u8 *fb);
 void cutscene_draw_banner_line(GameApp &app, const char *text, const char *short_text, u8 line, u8 color);
 void fade_out_palette(GameApp &app, u8 *pal);
 void fade_in_palette(GameApp &app, u8 *pal);
-u8  *cutscene_load_scene_pal(GameApp &app, u8 scene);
 void fade_game_palette(GameApp &app, i16 dir);
 void cutscene_draw_parallax(GameApp &app, u8 scene, i16 scroll_x, RectBuf *rect);
 void cutscene_flush_input(GameApp &app);
@@ -312,113 +311,17 @@ u8   inspector_bldg_needs_guard(GameApp &app, i16 tile_idx);
 
 /* --- Layer 3 inline forwarding shims to pure src/render/ APIs --- */
 
-inline u8 *font_parse(GameApp &app, u8 *lbm_pixels)
-{
-    return font_parse(app.assets, lbm_pixels);
-}
-inline u8 *font_load(GameApp &app, i16 res_id)
-{
-    return font_load(app.assets, res_id, app.engine.config().debug_flag);
-}
-inline void font_draw_char(GameApp &app, char ch, u8 *font, u8 color)
-{
-    font_draw_char(app.assets, app.hud, ch, font, color);
-}
-inline u16 font_draw_line(GameApp &app, const char *text, void *font, i16 max_x, u8 color)
-{
-    return font_draw_line(app.assets, app.hud, text, font, max_x, color);
-}
-inline u16 font_draw_clipped(GameApp &app, const char *text, void *font, i16 max_x, u8 color)
-{
-    return font_draw_clipped(app.assets, app.hud, text, font, max_x, color);
-}
-
-inline LbmImage *lbm_load(GameApp &app, i16 res_id, i16 a, i16 b)
-{
-    return lbm_load(app.assets, res_id, a, b, app.engine.config().debug_flag);
-}
-
-inline u8 *sprite_compress_rect(GameApp &app, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
-{
-    return sprite_compress_rect(app.assets, src, x1, y1, x2, y2, hdr_len);
-}
-inline u8 *sprite_capture_rle(GameApp &app, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2)
-{
-    return sprite_capture_rle(app.assets, src, x1, y1, x2, y2);
-}
-inline u8 *sprite_capture_anchored(GameApp &app, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 ay)
-{
-    return sprite_capture_anchored(app.assets, src, x1, y1, x2, y2, ax, ay);
-}
-inline void sprite_blit_rle(GameApp &app, void *sprite, u16 dst_off, u8 *dst_fb)
-{
-    sprite_blit_rle(app.assets, sprite, dst_off, dst_fb);
-}
-inline void sprite_blit_rle_dir(GameApp &app, void *sprite, u16 dst_off, u8 *dst_fb, char flip)
-{
-    sprite_blit_rle_dir(app.assets, sprite, dst_off, dst_fb, flip);
-}
-inline void sprite_blit_clipped(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
-{
-    sprite_blit_clipped(app.assets, sprite, x, y, clip, flip);
-}
-inline void sprite_blit_opaque(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip)
-{
-    sprite_blit_opaque(app.assets, sprite, x, y, clip);
-}
-inline void sprite_blit_scaled(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
-{
-    sprite_blit_scaled(app.assets, sprite, x, y, clip, scale, flip);
-}
-inline void sprite_dissolve_row(GameApp &app, u8 *row, i16 count, u8 color, u8 thresh)
-{
-    sprite_dissolve_row(app.renderer.visual_rng(), row, count, color, thresh);
-}
-inline void sprite_remap_row(GameApp &app, u8 *row, i16 count)
-{
-    sprite_remap_row(app.hud, row, count);
-}
-inline void sprite_blit_tinted(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip,
-                               u8 scale, char flip, u8 color, u8 thresh, u8 seed)
-{
-    sprite_blit_tinted(app.assets, app.hud, sprite, x, y, clip, scale, flip, color, thresh, seed);
-}
-inline void sprite_blit(GameApp &app, void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
-{
-    sprite_blit(app.assets, sprite, x, y, clip, scale, flip);
-}
-inline void sprite_init_noise(GameApp &app)
-{
-    app.renderer.init_noise();
-}
-
-inline void app_draw_backdrop(GameApp &app)
-{
-    app.renderer.hud_renderer().draw_backdrop();
-}
-inline void world_build_proj_tables(GameApp &app)
-{
-    app.renderer.build_proj_tables();
-}
-inline void world_build_remap_lut(GameApp &app)
-{
-    app.renderer.build_remap_lut();
-}
-inline DatEntry *season_unpack_palette(GameApp &app, void *src, u8 *pal_out)
-{
-    return app.renderer.unpack_season_palette(src, pal_out);
-}
 inline void stronghold_draw_action_btn(GameApp &app)
 {
-    app.renderer.hud_renderer().draw_action_btn();
+    app.renderer.hud().draw_action_btn();
 }
 inline void stronghold_draw_msg_frame(GameApp &app)
 {
-    app.renderer.hud_renderer().draw_msg_frame();
+    app.renderer.hud().draw_msg_frame();
 }
 inline void render3d_copy_rect(GameApp &app, RectBuf *rect)
 {
-    app.renderer.terrain().copy_rect(rect);
+    app.renderer.terrain3d().copy_rect(rect);
 }
 inline void render2d_step_sun_anim(GameApp &app)
 {
@@ -435,14 +338,6 @@ inline void render2d_draw_overview_map(GameApp &app)
 inline u16 ent_get_terrain_y(GameApp &app, i16 x)
 {
     return app.renderer.entities().terrain_y(x);
-}
-inline void assets_unload_entry(GameApp &app, DatEntry *entry)
-{
-    assets_unload_entry(app.assets, entry);
-}
-inline void manifest_init_dat(GameApp &app, char pack_mode)
-{
-    manifest_init_dat(app.assets, app.hud, pack_mode, app.engine.config().debug_flag);
 }
 
 } // namespace stronghold

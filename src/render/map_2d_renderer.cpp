@@ -15,16 +15,6 @@ constexpr i16 kMapW = 148;
 
 } // namespace
 
-u8 render2d_get_pixel(i16 x, i16 y, const RectBuf *rect)
-{
-    return Map2DRenderer::get_pixel(x, y, rect);
-}
-
-void render2d_draw_wall(i16 x, i16 y, u8 f_above, u8 f_here, u8 *fb)
-{
-    Map2DRenderer::draw_wall(x, y, f_above, f_here, fb);
-}
-
 u8 Map2DRenderer::get_pixel(i16 x, i16 y, const RectBuf *rect) noexcept
 {
     return rect->fb[static_cast<i32>(y) * 320 + static_cast<i32>(x)];
@@ -90,7 +80,7 @@ void Map2DRenderer::step_sun_anim(u32 current_ticks)
         if (hud_.sun_anim_frame > 5U) {
             hud_.sun_anim_frame = 0U;
         }
-        sprite_blit_rle(assets_, assets_.sun_anim_frames[hud_.sun_anim_frame], 0xDB93U, video_.screen_fb());
+        blitter_.blit_rle(assets_.sun_anim_frames[hud_.sun_anim_frame], 0xDB93U, video_.screen_fb());
         hud_.sun_anim_frame++;
     }
 }
@@ -498,8 +488,7 @@ void Map2DRenderer::draw_overview_map()
     hud_.text_x = 0x00B6U;
     hud_.text_y = 10U;
     if (config_.suppress_msgs == 0U) {
-        font_draw_line(
-            assets_, hud_,
+        font_.draw_line(
             AssetStore::sprintf(coord_buf, "(%d, %d)",
                                 static_cast<int>(offscreen_tile_to_map_x(world_.map_seed_y)),
                                 static_cast<int>(world_.map_seed_x)),

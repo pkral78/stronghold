@@ -96,11 +96,11 @@ void demo_end(GameApp &app, char mode, u8 *pal)
         }
     }
     app.cursor.hide(&app.hud.screen_rect);
-    app_draw_backdrop(app);
+    app.renderer.hud().draw_backdrop();
     app.engine.config_mut().suppress_msgs = 0;
-    sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
-    sprite_blit_rle(app, app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
-    sprite_blit_rle(app, app.assets.bottom_bar_sprite, 0xC51DU, app.screen_fb());
+    app.renderer.blitter().blit(app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
+    app.renderer.blitter().blit_rle(app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.bottom_bar_sprite, 0xC51DU, app.screen_fb());
     app.plat.video.present();
     app.hud.bottom_bar_mode = 0;
     app.engine.world_mut().game_in_progress = 0;
@@ -142,7 +142,7 @@ void demo_show_unit_card(GameApp &app, u8 unit_id, u8 reg_idx, u8 is_female, u8 
     hud_clear_card_bg(app);
     clip = app.hud.screen_rect;
     clip.y2 = 150;
-    sprite_blit(app, app.assets.talkwin_bg, 0, 0, &clip, 16, 0);
+    app.renderer.blitter().blit(app.assets.talkwin_bg, 0, 0, &clip, 16, 0);
     memset(&card, 0, sizeof(card));
     memset(&unit_rec, 0, sizeof(unit_rec));
 
@@ -255,13 +255,13 @@ void intro_draw_subtitle(GameApp &app, const char *text, u8 line)
     void *font;
 
     if (line == 0) {
-        sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &bar_rect, 0);
+        app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &bar_rect, 0);
     }
     app.hud.text_y = (u16)((u16)line * 13U + 158U);
     app.hud.text_x = 11;
     font = app.assets.load(app.assets.intro_assets[0]);
     app.hud.vga_fb = app.screen_fb();
-    font_draw_clipped(app, text, font, 319, 0xE0);
+    app.renderer.font().draw_clipped(text, font, 319, 0xE0);
     app.plat.video.present();
     app.hud.msg_start_tick = app.plat.input.ticks();
 }
@@ -276,7 +276,7 @@ void intro_draw_subtitle_alt(GameApp &app, const char *text, u8 line)
     app.hud.text_x = 11;
     font = app.assets.load(app.assets.intro_assets[0]);
     app.hud.vga_fb = app.screen_fb();
-    font_draw_clipped(app, text, font, 319, 0xE0);
+    app.renderer.font().draw_clipped(text, font, 319, 0xE0);
     app.plat.video.present();
     app.hud.msg_start_tick = app.plat.input.ticks();
     app.hud.font_mode = 0;
@@ -364,7 +364,7 @@ u8 title_run_screen(GameApp &app)
     raw_pal = app.assets.load(app.assets.title_screens[0]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.ssi_logo, 0, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.ssi_logo, 0, app.screen_fb());
     app.plat.video.present();
     fade_in_palette(app, pal);
     if (demo_wait_abort(app, 0x48UL) >= 2U) {
@@ -376,9 +376,9 @@ u8 title_run_screen(GameApp &app)
     app.assets.evict_all();
     app.play_music(0x2E, 3);
     app.engine.config_mut().suppress_msgs = 1;
-    app_draw_backdrop(app);
+    app.renderer.hud().draw_backdrop();
     raw_pal = app.assets.load(app.assets.pal_entry);
-    season_unpack_palette(app, raw_pal, pal);
+    app.renderer.palette().unpack_season_palette(raw_pal, pal);
     intro_remap_palette(app, pal);
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
     app.plat.video.present();
@@ -392,7 +392,7 @@ u8 title_run_screen(GameApp &app)
     }
 
     fade_out_palette(app, pal);
-    app_draw_backdrop(app);
+    app.renderer.hud().draw_backdrop();
     menu_redraw_world(app);
     app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
@@ -672,7 +672,7 @@ u8 title_run_screen(GameApp &app)
     raw_pal = app.assets.load(app.assets.scene_sprites[28]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.title_screens[2], 0, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.title_screens[2], 0, app.screen_fb());
     app.plat.video.present();
     fade_in_palette(app, pal);
     app.hud.msg_start_tick = app.plat.input.ticks();
@@ -686,7 +686,7 @@ u8 title_run_screen(GameApp &app)
     raw_pal = app.assets.load(app.assets.scene_sprites[29]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.title_screens[3], 0, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.title_screens[3], 0, app.screen_fb());
     app.plat.video.present();
     fade_in_palette(app, pal);
     app.hud.msg_start_tick = app.plat.input.ticks();
@@ -700,7 +700,7 @@ u8 title_run_screen(GameApp &app)
     raw_pal = app.assets.load(app.assets.scene_sprites[30]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.title_screens[4], 0, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.title_screens[4], 0, app.screen_fb());
     app.plat.video.present();
     fade_in_palette(app, pal);
     app.hud.msg_start_tick = app.plat.input.ticks();

@@ -7,6 +7,7 @@
 #include "gfx.hpp"
 
 namespace stronghold {
+inline namespace gfx {
 
 /* Swap two 16-bit integers */
 void geom_swap_i16(i16 *a, i16 *b)
@@ -217,4 +218,5 @@ void geom_draw_line(
     }
 }
 
+} // namespace gfx
 } // namespace stronghold
