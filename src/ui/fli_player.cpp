@@ -1,13 +1,20 @@
 /*
- * fli_player.cpp: Interactive Autodesk Animator (.FLI) video player &
- *                 key/mouse skip loop (split out of video_fli.cpp).
+ * fli_player.cpp: FliPlayer — interactive Autodesk Animator (.FLI) video player
+ *                 & key/mouse skip loop.
  */
 #include <cstring>
 
+#include "fli_player.hpp"
+#include "asset_store.hpp"
 #include "endian.hpp"
-#include "plat_input.hpp"
-#include "plat_video.hpp"
-#include "strong.hpp"
+#include "game_engine.hpp"
+#include "gfx.hpp"
+#include "hud_state.hpp"
+#include "mouse_cursor.hpp"
+#include "platform.hpp"
+#include "scope_guard.hpp"
+#include "ui.hpp"
+#include "ui_controller.hpp"
 
 namespace stronghold {
 
@@ -38,52 +45,61 @@ STATIC_ASSERT(sizeof(FliFrameHdr) == 16, "FliFrameHdr must be 16 bytes");
 
 } // namespace
 
+void FliPlayer::alloc_buf(u32 size)
+{
+    fli_buf_.reset(ui_.assets(), static_cast<u8 *>(ui_.assets().alloc(size)));
+}
+
 /* Decode all sub-chunks in a single FLI frame into screen_fb and update pal_out. */
-void video_fli_decode_frame(GameApp &app, void *frame_hdr, u8 *chunk_ptr, u8 *pal_out)
+void FliPlayer::decode_frame(void *frame_hdr, u8 *chunk_ptr, u8 *pal_out)
 {
     FliFrameHdr fhdr;
     std::memcpy(&fhdr, frame_hdr, sizeof(fhdr));
-    app.hud.vga_fb = app.screen_fb();
-    fli_decode_frame_chunks(app.plat.video, app.hud.vga_fb, fhdr.chunks, chunk_ptr, pal_out);
+    ui_.hud().vga_fb = ui_.screen_fb();
+    fli_decode_frame_chunks(ui_.plat().video, ui_.hud().vga_fb, fhdr.chunks, chunk_ptr, pal_out);
 }
 
 /* Read one FLI frame header + chunk payload from file_id into buf and decode it. */
-void video_fli_read_frame(GameApp &app, u8 *pal_out, i16 file_id, u8 *buf)
+void FliPlayer::read_frame(u8 *pal_out, i16 file_id, u8 *buf)
 {
     FliFrameHdr frame_hdr;
 
-    app.assets.read_file(file_id, &frame_hdr, 16UL);
+    ui_.assets().read_file(file_id, &frame_hdr, 16UL);
     if (frame_hdr.magic != 0xF1FAU) {
-        app.fatal_error(0x46);
+        ui_.fatal_error(0x46);
     }
     frame_hdr.size -= 16UL;
     if (frame_hdr.size != 0UL) {
-        app.assets.read_file(file_id, buf, frame_hdr.size);
-        video_fli_decode_frame(app, &frame_hdr, buf, pal_out);
+        ui_.assets().read_file(file_id, buf, frame_hdr.size);
+        decode_frame(&frame_hdr, buf, pal_out);
     }
 }
 
 /* Play a complete FLI stream from an open file handle at delay_ticks per frame.
  * Returns 0 if finished, 1 on Enter/mouse click, 2 on Esc or cursor.wait_aborted. */
-u8 video_fli_play_stream(GameApp &app, i16 file_id, u8 *pal_out, u8 delay_ticks)
+u8 FliPlayer::play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
 {
     FliHeader hdr;
 
-    app.assets.read_file(file_id, &hdr, 128UL);
+    ui_.assets().read_file(file_id, &hdr, 128UL);
     if (hdr.magic != 0xAF11U) {
-        app.fatal_error(0x47);
+        ui_.fatal_error(0x47);
     }
-    app.hud.fli_buf = app.assets.alloc(0x10400UL);
-    video_fli_read_frame(app, pal_out, file_id, static_cast<u8 *>(app.hud.fli_buf));
+    alloc_buf(0x10400UL);
+    auto release_buf = make_scope_exit([this]() noexcept {
+        fli_buf_.reset();
+    });
 
-    app.cursor.clear_buttons();
-    u32 start_tick = app.plat.input.ticks();
+    read_frame(pal_out, file_id, fli_buf_.get());
+
+    ui_.cursor().clear_buttons();
+    u32 start_tick = ui_.plat().input.ticks();
     u8 aborted = 0U;
 
     for (u16 frame = 0U; frame < static_cast<u16>(hdr.frames - 1U); frame++) {
         for (;;) {
-            if (app.plat.input.kbhit()) {
-                const u16 key = input_wait_debug_key(app);
+            if (ui_.plat().input.kbhit()) {
+                const u16 key = input_wait_debug_key(ui_.legacy_app());
                 if (to_key(key) == Key::Esc) {
                     aborted = 2U;
                 }
@@ -91,47 +107,46 @@ u8 video_fli_play_stream(GameApp &app, i16 file_id, u8 *pal_out, u8 delay_ticks)
                     aborted = 1U;
                 }
             }
-            if (app.cursor.read_buttons() || app.cursor.wait_aborted) {
-                aborted = (app.cursor.wait_aborted != 0U) ? 2U : 1U;
+            if (ui_.cursor().read_buttons() || ui_.cursor().wait_aborted) {
+                aborted = (ui_.cursor().wait_aborted != 0U) ? 2U : 1U;
             }
             if (aborted >= 1U) {
                 break;
             }
-            if (app.engine.orders().elapsed_ticks(start_tick) >= static_cast<u32>(delay_ticks)) {
-                start_tick = app.plat.input.ticks();
+            if (ui_.engine().orders().elapsed_ticks(start_tick) >= static_cast<u32>(delay_ticks)) {
+                start_tick = ui_.plat().input.ticks();
                 break;
             }
-            app.plat.input.idle();
+            ui_.plat().input.idle();
         }
         if (aborted >= 1U) {
             break;
         }
-        video_fli_read_frame(app, pal_out, file_id, static_cast<u8 *>(app.hud.fli_buf));
+        read_frame(pal_out, file_id, fli_buf_.get());
     }
 
-    app.hud.vga_fb = app.screen_fb();
-    app.assets.free(app.hud.fli_buf);
-    app.hud.fli_buf = nullptr;
+    ui_.hud().vga_fb = ui_.screen_fb();
+    fli_buf_.reset();
     return aborted;
 }
 
 /* Seek into STRONG.DAT to an embedded FLI resource and play it. */
-u8 video_fli_play(GameApp &app, DatEntry *entry, u8 *pal, i16 delay_ticks)
+u8 FliPlayer::play(DatEntry *entry, u8 *pal, i16 delay_ticks)
 {
-    const i16 dat_fd = static_cast<i16>(app.assets.dat_fd());
-    app.assets.seek_file(dat_fd, entry->offset);
-    return video_fli_play_stream(app, dat_fd, pal, static_cast<u8>(delay_ticks));
+    const i16 dat_fd = static_cast<i16>(ui_.assets().dat_fd());
+    ui_.assets().seek_file(dat_fd, entry->offset);
+    return play_stream(dat_fd, pal, static_cast<u8>(delay_ticks));
 }
 
 /* Open an external intro FLI file by resource ID and play it at 4 ticks/frame. */
-u8 video_fli_play_intro(GameApp &app, i16 res_id, u8 *pal)
+u8 FliPlayer::play_intro(i16 res_id, u8 *pal)
 {
-    const int fid = app.assets.open_file(res_id);
-    if (fid < 0 || app.assets.file_handles[static_cast<size_t>(fid)] < 0) {
+    const int fid = ui_.assets().open_file(res_id);
+    if (fid < 0 || ui_.assets().file_handles[static_cast<size_t>(fid)] < 0) {
         return 1U;
     }
-    const u8 ret = video_fli_play_stream(app, static_cast<i16>(fid), pal, 4U);
-    app.assets.close_file(static_cast<i16>(fid));
+    const u8 ret = play_stream(static_cast<i16>(fid), pal, 4U);
+    ui_.assets().close_file(static_cast<i16>(fid));
     return ret;
 }
 

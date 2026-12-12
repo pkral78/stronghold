@@ -170,7 +170,7 @@ void cmd_command_region(GameApp &app, u8 party)
         return;
     }
 
-    msg_show_vga(app, 
+    app.ui.msg_wait().show_vga(
         AssetStore::sprintf(
             msg_buf,
             "Define region to command %s loyal to %s.",
@@ -218,7 +218,7 @@ void cmd_command_region(GameApp &app, u8 party)
             app.renderer.blitter().blit_rle(saved_bg, 0x08CCU, off_fb);
             app.renderer.blitter().blit_clipped(app.assets.cursor_entries[3], (i16)(kx - 6), (i16)(ky - 5), &rect, 0);
             app.cursor.show(&rect);
-            render3d_copy_rect(app, &rect);
+            app.renderer.terrain3d().copy_rect(&rect);
             app.cursor.flush();
             app.plat.video.present();
         }
@@ -271,7 +271,7 @@ void cmd_command_region(GameApp &app, u8 party)
                 gfx_draw_line_raw(x2, y1, x2, y2, 0xFF, off_fb);
                 gfx_draw_line_raw(x1, y2, x2, y2, 0xFF, off_fb);
                 app.cursor.show(&rect);
-                render3d_copy_rect(app, &rect);
+                app.renderer.terrain3d().copy_rect(&rect);
                 app.cursor.flush();
                 app.plat.video.present();
 
@@ -292,8 +292,8 @@ void cmd_command_region(GameApp &app, u8 party)
                     }
                 }
 
-                msg_reset_timer(app);
-                msg_show_modal(app, 
+                app.ui.msg_wait().reset_timer();
+                app.ui.msg_wait().show_modal(
                     AssetStore::sprintf(
                         msg_buf,
                         "%d %s%s loyal to %s found. Left click: set triangles. R: ready. U: unassign. H: home. Right click: abort.",
@@ -356,10 +356,10 @@ void cmd_command_region(GameApp &app, u8 party)
                 }
             }
             render3d_redraw_minimap(app);
-            msg_reset_timer(app);
+            app.ui.msg_wait().reset_timer();
 
             if (action == 1U) {
-                msg_show_vga(app, 
+                app.ui.msg_wait().show_vga(
                     AssetStore::sprintf(
                         msg_buf,
                         "Priorities adjusted for %d %s%s.",
@@ -367,7 +367,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     )
                 );
             } else if (action == 2U) {
-                msg_show_vga(app, 
+                app.ui.msg_wait().show_vga(
                     AssetStore::sprintf(
                         msg_buf,
                         "%d %s%s unassigned.",
@@ -375,7 +375,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     )
                 );
             } else if (action == 3U) {
-                msg_show_vga(app, 
+                app.ui.msg_wait().show_vga(
                     AssetStore::sprintf(
                         msg_buf,
                         "%d %s%s readied.",
@@ -383,7 +383,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     )
                 );
             } else if (action == 4U) {
-                msg_show_vga(app, 
+                app.ui.msg_wait().show_vga(
                     AssetStore::sprintf(
                         msg_buf,
                         "%d %s%s homed.",
@@ -391,20 +391,20 @@ void cmd_command_region(GameApp &app, u8 party)
                     )
                 );
             }
-            wait_ticks(app, (u32)app.engine.config_mut().msg_delay * 2UL + 36UL);
+            app.ui.msg_wait().wait_ticks((u32)app.engine.config_mut().msg_delay * 2UL + 36UL);
             goto cleanup;
         }
     }
 
 abort_sel:
     app.cursor.hide(&app.hud.screen_rect);
-    msg_show_vga(app, "Region selection aborted.");
+    app.ui.msg_wait().show_vga("Region selection aborted.");
 
 cleanup:
     rect.fb = off_fb;
     app.renderer.blitter().blit_rle(saved_bg, 0x08CCU, off_fb);
     app.cursor.show(&rect);
-    render3d_copy_rect(app, &rect);
+    app.renderer.terrain3d().copy_rect(&rect);
     app.cursor.flush();
     app.plat.video.present();
     app.assets.free(saved_bg);

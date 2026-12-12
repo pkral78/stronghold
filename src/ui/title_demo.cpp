@@ -46,7 +46,7 @@ u8 demo_wait_ticks(GameApp &app, u8 ticks)
     u8 hid;
     u8 key;
 
-    app.hud.msg_start_tick = app.plat.input.ticks();
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
     app.cursor.wait_aborted = 0;
     if (app.cursor.busy != 0) {
         app.cursor.show(&app.hud.screen_rect);
@@ -69,7 +69,7 @@ u8 demo_wait_ticks(GameApp &app, u8 ticks)
         if (key != 0) {
             break;
         }
-        if (app.engine.orders().elapsed_ticks(app.hud.msg_start_tick) >= (u32)ticks) {
+        if (app.engine.orders().elapsed_ticks(app.ui.msg_wait().msg_start_tick) >= (u32)ticks) {
             break;
         }
         app.plat.input.idle();
@@ -86,13 +86,13 @@ void demo_end(GameApp &app, char mode, u8 *pal)
 {
     if (mode != 0 && mode != 3) {
         intro_draw_subtitle(app, "Demo cancelled.", 0);
-        wait_ticks(app, 9UL);
+        app.ui.msg_wait().wait_ticks(9UL);
     }
     if (mode != 2) {
         if (pal == NULL) {
-            fade_game_palette(app, 0);
+            app.ui.cutscenes().fade_game_palette(0);
         } else {
-            fade_out_palette(app, pal);
+            app.ui.cutscenes().fade_out_palette(pal);
         }
     }
     app.cursor.hide(&app.hud.screen_rect);
@@ -110,7 +110,7 @@ void demo_end(GameApp &app, char mode, u8 *pal)
     app.audio.set_dig_loop_track(-1);
     app.stop_audio();
     if (mode != 0) {
-        fade_game_palette(app, 1);
+        app.ui.cutscenes().fade_game_palette(1);
     }
 }
 
@@ -178,7 +178,7 @@ void demo_show_unit_card(GameApp &app, u8 unit_id, u8 reg_idx, u8 is_female, u8 
     }
     unit_rec.xp = xp;
 
-    unit_card_draw(app, &card, pal);
+    app.ui.unit_card().draw(&card, pal);
 }
 
 /* Scatter random demo city buildings and wandering townsfolk around seed */
@@ -263,7 +263,7 @@ void intro_draw_subtitle(GameApp &app, const char *text, u8 line)
     app.hud.vga_fb = app.screen_fb();
     app.renderer.font().draw_clipped(text, font, 319, 0xE0);
     app.plat.video.present();
-    app.hud.msg_start_tick = app.plat.input.ticks();
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
 }
 
 /* Render a subtitle line using alternate font mode 1 */
@@ -278,7 +278,7 @@ void intro_draw_subtitle_alt(GameApp &app, const char *text, u8 line)
     app.hud.vga_fb = app.screen_fb();
     app.renderer.font().draw_clipped(text, font, 319, 0xE0);
     app.plat.video.present();
-    app.hud.msg_start_tick = app.plat.input.ticks();
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
     app.hud.font_mode = 0;
 }
 
@@ -351,7 +351,7 @@ u8 title_run_screen(GameApp &app)
     app.assets.evict_all();
     app.play_music(0x89, 0);
 
-    if (video_fli_play(app, app.assets.intro_assets[1], pal, 2) >= 2U) {
+    if (app.ui.fli().play(app.assets.intro_assets[1], pal, 2) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }
@@ -360,19 +360,19 @@ u8 title_run_screen(GameApp &app)
         return 1;
     }
 
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     raw_pal = app.assets.load(app.assets.title_screens[0]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
     app.renderer.blitter().blit_rle(app.assets.ssi_logo, 0, app.screen_fb());
     app.plat.video.present();
-    fade_in_palette(app, pal);
+    app.ui.cutscenes().fade_in_palette(pal);
     if (demo_wait_abort(app, 0x48UL) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }
 
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     app.assets.evict_all();
     app.play_music(0x2E, 3);
     app.engine.config_mut().suppress_msgs = 1;
@@ -382,7 +382,7 @@ u8 title_run_screen(GameApp &app)
     intro_remap_palette(app, pal);
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
     app.plat.video.present();
-    if (video_fli_play_intro(app, 0x184, pal) >= 2U) {
+    if (app.ui.fli().play_intro(0x184, pal) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }
@@ -391,7 +391,7 @@ u8 title_run_screen(GameApp &app)
         return 1;
     }
 
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     app.renderer.hud().draw_backdrop();
     menu_redraw_world(app);
     app.engine.battle_mut().view_ents_synced = 0;
@@ -399,7 +399,7 @@ u8 title_run_screen(GameApp &app)
     demo_position_entities(app);
     intro_draw_subtitle(app, "A new land lies before you. Choose carefully", 0);
     intro_draw_subtitle(app, "where you settle.", 1);
-    fade_game_palette(app, 1);
+    app.ui.cutscenes().fade_game_palette(1);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 50) >= 2U) {
         demo_end(app, 1, NULL);
@@ -450,83 +450,83 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_game_palette(app, 0);
+    app.ui.cutscenes().fade_game_palette(0);
     intro_draw_subtitle(app, "Your world will be filled with a full range", 0);
     intro_draw_subtitle(app, "of official D&D@ game characters.", 1);
     demo_show_unit_card(app, 0, reg_nasher, 0, pal, 0);
     app.cursor.show(&app.hud.screen_rect);
     app.cursor.enabled = 0;
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 60UL) >= 2U) {
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(60UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     demo_show_unit_card(app, 3, reg_fordor, 1, pal, 0);
     app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(50UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     demo_show_unit_card(app, 8, reg_kaunas, 1, pal, 0);
     app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(50UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     demo_show_unit_card(app, 1, reg_kaunas, 0, pal, 12);
     app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(50UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     intro_draw_subtitle(app, "You are not alone in this pristine land.", 0);
     intro_draw_subtitle(app, "Official D&D@ game monsters will fight to", 1);
     intro_draw_subtitle(app, "destroy your city.", 2);
     demo_show_unit_card(app, 0x15, reg_mindark, 1, pal, 0);
     app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(50UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     demo_show_unit_card(app, 0x24, reg_mindark, 1, pal, 0);
     app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(50UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     demo_show_unit_card(app, 0x0E, reg_mindark, 1, pal, 0);
     app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(50UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     menu_redraw_world(app);
     app.engine.world_mut().map_seed_y = 0x68;
     app.engine.world_mut().map_seed_x = 0x10;
@@ -546,13 +546,13 @@ u8 title_run_screen(GameApp &app)
     view_rebuild_screen(app, 0);
     intro_draw_subtitle(app, "Force and fury meet magic spells as battles", 0);
     intro_draw_subtitle(app, "play out in the courtyards of mighty castles.", 1);
-    fade_game_palette(app, 1);
+    app.ui.cutscenes().fade_game_palette(1);
     if (demo_wait_ticks(app, 160) >= 2U) {
         demo_end(app, 1, NULL);
         return 1;
     }
 
-    fade_game_palette(app, 0);
+    app.ui.cutscenes().fade_game_palette(0);
     app.cursor.hide(&app.hud.screen_rect);
     demo_reset_units(app);
     app.engine.world_mut().map_seed_y = 0x58;
@@ -561,7 +561,7 @@ u8 title_run_screen(GameApp &app)
     view_rebuild_screen(app, 0);
     intro_draw_subtitle(app, "Your people will fight bravely and work", 0);
     intro_draw_subtitle(app, "hard. Your city will grow...", 1);
-    fade_game_palette(app, 1);
+    app.ui.cutscenes().fade_game_palette(1);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 50) >= 2U) {
         demo_end(app, 1, NULL);
@@ -591,20 +591,20 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_game_palette(app, 0);
+    app.ui.cutscenes().fade_game_palette(0);
     intro_draw_subtitle(app, "But beware the evil Mindark, whose", 0);
     intro_draw_subtitle(app, "hordes destroyed your homeland long ago.", 1);
     demo_show_unit_card(app, 0x29, reg_mindark, 1, pal, 0);
     app.cursor.show(&app.hud.screen_rect);
     app.cursor.enabled = 0;
-    if (wait_ticks(app, 120UL) >= 2U) {
+    if (app.ui.msg_wait().wait_ticks(120UL) >= 2U) {
         demo_end(app, 1, pal);
         return 1;
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    if (cutscene_show_promotion(app, 4, "", "", 2) >= 2U) {
+    app.ui.cutscenes().fade_out_palette(pal);
+    if (app.ui.cutscenes().show_promotion(4, "", "", 2) >= 2U) {
         demo_end(app, 2, NULL);
         return 1;
     }
@@ -622,7 +622,7 @@ u8 title_run_screen(GameApp &app)
     app.engine.construction().place_bldg((i16)(app.engine.world_mut().map_seed_y - 2), (i16)(app.engine.world_mut().map_seed_x - 2), 0x8B, reg_final);
     app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
-    fade_game_palette(app, 1);
+    app.ui.cutscenes().fade_game_palette(1);
     intro_draw_subtitle(app, "If you lead with wisdom and cunning...", 0);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 60) >= 2U) {
@@ -653,58 +653,58 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    fade_game_palette(app, 0);
+    app.ui.cutscenes().fade_game_palette(0);
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
     app.plat.video.present();
-    world_free_temp_buffers(app);
-    if (video_fli_play(app, app.assets.intro_assets[2], pal, 4) >= 2U) {
+    app.ui.boot().free_temp_buffers();
+    if (app.ui.fli().play(app.assets.intro_assets[2], pal, 4) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }
-    app.hud.msg_start_tick = app.plat.input.ticks();
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
     if (demo_wait_abort(app, 0x30UL) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }
 
     /* Credits screen 1 (cred01.lbm) */
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     raw_pal = app.assets.load(app.assets.scene_sprites[28]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
     app.renderer.blitter().blit_rle(app.assets.title_screens[2], 0, app.screen_fb());
     app.plat.video.present();
-    fade_in_palette(app, pal);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 180UL) >= 2U) {
+    app.ui.cutscenes().fade_in_palette(pal);
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(180UL) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }
 
     /* Credits screen 2 (cred02.lbm) */
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     raw_pal = app.assets.load(app.assets.scene_sprites[29]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
     app.renderer.blitter().blit_rle(app.assets.title_screens[3], 0, app.screen_fb());
     app.plat.video.present();
-    fade_in_palette(app, pal);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 180UL) >= 2U) {
+    app.ui.cutscenes().fade_in_palette(pal);
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(180UL) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }
 
     /* Credits screen 3 (cred03.lbm) */
-    fade_out_palette(app, pal);
+    app.ui.cutscenes().fade_out_palette(pal);
     raw_pal = app.assets.load(app.assets.scene_sprites[30]);
     memcpy(pal, raw_pal, sizeof(pal));
     gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
     app.renderer.blitter().blit_rle(app.assets.title_screens[4], 0, app.screen_fb());
     app.plat.video.present();
-    fade_in_palette(app, pal);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 180UL) >= 2U) {
+    app.ui.cutscenes().fade_in_palette(pal);
+    app.ui.msg_wait().msg_start_tick = app.plat.input.ticks();
+    if (app.ui.msg_wait().wait_ticks(180UL) >= 2U) {
         demo_end(app, 3, pal);
         return 1;
     }

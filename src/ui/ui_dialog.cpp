@@ -1,30 +1,36 @@
 /*
- * ui_dialog.c: Modal dialogs, text/number input, system menu, save/load manager,
- *              message delay configurator, and new world selection dialog.
+ * ui_dialog.cpp: DialogSystem — modal dialogs, text/number input, system menu,
+ *                save/load manager, message delay configurator, and new world
+ *                selection dialog.
  */
 #include <array>
-#include <ctype.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "plat_fs.hpp"
-#include "plat_input.hpp"
-#include "plat_video.hpp"
-#include "strong.hpp"
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "dialog_system.hpp"
+#include "asset_store.hpp"
+#include "game_engine.hpp"
+#include "hud_state.hpp"
+#include "mouse_cursor.hpp"
+#include "platform.hpp"
+#include "renderer.hpp"
+#include "ui.hpp"
+#include "ui_controller.hpp"
+
 namespace stronghold {
 
 static constexpr char s_empty_slot[] = "<Empty>";
 
-static void flash_dialog_item(GameApp &app, const char *const *items, i16 row, i16 offset);
-
 namespace {
 
 struct ScopedSaveList {
-    GameApp                 &app;
+    DialogSystem            &dialogs;
     std::array<char *, 100>  entries{};
     u16                      count = 0;
 
-    explicit ScopedSaveList(GameApp &a) noexcept : app(a) {}
+    explicit ScopedSaveList(DialogSystem &d) noexcept : dialogs(d) {}
     ScopedSaveList(const ScopedSaveList &)            = delete;
     ScopedSaveList &operator=(const ScopedSaveList &) = delete;
 
@@ -35,16 +41,21 @@ struct ScopedSaveList {
 
     void clear()
     {
-        dialog_free_save_list(app, entries.data(), count);
+        dialogs.free_save_list(entries.data(), count);
         count = 0;
     }
 };
 
 } // namespace
 
+void DialogSystem::set_sparkle_save_buf(u8 *ptr) noexcept
+{
+    sparkle_save_buf_.reset(ui_.assets(), ptr);
+}
+
 /* Polls mouse and keyboard while animating ticks and FX.
  * Returns KEY_MOUSE_LEFT on left click, KEY_MOUSE_RIGHT on right click, or BIOS key. */
-u16 dialog_poll_input(GameApp &app)
+u16 DialogSystem::poll_input()
 {
     u32 last_tick = 0xFFFFFFFFUL;
     i16 old_x;
@@ -53,133 +64,140 @@ u16 dialog_poll_input(GameApp &app)
     i16 mx, my;
     u8 btn;
 
-    app.cursor.enabled = 0;
-    app.cursor.clear_buttons();
-    app.cursor.drawn = 0;
-    app.cursor.show(&app.hud.screen_rect);
+    ui_.cursor().enabled = 0;
+    ui_.cursor().clear_buttons();
+    ui_.cursor().drawn = 0;
+    ui_.cursor().show(&ui_.hud().screen_rect);
 
-    old_x = (i16)app.cursor.view_x;
-    old_y = (i16)app.cursor.view_y;
+    old_x = static_cast<i16>(ui_.cursor().view_x);
+    old_y = static_cast<i16>(ui_.cursor().view_y);
     released = 0;
-    app.cursor.drag = 0;
+    ui_.cursor().drag = 0;
 
     for (;;) {
-        u32 now = app.plat.input.ticks();
+        u32 now = ui_.plat().input.ticks();
         if (now != last_tick) {
             last_tick = now;
-            hud_tick_anim(app);
-            render2d_tick_fx(app);
+            hud_tick_anim(ui_.legacy_app());
+            render2d_tick_fx(ui_.legacy_app());
         }
-        if (app.plat.input.kbhit()) {
-            app.cursor.hide(&app.hud.screen_rect);
-            hud_clear_sparkle(app);
-            msg_reset_timer(app);
-            return input_wait_debug_key(app);
+        if (ui_.plat().input.kbhit()) {
+            ui_.cursor().hide(&ui_.hud().screen_rect);
+            hud_clear_sparkle(ui_.legacy_app());
+            ui_.msg_wait().reset_timer();
+            return input_wait_debug_key(ui_.legacy_app());
         }
-        mx = (i16)app.cursor.view_x;
-        my = (i16)app.cursor.view_y;
-        btn = app.cursor.poll(&mx, &my);
-        app.cursor.view_x = (u16)mx;
-        app.cursor.view_y = (u16)my;
+        mx = static_cast<i16>(ui_.cursor().view_x);
+        my = static_cast<i16>(ui_.cursor().view_y);
+        btn = ui_.cursor().poll(&mx, &my);
+        ui_.cursor().view_x = static_cast<u16>(mx);
+        ui_.cursor().view_y = static_cast<u16>(my);
 
         if (!btn) {
             released = 1;
-        } else if (released || (i16)app.cursor.view_x != old_x || (i16)app.cursor.view_y != old_y) {
+        } else if (released || static_cast<i16>(ui_.cursor().view_x) != old_x ||
+                   static_cast<i16>(ui_.cursor().view_y) != old_y) {
             if (!released) {
-                app.cursor.drag = 1;
+                ui_.cursor().drag = 1;
             }
-            app.cursor.hide(&app.hud.screen_rect);
-            app.cursor.pixel = app.screen_fb()[(i32)app.cursor.view_y * 320 + (i32)app.cursor.view_x];
-            hud_clear_sparkle(app);
-            msg_reset_timer(app);
+            ui_.cursor().hide(&ui_.hud().screen_rect);
+            ui_.cursor().pixel = ui_.screen_fb()[static_cast<i32>(ui_.cursor().view_y) * 320 +
+                                                 static_cast<i32>(ui_.cursor().view_x)];
+            hud_clear_sparkle(ui_.legacy_app());
+            ui_.msg_wait().reset_timer();
             return key_raw(Key::MouseLeft);
         }
-        if (app.cursor.wait_aborted) {
-            app.cursor.hide(&app.hud.screen_rect);
-            app.cursor.pixel = app.screen_fb()[(i32)app.cursor.view_y * 320 + (i32)app.cursor.view_x];
-            hud_clear_sparkle(app);
-            msg_reset_timer(app);
+        if (ui_.cursor().wait_aborted) {
+            ui_.cursor().hide(&ui_.hud().screen_rect);
+            ui_.cursor().pixel = ui_.screen_fb()[static_cast<i32>(ui_.cursor().view_y) * 320 +
+                                                 static_cast<i32>(ui_.cursor().view_x)];
+            hud_clear_sparkle(ui_.legacy_app());
+            ui_.msg_wait().reset_timer();
             return key_raw(Key::MouseRight);
         }
-        app.plat.input.idle();
+        ui_.plat().input.idle();
     }
 }
 
 /* Draws the sparkle cursor on the active dialog item. */
-void dialog_draw_sparkle(GameApp &app)
+void DialogSystem::draw_sparkle()
 {
-    app.hud.sparkle_suppress = 0;
-    app.hud.sparkle_tick = 0;
-    app.hud.sparkle_frame = 1;
+    ui_.hud().sparkle_suppress = 0;
+    sparkle_tick = 0;
+    ui_.hud().sparkle_frame = 1;
 
-    if (app.hud.active_party == 0) {
-        app.engine.battle_mut().sel_ent_x = 3;
-        app.engine.battle_mut().sel_ent_y = 0xB0;
+    BattleScene &battle = ui_.engine().battle_mut();
+    if (ui_.hud().active_party == 0) {
+        battle.sel_ent_x = 3;
+        battle.sel_ent_y = 0xB0;
     } else {
-        app.engine.battle_mut().sel_ent_x = 0x16;
-        app.engine.battle_mut().sel_ent_y = (i16)((i16)app.hud.active_party * 15 + 11);
+        battle.sel_ent_x = 0x16;
+        battle.sel_ent_y = static_cast<i16>(static_cast<i16>(ui_.hud().active_party) * 15 + 11);
     }
 
-    if (app.hud.sparkle_save_buf != nullptr) {
-        app.assets.free(app.hud.sparkle_save_buf);
-        app.hud.sparkle_save_buf = nullptr;
-    }
-    app.hud.sparkle_save_buf = app.renderer.blitter().capture_rle(app.screen_fb(),
-        app.engine.battle_mut().sel_ent_x,
-        app.engine.battle_mut().sel_ent_y,
-        (i16)(app.engine.battle_mut().sel_ent_x + 13),
-        (i16)(app.engine.battle_mut().sel_ent_y + 9)
+    sparkle_save_buf_.reset();
+    set_sparkle_save_buf(ui_.renderer().blitter().capture_rle(
+        ui_.screen_fb(),
+        battle.sel_ent_x,
+        battle.sel_ent_y,
+        static_cast<i16>(battle.sel_ent_x + 13),
+        static_cast<i16>(battle.sel_ent_y + 9)
+    ));
+    ui_.renderer().blitter().blit_rle(
+        ui_.assets().star_sparkle[0],
+        static_cast<u16>(static_cast<i32>(battle.sel_ent_y) * 320 + battle.sel_ent_x),
+        ui_.screen_fb()
     );
-    app.renderer.blitter().blit_rle(app.assets.star_sparkle[0],
-        (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x),
-        app.screen_fb()
+    ui_.plat().video.present_rect(
+        battle.sel_ent_x,
+        battle.sel_ent_y,
+        static_cast<i16>(battle.sel_ent_x + 13),
+        static_cast<i16>(battle.sel_ent_y + 9)
     );
-    app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
-                            (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
-    if (!app.cursor.drag) {
-        app.play_sfx(0, 1, hud_x_to_pan(app.engine.battle_mut().sel_ent_x));
+    if (!ui_.cursor().drag) {
+        ui_.play_sfx(0, 1, hud_x_to_pan(battle.sel_ent_x));
     }
 }
 
 /* Flashes the bullet and text of a dialog option row. */
-static void flash_dialog_item(GameApp &app, const char *const *items, i16 row, i16 offset)
+void DialogSystem::flash_item(const char *const *items, i16 row, i16 offset)
 {
-    app.renderer.blitter().blit_rle(app.assets.hud_buttons[8], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
-    app.hud.text_x = 0x2A;
-    app.hud.text_y = (u16)(row * 15 + 0x1D);
-    app.renderer.font().draw_line(items[row + offset], app.assets.font, 0xDE, 8);
-    app.plat.video.present();
+    ui_.renderer().blitter().blit_rle(ui_.assets().hud_buttons[8], static_cast<u16>(0x2096U + static_cast<u16>(row) * 4800U), ui_.screen_fb());
+    ui_.hud().text_x = 0x2A;
+    ui_.hud().text_y = static_cast<u16>(row * 15 + 0x1D);
+    ui_.renderer().font().draw_line(items[row + offset], ui_.assets().font, 0xDE, 8);
+    ui_.plat().video.present();
 
-    menu_step_time(app, 3);
+    menu_step_time(ui_.legacy_app(), 3);
 
-    app.renderer.blitter().blit_rle(app.assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
-    app.hud.text_x = 0x2A;
-    app.hud.text_y = (u16)(row * 15 + 0x1D);
-    app.renderer.font().draw_line(items[row + offset], app.assets.font, 0xDE, 0x0F);
-    app.plat.video.present();
+    ui_.renderer().blitter().blit_rle(ui_.assets().hud_buttons[7], static_cast<u16>(0x2096U + static_cast<u16>(row) * 4800U), ui_.screen_fb());
+    ui_.hud().text_x = 0x2A;
+    ui_.hud().text_y = static_cast<u16>(row * 15 + 0x1D);
+    ui_.renderer().font().draw_line(items[row + offset], ui_.assets().font, 0xDE, 0x0F);
+    ui_.plat().video.present();
 }
 
 /* Hit-tests a mouse click against cancel icon or dialog list items. */
-u8 dialog_hit_test(GameApp &app, const char *const *items, i16 count, i16 offset)
+u8 DialogSystem::hit_test(const char *const *items, i16 count, i16 offset)
 {
     u16 row;
 
     /* Preserve original 1993 cancel-icon hit check (original y <= 0xB5 | 0x0E was always true) */
-    if (!app.cursor.drag &&
-        app.cursor.view_x >= 9 && app.cursor.view_x <= 0x18 &&
-        app.cursor.view_y >= 0xB5) {
+    if (!ui_.cursor().drag &&
+        ui_.cursor().view_x >= 9 && ui_.cursor().view_x <= 0x18 &&
+        ui_.cursor().view_y >= 0xB5) {
         return 0;
     }
 
-    if (!app.cursor.drag &&
-        app.cursor.view_x >= 0x16 && app.cursor.view_x <= 0x25 &&
-        app.cursor.view_y >= 0x1A && app.cursor.view_y <= (u16)(count * 15 + 0x19)) {
-        row = (u16)((app.cursor.view_y - 0x1A) / 15);
-        if ((u16)(app.cursor.view_y - (row * 15 + 0x1A)) < 15 &&
-            items[row + offset] != NULL) {
-            flash_dialog_item(app, items, (i16)row, offset);
-            app.hud.active_party = (u8)(row + 1);
-            return (u8)(row + 1);
+    if (!ui_.cursor().drag &&
+        ui_.cursor().view_x >= 0x16 && ui_.cursor().view_x <= 0x25 &&
+        ui_.cursor().view_y >= 0x1A && ui_.cursor().view_y <= static_cast<u16>(count * 15 + 0x19)) {
+        row = static_cast<u16>((ui_.cursor().view_y - 0x1A) / 15);
+        if (static_cast<u16>(ui_.cursor().view_y - (row * 15 + 0x1A)) < 15 &&
+            items[row + offset] != nullptr) {
+            flash_item(items, static_cast<i16>(row), offset);
+            ui_.hud().active_party = static_cast<u8>(row + 1);
+            return static_cast<u8>(row + 1);
         }
     }
 
@@ -187,54 +205,52 @@ u8 dialog_hit_test(GameApp &app, const char *const *items, i16 count, i16 offset
 }
 
 /* Restores the message frame and clears the dialog viewport. */
-void dialog_clear(GameApp &app)
+void DialogSystem::clear()
 {
-    stronghold_draw_msg_frame(app);
-    app.renderer.blitter().blit(app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
-    app.plat.video.present();
+    ui_.renderer().hud().draw_msg_frame();
+    ui_.renderer().blitter().blit(ui_.assets().hud_overlay_sprite, 0, 0, &ui_.hud().screen_rect, 16, 0);
+    ui_.plat().video.present();
 }
 
 /* Redraws the editable text line and trailing underscore cursor. */
-void dialog_draw_input_line(GameApp &app, void *bg, const char *text, u16 *cursor_x, i16 row)
+void DialogSystem::draw_input_line(void *bg, const char *text, u16 *cursor_x, i16 row)
 {
-    RectBuf clip = { 22, 29, 222, 39, app.screen_fb() };
+    RectBuf clip = { 22, 29, 222, 39, ui_.screen_fb() };
 
-    clip.x1 = (i16)*cursor_x;
-    clip.y1 = (i16)(row * 15 + 0x1D);
-    clip.y2 = (i16)(clip.y1 + 11);
-    app.renderer.blitter().blit_clipped(bg, 0x16, (i16)(row * 15 + 0x1D), &clip, 0);
+    clip.x1 = static_cast<i16>(*cursor_x);
+    clip.y1 = static_cast<i16>(row * 15 + 0x1D);
+    clip.y2 = static_cast<i16>(clip.y1 + 11);
+    ui_.renderer().blitter().blit_clipped(bg, 0x16, static_cast<i16>(row * 15 + 0x1D), &clip, 0);
 
-    app.hud.text_x = 0x2A;
-    app.hud.text_y = (u16)(row * 15 + 0x1D);
-    app.renderer.font().draw_line(text, app.assets.font, 0xDE, 0x0F);
+    ui_.hud().text_x = 0x2A;
+    ui_.hud().text_y = static_cast<u16>(row * 15 + 0x1D);
+    ui_.renderer().font().draw_line(text, ui_.assets().font, 0xDE, 0x0F);
 
-    if (app.hud.text_x < *cursor_x) {
-        clip.x1 = (i16)app.hud.text_x;
-        app.renderer.blitter().blit_clipped(bg, 0x16, (i16)(row * 15 + 0x1D), &clip, 0);
+    if (ui_.hud().text_x < *cursor_x) {
+        clip.x1 = static_cast<i16>(ui_.hud().text_x);
+        ui_.renderer().blitter().blit_clipped(bg, 0x16, static_cast<i16>(row * 15 + 0x1D), &clip, 0);
     }
-    *cursor_x = app.hud.text_x;
-    app.renderer.font().draw_char('_', (u8 *)app.assets.font, 0x0F);
-    app.plat.video.present();
+    *cursor_x = ui_.hud().text_x;
+    ui_.renderer().font().draw_char('_', static_cast<u8 *>(ui_.assets().font), 0x0F);
+    ui_.plat().video.present();
 }
 
 /* Draws bullet sprites and labels for `count` dialog rows. */
-void dialog_draw_items(GameApp &app, const char *const *items, i16 count)
+void DialogSystem::draw_items(const char *const *items, i16 count)
 {
-    i16 i;
-
-    for (i = 0; i < count; i++) {
-        if (items[i] != NULL) {
-            app.renderer.blitter().blit_rle(app.assets.hud_buttons[7], (u16)(0x2096U + (u16)i * 4800U), app.screen_fb());
-            app.hud.text_x = 0x2A;
-            app.hud.text_y = (u16)(i * 15 + 0x1D);
-            app.renderer.font().draw_line(items[i], app.assets.font, 0xDE, 0x0F);
+    for (i16 i = 0; i < count; i++) {
+        if (items[i] != nullptr) {
+            ui_.renderer().blitter().blit_rle(ui_.assets().hud_buttons[7], static_cast<u16>(0x2096U + static_cast<u16>(i) * 4800U), ui_.screen_fb());
+            ui_.hud().text_x = 0x2A;
+            ui_.hud().text_y = static_cast<u16>(i * 15 + 0x1D);
+            ui_.renderer().font().draw_line(items[i], ui_.assets().font, 0xDE, 0x0F);
         }
     }
-    app.plat.video.present();
+    ui_.plat().video.present();
 }
 
 /* Runs a modal dialog list (with "More" pagination when > 8 items). */
-u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i16 count, u8 init_sel)
+u8 DialogSystem::run_menu(const char *title, const char *const *items, i16 count, u8 init_sel)
 {
     const char *page_items[8];
     i16 page_count;
@@ -243,11 +259,11 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
     u8 hit;
     u16 key;
 
-    app.hud.vga_fb = app.screen_fb();
-    if (title != NULL) {
-        app.hud.text_x = 0x16;
-        app.hud.text_y = 0x0B;
-        app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
+    ui_.hud().vga_fb = ui_.screen_fb();
+    if (title != nullptr) {
+        ui_.hud().text_x = 0x16;
+        ui_.hud().text_y = 0x0B;
+        ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
     }
 
     page_off = 0;
@@ -257,73 +273,74 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
         page_count = count;
     }
 
-    for (i = 0; (i16)i < page_count; i++) {
+    for (i = 0; static_cast<i16>(i) < page_count; i++) {
         page_items[i] = items[i];
     }
     if (count > 8) {
         page_items[7] = "More";
     }
 
-    dialog_draw_items(app, page_items, page_count);
+    draw_items(page_items, page_count);
 
-    app.hud.active_party = init_sel;
-    while ((i16)app.hud.active_party <= page_count && page_items[app.hud.active_party - 1] == NULL) {
-        app.hud.active_party++;
+    ui_.hud().active_party = init_sel;
+    while (static_cast<i16>(ui_.hud().active_party) <= page_count &&
+           page_items[ui_.hud().active_party - 1] == nullptr) {
+        ui_.hud().active_party++;
     }
-    if ((i16)app.hud.active_party > page_count) {
-        app.hud.active_party = 0;
+    if (static_cast<i16>(ui_.hud().active_party) > page_count) {
+        ui_.hud().active_party = 0;
     }
 
-    dialog_draw_sparkle(app);
-    cutscene_flush_input(app);
-    app.hud.in_menu = 1;
+    draw_sparkle();
+    ui_.cutscenes().flush_input();
+    ui_.hud().in_menu = 1;
 
     for (;;) {
-        key = dialog_poll_input(app);
+        key = poll_input();
         switch (to_key(key)) {
         case Key::Up:
         case Key::NumUp:
             do {
-                app.hud.active_party--;
-                if (app.hud.active_party == 0xFF) {
-                    app.hud.active_party = (u8)page_count;
+                ui_.hud().active_party--;
+                if (ui_.hud().active_party == 0xFF) {
+                    ui_.hud().active_party = static_cast<u8>(page_count);
                 }
-            } while (app.hud.active_party != 0 && page_items[app.hud.active_party - 1] == NULL);
-            dialog_draw_sparkle(app);
+            } while (ui_.hud().active_party != 0 && page_items[ui_.hud().active_party - 1] == nullptr);
+            draw_sparkle();
             break;
 
         case Key::Down:
         case Key::NumDown:
             do {
-                app.hud.active_party++;
-                if ((i16)app.hud.active_party > page_count) {
-                    app.hud.active_party = 0;
+                ui_.hud().active_party++;
+                if (static_cast<i16>(ui_.hud().active_party) > page_count) {
+                    ui_.hud().active_party = 0;
                 }
-            } while (app.hud.active_party != 0 && page_items[app.hud.active_party - 1] == NULL);
-            dialog_draw_sparkle(app);
+            } while (ui_.hud().active_party != 0 && page_items[ui_.hud().active_party - 1] == nullptr);
+            draw_sparkle();
             break;
 
         case Key::PgUp:
         case Key::NumPgUp:
             if (count > 8) {
                 if (page_off == 0) {
-                    page_off = (i16)(((count - 1) / 7) * 7);
+                    page_off = static_cast<i16>(((count - 1) / 7) * 7);
                 } else {
-                    page_off = (i16)(page_off - 7);
+                    page_off = static_cast<i16>(page_off - 7);
                 }
-                memset(page_items, 0, 7U * sizeof(page_items[0]));
-                for (i = 0; i < 7 && (i16)i + page_off < count; i++) {
+                std::memset(page_items, 0, 7U * sizeof(page_items[0]));
+                for (i = 0; i < 7 && static_cast<i16>(i) + page_off < count; i++) {
                     page_items[i] = items[i + page_off];
                 }
-                dialog_clear(app);
-                if (title != NULL) {
-                    app.hud.text_x = 0x16;
-                    app.hud.text_y = 0x0B;
-                    app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
+                clear();
+                if (title != nullptr) {
+                    ui_.hud().text_x = 0x16;
+                    ui_.hud().text_y = 0x0B;
+                    ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
                 }
-                dialog_draw_items(app, page_items, page_count);
-                app.hud.active_party = 8;
-                dialog_draw_sparkle(app);
+                draw_items(page_items, page_count);
+                ui_.hud().active_party = 8;
+                draw_sparkle();
             }
             break;
 
@@ -331,67 +348,67 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
         case Key::NumPgDn:
             if (count > 8) {
                 if (page_off + 7 < count) {
-                    page_off = (i16)(page_off + 7);
+                    page_off = static_cast<i16>(page_off + 7);
                 } else {
                     page_off = 0;
                 }
-                memset(page_items, 0, 7U * sizeof(page_items[0]));
-                for (i = 0; i < 7 && (i16)i + page_off < count; i++) {
+                std::memset(page_items, 0, 7U * sizeof(page_items[0]));
+                for (i = 0; i < 7 && static_cast<i16>(i) + page_off < count; i++) {
                     page_items[i] = items[i + page_off];
                 }
-                dialog_clear(app);
-                if (title != NULL) {
-                    app.hud.text_x = 0x16;
-                    app.hud.text_y = 0x0B;
-                    app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
+                clear();
+                if (title != nullptr) {
+                    ui_.hud().text_x = 0x16;
+                    ui_.hud().text_y = 0x0B;
+                    ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
                 }
-                dialog_draw_items(app, page_items, page_count);
-                app.hud.active_party = 8;
-                dialog_draw_sparkle(app);
+                draw_items(page_items, page_count);
+                ui_.hud().active_party = 8;
+                draw_sparkle();
             }
             break;
 
         case Key::MouseLeft:
-            hit = dialog_hit_test(app, page_items, page_count, 0);
+            hit = hit_test(page_items, page_count, 0);
             if (hit == 0xFF) {
                 break;
             }
-            app.hud.active_party = hit;
+            ui_.hud().active_party = hit;
             /* fall through */
         case Key::Enter:
-            if (app.hud.active_party > 0) {
-                flash_dialog_item(app, page_items, (i16)((i16)app.hud.active_party - 1), 0);
+            if (ui_.hud().active_party > 0) {
+                flash_item(page_items, static_cast<i16>(static_cast<i16>(ui_.hud().active_party) - 1), 0);
             }
-            if (count > 8 && app.hud.active_party == 8) {
+            if (count > 8 && ui_.hud().active_party == 8) {
                 if (page_off + 7 < count) {
-                    page_off = (i16)(page_off + 7);
+                    page_off = static_cast<i16>(page_off + 7);
                 } else {
                     page_off = 0;
                 }
-                memset(page_items, 0, 7U * sizeof(page_items[0]));
-                for (i = 0; i < 7 && (i16)i + page_off < count; i++) {
+                std::memset(page_items, 0, 7U * sizeof(page_items[0]));
+                for (i = 0; i < 7 && static_cast<i16>(i) + page_off < count; i++) {
                     page_items[i] = items[i + page_off];
                 }
-                dialog_clear(app);
-                if (title != NULL) {
-                    app.hud.text_x = 0x16;
-                    app.hud.text_y = 0x0B;
-                    app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
+                clear();
+                if (title != nullptr) {
+                    ui_.hud().text_x = 0x16;
+                    ui_.hud().text_y = 0x0B;
+                    ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
                 }
-                dialog_draw_items(app, page_items, page_count);
-                dialog_draw_sparkle(app);
+                draw_items(page_items, page_count);
+                draw_sparkle();
             } else {
-                app.hud.in_menu = 0;
-                if (app.hud.active_party == 0) {
+                ui_.hud().in_menu = 0;
+                if (ui_.hud().active_party == 0) {
                     return 0;
                 }
-                return (u8)(app.hud.active_party + page_off);
+                return static_cast<u8>(ui_.hud().active_party + page_off);
             }
             break;
 
         case Key::Esc:
         case Key::MouseRight:
-            app.hud.in_menu = 0;
+            ui_.hud().in_menu = 0;
             return 0;
 
         default:
@@ -401,59 +418,59 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
 }
 
 /* Prompts the player for a text string in the modal dialog area. */
-char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial_buf)
+char *DialogSystem::prompt_text(const char *title, i16 row, char *initial_buf)
 {
-    ScopedAssetPtr<char> owned_initial{ app.assets, initial_buf };
+    ScopedAssetPtr<char> owned_initial{ ui_.assets(), initial_buf };
     char buf[80];
     u16 cursor_x;
     u8 len;
     u16 key;
     u8 ch;
 
-    app.hud.dialog_cancelled = 0;
-    app.hud.input_cancelled = 0;
-    if (title != NULL) {
-        app.hud.text_x = 0x16;
-        app.hud.text_y = 0x0B;
-        app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
+    dialog_cancelled = 0;
+    ui_.hud().input_cancelled = 0;
+    if (title != nullptr) {
+        ui_.hud().text_x = 0x16;
+        ui_.hud().text_y = 0x0B;
+        ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
     }
 
-    if (initial_buf != NULL) {
-        strcpy(buf, initial_buf);
+    if (initial_buf != nullptr) {
+        std::strcpy(buf, initial_buf);
     } else {
         buf[0] = '\0';
     }
-    len = (u8)strlen(buf);
+    len = static_cast<u8>(std::strlen(buf));
 
-    ScopedAssetPtr<u8> bg{ app.assets, app.renderer.blitter().capture_rle(
-        app.screen_fb(),
+    ScopedAssetPtr<u8> bg{ ui_.assets(), ui_.renderer().blitter().capture_rle(
+        ui_.screen_fb(),
         0x16,
-        (i16)(row * 15 + 0x1D),
+        static_cast<i16>(row * 15 + 0x1D),
         0xDE,
-        (i16)(row * 15 + 0x29)
+        static_cast<i16>(row * 15 + 0x29)
     ) };
 
-    app.hud.text_x = 0x2A;
-    app.hud.text_y = (u16)(row * 15 + 0x1D);
+    ui_.hud().text_x = 0x2A;
+    ui_.hud().text_y = static_cast<u16>(row * 15 + 0x1D);
     cursor_x = 0;
-    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
-    app.renderer.blitter().blit_rle(app.assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
-    app.plat.video.present();
-    cutscene_flush_input(app);
-    app.hud.in_menu = 1;
+    draw_input_line(bg.get(), buf, &cursor_x, row);
+    ui_.renderer().blitter().blit_rle(ui_.assets().hud_buttons[7], static_cast<u16>(0x2096U + static_cast<u16>(row) * 4800U), ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.cutscenes().flush_input();
+    ui_.hud().in_menu = 1;
 
     for (;;) {
-        key = dialog_poll_input(app);
-        ch = (u8)(key & 0xFFU);
+        key = poll_input();
+        ch = static_cast<u8>(key & 0xFFU);
         if (ch >= 0x20 && ch <= 0x7E && len < 79 && ch != '@') {
-            buf[len] = (char)ch;
+            buf[len] = static_cast<char>(ch);
             buf[len + 1] = '\0';
-            if ((u16)(FontRenderer::measure_str(buf, (u8 *)app.assets.font) +
-                      FontRenderer::measure_str("_", (u8 *)app.assets.font) + 0x2A) < 0xE0) {
+            if (static_cast<u16>(FontRenderer::measure_str(buf, static_cast<u8 *>(ui_.assets().font)) +
+                                 FontRenderer::measure_str("_", static_cast<u8 *>(ui_.assets().font)) + 0x2A) < 0xE0) {
                 len++;
             }
             buf[len] = '\0';
-            dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
+            draw_input_line(bg.get(), buf, &cursor_x, row);
         } else {
             switch (to_key(key)) {
             case Key::Backspace:
@@ -462,42 +479,40 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
-                    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
+                    draw_input_line(bg.get(), buf, &cursor_x, row);
                 }
                 break;
 
             case Key::MouseLeft:
-                if (!app.cursor.drag &&
-                    app.cursor.view_x >= 9 && app.cursor.view_x <= 0x18 &&
-                    app.cursor.view_y >= 0xB5) {
-                    app.hud.input_cancelled = 1;
-                    app.hud.in_menu = 0;
-                    return NULL;
+                if (!ui_.cursor().drag &&
+                    ui_.cursor().view_x >= 9 && ui_.cursor().view_x <= 0x18 &&
+                    ui_.cursor().view_y >= 0xB5) {
+                    ui_.hud().input_cancelled = 1;
+                    ui_.hud().in_menu = 0;
+                    return nullptr;
                 }
-                if (!(!app.cursor.drag &&
-                      app.cursor.view_x >= 0x16 && app.cursor.view_x <= 0x25 &&
-                      app.cursor.view_y >= (u16)(row * 15 + 0x1A) &&
-                      app.cursor.view_y <= (u16)(row * 15 + 0x28))) {
+                if (!(!ui_.cursor().drag &&
+                      ui_.cursor().view_x >= 0x16 && ui_.cursor().view_x <= 0x25 &&
+                      ui_.cursor().view_y >= static_cast<u16>(row * 15 + 0x1A) &&
+                      ui_.cursor().view_y <= static_cast<u16>(row * 15 + 0x28))) {
                     break;
                 }
                 /* fall through */
             case Key::Enter:
-                app.hud.in_menu = 0;
+                ui_.hud().in_menu = 0;
                 if (len == 0) {
-                    return NULL;
+                    return nullptr;
                 }
-                {
-                    (void)owned_initial.realloc((u32)len + 1UL);
-                    return strcpy(owned_initial.release(), buf);
-                }
+                (void)owned_initial.realloc(static_cast<u32>(len) + 1UL);
+                return std::strcpy(owned_initial.release(), buf);
 
             case Key::Esc:
-                app.hud.dialog_cancelled = 1;
+                dialog_cancelled = 1;
                 /* fall through */
             case Key::MouseRight:
-                app.hud.input_cancelled = 1;
-                app.hud.in_menu = 0;
-                return NULL;
+                ui_.hud().input_cancelled = 1;
+                ui_.hud().in_menu = 0;
+                return nullptr;
 
             default:
                 break;
@@ -506,30 +521,29 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
     }
 }
 
-/* Wrapper around dialog_run_menu starting at item 1. */
-u8 dialog_run_menu_1(GameApp &app, const char *title, const char *const *items, i16 count)
+/* Wrapper around run_menu starting at item 1. */
+u8 DialogSystem::run_menu_1(const char *title, const char *const *items, i16 count)
 {
-    return dialog_run_menu(app, title, items, count, 1);
+    return run_menu(title, items, count, 1);
 }
 
 /* Writes a text line followed by CRLF to a file descriptor. */
-void dialog_write_line(GameApp &app, int fd, const char *str)
+void DialogSystem::write_line(int fd, const char *str)
 {
-    if (str != NULL) {
-        (void)app.plat.fs.write(fd, str, (u32)strlen(str));
+    if (str != nullptr) {
+        (void)ui_.plat().fs.write(fd, str, static_cast<u32>(std::strlen(str)));
     }
-    (void)app.plat.fs.write(fd, "\r\n", 2U);
+    (void)ui_.plat().fs.write(fd, "\r\n", 2U);
 }
 
 /* Reads one line (up to 79 chars) from `fd` into an allocated buffer. */
-char *dialog_read_line(GameApp &app, int fd)
+char *DialogSystem::read_line(int fd)
 {
     char buf[80];
-    i16 len;
+    i16 len = 0;
 
-    len = 0;
     while (len < 79) {
-        if (app.plat.fs.read(fd, &buf[len], 1U) != 1 || buf[len] == '\n') {
+        if (ui_.plat().fs.read(fd, &buf[len], 1U) != 1 || buf[len] == '\n') {
             break;
         }
         if (buf[len] != '\r') {
@@ -541,108 +555,103 @@ char *dialog_read_line(GameApp &app, int fd)
     }
     buf[len] = '\0';
     if (len == 0) {
-        return NULL;
+        return nullptr;
     }
-    return strcpy((char *)app.assets.alloc((u32)len + 1UL), buf);
+    return std::strcpy(static_cast<char *>(ui_.assets().alloc(static_cast<u32>(len) + 1UL)), buf);
 }
 
 /* Loads save-slot names from `<g_sav_dir>saves.txt`. */
-i16 dialog_load_save_list(GameApp &app, char **list)
+i16 DialogSystem::load_save_list(char **list)
 {
     int fd;
-    i16 count;
-    i16 i;
+    i16 count = 0;
     char *line;
 
-    count = 0;
-    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssaves.txt", app.engine.config_mut().sav_dir.data()));
+    fd = ui_.plat().fs.open_read(ui_.assets().fmt_temp("%ssaves.txt", ui_.engine().config().sav_dir.data()));
     if (fd >= 0) {
-        line = dialog_read_line(app, fd);
-        if (line != NULL) {
-            count = (i16)atol(line);
-            app.assets.free(line);
+        line = read_line(fd);
+        if (line != nullptr) {
+            count = static_cast<i16>(std::atol(line));
+            ui_.assets().free(line);
         }
         if (count < 0) {
             count = 0;
         } else if (count > 100) {
             count = 100;
         }
-        for (i = 0; i < count; i++) {
-            list[i] = dialog_read_line(app, fd);
+        for (i16 i = 0; i < count; i++) {
+            list[i] = read_line(fd);
         }
-        app.plat.fs.close(fd);
+        ui_.plat().fs.close(fd);
     }
     return count;
 }
 
 /* Writes save-slot names back to `<g_sav_dir>saves.txt`. */
-void dialog_write_save_list(GameApp &app, const char *const *list, u16 count)
+void DialogSystem::write_save_list(const char *const *list, u16 count)
 {
     int fd;
-    u16 i;
     char num_buf[20];
 
-    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssaves.txt", app.engine.config_mut().sav_dir.data()));
+    fd = ui_.plat().fs.open_write(ui_.assets().fmt_temp("%ssaves.txt", ui_.engine().config().sav_dir.data()));
     if (fd >= 0) {
-        snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)count);
-        dialog_write_line(app, fd, num_buf);
-        for (i = 0; i < count; i++) {
-            dialog_write_line(app, fd, list[i]);
+        std::snprintf(num_buf, sizeof(num_buf), "%u", static_cast<unsigned>(count));
+        write_line(fd, num_buf);
+        for (u16 i = 0; i < count; i++) {
+            write_line(fd, list[i]);
         }
-        app.plat.fs.close(fd);
+        ui_.plat().fs.close(fd);
     }
 }
 
 /* Frees all non-empty save-slot strings and zeroes the list entries. */
-void dialog_free_save_list(GameApp &app, char **list, u16 count)
+void DialogSystem::free_save_list(char **list, u16 count)
 {
-    u16 i;
-
-    for (i = 0; i < count; i++) {
-        if (list[i] != NULL && strcmp(list[i], s_empty_slot) != 0) {
-            app.assets.free(list[i]);
+    for (u16 i = 0; i < count; i++) {
+        if (list[i] != nullptr && std::strcmp(list[i], s_empty_slot) != 0) {
+            ui_.assets().free(list[i]);
         }
-        list[i] = NULL;
+        list[i] = nullptr;
     }
 }
 
-/* Interactive menu for adjusting `g_msg_delay` (0..40). */
-void dialog_change_msg_delay(GameApp &app)
+/* Interactive menu for adjusting `msg_delay` (0..40). */
+void DialogSystem::change_msg_delay()
 {
     const char *items[4];
     u8 choice;
-    u8 done;
+    u8 done = 0;
 
-    done = 0;
-    app.hud.active_party = 1;
+    ui_.hud().active_party = 1;
     do {
-        msg_reset_timer(app);
-        dialog_clear(app);
-        msg_show_vga(app, app.assets.fmt_temp("Message delay is now %d.", (int)app.engine.config_mut().msg_delay));
+        ui_.msg_wait().reset_timer();
+        clear();
+        ui_.msg_wait().show_vga(
+            ui_.assets().fmt_temp("Message delay is now %d.", static_cast<int>(ui_.engine().config().msg_delay)));
 
-        items[0] = (app.engine.config_mut().msg_delay != 0) ? "Decrease message delay" : NULL;
-        items[1] = (app.engine.config_mut().msg_delay < 40) ? "Increase message delay" : NULL;
+        items[0] = (ui_.engine().config().msg_delay != 0) ? "Decrease message delay" : nullptr;
+        items[1] = (ui_.engine().config().msg_delay < 40) ? "Increase message delay" : nullptr;
         items[2] = "Test";
         items[3] = "Done";
 
-        choice = dialog_run_menu(app, "Change message delay:", items, 4, app.hud.active_party);
+        choice = run_menu("Change message delay:", items, 4, ui_.hud().active_party);
         switch (choice) {
         case 1:
-            if (app.engine.config_mut().msg_delay != 0) {
-                app.engine.config_mut().msg_delay--;
+            if (ui_.engine().config().msg_delay != 0) {
+                ui_.engine().config_mut().msg_delay--;
             }
             break;
         case 2:
-            if (app.engine.config_mut().msg_delay < 40) {
-                app.engine.config_mut().msg_delay++;
+            if (ui_.engine().config().msg_delay < 40) {
+                ui_.engine().config_mut().msg_delay++;
             }
             break;
         case 3:
-            msg_reset_timer(app);
-            msg_show_vga(app, 
-                app.assets.fmt_temp("This message appears at the message delay of %d.", (int)app.engine.config_mut().msg_delay)
-            );
-            msg_show_vga(app, "");
+            ui_.msg_wait().reset_timer();
+            ui_.msg_wait().show_vga(
+                ui_.assets().fmt_temp("This message appears at the message delay of %d.",
+                                      static_cast<int>(ui_.engine().config().msg_delay)));
+            ui_.msg_wait().show_vga("");
             break;
         case 0:
         case 4:
@@ -653,24 +662,24 @@ void dialog_change_msg_delay(GameApp &app)
 }
 
 /* Clears the bottom message box on screen. */
-void ui_clear_msg_bar(GameApp &app)
+void DialogSystem::clear_msg_bar()
 {
-    app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
-    app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
+    ui_.renderer().blitter().blit_rle(ui_.assets().msg_box_sprite, 0xC31DU, ui_.screen_fb());
+    ui_.plat().video.present_rect(0x1D, 0x9C, 0xCF, 199);
 }
 
 /* Clears the bottom message bar and prints "Cancel". */
-void ui_draw_cancel_bar(GameApp &app)
+void DialogSystem::draw_cancel_bar()
 {
-    ui_clear_msg_bar(app);
-    app.hud.text_x = 0x1D;
-    app.hud.text_y = 0xB7;
-    app.renderer.font().draw_line("Cancel", app.assets.font, 0xCF, 0x0F);
-    app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
+    clear_msg_bar();
+    ui_.hud().text_x = 0x1D;
+    ui_.hud().text_y = 0xB7;
+    ui_.renderer().font().draw_line("Cancel", ui_.assets().font, 0xCF, 0x0F);
+    ui_.plat().video.present_rect(0x1D, 0x9C, 0xCF, 199);
 }
 
 /* Main system menu (New/Save/Load/Delete/Quit/Delay/Achievements). */
-void dialog_run_system_menu(GameApp &app)
+void DialogSystem::run_system_menu()
 {
     const char *main_items[8] = {
         "New Game",
@@ -683,51 +692,49 @@ void dialog_run_system_menu(GameApp &app)
         "Begin Play"
     };
     const char *yes_no[2] = { "Yes", "No" };
-    ScopedSaveList saves{ app };
+    ScopedSaveList saves{ *this };
     u16 i;
     u8 choice;
     u8 slot;
-    u8 done;
+    u8 done = 0;
     u8 confirmed;
 
-    msg_show_vga(app, "Stronghold V 1.00");
-    app.renderer.blitter().blit_rle(app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
-    unit_card_draw_bg(app);
-    dialog_clear(app);
-
-    done = 0;
+    ui_.msg_wait().show_vga("Stronghold V 1.00");
+    ui_.renderer().blitter().blit_rle(ui_.assets().hud_frame_sprite, 0x09AFU, ui_.screen_fb());
+    ui_.unit_card().draw_bg();
+    clear();
 
     do {
-        main_items[1] = app.engine.world_mut().game_in_progress ? "Save Game" : NULL;
-        main_items[7] = (!app.engine.config_mut().hud_dirty && app.engine.world_mut().game_in_progress) ? "Begin Play" : NULL;
+        main_items[1] = ui_.engine().world().game_in_progress ? "Save Game" : nullptr;
+        main_items[7] = (!ui_.engine().config().hud_dirty && ui_.engine().world().game_in_progress) ? "Begin Play" : nullptr;
 
-        choice = dialog_run_menu_1(app, "Select an option:", main_items, 8);
-        msg_show_vga(app, "");
+        choice = run_menu_1("Select an option:", main_items, 8);
+        ui_.msg_wait().show_vga("");
 
         switch (choice) {
         case 1: /* New Game */
-            dialog_clear(app);
+            clear();
             confirmed = 0;
-            if (app.engine.world_mut().game_in_progress && app.engine.world_mut().game_unsaved) {
-                if (dialog_run_menu_1(app, "Game not saved: Are you sure?", yes_no, 2) == 1) {
+            if (ui_.engine().world().game_in_progress && ui_.engine().world().game_unsaved) {
+                if (run_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                     confirmed = 1;
                 }
             } else {
                 confirmed = 1;
             }
-            dialog_clear(app);
+            clear();
             if (confirmed) {
-                app_check_manual(app);
-                dialog_new_world(app);
+                ui_.boot().check_manual();
+                new_world();
             }
             break;
 
         case 2: /* Save Game */
-            dialog_clear(app);
+            clear();
             saves.clear();
-            saves.count = (u16)dialog_load_save_list(app, saves.entries.data());
+            saves.count = static_cast<u16>(load_save_list(saves.entries.data()));
             for (i = 0; i < saves.count; i++) {
-                if (saves.entries[i] == NULL) {
+                if (saves.entries[i] == nullptr) {
                     saves.entries[i] = const_cast<char *>(s_empty_slot);
                 }
             }
@@ -736,138 +743,138 @@ void dialog_run_system_menu(GameApp &app)
                 saves.count++;
             }
 
-            ui_draw_cancel_bar(app);
-            slot = dialog_run_menu_1(app, "Save Game:", saves.entries.data(), (i16)saves.count);
-            ui_clear_msg_bar(app);
+            draw_cancel_bar();
+            slot = run_menu_1("Save Game:", saves.entries.data(), static_cast<i16>(saves.count));
+            clear_msg_bar();
 
             if (slot != 0) {
-                if (strcmp(saves.entries[slot - 1], s_empty_slot) == 0) {
-                    dialog_clear(app);
-                    ui_draw_cancel_bar(app);
-                    saves.entries[slot - 1] = dialog_prompt_text(app, 
-                        "Name this save:  (Esc to cancel)", 0, NULL
+                if (std::strcmp(saves.entries[slot - 1], s_empty_slot) == 0) {
+                    clear();
+                    draw_cancel_bar();
+                    saves.entries[slot - 1] = prompt_text(
+                        "Name this save:  (Esc to cancel)", 0, nullptr
                     );
-                    ui_clear_msg_bar(app);
+                    clear_msg_bar();
                 } else {
-                    dialog_clear(app);
-                    ui_draw_cancel_bar(app);
+                    clear();
+                    draw_cancel_bar();
                     char *prev = saves.entries[slot - 1];
-                    saves.entries[slot - 1] = NULL;
-                    saves.entries[slot - 1] = dialog_prompt_text(app, 
+                    saves.entries[slot - 1] = nullptr;
+                    saves.entries[slot - 1] = prompt_text(
                         "Name for this save:  (Esc to cancel)", 0, prev
                     );
-                    ui_clear_msg_bar(app);
+                    clear_msg_bar();
                 }
 
-                if (saves.entries[slot - 1] != NULL &&
-                    strcmp(saves.entries[slot - 1], s_empty_slot) == 0) {
-                    app.assets.free(saves.entries[slot - 1]);
-                    saves.entries[slot - 1] = NULL;
+                if (saves.entries[slot - 1] != nullptr &&
+                    std::strcmp(saves.entries[slot - 1], s_empty_slot) == 0) {
+                    ui_.assets().free(saves.entries[slot - 1]);
+                    saves.entries[slot - 1] = nullptr;
                 }
 
-                if (saves.entries[slot - 1] != NULL) {
-                    if (app.engine.saves().write_slot(slot)) {
-                        app.engine.world_mut().game_unsaved = 0;
+                if (saves.entries[slot - 1] != nullptr) {
+                    if (ui_.engine().saves().write_slot(slot)) {
+                        ui_.engine().world_mut().game_unsaved = 0;
                     } else {
-                        app.assets.free(saves.entries[slot - 1]);
-                        saves.entries[slot - 1] = NULL;
+                        ui_.assets().free(saves.entries[slot - 1]);
+                        saves.entries[slot - 1] = nullptr;
                     }
                     for (i = 0; i < saves.count; i++) {
-                        if (saves.entries[i] != NULL && strcmp(saves.entries[i], s_empty_slot) == 0) {
-                            saves.entries[i] = NULL;
+                        if (saves.entries[i] != nullptr && std::strcmp(saves.entries[i], s_empty_slot) == 0) {
+                            saves.entries[i] = nullptr;
                         }
                     }
-                    while (saves.count != 0 && saves.entries[saves.count - 1] == NULL) {
+                    while (saves.count != 0 && saves.entries[saves.count - 1] == nullptr) {
                         saves.count--;
                     }
-                    dialog_write_save_list(app, saves.entries.data(), saves.count);
+                    write_save_list(saves.entries.data(), saves.count);
                 }
             }
-            dialog_clear(app);
+            clear();
             break;
 
         case 3: /* Load Game */
-            dialog_clear(app);
+            clear();
             saves.clear();
-            saves.count = (u16)dialog_load_save_list(app, saves.entries.data());
-            ui_draw_cancel_bar(app);
-            slot = dialog_run_menu_1(app, "Load Game:", saves.entries.data(), (i16)saves.count);
-            ui_clear_msg_bar(app);
+            saves.count = static_cast<u16>(load_save_list(saves.entries.data()));
+            draw_cancel_bar();
+            slot = run_menu_1("Load Game:", saves.entries.data(), static_cast<i16>(saves.count));
+            clear_msg_bar();
             if (slot != 0) {
                 confirmed = 0;
-                if (app.engine.world_mut().game_in_progress && app.engine.world_mut().game_unsaved) {
-                    dialog_clear(app);
-                    if (dialog_run_menu_1(app, "Game not saved: Are you sure?", yes_no, 2) == 1) {
+                if (ui_.engine().world().game_in_progress && ui_.engine().world().game_unsaved) {
+                    clear();
+                    if (run_menu_1("Game not saved: Are you sure?", yes_no, 2) == 1) {
                         confirmed = 1;
                     }
                 } else {
                     confirmed = 1;
                 }
-                dialog_clear(app);
+                clear();
                 if (confirmed) {
-                    app.engine.saves().load_slot(slot);
-                    app.engine.world_mut().game_unsaved = 0;
+                    ui_.engine().saves().load_slot(slot);
+                    ui_.engine().world_mut().game_unsaved = 0;
                 }
             }
-            dialog_clear(app);
+            clear();
             break;
 
         case 4: /* Delete Game */
-            dialog_clear(app);
+            clear();
             saves.clear();
-            saves.count = (u16)dialog_load_save_list(app, saves.entries.data());
-            ui_draw_cancel_bar(app);
-            slot = dialog_run_menu_1(app, "Delete Game:", saves.entries.data(), (i16)saves.count);
-            ui_clear_msg_bar(app);
+            saves.count = static_cast<u16>(load_save_list(saves.entries.data()));
+            draw_cancel_bar();
+            slot = run_menu_1("Delete Game:", saves.entries.data(), static_cast<i16>(saves.count));
+            clear_msg_bar();
             if (slot != 0) {
-                dialog_clear(app);
-                if (dialog_run_menu_1(app, 
-                        app.assets.fmt_temp("Delete %s: Are you sure?", saves.entries[slot - 1]),
+                clear();
+                if (run_menu_1(
+                        ui_.assets().fmt_temp("Delete %s: Are you sure?", saves.entries[slot - 1]),
                         yes_no, 2) == 1) {
-                    app.engine.saves().delete_slot(slot);
-                    app.assets.free(saves.entries[slot - 1]);
-                    saves.entries[slot - 1] = NULL;
-                    while (saves.count != 0 && saves.entries[saves.count - 1] == NULL) {
+                    ui_.engine().saves().delete_slot(slot);
+                    ui_.assets().free(saves.entries[slot - 1]);
+                    saves.entries[slot - 1] = nullptr;
+                    while (saves.count != 0 && saves.entries[saves.count - 1] == nullptr) {
                         saves.count--;
                     }
                 }
             }
-            dialog_write_save_list(app, saves.entries.data(), saves.count);
-            dialog_clear(app);
+            write_save_list(saves.entries.data(), saves.count);
+            clear();
             break;
 
         case 5: /* Quit Game */
-            dialog_clear(app);
-            if (app.engine.world_mut().game_in_progress) {
-                app.engine.saves().write_slot(0);
+            clear();
+            if (ui_.engine().world().game_in_progress) {
+                ui_.engine().saves().write_slot(0);
             }
-            app.fatal_error(0);
+            ui_.fatal_error(0);
             break;
 
         case 6: /* Message Delay */
-            dialog_change_msg_delay(app);
-            dialog_clear(app);
+            change_msg_delay();
+            clear();
             break;
 
         case 7: /* Great Achievements */
-            highscores_show(app);
+            ui_.highscores().show();
             break;
 
         case 0:
         case 8: /* Begin Play / Cancel */
-            if (!app.engine.config_mut().hud_dirty && app.engine.world_mut().game_in_progress) {
+            if (!ui_.engine().config().hud_dirty && ui_.engine().world().game_in_progress) {
                 done = 1;
             }
             break;
         }
-    } while (!app.engine.world_mut().game_in_progress || !done);
+    } while (!ui_.engine().world().game_in_progress || !done);
 
     saves.clear();
-    menu_redraw_world(app);
+    menu_redraw_world(ui_.legacy_app());
 }
 
 /* World seed & hostility level picker for New Game. */
-void dialog_new_world(GameApp &app)
+void DialogSystem::new_world()
 {
     u32 world_seeds[5] = { 100UL, 200UL, 300UL, 400UL, 1026093UL };
     const char *hostility_items[5] = {
@@ -884,88 +891,87 @@ void dialog_new_world(GameApp &app)
     i16 high_cnt;
     i16 wave2_cnt;
 
-    choice = dialog_run_menu_1(app, "Which new world:", world_items, 7);
-    dialog_clear(app);
+    choice = run_menu_1("Which new world:", world_items, 7);
+    clear();
     if (choice == 8 || choice == 0) {
         return;
     }
     if (choice == 7) {
-        app.engine.world_mut().world_seed = app.plat.input.ticks();
+        ui_.engine().world_mut().world_seed = ui_.plat().input.ticks();
     } else if (choice == 1) {
-        save_load_demo_world(app);
+        ui_.boot().load_demo_world();
         return;
     } else {
-        app.engine.world_mut().world_seed = world_seeds[choice - 2];
+        ui_.engine().world_mut().world_seed = world_seeds[choice - 2];
     }
 
-    app.engine.rng().seed(app.engine.world_mut().world_seed);
-    world_idx = (u8)(choice - 1);
+    ui_.engine().rng().seed(ui_.engine().world().world_seed);
+    world_idx = static_cast<u8>(choice - 1);
 
-    choice = dialog_run_menu_1(app, "Hostility level:", hostility_items, 5);
-    dialog_clear(app);
+    choice = run_menu_1("Hostility level:", hostility_items, 5);
+    clear();
     if (choice == 5 || choice == 0) {
         return;
     }
 
     if (choice == 4) {
-        low_cnt = dialog_prompt_num(app, "Low intelligence enemies:", 6);
-        dialog_clear(app);
+        low_cnt = prompt_num("Low intelligence enemies:", 6);
+        clear();
         if (low_cnt < 0) {
-            if (app.hud.input_cancelled) {
+            if (ui_.hud().input_cancelled) {
                 return;
             }
             low_cnt = 0;
         }
-        med_cnt = dialog_prompt_num(app, "Medium intelligence enemies:", 6);
-        dialog_clear(app);
+        med_cnt = prompt_num("Medium intelligence enemies:", 6);
+        clear();
         if (med_cnt < 0) {
-            if (app.hud.input_cancelled) {
+            if (ui_.hud().input_cancelled) {
                 return;
             }
             med_cnt = 0;
         }
-        high_cnt = dialog_prompt_num(app, "High intelligence enemies:", 6);
-        dialog_clear(app);
+        high_cnt = prompt_num("High intelligence enemies:", 6);
+        clear();
         if (high_cnt < 0) {
-            if (app.hud.input_cancelled) {
+            if (ui_.hud().input_cancelled) {
                 return;
             }
             high_cnt = 0;
         }
-        wave2_cnt = dialog_prompt_num(app, "Size of second wave:", 6);
-        dialog_clear(app);
+        wave2_cnt = prompt_num("Size of second wave:", 6);
+        clear();
         if (wave2_cnt < 0) {
-            if (app.hud.input_cancelled) {
+            if (ui_.hud().input_cancelled) {
                 return;
             }
             wave2_cnt = 0;
         }
         if (low_cnt + med_cnt + high_cnt + wave2_cnt > 60) {
-            msg_show_vga(app, "Too many enemies. 60 enemies maximum.");
+            ui_.msg_wait().show_vga("Too many enemies. 60 enemies maximum.");
             return;
         }
-        app.engine.world_mut().spawn_params[7]  = (u8)low_cnt;
-        app.engine.world_mut().spawn_params[15] = (u8)med_cnt;
-        app.engine.world_mut().spawn_params[23] = (u8)high_cnt;
-        app.engine.world_mut().spawn_params[31] = (u8)wave2_cnt;
+        ui_.engine().world_mut().spawn_params[7]  = static_cast<u8>(low_cnt);
+        ui_.engine().world_mut().spawn_params[15] = static_cast<u8>(med_cnt);
+        ui_.engine().world_mut().spawn_params[23] = static_cast<u8>(high_cnt);
+        ui_.engine().world_mut().spawn_params[31] = static_cast<u8>(wave2_cnt);
     }
 
-    app.engine.world_mut().difficulty = choice;
-    app.engine.world_mut().world_id = world_idx;
-    msg_show_vga(app, "Resetting game...");
-    app.engine.world_gen().new_game();
-    msg_show_vga(app, "New world complete.");
+    ui_.engine().world_mut().difficulty = choice;
+    ui_.engine().world_mut().world_id = world_idx;
+    ui_.msg_wait().show_vga("Resetting game...");
+    ui_.engine().world_gen().new_game();
+    ui_.msg_wait().show_vga("New world complete.");
 }
 
 /* Parses decimal digits from `str`, skipping non-digit characters. */
-i16 dialog_parse_digits(const char *str)
+i16 DialogSystem::parse_digits(const char *str)
 {
-    i16 val;
+    i16 val = 0;
 
-    val = 0;
     while (*str != '\0') {
-        if (isdigit((unsigned char)*str)) {
-            val = (i16)(val * 10 + (*str - '0'));
+        if (std::isdigit(static_cast<unsigned char>(*str))) {
+            val = static_cast<i16>(val * 10 + (*str - '0'));
         }
         str++;
     }
@@ -973,7 +979,7 @@ i16 dialog_parse_digits(const char *str)
 }
 
 /* Prompts for a 2-digit non-negative integer; returns -1 on cancel. */
-i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
+i16 DialogSystem::prompt_num(const char *title, i16 row)
 {
     char buf[80];
     u16 cursor_x;
@@ -981,41 +987,41 @@ i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
     u16 key;
     u8 ch;
 
-    app.hud.input_cancelled = 0;
-    if (title != NULL) {
-        app.hud.text_x = 0x16;
-        app.hud.text_y = 0x0B;
-        app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
+    ui_.hud().input_cancelled = 0;
+    if (title != nullptr) {
+        ui_.hud().text_x = 0x16;
+        ui_.hud().text_y = 0x0B;
+        ui_.renderer().font().draw_line(title, ui_.assets().font, 0xDE, 7);
     }
 
     len = 0;
     buf[0] = '\0';
-    ScopedAssetPtr<u8> bg{ app.assets, app.renderer.blitter().capture_rle(
-        app.screen_fb(),
+    ScopedAssetPtr<u8> bg{ ui_.assets(), ui_.renderer().blitter().capture_rle(
+        ui_.screen_fb(),
         0x16,
-        (i16)(row * 15 + 0x1D),
+        static_cast<i16>(row * 15 + 0x1D),
         0xDE,
-        (i16)(row * 15 + 0x27)
+        static_cast<i16>(row * 15 + 0x27)
     ) };
 
-    app.hud.text_x = 0x2A;
-    app.hud.text_y = (u16)(row * 15 + 0x1D);
+    ui_.hud().text_x = 0x2A;
+    ui_.hud().text_y = static_cast<u16>(row * 15 + 0x1D);
     cursor_x = 0;
-    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
-    cutscene_flush_input(app);
+    draw_input_line(bg.get(), buf, &cursor_x, row);
+    ui_.cutscenes().flush_input();
 
     for (;;) {
-        key = dialog_poll_input(app);
-        ch = (u8)(key & 0xFFU);
-        if (isdigit((unsigned char)ch) && len < 2) {
-            buf[len] = (char)ch;
+        key = poll_input();
+        ch = static_cast<u8>(key & 0xFFU);
+        if (std::isdigit(static_cast<unsigned char>(ch)) && len < 2) {
+            buf[len] = static_cast<char>(ch);
             buf[len + 1] = '\0';
-            if ((u16)(FontRenderer::measure_str(buf, (u8 *)app.assets.font) +
-                      FontRenderer::measure_str("_", (u8 *)app.assets.font) + 0x2A) < 0xE0) {
+            if (static_cast<u16>(FontRenderer::measure_str(buf, static_cast<u8 *>(ui_.assets().font)) +
+                                 FontRenderer::measure_str("_", static_cast<u8 *>(ui_.assets().font)) + 0x2A) < 0xE0) {
                 len++;
             }
             buf[len] = '\0';
-            dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
+            draw_input_line(bg.get(), buf, &cursor_x, row);
         } else {
             switch (to_key(key)) {
             case Key::Backspace:
@@ -1024,12 +1030,12 @@ i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
-                    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
+                    draw_input_line(bg.get(), buf, &cursor_x, row);
                 }
                 break;
 
             case Key::MouseLeft:
-                if (app.cursor.drag) {
+                if (ui_.cursor().drag) {
                     break;
                 }
                 /* fall through */
@@ -1037,11 +1043,11 @@ i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
                 if (len == 0) {
                     return -1;
                 }
-                return dialog_parse_digits(buf);
+                return parse_digits(buf);
 
             case Key::Esc:
             case Key::MouseRight:
-                app.hud.input_cancelled = 1;
+                ui_.hud().input_cancelled = 1;
                 return -1;
 
             default:

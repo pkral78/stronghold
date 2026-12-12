@@ -27,8 +27,8 @@ void menu_step_time(GameApp &app, i16 steps)
 /* Restores the message frame and clears the bottom bar if not in card mode. */
 void menu_clear_bar(GameApp &app)
 {
-    if (!app.hud.card_mode) {
-        stronghold_draw_msg_frame(app);
+    if (!app.ui.unit_card().card_mode) {
+        app.renderer.hud().draw_msg_frame();
         app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present();
     }
@@ -82,8 +82,8 @@ void menu_redraw_world(GameApp &app)
     char fit_buf[128];
     char line_buf[128];
 
-    stronghold_draw_msg_frame(app);
-    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
+    app.renderer.hud().draw_msg_frame();
+    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &app.ui.unit_card().side_panel_rect, 0);
     if (!app.engine.config_mut().suppress_msgs) {
         app.renderer.blitter().blit_rle(app.assets.panel_bgs[0], 0x8FA4U, app.screen_fb());
         app.renderer.blitter().blit_rle(app.assets.hud_buttons[6], 0xE249U, app.screen_fb());
@@ -129,19 +129,19 @@ void menu_toggle_pause(GameApp &app)
     if (!app.engine.units().battle_active() || app.hud.map_overlay_mode) {
         app.engine.world_mut().paused = (u8)(!app.engine.world_mut().paused);
         if (app.engine.world_mut().paused) {
-            msg_show(app, 
+            app.ui.msg_wait().show(
                 "Pause. Select 'Resume' to enable game events. Press SPACE for a single game event.",
                 app.screen_fb()
             );
         } else {
-            msg_show(app, 
+            app.ui.msg_wait().show(
                 "Resume. Game events will now occur normally.",
                 app.screen_fb()
             );
         }
         menu_update_pause_btn(app);
     } else {
-        msg_show(app, "Sorry, you may not pause during a battle.", app.screen_fb());
+        app.ui.msg_wait().show("Sorry, you may not pause during a battle.", app.screen_fb());
         app.engine.world_mut().paused = 0;
     }
 }
@@ -155,7 +155,7 @@ static void draw_menu_buttons(GameApp &app, const char *const *items, i16 count)
     const char *label;
     char fit_buf[120];
 
-    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
+    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &app.ui.unit_card().side_panel_rect, 0);
     x = 0xEB;
     y = 0x3C;
     for (i = 0; i < count; i++) {
@@ -308,13 +308,13 @@ static void flash_menu_item(GameApp &app, const char *const *items, i16 idx)
 void menu_draw_sparkle(GameApp &app)
 {
     app.hud.sparkle_suppress = 0;
-    app.hud.sparkle_tick = 0;
+    app.ui.dialogs().sparkle_tick = 0;
     app.hud.sparkle_frame = 1;
 
     if (app.hud.active_party == 0) {
         app.engine.battle_mut().sel_ent_x = 3;
         app.engine.battle_mut().sel_ent_y = 0xB0;
-    } else if (app.hud.active_party < 0x7FU || !app.hud.unit_card_hotkeys) {
+    } else if (app.hud.active_party < 0x7FU || !app.ui.unit_card().unit_card_hotkeys) {
         app.engine.battle_mut().sel_ent_x = 0xE7;
         app.engine.battle_mut().sel_ent_y = (i16)((u16)app.hud.active_party * 14U + 0x2BU);
     } else {
@@ -322,16 +322,12 @@ void menu_draw_sparkle(GameApp &app)
         app.engine.battle_mut().sel_ent_y = 0xB0;
     }
 
-    if (app.hud.sparkle_save_buf != nullptr) {
-        app.assets.free(app.hud.sparkle_save_buf);
-        app.hud.sparkle_save_buf = nullptr;
-    }
-    app.hud.sparkle_save_buf = app.renderer.blitter().capture_rle(app.screen_fb(),
+    app.ui.dialogs().set_sparkle_save_buf(app.renderer.blitter().capture_rle(app.screen_fb(),
         app.engine.battle_mut().sel_ent_x,
         app.engine.battle_mut().sel_ent_y,
         (i16)(app.engine.battle_mut().sel_ent_x + 13),
         (i16)(app.engine.battle_mut().sel_ent_y + 9)
-    );
+    ));
     app.renderer.blitter().blit_rle(app.assets.star_sparkle[0],
         (u16)(app.engine.battle_mut().sel_ent_x + app.engine.battle_mut().sel_ent_y * 320),
         app.screen_fb()
@@ -347,7 +343,7 @@ u8 menu_hit_test(GameApp &app, const char *const *items, i16 count)
 {
     u16 idx;
 
-    if (!app.hud.card_mode && !app.cursor.drag &&
+    if (!app.ui.unit_card().card_mode && !app.cursor.drag &&
         app.cursor.view_x >= 9 && app.cursor.view_x <= 0x18 &&
         app.cursor.view_y >= 0xB5) {
         return 0;
@@ -365,7 +361,7 @@ u8 menu_hit_test(GameApp &app, const char *const *items, i16 count)
         }
     }
 
-    if (!app.cursor.drag && app.hud.unit_card_hotkeys &&
+    if (!app.cursor.drag && app.ui.unit_card().unit_card_hotkeys &&
         app.cursor.view_x >= 0x10 && app.cursor.view_y >= 0xB3 &&
         app.cursor.view_y <= 0xBE) {
         idx = (u16)((app.cursor.view_x - 0x10U) / 0x44U);
@@ -400,12 +396,12 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
     u16 key;
     u8 sel;
 
-    app.hud.dialog_cancelled = 0;
+    app.ui.dialogs().dialog_cancelled = 0;
     if (prompt != NULL) {
-        if (app.hud.card_mode) {
-            unit_card_msg(app, prompt);
+        if (app.ui.unit_card().card_mode) {
+            app.ui.unit_card().msg(prompt);
         } else {
-            msg_show(app, prompt, app.screen_fb());
+            app.ui.msg_wait().show(prompt, app.screen_fb());
         }
     }
 
@@ -419,7 +415,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
         app.hud.active_party = 0;
     }
 
-    cutscene_flush_input(app);
+    app.ui.cutscenes().flush_input();
     if (app.hud.menu_open_snd != 0) {
         app.play_music(app.hud.menu_open_snd, 0);
         app.hud.menu_open_snd = 0;
@@ -427,11 +423,11 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
 
     app.hud.in_menu = 1;
     for (;;) {
-        key = dialog_poll_input(app);
+        key = app.ui.dialogs().poll_input();
         switch (to_key(key)) {
         case Key::UpperR:
         case Key::LowerR:
-            if (app.hud.unit_card_hotkeys) {
+            if (app.ui.unit_card().unit_card_hotkeys) {
                 app.hud.in_menu = 0;
                 return 0xFC;
             }
@@ -439,7 +435,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
 
         case Key::UpperH:
         case Key::LowerH:
-            if (app.hud.unit_card_hotkeys) {
+            if (app.ui.unit_card().unit_card_hotkeys) {
                 app.hud.in_menu = 0;
                 return 0xFD;
             }
@@ -447,7 +443,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
 
         case Key::UpperU:
         case Key::LowerU:
-            if (app.hud.unit_card_hotkeys) {
+            if (app.ui.unit_card().unit_card_hotkeys) {
                 app.hud.in_menu = 0;
                 return 0xFE;
             }
@@ -456,7 +452,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
         case Key::Up:
         case Key::NumUp:
             do {
-                if (app.hud.unit_card_hotkeys) {
+                if (app.ui.unit_card().unit_card_hotkeys) {
                     if (app.hud.active_party == 0xFCU) {
                         app.hud.active_party = (u8)count;
                     } else if (app.hud.active_party <= 1U) {
@@ -464,7 +460,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
                     } else {
                         app.hud.active_party--;
                     }
-                } else if (app.hud.card_mode >= 1U) {
+                } else if (app.ui.unit_card().card_mode >= 1U) {
                     if (app.hud.active_party <= 1U) {
                         app.hud.active_party = (u8)count;
                     } else {
@@ -484,7 +480,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
         case Key::Down:
         case Key::NumDown:
             do {
-                if (app.hud.unit_card_hotkeys) {
+                if (app.ui.unit_card().unit_card_hotkeys) {
                     if (app.hud.active_party == 0xFEU) {
                         app.hud.active_party = 1;
                     } else if ((i16)app.hud.active_party == count) {
@@ -492,7 +488,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
                     } else {
                         app.hud.active_party++;
                     }
-                } else if (app.hud.card_mode >= 1U) {
+                } else if (app.ui.unit_card().card_mode >= 1U) {
                     if ((i16)app.hud.active_party >= count) {
                         app.hud.active_party = 1;
                     } else {
@@ -527,7 +523,7 @@ u8 menu_run(GameApp &app, const char *const *items, i16 count, const char *promp
             return app.hud.active_party;
 
         case Key::Esc:
-            app.hud.dialog_cancelled = 1;
+            app.ui.dialogs().dialog_cancelled = 1;
             /* fall through */
         case Key::MouseRight:
             menu_clear_bar(app);

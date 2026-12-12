@@ -315,7 +315,11 @@ public:
         return *ptr_;
     }
 
-    T *operator->() const noexcept { return ptr_; }
+    T *operator->() const noexcept
+        requires (!std::is_void_v<T>)
+    {
+        return ptr_;
+    }
 
     T *realloc(u32 new_size)
     {

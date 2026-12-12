@@ -319,8 +319,8 @@ void ent_step_all(GameApp &app)
     if (app.engine.battle_mut().ent_anim_active != 0U && app.hud.map_overlay_mode == 0U) {
         app.engine.battle_mut().ent_frame_skip++;
         if (app.engine.battle_mut().ent_frame_skip >= 3U) {
-            app.hud.fli_buf = app.assets.alloc(0xFA0FUL);
-            app.hud.combat_msg_fb = static_cast<u8 *>(app.hud.fli_buf);
+            auto combat_buf = ScopedAssetPtr<u8>::alloc(app.assets, 0xFA0FUL);
+            app.hud.combat_msg_fb = combat_buf.get();
             view_clip.fb = app.hud.combat_msg_fb;
 
             if (app.engine.battle_sim().any_anim_active() == 0U) {
@@ -334,8 +334,7 @@ void ent_step_all(GameApp &app)
             gfx_blit_rect(12, 7, 222, 150, app.hud.combat_msg_fb, app.screen_fb());
             app.plat.video.present_rect(12, 7, 222, 150);
             app.cursor.flush();
-            app.assets.free(app.hud.fli_buf);
-            app.hud.fli_buf = nullptr;
+            combat_buf.reset();
 
             if (app.engine.battle_mut().ent_map_dirty != 0U) {
                 render3d_refresh_2d_views(app);
@@ -365,7 +364,7 @@ void view_update_party_ui(GameApp &app, u8 party)
     }
 
     app.engine.orders().get_stance_pcts(party, &build, &train, &recruit);
-    msg_show(app,
+    app.ui.msg_wait().show(
         AssetStore::sprintf(
             msg,
             "The %d unit%s loyal to %s %s %d%% recruiting, %d%% training, and %d%% building.",
@@ -390,13 +389,13 @@ void orders_focus_party(GameApp &app, u8 party, i16 force)
         return;
     }
     app.engine.world_mut().focus_last_prio = val;
-    msg_reset_timer(app);
+    app.ui.msg_wait().reset_timer();
     const i8 reg_idx = app.engine.world_mut().party_exists[party];
     if (reg_idx == -1) {
         return;
     }
     if (app.engine.construction().tile_region_owner(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x) < 0) {
-        msg_show(app, "You cannot attract units to this location.", app.screen_fb());
+        app.ui.msg_wait().show("You cannot attract units to this location.", app.screen_fb());
         app.engine.world_mut().cur_stance.priority[party] = 0U;
         return;
     }
@@ -407,7 +406,7 @@ void orders_focus_party(GameApp &app, u8 party, i16 force)
     }
     const i8 cls = app.engine.world_mut().regions[static_cast<u8>(reg_idx)]->char_class;
     if (cls != -1) {
-        msg_show(app,
+        app.ui.msg_wait().show(
             AssetStore::sprintf(buf,
                 "Attracting %u of a possible %u %s%s to this location.",
                 static_cast<unsigned>(val), static_cast<unsigned>(app.engine.world_mut().focus_max_prio),
@@ -486,7 +485,7 @@ void combat_debug_add_gold(GameApp &app, i16 step)
     const u8 bldg = app.engine.set_tile_bldg_debug(step);
     if (bldg != 0xFFU) {
         render3d_redraw_minimap(app);
-        msg_show_vga(app,
+        app.ui.msg_wait().show_vga(
             AssetStore::sprintf(buf, "Building %d %s.", static_cast<int>(bldg), kBldgDefs[bldg].name));
     }
 }
@@ -505,7 +504,7 @@ void combat_debug_spawn_all(GameApp &app)
             if (u->unit_type > 41U) {
                 u->unit_type = 0U;
             }
-            msg_show_vga(app,
+            app.ui.msg_wait().show_vga(
                 AssetStore::sprintf(buf, "Enemy %s.", kUnitDefs[u->unit_type].name));
         }
     }
@@ -520,7 +519,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
 {
     hud_clear_card_bg(app);
     app.stop_audio();
-    if (play_sfx != 0 && app.hud.cfg_dig_char != '1' && app.hud.cfg_dig_char != '4') {
+    if (play_sfx != 0 && app.ui.config().cfg_dig_char != '1' && app.ui.config().cfg_dig_char != '4') {
         app.play_music(6U, 0);
     }
 
@@ -537,7 +536,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
 
     app.engine.config_mut().sub_err = 9U;
     if (app.engine.config_mut().debug_flag != 0U) std::printf("%d \r", 9);
-    msg_reset_timer(app);
+    app.ui.msg_wait().reset_timer();
 
     app.engine.config_mut().sub_err = 10U;
     if (app.engine.config_mut().debug_flag != 0U) std::printf("%d \r", 10);
@@ -596,7 +595,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
 void view_refresh_panels(GameApp &app)
 {
     app.renderer.init_noise();
-    msg_reset_timer(app);
+    app.ui.msg_wait().reset_timer();
     app.engine.units().clear_entities();
     app.engine.orders().load_cur_tile();
     app.hud.vga_fb = app.screen_fb();
@@ -637,7 +636,7 @@ void view_scroll_map(GameApp &app, i16 dir, i16 fast)
     hud_redraw_panel(app);
 
     if (app.hud.msg_active != 0U) {
-        msg_show_vga(app, "");
+        app.ui.msg_wait().show_vga("");
     }
     app.hud.msg_active = 0U;
 
@@ -658,7 +657,7 @@ void view_toggle(GameApp &app)
 
     if (app.engine.kingdom().can_toggle_view(app.engine.config()) == 0U) {
         app.hud.map_overlay_mode = 1U;
-        msg_show_vga(app, "You cannot see the terrain here.");
+        app.ui.msg_wait().show_vga("You cannot see the terrain here.");
         app.stop_audio();
     } else {
         app.engine.units().clear_entities();
@@ -708,7 +707,7 @@ void view_refresh_hud(GameApp &app)
     app.renderer.blitter().blit_rle(app.assets.hud_buttons[4], 0xE249U, app.screen_fb());
     app.renderer.blitter().blit_rle(app.assets.hud_buttons[5], 0xE249U, app.screen_fb());
     app.plat.video.present();
-    dialog_run_system_menu(app);
+    app.ui.dialogs().run_system_menu();
     app.renderer.blitter().blit_rle(app.assets.hud_buttons[4], 0xE249U, app.screen_fb());
     app.renderer.blitter().blit_rle(app.assets.hud_buttons[6], 0xE249U, app.screen_fb());
     app.plat.video.present();

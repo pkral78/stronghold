@@ -33,14 +33,16 @@ public:
         , engine(p.fs, *this, events, view_query)
         , cursor(p.video, p.input, &audio, &engine.battle(), &hud, this, &engine.config())
         , renderer(p.video, assets, hud, engine)
-        , ui(p, engine, renderer, assets, hud, audio, cursor)
+        , ui(p, engine, renderer, assets, hud, audio, cursor, *this)
     {
         view_query.bind_world(&engine.world());
         events.bind(this);
+        ui.bind_legacy_app(this);
     }
 
     ~GameApp() override
     {
+        ui.unbind_legacy_app();
         events.unbind();
         view_query.unbind();
     }

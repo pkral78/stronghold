@@ -141,13 +141,13 @@ void ClassicGameEvents::on_message(MsgTarget target, const char *text, bool to_c
     }
     switch (target) {
     case MsgTarget::Screen:
-        msg_show(*app_, text, app_->screen_fb());
+        app_->ui.msg_wait().show(text, app_->screen_fb());
         break;
     case MsgTarget::CombatBar:
-        msg_show_vga(*app_, text);
+        app_->ui.msg_wait().show_vga(text);
         break;
     case MsgTarget::ModalBanner:
-        msg_show_modal(*app_, text, to_combat_fb ? app_->hud.combat_msg_fb : app_->screen_fb());
+        app_->ui.msg_wait().show_modal(text, to_combat_fb ? app_->hud.combat_msg_fb : app_->screen_fb());
         break;
     }
 }
@@ -157,7 +157,7 @@ void ClassicGameEvents::on_wait_ticks(u32 ticks)
     if (app_ == nullptr) {
         return;
     }
-    wait_ticks(*app_, ticks);
+    app_->ui.msg_wait().wait_ticks(ticks);
 }
 
 void ClassicGameEvents::on_wait_sound(u8 fallback_ticks)
@@ -165,7 +165,7 @@ void ClassicGameEvents::on_wait_sound(u8 fallback_ticks)
     if (app_ == nullptr) {
         return;
     }
-    wait_sound(*app_, fallback_ticks);
+    app_->ui.msg_wait().wait_sound(fallback_ticks);
 }
 
 void ClassicGameEvents::on_sfx(u8 snd_id, i16 param)
@@ -253,14 +253,7 @@ void ClassicGameEvents::on_session_reset()
     if (app_ == nullptr) {
         return;
     }
-    app_->hud.view_save_top.reset();
-    app_->hud.view_save_bot.reset();
-    app_->assets.flush_temp_strings();
-    if (app_->hud.sparkle_save_buf != nullptr) {
-        app_->assets.free(app_->hud.sparkle_save_buf);
-        app_->hud.sparkle_save_buf = nullptr;
-    }
-    app_->cursor.reset_drawn();
+    app_->ui.reset_session_buffers();
 }
 
 void ClassicGameEvents::on_unit_card_close()
@@ -268,7 +261,7 @@ void ClassicGameEvents::on_unit_card_close()
     if (app_ == nullptr) {
         return;
     }
-    unit_card_close(*app_);
+    app_->ui.unit_card().close();
 }
 
 void ClassicGameEvents::on_spell_impact_delay(u16 ticks)
@@ -287,7 +280,7 @@ void ClassicGameEvents::on_season_will_change(u8 /*old_season*/)
     u8 pal[768];
     void *raw_pal = app_->assets.load(app_->assets.pal_entry);
     app_->renderer.palette().unpack_season_palette(raw_pal, pal);
-    fade_out_palette(*app_, pal);
+    app_->ui.cutscenes().fade_out_palette(pal);
     app_->cursor.hide(&app_->hud.screen_rect);
 }
 
@@ -304,17 +297,17 @@ void ClassicGameEvents::on_season_changed(u8 new_season, bool is_summer)
     app_->cursor.show(&app_->hud.screen_rect);
 
     if (is_summer) {
-        msg_show_modal(*app_, "The season has changed to summer.", app_->screen_fb());
+        app_->ui.msg_wait().show_modal("The season has changed to summer.", app_->screen_fb());
     } else {
-        msg_show_modal(*app_,
-                       AssetStore::sprintf(msg_buf, "The season has changed to %s.",
-                                           season_names[new_season < 3U ? new_season : 0U]),
-                       app_->screen_fb());
+        app_->ui.msg_wait().show_modal(
+            AssetStore::sprintf(msg_buf, "The season has changed to %s.",
+                                season_names[new_season < 3U ? new_season : 0U]),
+            app_->screen_fb());
     }
 
     void *raw_pal = app_->assets.load(app_->assets.pal_entry);
     app_->renderer.palette().unpack_season_palette(raw_pal, pal);
-    fade_in_palette(*app_, pal);
+    app_->ui.cutscenes().fade_in_palette(pal);
 }
 
 void ClassicGameEvents::on_promotion(u8 mode, const char *lord_name, const char *title, u8 is_growth)
@@ -322,7 +315,7 @@ void ClassicGameEvents::on_promotion(u8 mode, const char *lord_name, const char 
     if (app_ == nullptr) {
         return;
     }
-    cutscene_show_promotion(*app_, mode, lord_name, title, is_growth);
+    app_->ui.cutscenes().show_promotion(mode, lord_name, title, is_growth);
 }
 
 void ClassicGameEvents::on_stronghold_fallen(u8 mode, const char *unit_name, u8 cutscene_id, bool /*is_player*/)
@@ -330,7 +323,7 @@ void ClassicGameEvents::on_stronghold_fallen(u8 mode, const char *unit_name, u8 
     if (app_ == nullptr) {
         return;
     }
-    cutscene_show_promotion(*app_, static_cast<i16>(cutscene_id), unit_name, nullptr, mode);
+    app_->ui.cutscenes().show_promotion(static_cast<i16>(cutscene_id), unit_name, nullptr, mode);
 }
 
 void ClassicGameEvents::on_campaign_victory(const char * /*lord_name*/, const char * /*title*/)
@@ -341,11 +334,11 @@ void ClassicGameEvents::on_campaign_victory(const char * /*lord_name*/, const ch
     app_->stop_audio();
     app_->audio.set_midi_loop_track(0x54);
     app_->play_music(0x54, 0);
-    highscores_record(*app_);
+    app_->ui.highscores().record();
     app_->cursor.hide(&app_->hud.screen_rect);
-    unit_card_draw_bg(*app_);
-    msg_show_vga(*app_, "Your may continue playing, but your score will not be recorded.");
-    highscores_show(*app_);
+    app_->ui.unit_card().draw_bg();
+    app_->ui.msg_wait().show_vga("Your may continue playing, but your score will not be recorded.");
+    app_->ui.highscores().show();
     menu_redraw_world(*app_);
     view_redraw_all(*app_);
     app_->cursor.show(&app_->hud.screen_rect);
@@ -360,11 +353,11 @@ void ClassicGameEvents::on_campaign_defeat(const char * /*unit_name*/)
     }
     app_->play_music(0x44, 0);
     app_->audio.set_midi_loop_track(0x44);
-    msg_show_modal(*app_, "Your main stronghold has been destroyed. Game over.", app_->screen_fb());
-    highscores_record(*app_);
+    app_->ui.msg_wait().show_modal("Your main stronghold has been destroyed. Game over.", app_->screen_fb());
+    app_->ui.highscores().record();
     app_->cursor.hide(&app_->hud.screen_rect);
-    unit_card_draw_bg(*app_);
-    highscores_show(*app_);
+    app_->ui.unit_card().draw_bg();
+    app_->ui.highscores().show();
     app_->cursor.reset_drawn();
     app_->cursor.show(&app_->hud.screen_rect);
     app_->stop_audio();
@@ -379,18 +372,18 @@ void ClassicGameEvents::on_all_enemies_defeated(bool won_game)
     app_->stop_audio();
     app_->audio.set_midi_loop_track(0x54);
     app_->play_music(0x54, 0);
-    msg_show_modal(*app_, "You have defeated all enemies.", app_->screen_fb());
-    wait_sound(*app_, 0x5A);
+    app_->ui.msg_wait().show_modal("You have defeated all enemies.", app_->screen_fb());
+    app_->ui.msg_wait().wait_sound(0x5A);
     if (!won_game) {
-        wait_ticks(*app_, static_cast<u32>(app_->engine.config().victory_msg_delay) << 4);
+        app_->ui.msg_wait().wait_ticks(static_cast<u32>(app_->engine.config().victory_msg_delay) << 4);
     } else {
-        highscores_record(*app_);
+        app_->ui.highscores().record();
         app_->cursor.hide(&app_->hud.screen_rect);
-        unit_card_draw_bg(*app_);
-        msg_show_modal(*app_,
-                       "You may continue playing, but your score will not be recorded.",
-                       app_->screen_fb());
-        highscores_show(*app_);
+        app_->ui.unit_card().draw_bg();
+        app_->ui.msg_wait().show_modal(
+            "You may continue playing, but your score will not be recorded.",
+            app_->screen_fb());
+        app_->ui.highscores().show();
         app_->cursor.reset_drawn();
         menu_redraw_world(*app_);
         view_redraw_all(*app_);
@@ -401,6 +394,88 @@ void ClassicGameEvents::on_all_enemies_defeated(bool won_game)
 }
 
 /* --- UiController --- */
+
+UiController::UiController(Platform &plat, GameEngine &engine, GameRenderer &renderer,
+                           AssetStore &assets, HudState &hud, AudioEngine &audio,
+                           MouseCursor &cursor, IFatalHandler &fatal) noexcept
+    : plat_(plat)
+    , engine_(engine)
+    , renderer_(renderer)
+    , assets_(assets)
+    , hud_(hud)
+    , audio_(audio)
+    , cursor_(cursor)
+    , fatal_(fatal)
+    , config_(*this)
+    , boot_(*this)
+    , msg_wait_(*this)
+    , fli_(*this)
+    , cutscenes_(*this)
+    , dialogs_(*this)
+    , highscores_(*this)
+    , advisor_(*this)
+    , inspector_(*this)
+    , unit_card_(*this)
+{
+    msg_wait_.init_rect(plat_.video.screen_fb());
+    unit_card_.init_rect(plat_.video.screen_fb());
+}
+
+void UiController::init_view_rects() noexcept
+{
+    hud_.init_view_rects(plat_.video);
+    msg_wait_.init_rect(plat_.video.screen_fb());
+    unit_card_.init_rect(plat_.video.screen_fb());
+}
+
+void UiController::reset_session_buffers() noexcept
+{
+    hud_.view_save_top.reset();
+    hud_.view_save_bot.reset();
+    assets_.flush_temp_strings();
+    dialogs_.clear_sparkle_save_buf();
+    cursor_.reset_drawn();
+}
+
+[[noreturn]] void UiController::fatal_error(int err)
+{
+    fatal_.fatal_error(err);
+    throw GameExit{ err };
+}
+
+void UiController::play_sfx(u8 snd_id, i16 mode, u16 pan)
+{
+    if (engine_.config().suppress_msgs == 0U && snd_id != 0xFFU) {
+        audio_.play_sfx(snd_id, mode, pan);
+    }
+}
+
+void UiController::play_music(u8 track, i16 loop_flag)
+{
+    play_sfx(track, loop_flag, 0x40U);
+}
+
+void UiController::stop_audio()
+{
+    if (engine_.config().suppress_msgs == 0U) {
+        audio_.stop_all();
+    }
+}
+
+void UiController::poll_audio()
+{
+    audio_.poll(engine_.config().suppress_msgs != 0U);
+}
+
+u8 *UiController::screen_fb() const noexcept
+{
+    return plat_.video.screen_fb();
+}
+
+u8 *UiController::scratch_fb() const noexcept
+{
+    return plat_.video.scratch_fb();
+}
 
 void UiController::push_wall_block_columns()
 {
@@ -467,16 +542,16 @@ void UiController::handle_key(GameApp &app, Key key)
         break;
 
     case Key::F5:
-        inspector_open_tab(app, 0);
+        inspector_.open_tab(0);
         break;
     case Key::F6:
-        inspector_open_tab(app, 1);
+        inspector_.open_tab(1);
         break;
     case Key::F7:
-        inspector_open_tab(app, 2);
+        inspector_.open_tab(2);
         break;
     case Key::F8:
-        inspector_open_tab(app, 3);
+        inspector_.open_tab(3);
         break;
 
     case Key::UpperG:
@@ -620,10 +695,10 @@ void UiController::handle_key(GameApp &app, Key key)
 
     case Key::Space:
         if (!hud_.map_overlay_mode && engine_.units().battle_active()) {
-            msg_show(app, "Sorry, you may not pass time during a battle.", plat_.video.screen_fb());
+            msg_wait_.show("Sorry, you may not pass time during a battle.", plat_.video.screen_fb());
         } else {
             world.pass_time_flag = 1;
-            msg_show(app, "Time passes...", plat_.video.screen_fb());
+            msg_wait_.show("Time passes...", plat_.video.screen_fb());
             if (world.paused) {
                 world.paused = 0;
                 menu_update_pause_btn(app);
@@ -644,15 +719,15 @@ int UiController::run(GameApp &app, int argc, char **argv)
     WorldState &world = engine_.world_mut();
     EngineConfig &config = engine_.config_mut();
 
-    hud_.argv0 = (argc >= 1 && argv[0] != nullptr) ? argv[0] : "";
+    boot_.argv0 = (argc >= 1 && argv[0] != nullptr) ? argv[0] : "";
     if (argc >= 2 && argv[1] != nullptr) {
-        hud_.argv1 = argv[1];
+        boot_.argv1 = argv[1];
     } else {
-        hud_.argv1 = "";
+        boot_.argv1 = "";
     }
 
-    hud_.init_view_rects(plat_.video);
-    app_init(app);
+    init_view_rects();
+    boot_.init();
     do {
     } while (!title_run_screen(app));
 

@@ -1,10 +1,8 @@
 #pragma once
 
 /*
- * Layer 3 (src/ui/) prototypes: application boot/config, interactive message/
- * cutscene/FLI playback, HUD/view orchestration, dialogs, menus, kingdom UI,
- * unit cards, building menus, high scores, advisor/help, title/demo, inspector,
- * and inline GameApp& forwarding shims to pure src/render/ APIs.
+ * Layer 3 (src/ui/) temporary Part B prototypes (remaining until Task 6).
+ * All Part A classes and all render forwarding shims have been removed.
  *
  * Never included by src/core/ or src/render/.
  */
@@ -20,58 +18,6 @@
 #include "game_app.hpp"
 
 namespace stronghold {
-
-/* App boot, config, directories, manual check, asset bootstrap & demo save (src/ui/app_boot.cpp) */
-char *app_replace_fname(GameApp &app, char *path, const char *fname);
-char *app_strip_slash(char *path);
-char *app_add_slash(char *path);
-void  app_cleanup(char *path);
-void  app_setup_dirs(GameApp &app);
-void  app_enable_mouse(GameApp &app);
-void  app_load_config(GameApp &app);
-void  app_init(GameApp &app);
-void  world_alloc(GameApp &app);
-void  world_free_temp_buffers(GameApp &app);
-void  app_check_manual(GameApp &app);
-u8    save_load_demo_world(GameApp &app);
-void  assets_init_gfx(GameApp &app);
-
-/* Setup / config (src/ui/config.cpp) */
-int  cfg_file_create(GameApp &app, const char *path);
-int  cfg_file_open(GameApp &app, const char *path);
-u8   cfg_file_exists(GameApp &app, const char *path);
-u8   cfg_write(GameApp &app, char dig_ch, char midi_ch, char irq_ch);
-char cfg_read_char(GameApp &app, int fd);
-u8   cfg_valid_path_char(char *buf, char ch);
-void cfg_read_path_line(GameApp &app, char *buf);
-u8   cfg_find_or_prompt(GameApp &app);
-void cfg_detect_env(GameApp &app);
-void cfg_check_memory(void);
-
-/* Interactive wait loops & message banners (src/ui/msg_wait.cpp) */
-u8   wait_ticks(GameApp &app, u32 ticks);
-u8   wait_sound(GameApp &app, u8 fallback_ticks);
-void msg_show(GameApp &app, const char *msg, u8 *fb);
-void msg_show_delayed(GameApp &app, const char *msg, u8 *fb);
-void msg_show_vga(GameApp &app, const char *msg);
-void msg_reset_timer(GameApp &app);
-void msg_show_modal(GameApp &app, const char *msg, u8 *fb);
-
-/* Interactive palette fades & parallax cutscene/promotion player (src/ui/cutscene_player.cpp) */
-void cutscene_draw_banner_line(GameApp &app, const char *text, const char *short_text, u8 line, u8 color);
-void fade_out_palette(GameApp &app, u8 *pal);
-void fade_in_palette(GameApp &app, u8 *pal);
-void fade_game_palette(GameApp &app, i16 dir);
-void cutscene_draw_parallax(GameApp &app, u8 scene, i16 scroll_x, RectBuf *rect);
-void cutscene_flush_input(GameApp &app);
-u8   cutscene_show_promotion(GameApp &app, i16 scene, const char *lord_name, const char *title, u8 mode);
-
-/* Interactive FLI video player (src/ui/fli_player.cpp) */
-void video_fli_decode_frame(GameApp &app, void *frame_hdr, u8 *chunk_ptr, u8 *pal_out);
-void video_fli_read_frame(GameApp &app, u8 *pal_out, i16 file_id, u8 *buf);
-u8   video_fli_play_stream(GameApp &app, i16 file_id, u8 *pal_out, u8 delay_ticks);
-u8   video_fli_play(GameApp &app, DatEntry *entry, u8 *pal, i16 delay_ticks);
-u8   video_fli_play_intro(GameApp &app, i16 res_id, u8 *pal);
 
 /* Interactive 2D region unit command mode (src/ui/cmd_controller.cpp) */
 u8   cmd_handle_region_key(GameApp &app, i16 *x, i16 *y, u8 *action);
@@ -139,29 +85,6 @@ i16  hud_is_gold_pixel(u8 col);
 void input_handle_click(GameApp &app);
 u8   input_check(GameApp &app);
 
-/* Dialog, text input, system menu & save/load UI (src/ui/ui_dialog.cpp) */
-u16   dialog_poll_input(GameApp &app);
-void  dialog_draw_sparkle(GameApp &app);
-u8    dialog_hit_test(GameApp &app, const char *const *items, i16 count, i16 offset);
-void  dialog_clear(GameApp &app);
-void  dialog_draw_input_line(GameApp &app, void *bg, const char *text, u16 *cursor_x, i16 row);
-void  dialog_draw_items(GameApp &app, const char *const *items, i16 count);
-u8    dialog_run_menu(GameApp &app, const char *title, const char *const *items, i16 count, u8 init_sel);
-char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial_buf);
-u8    dialog_run_menu_1(GameApp &app, const char *title, const char *const *items, i16 count);
-void  dialog_write_line(GameApp &app, int fd, const char *str);
-char *dialog_read_line(GameApp &app, int fd);
-i16   dialog_load_save_list(GameApp &app, char **list);
-void  dialog_write_save_list(GameApp &app, const char *const *list, u16 count);
-void  dialog_free_save_list(GameApp &app, char **list, u16 count);
-void  dialog_change_msg_delay(GameApp &app);
-void  ui_clear_msg_bar(GameApp &app);
-void  ui_draw_cancel_bar(GameApp &app);
-void  dialog_run_system_menu(GameApp &app);
-void  dialog_new_world(GameApp &app);
-i16   dialog_parse_digits(const char *str);
-i16   dialog_prompt_num(GameApp &app, const char *title, i16 row);
-
 /* Kingdom overview, character creation, lord sheet & census (src/ui/ui_kingdom.cpp) */
 void  kingdom_enter_card_mode(GameApp &app);
 void  kingdom_clear_input_area(GameApp &app);
@@ -208,33 +131,6 @@ u8   menu_run(GameApp &app, const char *const *items, i16 count, const char *pro
 u8   menu_run_paged(GameApp &app, const char *const *items, i16 count, const char *prompt, u8 *page_ptr);
 u8   menu_run_paged_0(GameApp &app, const char *const *items, i16 count, const char *prompt);
 
-/* Unit info / character sheet card & interactive inspection (src/ui/ui_unit_card.cpp) */
-char  unit_card_rank_letter(void *ent);
-u8    unit_card_capped_level(void *ent);
-void  unit_card_draw_bg(GameApp &app);
-u8    unit_card_has_rank_letter(void *ent);
-void  unit_card_draw_portrait(GameApp &app, const void *unit_def, u8 slot, u8 *pal_out);
-char *unit_card_pick_csv_item(u8 idx, char *dst, const char *csv);
-char *unit_card_format_weapon(char *dst, u8 unit_id, i8 bonus, u8 weapon_idx, void *ent);
-char *unit_card_format_armor(char *dst, u8 unit_id, i8 base_ac, i8 ac_bonus);
-i8    unit_card_calc_ac(GameApp &app, void *unit);
-char *unit_card_fmt_xp(char *dst, i32 val);
-void  unit_card_draw(GameApp &app, void *card, u8 *pal);
-char *unit_card_format_ready_status(GameApp &app, u8 ent_idx, char *dst);
-void  unit_card_clear_region_ready(GameApp &app, i8 reg_idx);
-void  unit_card_toggle_ready(GameApp &app, u8 ent_idx);
-u8    unit_card_is_home(GameApp &app, i16 unit_idx);
-void  unit_card_set_home(GameApp &app, u8 ent_idx);
-void  unit_card_clear_home(GameApp &app, u8 ent_idx);
-u8    unit_card_next_entity(GameApp &app, u8 ent_idx);
-u8    unit_card_prev_entity(GameApp &app, u8 ent_idx);
-void  unit_card_split_entity(GameApp &app, u8 ent_idx);
-void  unit_card_open(GameApp &app, i16 ent_idx);
-void  unit_card_inspect_entity(GameApp &app, u8 ent_idx);
-u8    unit_card_click_entity(GameApp &app, i16 x, i16 y);
-void  unit_card_close(GameApp &app);
-void  unit_card_msg(GameApp &app, const char *msg);
-
 /* Building type selector & category lookup (src/ui/build_select.cpp) */
 u8   build_select_can_build_type(GameApp &app, u8 bldg_id, u8 reg_idx);
 void build_select_sort_menu(GameApp &app, i16 *ids, char **labels, i16 count, u8 reg_idx);
@@ -270,23 +166,6 @@ const char *build_menu_income_label(i16 val);
 const char *build_menu_fit_text(char *dst, const char *src, void *font, i16 max_w, i16 mode);
 u8    build_menu_wall_water_blocked(GameApp &app, u8 mode, i16 x, i16 y);
 
-/* Great Achievements / High Scores (src/ui/highscores.cpp) */
-void highscores_load(GameApp &app, char **list);
-void highscores_save(GameApp &app, char **list);
-void highscores_free(GameApp &app, char **list);
-void highscores_show(GameApp &app);
-u8   highscores_compare(GameApp &app, u8 *a, u8 *b);
-void highscores_record(GameApp &app);
-
-/* Citizen / neighborhood advisor speech & in-game help viewer (src/ui/advisor_help.cpp) */
-char *advisor_load_text(GameApp &app, u8 idx);
-const char *advisor_lord_title(GameApp &app);
-u16   advisor_find_tile_bldg(GameApp &app, i16 x, i16 y);
-void  advisor_speak_neighborhood(GameApp &app, u8 reg_idx);
-void  help_print_text(GameApp &app, const char *text);
-void  help_show_page(GameApp &app, u8 page);
-void  help_run_menu(GameApp &app);
-
 /* Title screen / Demo / Intro showcase (src/ui/title_demo.cpp) */
 u8   demo_wait_abort(GameApp &app, u32 ticks);
 u8   demo_wait_ticks(GameApp &app, u8 ticks);
@@ -300,44 +179,5 @@ void intro_draw_subtitle(GameApp &app, const char *text, u8 line);
 void intro_draw_subtitle_alt(GameApp &app, const char *text, u8 line);
 u8   title_run_screen(GameApp &app);
 void demo_position_entities(GameApp &app);
-
-/* Inspector tabs (F5..F8) & building inspection (src/ui/ui_inspector.cpp) */
-void inspector_debug_expand_all(GameApp &app);
-void inspector_open_tab(GameApp &app, i16 tab);
-i16  inspector_arena_bonus_pct(GameApp &app);
-void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx, i16 map_x, i16 map_y, u8 multi);
-void inspector_loot_stronghold(GameApp &app, u8 fallen_reg, i16 unit_idx);
-u8   inspector_bldg_needs_guard(GameApp &app, i16 tile_idx);
-
-/* --- Layer 3 inline forwarding shims to pure src/render/ APIs --- */
-
-inline void stronghold_draw_action_btn(GameApp &app)
-{
-    app.renderer.hud().draw_action_btn();
-}
-inline void stronghold_draw_msg_frame(GameApp &app)
-{
-    app.renderer.hud().draw_msg_frame();
-}
-inline void render3d_copy_rect(GameApp &app, RectBuf *rect)
-{
-    app.renderer.terrain3d().copy_rect(rect);
-}
-inline void render2d_step_sun_anim(GameApp &app)
-{
-    app.renderer.map2d().step_sun_anim(app.plat.input.ticks());
-}
-inline void minimap_draw_2d(GameApp &app)
-{
-    app.renderer.map2d().draw_minimap();
-}
-inline void render2d_draw_overview_map(GameApp &app)
-{
-    app.renderer.map2d().draw_overview_map();
-}
-inline u16 ent_get_terrain_y(GameApp &app, i16 x)
-{
-    return app.renderer.entities().terrain_y(x);
-}
 
 } // namespace stronghold

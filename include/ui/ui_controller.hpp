@@ -10,6 +10,16 @@
 #include "keys.hpp"
 #include "game_events.hpp"
 #include "view_query.hpp"
+#include "config_manager.hpp"
+#include "app_bootstrap.hpp"
+#include "message_waiter.hpp"
+#include "fli_player.hpp"
+#include "cutscene_player.hpp"
+#include "dialog_system.hpp"
+#include "highscores_view.hpp"
+#include "advisor_help.hpp"
+#include "inspector_panel.hpp"
+#include "unit_card_panel.hpp"
 
 namespace stronghold {
 
@@ -19,6 +29,7 @@ class GameApp;
 class GameEngine;
 class GameRenderer;
 class HudState;
+class IFatalHandler;
 class IInput;
 class MouseCursor;
 struct Platform;
@@ -120,16 +131,7 @@ class UiController final {
 public:
     UiController(Platform &plat, GameEngine &engine, GameRenderer &renderer,
                  AssetStore &assets, HudState &hud, AudioEngine &audio,
-                 MouseCursor &cursor) noexcept
-        : plat_(plat)
-        , engine_(engine)
-        , renderer_(renderer)
-        , assets_(assets)
-        , hud_(hud)
-        , audio_(audio)
-        , cursor_(cursor)
-    {
-    }
+                 MouseCursor &cursor, IFatalHandler &fatal) noexcept;
 
     ~UiController() = default;
 
@@ -147,6 +149,27 @@ public:
     /* Push projected 3D foreground wall columns from HudState into GameEngine */
     void push_wall_block_columns();
 
+    /* Initialize framebuffer pointers on HudState and UI sub-controllers */
+    void init_view_rects() noexcept;
+
+    /* Release per-session scratch & sparkle buffers and reset cursor draw state */
+    void reset_session_buffers() noexcept;
+
+    /* Convenience wrappers so Layer 3 UI classes never need GameApp& */
+    [[noreturn]] void fatal_error(int err);
+    void play_sfx(u8 snd_id, i16 mode = 0, u16 pan = 0x40U);
+    void play_music(u8 track, i16 loop_flag = 0);
+    void stop_audio();
+    void poll_audio();
+    u8  *screen_fb() const noexcept;
+    u8  *scratch_fb() const noexcept;
+
+    /* Temporary Task 5 bridge for unconverted Part B ui.hpp free functions (removed in Task 6) */
+    void     bind_legacy_app(GameApp *app) noexcept { legacy_app_ = app; }
+    void     unbind_legacy_app() noexcept { legacy_app_ = nullptr; }
+    GameApp &legacy_app() const noexcept { return *legacy_app_; }
+
+    Platform     &plat() noexcept { return plat_; }
     Platform     &platform() noexcept { return plat_; }
     GameEngine   &engine() noexcept { return engine_; }
     GameRenderer &renderer() noexcept { return renderer_; }
@@ -155,14 +178,39 @@ public:
     AudioEngine  &audio() noexcept { return audio_; }
     MouseCursor  &cursor() noexcept { return cursor_; }
 
+    ConfigManager  &config() noexcept { return config_; }
+    AppBootstrap   &boot() noexcept { return boot_; }
+    MessageWaiter  &msg_wait() noexcept { return msg_wait_; }
+    FliPlayer      &fli() noexcept { return fli_; }
+    CutscenePlayer &cutscenes() noexcept { return cutscenes_; }
+    DialogSystem   &dialogs() noexcept { return dialogs_; }
+    HighScoresView &highscores() noexcept { return highscores_; }
+    AdvisorHelp    &advisor() noexcept { return advisor_; }
+    InspectorPanel &inspector() noexcept { return inspector_; }
+    UnitCardPanel  &unit_card() noexcept { return unit_card_; }
+
 private:
-    Platform     &plat_;
-    GameEngine   &engine_;
-    GameRenderer &renderer_;
-    AssetStore   &assets_;
-    HudState     &hud_;
-    AudioEngine  &audio_;
-    MouseCursor  &cursor_;
+    Platform      &plat_;
+    GameEngine    &engine_;
+    GameRenderer  &renderer_;
+    AssetStore    &assets_;
+    HudState      &hud_;
+    AudioEngine   &audio_;
+    MouseCursor   &cursor_;
+    IFatalHandler &fatal_;
+    GameApp       *legacy_app_ = nullptr;
+
+    /* Part A owned UI services (constructed after core refs, destroyed before AssetStore) */
+    ConfigManager  config_;
+    AppBootstrap   boot_;
+    MessageWaiter  msg_wait_;
+    FliPlayer      fli_;
+    CutscenePlayer cutscenes_;
+    DialogSystem   dialogs_;
+    HighScoresView highscores_;
+    AdvisorHelp    advisor_;
+    InspectorPanel inspector_;
+    UnitCardPanel  unit_card_;
 };
 
 } // namespace stronghold

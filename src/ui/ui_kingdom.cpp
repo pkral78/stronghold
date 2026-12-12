@@ -116,7 +116,7 @@ void kingdom_enter_card_mode(GameApp &app)
     void *pal_src;
 
     app.hud.bottom_bar_mode = 0xFF;
-    app.hud.card_mode = 1;
+    app.ui.unit_card().card_mode = 1;
     pal_src = app.assets.load(app.assets.dialog_btns[6]);
     app.renderer.palette().unpack_season_palette(pal_src, pal);
     gfx_fill_rect(12, 7, 222, 150, 0xEC, app.screen_fb());
@@ -440,7 +440,7 @@ i16 lord_adjust_stats_ui(GameApp &app, void *reg)
             return 1;
         }
 
-        unit_card_msg(app, "You may raise a primary ability by trading two points of another ability. Select ability to increase.");
+        app.ui.unit_card().msg("You may raise a primary ability by trading two points of another ability. Select ability to increase.");
         choice = menu_run(app, items, (i16)nitems, NULL, 0);
         if (choice == 0) {
             return 0;
@@ -450,7 +450,7 @@ i16 lord_adjust_stats_ui(GameApp &app, void *reg)
         }
 
         chosen_up = stat_map[choice - 1];
-        unit_card_msg(app, "Select ability to adjust downwards by two points.");
+        app.ui.unit_card().msg("Select ability to adjust downwards by two points.");
         memset(items, 0, sizeof(items));
         items[0] = "Cancel";
         nitems = 1;
@@ -485,7 +485,7 @@ i16 lord_pick_alignment_ui(GameApp &app, void *reg)
     u8 confirm;
 
     do {
-        unit_card_msg(app, "Select an alignment.");
+        app.ui.unit_card().msg("Select an alignment.");
         choice = menu_run(app, s_align_names, 3, NULL, 0);
         if (choice == 0) {
             return 0;
@@ -495,7 +495,7 @@ i16 lord_pick_alignment_ui(GameApp &app, void *reg)
         if (app.engine.world_mut().player_party_count != 0) {
             return 1;
         }
-        unit_card_msg(app, s_align_desc[choice - 1]);
+        app.ui.unit_card().msg(s_align_desc[choice - 1]);
         confirm = menu_run(app, s_ok_try, 2, NULL, 0);
         if (confirm == 0) {
             return 0;
@@ -513,7 +513,7 @@ i16 lord_pick_gender_ui(GameApp &app, void *reg)
     Region *r = (Region *)reg;
     u8 choice;
 
-    unit_card_msg(app, "Male or female?");
+    app.ui.unit_card().msg("Male or female?");
     choice = menu_run(app, s_sex_names, 2, NULL, 0);
     if (choice != 0) {
         r->gender = (u8)(choice - 1);
@@ -626,7 +626,7 @@ std::unique_ptr<Region> lord_create(GameApp &app)
                 items[nitems] = (reg->abilities[4] >= 9 && reg->abilities[3] >= 9) ? kClassNames[6] : NULL;
                 nitems++;
 
-                unit_card_msg(app, "Reroll ability scores, or select the character's class.");
+                app.ui.unit_card().msg("Reroll ability scores, or select the character's class.");
                 choice = (u16)menu_run(app, items, (i16)nitems, NULL, 0);
                 if (choice != 0) {
                     choice = (u16)codes[choice - 1];
@@ -682,24 +682,24 @@ std::unique_ptr<Region> lord_create(GameApp &app)
                 if (lord_pick_gender_ui(app, reg)) {
                     do {
                         kingdom_clear_input_area(app);
-                        unit_card_msg(app, "Select the character's name.");
-                        while ((name_in = dialog_prompt_text(app, NULL, 6, NULL)) == NULL) {
+                        app.ui.unit_card().msg("Select the character's name.");
+                        while ((name_in = app.ui.dialogs().prompt_text(NULL, 6, NULL)) == NULL) {
                             if (app.hud.input_cancelled != 0) {
-                                if (app.hud.dialog_cancelled == 0) {
+                                if (app.ui.dialogs().dialog_cancelled == 0) {
                                     goto pick_gender;
                                 }
                                 return nullptr;
                             }
                             kingdom_clear_input_area(app);
-                            unit_card_msg(app, "Please type your character's name. Esc go back.");
+                            app.ui.unit_card().msg("Please type your character's name. Esc go back.");
                         }
 
-                        unit_card_msg(app, "");
+                        app.ui.unit_card().msg("");
                         strncpy(reg->name, name_in, 0x27);
                         reg->name[0x27] = '\0';
                         app.assets.free(name_in);
 
-                        unit_card_msg(app, AssetStore::sprintf(msg_buf, "Keep %s.", reg->name));
+                        app.ui.unit_card().msg(AssetStore::sprintf(msg_buf, "Keep %s.", reg->name));
                         choice = (u16)menu_run(app, s_keep_disc, 2, NULL, 0);
                         if (choice != 0) {
                             if (choice != 2) {
@@ -711,18 +711,18 @@ std::unique_ptr<Region> lord_create(GameApp &app)
                             }
                             break;
                         }
-                    } while (app.hud.dialog_cancelled == 0);
+                    } while (app.ui.dialogs().dialog_cancelled == 0);
                     return nullptr;
                 }
-                if (app.hud.dialog_cancelled != 0) {
+                if (app.ui.dialogs().dialog_cancelled != 0) {
                     return nullptr;
                 }
             }
-            if (app.hud.dialog_cancelled != 0) {
+            if (app.ui.dialogs().dialog_cancelled != 0) {
                 return nullptr;
             }
         }
-    } while (app.hud.dialog_cancelled == 0);
+    } while (app.ui.dialogs().dialog_cancelled == 0);
 
     return nullptr;
 }
@@ -741,8 +741,8 @@ void kingdom_click_lord_row(GameApp &app, u8 reg_idx)
     app.hud.saved_party_mode = app.hud.party_mode;
     app.hud.vga_fb = app.screen_fb();
     kingdom_show_leader(app, reg_idx);
-    if (app.hud.force_exit_card == 0) {
-        unit_card_close(app);
+    if (app.ui.unit_card().force_exit_card == 0) {
+        app.ui.unit_card().close();
         view_redraw_all(app);
     }
 }
@@ -772,18 +772,18 @@ void kingdom_overview(GameApp &app)
         if (reg->is_active != 0 &&
             reg->castle_x == app.engine.world_mut().map_seed_y &&
             reg->castle_y == app.engine.world_mut().map_seed_x) {
-            if (app.hud.debug_level_up != 0) {
+            if (app.ui.unit_card().debug_level_up != 0) {
                 reg->gold = (i32)((u32)reg->gold + 10000U);
-                app.hud.debug_level_up = 0;
+                app.ui.unit_card().debug_level_up = 0;
             }
             kingdom_show_leader(app, (u8)i);
-            unit_card_close(app);
+            app.ui.unit_card().close();
             view_redraw_all(app);
             return;
         }
     }
 
-    unit_card_draw_bg(app);
+    app.ui.unit_card().draw_bg();
     if (app.engine.world_mut().pending_place_reg == 0) {
         if (app.engine.world_mut().player_party_count >= app.engine.world_mut().max_party_members) {
             view_redraw_all(app);
@@ -791,7 +791,7 @@ void kingdom_overview(GameApp &app)
         }
         auto reg_owner = lord_create(app);
         if (!reg_owner) {
-            unit_card_close(app);
+            app.ui.unit_card().close();
             view_redraw_all(app);
             return;
         }
@@ -822,7 +822,7 @@ void kingdom_overview(GameApp &app)
         lord_draw_sheet(app, reg);
     }
 
-    unit_card_msg(app, app.assets.fmt_temp("Place %s here.", reg->name));
+    app.ui.unit_card().msg(app.assets.fmt_temp("Place %s here.", reg->name));
     choice = (u16)menu_run(app, s_place_cont, 2, NULL, 0);
     if (choice == 1) {
         if (app.engine.world_mut().player_party_count == 1) {
@@ -832,7 +832,7 @@ void kingdom_overview(GameApp &app)
         }
         view_redraw_all(app);
     } else {
-        unit_card_close(app);
+        app.ui.unit_card().close();
         view_redraw_all(app);
     }
 }
@@ -882,11 +882,11 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
 
     minimap_refresh_2d(app);
     pop = app.engine.kingdom().get_popularity();
-    unit_card_draw_bg(app);
+    app.ui.unit_card().draw_bg();
     app.hud.saved_map_y = app.engine.world_mut().map_seed_y;
     app.hud.saved_map_x = app.engine.world_mut().map_seed_x;
     played_snd = 0;
-    app.hud.force_exit_card = 0;
+    app.ui.unit_card().force_exit_card = 0;
     custom_prompt = 0;
 
     do {
@@ -1002,28 +1002,28 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
 
         case 4:
             kingdom_show_census(app, reg_idx);
-            if (app.hud.force_exit_card == 0) {
+            if (app.ui.unit_card().force_exit_card == 0) {
                 stay = 1;
             }
             break;
 
         case 5:
             kingdom_show_property(app, reg_idx);
-            if (app.hud.force_exit_card == 0) {
+            if (app.ui.unit_card().force_exit_card == 0) {
                 stay = 1;
             }
             break;
 
         case 6:
             kingdom_show_census(app, 0xFF);
-            if (app.hud.force_exit_card == 0) {
+            if (app.ui.unit_card().force_exit_card == 0) {
                 stay = 1;
             }
             break;
 
         case 7:
             kingdom_show_property(app, 0xFF);
-            if (app.hud.force_exit_card == 0) {
+            if (app.ui.unit_card().force_exit_card == 0) {
                 stay = 1;
             }
             break;
@@ -1042,7 +1042,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
             break;
 
         case 10:
-            help_run_menu(app);
+            app.ui.advisor().run_menu();
             stay = 1;
             break;
 
@@ -1051,7 +1051,7 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
         }
     } while (stay != 0);
 
-    if (app.hud.force_exit_card == 0) {
+    if (app.ui.unit_card().force_exit_card == 0) {
         app.engine.world_mut().map_seed_y = app.hud.saved_map_y;
         app.engine.world_mut().map_seed_x = app.hud.saved_map_x;
         minimap_refresh_2d(app);
@@ -1230,7 +1230,7 @@ void kingdom_show_property(GameApp &app, u8 reg_idx)
 
     do {
         if (choice == 2 || choice == 3 || choice == 4) {
-            if (app.hud.card_mode == 0) {
+            if (app.ui.unit_card().card_mode == 0) {
                 kingdom_enter_card_mode(app);
             } else {
                 app.renderer.blitter().blit(app.assets.talkwin_bg, 0, 0, &app.hud.screen_rect, 16, 0);
@@ -1307,11 +1307,11 @@ void kingdom_show_property(GameApp &app, u8 reg_idx)
         app.hud.menu_allow_map_click = 0;
     } while (choice != 0 && choice != 1 && choice != 0xFE);
 
-    if (app.hud.card_mode == 0 && choice != 0xFE) {
+    if (app.ui.unit_card().card_mode == 0 && choice != 0xFE) {
         kingdom_enter_card_mode(app);
     }
     if (choice == 0xFE) {
-        app.hud.force_exit_card = 1;
+        app.ui.unit_card().force_exit_card = 1;
     }
 }
 
@@ -1328,15 +1328,15 @@ void kingdom_highlight_property(GameApp &app, char reg_idx, i16 grp)
 
     app.hud.bldg_filter_type = (i8)grp;
     app.hud.bldg_filter_reg = (i8)reg_idx;
-    if (app.hud.card_mode != 0) {
-        unit_card_close(app);
+    if (app.ui.unit_card().card_mode != 0) {
+        app.ui.unit_card().close();
     }
 
     saved_y = app.engine.world_mut().map_seed_y;
     saved_x = app.engine.world_mut().map_seed_x;
     app.engine.world_mut().map_seed_y = app.hud.saved_map_y;
     app.engine.world_mut().map_seed_x = app.hud.saved_map_x;
-    render2d_draw_overview_map(app);
+    app.renderer.map2d().draw_overview_map();
     app.engine.world_mut().map_seed_y = saved_y;
     app.engine.world_mut().map_seed_x = saved_x;
 
@@ -1345,9 +1345,9 @@ void kingdom_highlight_property(GameApp &app, char reg_idx, i16 grp)
 
     if (grp == 0xFE) {
         if ((i8)reg_idx == -1) {
-            msg_show_vga(app, "The damaged structures belonging to all leaders are highlighted in red.");
+            app.ui.msg_wait().show_vga("The damaged structures belonging to all leaders are highlighted in red.");
         } else {
-            msg_show_vga(app, 
+            app.ui.msg_wait().show_vga(
                 AssetStore::sprintf(msg_buf,
                                    "The damaged structures belonging to %s the %s are highlighted in red.",
                                    app.engine.world_mut().regions[(u8)reg_idx]->name,
@@ -1360,12 +1360,12 @@ void kingdom_highlight_property(GameApp &app, char reg_idx, i16 grp)
         }
         if (i != 30) {
             if ((i8)reg_idx == -1) {
-                msg_show_vga(app, 
+                app.ui.msg_wait().show_vga(
                     AssetStore::sprintf(msg_buf,
                                        "The %s belonging to all leaders are highlighted in red.",
                                        s_prop_groups[i].label));
             } else {
-                msg_show_vga(app, 
+                app.ui.msg_wait().show_vga(
                     AssetStore::sprintf(msg_buf,
                                        "The %s belonging to %s the %s are highlighted in red.",
                                        s_prop_groups[i].label,
@@ -1431,7 +1431,7 @@ void kingdom_show_census(GameApp &app, u8 reg_idx)
 
     do {
         if (choice == 2) {
-            if (app.hud.card_mode == 0) {
+            if (app.ui.unit_card().card_mode == 0) {
                 kingdom_enter_card_mode(app);
             }
             app.hud.text_y = 0x0C;
@@ -1495,7 +1495,7 @@ void kingdom_show_census(GameApp &app, u8 reg_idx)
     } while (choice != 0 && choice != 1 && choice != 0xFE);
 
     if (choice == 0xFE) {
-        app.hud.force_exit_card = 1;
+        app.ui.unit_card().force_exit_card = 1;
     }
 }
 
@@ -1511,15 +1511,15 @@ void kingdom_highlight_census(GameApp &app, char reg_idx, i16 band, const char *
 
     app.hud.unit_filter_mode = (i8)band;
     app.hud.unit_filter_reg = (i8)reg_idx;
-    if (app.hud.card_mode != 0) {
-        unit_card_close(app);
+    if (app.ui.unit_card().card_mode != 0) {
+        app.ui.unit_card().close();
     }
 
     saved_y = app.engine.world_mut().map_seed_y;
     saved_x = app.engine.world_mut().map_seed_x;
     app.engine.world_mut().map_seed_y = app.hud.saved_map_y;
     app.engine.world_mut().map_seed_x = app.hud.saved_map_x;
-    render2d_draw_overview_map(app);
+    app.renderer.map2d().draw_overview_map();
     app.engine.world_mut().map_seed_y = saved_y;
     app.engine.world_mut().map_seed_x = saved_x;
 
@@ -1528,19 +1528,19 @@ void kingdom_highlight_census(GameApp &app, char reg_idx, i16 band, const char *
 
     if (band == 0xFE) {
         if ((i8)reg_idx == -1) {
-            msg_show_vga(app, "All units are displayed.");
+            app.ui.msg_wait().show_vga("All units are displayed.");
         } else {
-            msg_show_vga(app, 
+            app.ui.msg_wait().show_vga(
                 AssetStore::sprintf(msg_buf,
                                    "All units loyal to %s the %s are displayed.",
                                    app.engine.world_mut().regions[(u8)reg_idx]->name,
                                    app.engine.economy().region_class_name((u8)reg_idx)));
         }
     } else if ((i8)reg_idx == -1) {
-        msg_show_vga(app, 
+        app.ui.msg_wait().show_vga(
             AssetStore::sprintf(msg_buf, "Only units of %s are displayed.", label));
     } else {
-        msg_show_vga(app, 
+        app.ui.msg_wait().show_vga(
             AssetStore::sprintf(msg_buf,
                                "Only units of %s loyal to %s the %s are displayed.",
                                label,

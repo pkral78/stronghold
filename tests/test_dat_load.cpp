@@ -143,8 +143,6 @@ static void test_struct_layouts_and_subsystems(HostVideo &video, AssetStore &ass
     assert(hud.view_rect.fb == video.screen_fb());
     assert(hud.screen_rect.fb == video.screen_fb());
     assert(hud.mini_rect.fb == video.screen_fb());
-    assert(hud.msg_rect.fb == video.screen_fb());
-    assert(hud.side_panel_rect.fb == video.screen_fb());
 
     assert(assets.unit_rt.size() == 42U);
     assert(battle.entities.size() == 24U);
@@ -536,12 +534,20 @@ static void test_game_app_teardown_on_game_exit()
         assert(&app.ui.cursor() == &app.cursor);
 
         mock_audio.assets = &app.assets;
-        app.hud.init_view_rects(plat.video);
+        app.ui.init_view_rects();
+        assert(app.ui.msg_wait().msg_rect.fb == plat.video.screen_fb());
+        assert(app.ui.unit_card().side_panel_rect.fb == plat.video.screen_fb());
         app.assets.init_files();
         assert(app.assets.load_dat_directory() == 3451U);
         app.audio.init(AudioConfig{ true, true });
         app.engine.world_mut().alloc();
         app.renderer.init_noise();
+        /* Verify FliPlayer::fli_buf_ and DialogSystem::sparkle_save_buf_ destroy
+         * cleanly before AssetStore on GameExit unwind (0 leaks / 0 double-frees). */
+        app.ui.fli().alloc_buf(64U);
+        assert(app.ui.fli().buf() != nullptr);
+        app.ui.dialogs().set_sparkle_save_buf(static_cast<u8 *>(app.assets.alloc(64U)));
+        assert(app.ui.dialogs().sparkle_save_buf() != nullptr);
 
         app.fatal_error(0);
     } catch (const GameExit &e) {

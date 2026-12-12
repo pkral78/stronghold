@@ -38,11 +38,13 @@ public:
     const std::array<u8, 768> &palette() const noexcept { return palette_; }
     void get_palette(u8 *out768) const;
     bool dump_frame(const char *vga_path, const char *pal_path) const;
+    u32  present_count() const noexcept { return present_count_; }
 
 private:
     std::array<u8, kScreenFbSize> screen_fb_{};
     std::array<u8, kScreenFbSize> scratch_fb_{};
     std::array<u8, 768>           palette_{};
+    u32                           present_count_ = 0U;
 };
 
 class HostInput final : public IInput {

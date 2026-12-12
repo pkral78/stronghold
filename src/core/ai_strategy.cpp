@@ -12,12 +12,12 @@ namespace stronghold {
 /* Finds a region unit not currently stationed at home that can be sent to (tx, ty). */
 i16 KingdomAI::find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty) const
 {
-    WorldState &world = engine_.world_mut();
+    const WorldState &world = engine_.world();
     i16 tx_m = BattleSim::tile_to_map_x(tx);
     i16 hx_m = BattleSim::tile_to_map_x(hx);
 
     for (u16 i = 0; i < world.unit_count; i++) {
-        Unit *u = &world.units[i];
+        const Unit *u = &world.units[i];
         if (u->region_idx == reg_idx && (u->order_flags & to_raw(UnitOrder::Home)) == 0) {
             i16 ux_m = BattleSim::tile_to_map_x(u->x);
             if ((ux_m == hx_m && u->y == hy) ||

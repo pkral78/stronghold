@@ -119,13 +119,10 @@ void hud_redraw_view(GameApp &app)
     }
 
     app.hud.sparkle_suppress = 0;
-    app.hud.sparkle_tick = 0;
+    app.ui.dialogs().sparkle_tick = 0;
     app.hud.sparkle_frame = 1;
 
-    if (app.hud.sparkle_save_buf != NULL) {
-        app.assets.free(app.hud.sparkle_save_buf);
-        app.hud.sparkle_save_buf = NULL;
-    }
+    app.ui.dialogs().clear_sparkle_save_buf();
 
     if (app.hud.party_mode == 1) {
         if (app.hud.active_party == 5) {
@@ -158,9 +155,9 @@ void hud_redraw_view(GameApp &app)
     }
 
     if (!app.hud.sparkle_suppress) {
-        app.hud.sparkle_save_buf = app.renderer.blitter().capture_rle(app.screen_fb(),
+        app.ui.dialogs().set_sparkle_save_buf(app.renderer.blitter().capture_rle(app.screen_fb(),
             app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
-            (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
+            (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9)));
         app.renderer.blitter().blit_rle(app.assets.star_sparkle[0],
                        (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
         app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
@@ -182,19 +179,19 @@ void hud_tick_anim(GameApp &app)
     if (app.hud.sparkle_suppress) {
         return;
     }
-    if (app.hud.sparkle_save_buf != NULL) {
-        app.hud.sparkle_tick++;
-        if (app.hud.sparkle_tick > 2) {
-            app.hud.sparkle_tick = 0;
+    if (app.ui.dialogs().sparkle_save_buf() != NULL) {
+        app.ui.dialogs().sparkle_tick++;
+        if (app.ui.dialogs().sparkle_tick > 2) {
+            app.ui.dialogs().sparkle_tick = 0;
             if (app.hud.sparkle_frame != 0 && app.hud.sparkle_frame < 5) {
                 rect.x1 = app.engine.battle_mut().sel_ent_x;
                 rect.y1 = app.engine.battle_mut().sel_ent_y;
-                rect.x2 = (i16)(app.engine.battle_mut().sel_ent_x + rd_i16_le((const u8 *)app.hud.sparkle_save_buf + 5) - 1);
-                rect.y2 = (i16)(app.engine.battle_mut().sel_ent_y + rd_i16_le((const u8 *)app.hud.sparkle_save_buf + 7) - 1);
+                rect.x2 = (i16)(app.engine.battle_mut().sel_ent_x + rd_i16_le(app.ui.dialogs().sparkle_save_buf() + 5) - 1);
+                rect.y2 = (i16)(app.engine.battle_mut().sel_ent_y + rd_i16_le(app.ui.dialogs().sparkle_save_buf() + 7) - 1);
                 rect.fb = app.screen_fb();
 
                 app.cursor.hide(&rect);
-                app.renderer.blitter().blit_rle(app.hud.sparkle_save_buf,
+                app.renderer.blitter().blit_rle(app.ui.dialogs().sparkle_save_buf(),
                                (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
                 if (app.hud.sparkle_frame < 4) {
                     app.renderer.blitter().blit_rle(app.assets.star_sparkle[app.hud.sparkle_frame],
@@ -212,14 +209,13 @@ void hud_tick_anim(GameApp &app)
  */
 void hud_clear_sparkle(GameApp &app)
 {
-    if (app.hud.sparkle_frame != 0 && app.hud.sparkle_save_buf != NULL) {
+    if (app.hud.sparkle_frame != 0 && app.ui.dialogs().sparkle_save_buf() != NULL) {
         app.hud.sparkle_frame = 0;
-        app.renderer.blitter().blit_rle(app.hud.sparkle_save_buf,
+        app.renderer.blitter().blit_rle(app.ui.dialogs().sparkle_save_buf(),
                        (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
         app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
                                 (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
-        app.assets.free(app.hud.sparkle_save_buf);
-        app.hud.sparkle_save_buf = NULL;
+        app.ui.dialogs().clear_sparkle_save_buf();
     }
 }
 
@@ -352,7 +348,7 @@ void hud_step_anim_tick(GameApp &app)
 void hud_reset_idle_fx(GameApp &app)
 {
     hud_clear_sparkle(app);
-    msg_reset_timer(app);
+    app.ui.msg_wait().reset_timer();
 }
 
 /*
@@ -384,8 +380,8 @@ u16 input_wait_debug_key(GameApp &app)
         } else if (k == Key::AltR && !app.engine.world_mut().promo_reentry) {
             app.engine.world_mut().promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
-            cutscene_show_promotion(app, 0, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
-                                 "Archduchess", 0);
+            app.ui.cutscenes().show_promotion(0, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+                                              "Archduchess", 0);
             app.cursor.hide(&app.hud.screen_rect);
             app.engine.world_mut().promo_reentry = 0;
         } else if (k == Key::AltY) {
@@ -405,17 +401,17 @@ u16 input_wait_debug_key(GameApp &app)
         } else if (k == Key::AltG) {
             app.engine.config_mut().debug_kill_player = 1;
         } else if (k == Key::AltH) {
-            msg_show_vga(app, AssetStore::sprintf(buf, "The seed is %lx.", (unsigned long)app.engine.world_mut().world_seed));
+            app.ui.msg_wait().show_vga(AssetStore::sprintf(buf, "The seed is %lx.", (unsigned long)app.engine.world_mut().world_seed));
         } else if (k == Key::AltJ) {
-            inspector_debug_expand_all(app);
+            app.ui.inspector().debug_expand_all();
         } else if (k == Key::AltK) {
             app.engine.config_mut().debug_kill_enemy = 1;
         } else if (k == Key::AltL) {
-            app.hud.debug_level_up++;
-            msg_show_vga(app, 
+            app.ui.unit_card().debug_level_up++;
+            app.ui.msg_wait().show_vga(
                 AssetStore::sprintf(buf,
                                    "Increase by %d levels.  Click on character for higher levels.",
-                                   (int)app.hud.debug_level_up));
+                                   (int)app.ui.unit_card().debug_level_up));
         } else if (k == Key::AltZ) {
             view_debug_reveal_map(app);
         } else if (k == Key::AltC) {
@@ -655,9 +651,9 @@ void stronghold_update_nav_nodes(GameApp &app)
                     }
                     name = reg->name;
                     if (!app.engine.config_mut().suppress_msgs) {
-                        msg_show_vga(app, app.assets.fmt_temp("View %s.", name));
+                        app.ui.msg_wait().show_vga(app.assets.fmt_temp("View %s.", name));
                     }
-                    stronghold_draw_action_btn(app);
+                    app.renderer.hud().draw_action_btn();
                     return;
                 }
             }
@@ -666,32 +662,32 @@ void stronghold_update_nav_nodes(GameApp &app)
         if (app.engine.world_mut().pending_place_reg != 0) {
             name = app.engine.world_mut().regions[app.engine.world_mut().pending_place_reg - 1]->name;
             if (app.engine.construction().can_place_stronghold()) {
-                msg_show_vga(app, app.assets.fmt_temp("Place %s.", name));
+                app.ui.msg_wait().show_vga(app.assets.fmt_temp("Place %s.", name));
             } else {
-                msg_show_vga(app, app.assets.fmt_temp("View %s. (Cannot place)", name));
+                app.ui.msg_wait().show_vga(app.assets.fmt_temp("View %s. (Cannot place)", name));
             }
             app.hud.overview_unlocked = 1;
-            stronghold_draw_action_btn(app);
+            app.renderer.hud().draw_action_btn();
             return;
         }
 
         if (app.engine.world_mut().player_party_count < app.engine.world_mut().max_party_members) {
             if (!app.engine.config_mut().suppress_msgs) {
                 if (app.engine.world_mut().player_party_count == 0) {
-                    msg_show_vga(app, "Create baron or baroness.");
+                    app.ui.msg_wait().show_vga("Create baron or baroness.");
                 } else {
-                    msg_show_vga(app, "Create party member.");
+                    app.ui.msg_wait().show_vga("Create party member.");
                 }
             }
             app.hud.overview_unlocked = 1;
-            stronghold_draw_action_btn(app);
+            app.renderer.hud().draw_action_btn();
             return;
         }
     } else {
         app.engine.config_mut().suppress_nav_msg = 0;
     }
 
-    stronghold_draw_msg_frame(app);
+    app.renderer.hud().draw_msg_frame();
 }
 
 /*
@@ -707,10 +703,7 @@ void hud_clear_card_bg(GameApp &app)
     app.assets.flush_temp_strings();
     app.engine.flush_temp_strings();
 
-    if (app.hud.sparkle_save_buf != NULL) {
-        app.assets.free(app.hud.sparkle_save_buf);
-    }
-    app.hud.sparkle_save_buf = NULL;
+    app.ui.dialogs().clear_sparkle_save_buf();
 
     app.cursor.reset_drawn();
 }
@@ -757,7 +750,7 @@ void input_handle_click(GameApp &app)
     /* Main viewport click */
     if (x >= VIEW_X_MIN && x <= VIEW_X_MAX && y >= VIEW_Y_MIN && y <= VIEW_Y_MAX && !app.cursor.drag) {
         if (!app.hud.map_overlay_mode) {
-            if (!unit_card_click_entity(app, (i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN))) {
+            if (!app.ui.unit_card().click_entity((i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN))) {
                 build_menu_click_viewport(app, (i16)(x - VIEW_X_MIN), (i16)(y - VIEW_Y_MIN));
             }
         } else {

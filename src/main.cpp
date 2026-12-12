@@ -31,7 +31,7 @@ int GameApp::run(int argc, char **argv)
         std::printf("Error %d %d.  (Give Cathryn BOTH numbers.)\n",
                     static_cast<int>(engine.config().sub_err), err);
     }
-    app_cleanup(engine.config_mut().sav_path.data());
+    ui.boot().cleanup(engine.config_mut().sav_path.data());
     throw GameExit{ err };
 }
 
