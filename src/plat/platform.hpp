@@ -1,7 +1,7 @@
 #pragma once
 
 #include "plat_audio.hpp"
-#include "plat_fs.hpp"
+#include "fs/i_file_system.hpp"
 #include "plat_input.hpp"
 #include "plat_video.hpp"
 

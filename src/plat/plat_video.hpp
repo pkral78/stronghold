@@ -6,15 +6,6 @@ namespace stronghold {
 
 constexpr u32 kScreenFbSize = 64000U;
 
-/* Screen/target rectangle + flat framebuffer pointer (replaces 16-bit RectSeg) */
-struct RectBuf {
-    i16 x1;
-    i16 y1;
-    i16 x2;
-    i16 y2;
-    u8 *fb;
-};
-
 class IVideo {
 public:
     virtual ~IVideo() = default;

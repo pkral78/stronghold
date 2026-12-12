@@ -6,6 +6,8 @@
 #include "types.hpp"
 #include "keys.hpp"
 #include "game_types.hpp"
+#include "asset_types.hpp"
+#include "i_file_system.hpp"
 #include "platform.hpp"
 #include "host/plat_host.hpp"
 
