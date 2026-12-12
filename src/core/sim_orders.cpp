@@ -97,10 +97,10 @@ u8 sim_tile_has_water(GameEngine &engine, i16 x, i16 y)
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
         return 0U;
     }
-    if ((world.map_flags[static_cast<i32>(y) * 148 + static_cast<i32>(x)] & 3U) != 0U) {
+    if (world.map.water_mask(x, y) != 0U) {
         return 0U;
     }
-    if ((world.map_flags[static_cast<i32>(y + 1) * 148 + static_cast<i32>(x)] & 3U) != 0U) {
+    if (world.map.water_mask(x, static_cast<i16>(y + 1)) != 0U) {
         return 0U;
     }
     return 1U;
@@ -113,7 +113,7 @@ u8 sim_tile_dry_south(GameEngine &engine, i16 x, i16 y)
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
         return 0U;
     }
-    if ((world.map_flags[static_cast<i32>(y + 1) * 148 + static_cast<i32>(x)] & 3U) != 0U) {
+    if (world.map.water_mask(x, static_cast<i16>(y + 1)) != 0U) {
         return 0U;
     }
     return 1U;
@@ -128,10 +128,10 @@ u8 sim_tile_slope_ok(GameEngine &engine, i16 x, i16 y)
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
         return 0U;
     }
-    elev[0] = static_cast<i16>(world.map_elev[static_cast<i32>(y) * 148 + static_cast<i32>(x)]);
-    elev[1] = static_cast<i16>(world.map_elev[static_cast<i32>(y) * 148 + static_cast<i32>(x + 1)]);
-    elev[2] = static_cast<i16>(world.map_elev[static_cast<i32>(y + 1) * 148 + static_cast<i32>(x)]);
-    elev[3] = static_cast<i16>(world.map_elev[static_cast<i32>(y + 1) * 148 + static_cast<i32>(x + 1)]);
+    elev[0] = static_cast<i16>(world.map.elev(x, y));
+    elev[1] = static_cast<i16>(world.map.elev(static_cast<i16>(x + 1), y));
+    elev[2] = static_cast<i16>(world.map.elev(x, static_cast<i16>(y + 1)));
+    elev[3] = static_cast<i16>(world.map.elev(static_cast<i16>(x + 1), static_cast<i16>(y + 1)));
     i16 mn = elev[0];
     i16 mx = elev[0];
     for (i16 i = 1; i < 4; i++) {
@@ -150,7 +150,7 @@ u8 sim_tile_passable(GameEngine &engine, i16 x, i16 y)
     if (sim_tile_slope_ok(engine, x, y) == 0U) {
         return 0U;
     }
-    const u8 bldg_id = world.tile_defs[world.map_objs[static_cast<i32>(x) * 60 + static_cast<i32>(y)]].bldg_id;
+    const u8 bldg_id = world.tile_defs[world.map.obj(x, y)].bldg_id;
     if ((kBldgDefs[bldg_id].wall_flags & 3U) == 3U) {
         return 0U;
     }
@@ -165,7 +165,7 @@ u8 sim_tile_blocked(GameEngine &engine, i16 x, i16 y, u8 dir, u8 is_enemy)
         x + static_cast<i16>(kDirDx[dir]) > 0x91 || y + static_cast<i16>(kDirDy[dir]) > 0x39) {
         return 1U;
     }
-    const u16 fl = world.map_flags[static_cast<i32>(y) * 148 + static_cast<i32>(x)];
+    const u16 fl = world.map.flags(x, y);
     const u8 wall = static_cast<u8>((fl >> (dir + 4U)) & 1U);
     if (wall == 0U || is_enemy != 0U) {
         return wall;
@@ -184,7 +184,7 @@ u8 sim_tile_blocked_fly(GameEngine &engine, i16 x, i16 y, u8 dir, u8 is_enemy, u
     if (can_fly != 0U) {
         return 0U;
     }
-    const u16 fl = world.map_flags[static_cast<i32>(y) * 148 + static_cast<i32>(x)];
+    const u16 fl = world.map.flags(x, y);
     const u8 wall = static_cast<u8>((fl >> (dir + 4U)) & 1U);
     if (wall == 0U || is_enemy != 0U) {
         return wall;
@@ -414,10 +414,10 @@ void sim_recount_units(GameEngine &engine)
     EngineConfig &cfg = engine.config_mut();
     char msg[80];
 
-    gfx_map_flags_and_rect(world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xCFFFU);
+    world.map.and_flags_rect(0, 0, 0x93, 0x3B, 0xCFFFU);
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        world.map_flags[static_cast<i32>(u->y) * 148 + static_cast<i32>(u->x)] |=
+        world.map.flags_mut(u->x, u->y) |=
             static_cast<u16>(0x1000U << kUnitDefs[u->unit_type].side);
     }
 
@@ -432,7 +432,7 @@ void sim_recount_units(GameEngine &engine)
         const i16 sx = offscreen_tile_to_map_x(ux);
         u16 mask = 0U;
         for (i16 k = 0; k < 4; k++) {
-            mask |= (world.map_flags[static_cast<i32>(uy) * 148 + static_cast<i32>(sx + k - 2)] & 0x3000U);
+            mask |= (world.map.flags(static_cast<i16>(sx + k - 2), uy) & 0x3000U);
         }
         if (mask == 0x3000U) {
             if (u->in_combat == 0U) {

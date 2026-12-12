@@ -241,8 +241,7 @@ u8 enemy_create_lord(GameEngine &engine, u8 unit_id, i16 count, char mode, u8 sc
             } while (overlap && retry < 100);
         }
 
-        if (render3d_tile_flat(engine, static_cast<i16>(x - 1), y) &&
-            render3d_tile_flat(engine, x, y) &&
+        if (world.map.check_flat_area(static_cast<i16>(x - 1), y, 2, &world.flat_fail_reason) &&
             !place_tile_occupied(engine, x, y)) {
             reg_idx = enemy_init_region(engine, unit_id, x, y);
             Region *reg = world.regions[reg_idx].get();
@@ -271,10 +270,10 @@ u8 enemy_create_lord(GameEngine &engine, u8 unit_id, i16 count, char mode, u8 sc
 
             reg->place_mode = 0;
             u8 bldg_id = kUnitDefs[unit_id].stronghold_bldg_id;
-            world.map_objs[static_cast<i32>(x - 1) * 60 + y] = bldg_id;
+            world.map.set_obj(static_cast<i16>(x - 1), y, bldg_id);
             build_finish(engine, static_cast<i16>(x - 1), y, bldg_id, reg_idx);
             build_finish(engine, x, y, 0, reg_idx);
-            world.map_objs[static_cast<i32>(x) * 60 + y] = 0;
+            world.map.set_obj(x, y, 0U);
 
             count--;
             world.spawn_x = y;
@@ -302,8 +301,8 @@ void enemy_debug_spawn(GameEngine &engine, i16 x, i16 y)
         for (i16 dy = -8; dy <= 8; dy++) {
             if (engine.rand_range(2) == 0 &&
                 build_menu_is_clear_land(engine, static_cast<i16>(x + dx), static_cast<i16>(y + dy))) {
-                world.map_objs[static_cast<i32>(x + dx) * 60 + (y + dy)] =
-                    static_cast<u16>(engine.rand_range(9) + 0xEFU);
+                world.map.set_obj(static_cast<i16>(x + dx), static_cast<i16>(y + dy),
+                                  static_cast<u16>(engine.rand_range(9) + 0xEFU));
             }
         }
     }

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "scope_guard.hpp"
 #include "strong.hpp"
 
 namespace stronghold {
@@ -101,35 +102,23 @@ void app_load_config(GameApp &app)
     char rewrite = 0;
     char ch, mouse_ch;
 
-    struct ScopedCfgFd {
-        IFileSystem &fs;
-        int          fd = -1;
-        ~ScopedCfgFd()
-        {
-            if (fd >= 0) {
-                fs.close(fd);
-            }
+    int cfg_fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data()));
+    auto close_cfg = make_scope_exit([&app, &cfg_fd]() noexcept {
+        if (cfg_fd >= 0) {
+            app.plat.fs.close(cfg_fd);
+            cfg_fd = -1;
         }
-        void close()
-        {
-            if (fd >= 0) {
-                fs.close(fd);
-                fd = -1;
-            }
-        }
-    };
-
-    ScopedCfgFd cfg_fd{ app.plat.fs, app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data())) };
-    if (cfg_fd.fd < 0) {
+    });
+    if (cfg_fd < 0) {
         std::strcpy(app.engine.config_mut().sav_dir.data(), "strong.sav\\");
-        cfg_fd.fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data()));
+        cfg_fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data()));
     }
-    if (cfg_fd.fd < 0) {
+    if (cfg_fd < 0) {
         app.fatal_error(0x80);
     }
 
     /* Line 1: DIGPAK sound card ('1'..'9', 'A'..'B') */
-    ch = cfg_read_char(app, cfg_fd.fd);
+    ch = cfg_read_char(app, cfg_fd);
     if (ch == '\0') app.fatal_error(0x80);
     if ((ch >= '1' && ch <= '9') || (ch >= 'A' && ch <= 'B')) {
         app.hud.cfg_dig_char = ch;
@@ -140,7 +129,7 @@ void app_load_config(GameApp &app)
     }
 
     /* Line 2: MIDPAK music card ('1'..'9', 'A'..'B') */
-    ch = cfg_read_char(app, cfg_fd.fd);
+    ch = cfg_read_char(app, cfg_fd);
     if (ch == '\0') app.fatal_error(0x80);
     if ((ch >= '1' && ch <= '9') || (ch >= 'A' && ch <= 'B')) {
         app.hud.cfg_midi_char = ch;
@@ -151,7 +140,7 @@ void app_load_config(GameApp &app)
     }
 
     /* Line 3: IRQ hex digit ('0'..'9', 'A'..'F') */
-    ch = cfg_read_char(app, cfg_fd.fd);
+    ch = cfg_read_char(app, cfg_fd);
     if (ch == '\0') app.fatal_error(0x80);
     if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F')) {
         app.hud.cfg_irq_char = ch;
@@ -160,7 +149,7 @@ void app_load_config(GameApp &app)
     }
 
     /* Line 4: Mouse ('1' = enabled, '2' = disabled) */
-    mouse_ch = cfg_read_char(app, cfg_fd.fd);
+    mouse_ch = cfg_read_char(app, cfg_fd);
     if (mouse_ch < '1' || mouse_ch > '2') {
         app_enable_mouse(app);
         rewrite = 1;
@@ -170,7 +159,9 @@ void app_load_config(GameApp &app)
     } else {
         app.cursor.active = 0;
     }
-    cfg_fd.close();
+    app.plat.fs.close(cfg_fd);
+    cfg_fd = -1;
+    close_cfg.release();
 
     if (rewrite != 0) {
         int fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data()));
@@ -271,7 +262,7 @@ u8 save_load_demo_world(GameApp &app)
     if (data == nullptr) {
         return 0;
     }
-    return save_load_from_buffer(app.engine, data, static_cast<size_t>(app.assets.demo_save_entry->size));
+    return app.engine.saves().load_from_buffer(data, static_cast<size_t>(app.assets.demo_save_entry->size));
 }
 
 /* Original manual word lookup check */
@@ -332,7 +323,7 @@ void app_check_manual(GameApp &app)
 
         if (app.hud.dialog_cancelled != 0) {
             if (app.engine.world_mut().game_in_progress != 0) {
-                save_write_slot(app.engine, 0);
+                app.engine.saves().write_slot(0);
             }
             app.fatal_error(0);
         }
@@ -345,7 +336,7 @@ void app_check_manual(GameApp &app)
     }
 
     if (app.engine.world_mut().game_in_progress != 0) {
-        save_write_slot(app.engine, 0);
+        app.engine.saves().write_slot(0);
     }
     app.fatal_error(0);
 }

@@ -9,8 +9,6 @@ namespace stronghold {
 
 namespace {
 
-constexpr i16 kMapW = 148;
-
 /* Building variant lists (length-prefixed byte arrays) */
 constexpr u8 s_grp_inn[]         = { 1, 4 };
 constexpr u8 s_grp_house0[]      = { 1, 22 };
@@ -180,8 +178,8 @@ void kingdom_reset_ui(GameEngine &engine)
 
 u8 build_menu_get_tile_bldg(const WorldState &world, i16 x, i16 y)
 {
-    if (x >= 0 && x < kMapW && y >= 0 && y < 60) {
-        return world.tile_defs[world.map_objs[static_cast<int>(x) * 60 + static_cast<int>(y)]].bldg_id;
+    if (world.map.in_bounds(x, y)) {
+        return world.tile_defs[world.map.obj(x, y)].bldg_id;
     }
     return 0;
 }
@@ -193,10 +191,7 @@ u8 build_menu_get_tile_bldg(const GameEngine &engine, i16 x, i16 y)
 
 u16 build_menu_get_tile_obj(const WorldState &world, i16 x, i16 y)
 {
-    if (x >= 0 && x < kMapW && y >= 0 && y < 60) {
-        return world.map_objs[static_cast<int>(x) * 60 + static_cast<int>(y)];
-    }
-    return 0;
+    return world.map.obj(x, y);
 }
 
 u16 build_menu_get_tile_obj(const GameEngine &engine, i16 x, i16 y)
@@ -206,7 +201,7 @@ u16 build_menu_get_tile_obj(const GameEngine &engine, i16 x, i16 y)
 
 u8 build_menu_is_clear_land(GameEngine &engine, i16 x, i16 y)
 {
-    if (!render3d_tile_flat(engine, x, y)) {
+    if (!engine.world().map.is_flat(x, y, &engine.world_mut().flat_fail_reason)) {
         return 0;
     }
     if (build_find_at(engine, x, y) != -1) {
@@ -265,7 +260,7 @@ u8 hud_can_toggle_view(const GameEngine &engine)
         return 1;
     }
     for (i16 i = 0; i < 3; i++) {
-        if (world.map_flags[static_cast<i32>(world.map_seed_x) * 148 + world.map_seed_y + i - 2] & 8U) {
+        if ((world.map.flags(static_cast<i16>(world.map_seed_y + i - 2), world.map_seed_x) & 8U) != 0U) {
             return 1;
         }
     }

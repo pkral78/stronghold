@@ -27,10 +27,7 @@ i16 Terrain3DRenderer::rel_elev(i16 dx, i16 dy) const noexcept
     const i16 mx = static_cast<i16>(dx + world_.map_seed_y);
     const i16 my = static_cast<i16>(world_.map_seed_x - dy);
 
-    if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        return static_cast<i16>(world_.map_elev[static_cast<i32>(my) * 148 + static_cast<i32>(mx)]);
-    }
-    return 0;
+    return static_cast<i16>(world_.map.elev(mx, my));
 }
 
 u8 Terrain3DRenderer::rel_flags(i16 dx, i16 dy) const noexcept
@@ -38,8 +35,8 @@ u8 Terrain3DRenderer::rel_flags(i16 dx, i16 dy) const noexcept
     const i16 mx = static_cast<i16>(dx + world_.map_seed_y);
     const i16 my = static_cast<i16>(world_.map_seed_x - dy);
 
-    if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        return static_cast<u8>(world_.map_flags[static_cast<i32>(my) * 148 + static_cast<i32>(mx)] & 0xFFU);
+    if (world_.map.in_bounds(mx, my)) {
+        return static_cast<u8>(world_.map.flags(mx, my) & 0xFFU);
     }
     return 3U;
 }
@@ -59,8 +56,8 @@ u8 Terrain3DRenderer::rel_bldg(i16 dx, i16 dy, u16 *out_stage) const noexcept
     const i16 mx = static_cast<i16>(dx + world_.map_seed_y);
     const i16 my = static_cast<i16>(world_.map_seed_x - dy);
 
-    if (mx >= 0 && mx < 148 && my >= 0 && my < 60) {
-        const u16 tile_idx = world_.map_objs[static_cast<i32>(mx) * 60 + static_cast<i32>(my)];
+    if (world_.map.in_bounds(mx, my)) {
+        const u16 tile_idx = world_.map.obj(mx, my);
         if (out_stage != nullptr) {
             *out_stage = static_cast<u16>(world_.tile_defs[tile_idx].condition);
         }
@@ -158,7 +155,7 @@ void Terrain3DRenderer::draw_foreground(RectBuf *clip)
                                    hud_.proj_sq_x2[sq], 150, col2, clip);
             }
 
-            if (terrain_tile_is_flat(world_, static_cast<i16>(col + world_.map_seed_y), world_.map_seed_x)) {
+            if (world_.map.is_flat(static_cast<i16>(col + world_.map_seed_y), world_.map_seed_x)) {
                 geom_draw_line(hud_.proj_sq_x1[sq], static_cast<i16>(hud_.proj_y_top[0] - py_l),
                                hud_.proj_sq_x2[sq], static_cast<i16>(hud_.proj_y_top[0] - py_r),
                                static_cast<u8>(col1 - 2U), clip);
@@ -685,7 +682,7 @@ void Terrain3DRenderer::render_mini_3d(bool can_toggle_view, Map2DRenderer &map2
                                    hud_.mini_sq_x2[sq], 0x36, col2, &hud_.mini_rect);
             }
 
-            if (terrain_tile_is_flat(world_, static_cast<i16>(col + world_.map_seed_y), world_.map_seed_x)) {
+            if (world_.map.is_flat(static_cast<i16>(col + world_.map_seed_y), world_.map_seed_x)) {
                 geom_draw_line(hud_.mini_sq_x1[sq], static_cast<i16>(hud_.mini_y_top[0] - py_l),
                                hud_.mini_sq_x2[sq], static_cast<i16>(hud_.mini_y_top[0] - py_r),
                                static_cast<u8>(col1 - 1U), &hud_.mini_rect);

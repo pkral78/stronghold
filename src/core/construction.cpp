@@ -11,20 +11,10 @@ namespace stronghold {
 
 namespace {
 
-inline u16 &map_flags_at(WorldState &world, i16 x, i16 y)
-{
-    return world.map_flags[static_cast<i32>(y) * 148 + static_cast<i32>(x)];
-}
-
-inline u16 &map_obj_at(WorldState &world, i16 x, i16 y)
-{
-    return world.map_objs[static_cast<i32>(x) * 60 + static_cast<i32>(y)];
-}
-
 u8 build_left_is_wide(GameEngine &engine, i16 x, i16 y)
 {
-    WorldState &world = engine.world_mut();
-    u8 b = world.tile_defs[map_obj_at(world, static_cast<i16>(x - 1), y)].bldg_id;
+    const WorldState &world = engine.world();
+    u8 b = world.tile_defs[world.map.obj(static_cast<i16>(x - 1), y)].bldg_id;
     return (kBldgDefs[b].width_tiles >= 2) ? 1 : 0;
 }
 
@@ -47,28 +37,28 @@ u8 build_edge_has_gate(GameEngine &engine, i16 x, i16 y, u8 dir)
     }
     switch (dir) {
     case 0:
-        b = world.tile_defs[map_obj_at(world, x, static_cast<i16>(y - 1))].bldg_id;
+        b = world.tile_defs[world.map.obj(x, static_cast<i16>(y - 1))].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 1U) != 0 &&
             (kBldgDefs[b].wall_flags & 0x20U) != 0) {
             return 1;
         }
         break;
     case 1:
-        b = world.tile_defs[map_obj_at(world, static_cast<i16>(x + 1), y)].bldg_id;
+        b = world.tile_defs[world.map.obj(static_cast<i16>(x + 1), y)].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 2U) != 0 &&
             (kBldgDefs[b].wall_flags & 0x20U) != 0) {
             return 1;
         }
         break;
     case 2:
-        b = world.tile_defs[map_obj_at(world, x, y)].bldg_id;
+        b = world.tile_defs[world.map.obj(x, y)].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 1U) != 0 &&
             (kBldgDefs[b].wall_flags & 0x20U) != 0) {
             return 1;
         }
         break;
     case 3:
-        b = world.tile_defs[map_obj_at(world, x, y)].bldg_id;
+        b = world.tile_defs[world.map.obj(x, y)].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 2U) != 0 &&
             (kBldgDefs[b].wall_flags & 0x20U) != 0) {
             return 1;
@@ -84,7 +74,7 @@ void build_flood_tile(GameEngine &engine, i16 x, i16 y)
     char name_buf[80];
     char msg_buf[80];
 
-    map_flags_at(world, x, static_cast<i16>(y + 1)) |= 3U;
+    world.map.flags_mut(x, static_cast<i16>(y + 1)) |= 3U;
     for (i16 i = static_cast<i16>(static_cast<i16>(world.unit_count) - 1); i >= 0; i--) {
         Unit *u = &world.units[static_cast<u16>(i)];
         if (u->x == x && u->y == y) {
@@ -155,7 +145,7 @@ void build_check_site_enemy(GameEngine &engine, i16 qidx)
     u8 side = world.regions[reg_idx]->side;
     u16 mask = 0;
     for (u8 k = 0; k < 4; k++) {
-        mask |= (map_flags_at(world, static_cast<i16>(sx + static_cast<i16>(k) - 2), sy) & 0x3000U);
+        mask |= (world.map.flags(static_cast<i16>(sx + static_cast<i16>(k) - 2), sy) & 0x3000U);
     }
 
     if ((q->flags & (to_raw(BuildQueueFlag::Started) | to_raw(BuildQueueFlag::Replace))) == to_raw(BuildQueueFlag::Started) &&
@@ -245,25 +235,25 @@ u8 build_edge_steep(GameEngine &engine, i16 x, i16 y, u8 dir)
     }
     switch (dir) {
     case 0:
-        b = world.tile_defs[map_obj_at(world, x, static_cast<i16>(y - 1))].bldg_id;
+        b = world.tile_defs[world.map.obj(x, static_cast<i16>(y - 1))].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 1U) != 0) {
             return 1;
         }
         break;
     case 1:
-        b = world.tile_defs[map_obj_at(world, static_cast<i16>(x + 1), y)].bldg_id;
+        b = world.tile_defs[world.map.obj(static_cast<i16>(x + 1), y)].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 2U) != 0) {
             return 1;
         }
         break;
     case 2:
-        b = world.tile_defs[map_obj_at(world, x, y)].bldg_id;
+        b = world.tile_defs[world.map.obj(x, y)].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 1U) != 0) {
             return 1;
         }
         break;
     case 3:
-        b = world.tile_defs[map_obj_at(world, x, y)].bldg_id;
+        b = world.tile_defs[world.map.obj(x, y)].bldg_id;
         if (b < 0xF8U && (kBldgDefs[b].wall_flags & 2U) != 0) {
             return 1;
         }
@@ -276,16 +266,16 @@ void build_update_wall_tile(GameEngine &engine, i16 x, i16 y)
 {
     WorldState &world = engine.world_mut();
 
-    if (x < 0 || x >= 0x94 || y < 0 || y >= 0x3C) {
+    if (!world.map.in_bounds(x, y)) {
         return;
     }
-    map_flags_at(world, x, y) &= 0xFF0FU;
+    world.map.flags_mut(x, y) &= 0xFF0FU;
     for (u8 d = 0; d < 4; d++) {
         if (build_edge_steep(engine, x, y, d)) {
-            map_flags_at(world, x, y) |= static_cast<u16>(0x0010U << d);
+            world.map.flags_mut(x, y) |= static_cast<u16>(0x0010U << d);
         }
         if (build_edge_has_gate(engine, x, y, d)) {
-            map_flags_at(world, x, y) |= static_cast<u16>(0x0100U << d);
+            world.map.flags_mut(x, y) |= static_cast<u16>(0x0100U << d);
         }
     }
 }
@@ -293,7 +283,7 @@ void build_update_wall_tile(GameEngine &engine, i16 x, i16 y)
 void build_finish(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 reg_idx)
 {
     WorldState &world = engine.world_mut();
-    u16 old_obj = map_obj_at(world, x, y);
+    u16 old_obj = world.map.obj(x, y);
     u8 old_bldg = world.tile_defs[old_obj].bldg_id;
 
     if ((kBldgDefs[old_bldg].flags & to_raw(BldgFlag::Stronghold)) != 0) {
@@ -324,37 +314,37 @@ void build_finish(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 reg_idx)
 
     /* Placing a bridge clears water bits on spanned tiles and records flags in active_flags */
     if (kBldgDefs[bldg_id].bldg_kind == 2) {
-        if ((map_flags_at(world, x, static_cast<i16>(y + 1)) & 3U) != 0) {
+        if (world.map.water_mask(x, static_cast<i16>(y + 1)) != 0U) {
             world.tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_CENTER;
-            map_flags_at(world, x, static_cast<i16>(y + 1)) &= 0xFFFCU;
+            world.map.flags_mut(x, static_cast<i16>(y + 1)) &= 0xFFFCU;
         }
         if ((kBldgDefs[bldg_id].wall_flags & 4U) != 0) {
-            if ((map_flags_at(world, static_cast<i16>(x - 1), static_cast<i16>(y + 1)) & 3U) != 0) {
+            if (world.map.water_mask(static_cast<i16>(x - 1), static_cast<i16>(y + 1)) != 0U) {
                 world.tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_A;
-                map_flags_at(world, static_cast<i16>(x - 1), static_cast<i16>(y + 1)) &= 0xFFFCU;
+                world.map.flags_mut(static_cast<i16>(x - 1), static_cast<i16>(y + 1)) &= 0xFFFCU;
                 build_update_wall_tile(engine, static_cast<i16>(x - 2), y);
                 build_update_wall_tile(engine, static_cast<i16>(x - 1), static_cast<i16>(y - 1));
                 build_update_wall_tile(engine, static_cast<i16>(x - 1), static_cast<i16>(y + 1));
             }
-            if ((map_flags_at(world, static_cast<i16>(x + 1), static_cast<i16>(y + 1)) & 3U) != 0) {
+            if (world.map.water_mask(static_cast<i16>(x + 1), static_cast<i16>(y + 1)) != 0U) {
                 world.tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_B;
-                map_flags_at(world, static_cast<i16>(x + 1), static_cast<i16>(y + 1)) &= 0xFFFCU;
+                world.map.flags_mut(static_cast<i16>(x + 1), static_cast<i16>(y + 1)) &= 0xFFFCU;
                 build_update_wall_tile(engine, static_cast<i16>(x + 1), static_cast<i16>(y - 1));
                 build_update_wall_tile(engine, static_cast<i16>(x + 1), static_cast<i16>(y + 1));
                 build_update_wall_tile(engine, static_cast<i16>(x + 2), y);
             }
         }
         if ((kBldgDefs[bldg_id].wall_flags & 8U) != 0) {
-            if ((map_flags_at(world, x, y) & 3U) != 0) {
+            if (world.map.water_mask(x, y) != 0U) {
                 world.tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_A;
-                map_flags_at(world, x, y) &= 0xFFFCU;
+                world.map.flags_mut(x, y) &= 0xFFFCU;
                 build_update_wall_tile(engine, static_cast<i16>(x - 1), static_cast<i16>(y - 1));
                 build_update_wall_tile(engine, static_cast<i16>(x + 1), static_cast<i16>(y - 1));
                 build_update_wall_tile(engine, x, static_cast<i16>(y - 2));
             }
-            if ((map_flags_at(world, x, static_cast<i16>(y + 2)) & 3U) != 0) {
+            if (world.map.water_mask(x, static_cast<i16>(y + 2)) != 0U) {
                 world.tile_defs[new_obj].active_flags |= TILE_ACT_BRIDGE_SIDE_B;
-                map_flags_at(world, x, static_cast<i16>(y + 2)) &= 0xFFFCU;
+                world.map.flags_mut(x, static_cast<i16>(y + 2)) &= 0xFFFCU;
                 build_update_wall_tile(engine, static_cast<i16>(x - 1), static_cast<i16>(y + 1));
                 build_update_wall_tile(engine, static_cast<i16>(x + 1), static_cast<i16>(y + 1));
                 build_update_wall_tile(engine, x, static_cast<i16>(y + 2));
@@ -513,9 +503,9 @@ void build_start(GameEngine &engine, u8 bldg_id, i16 x, i16 y, void *dirty_ptr, 
 
     u8 old_bldg;
     if (!build_left_is_wide(engine, x, y)) {
-        old_bldg = world.tile_defs[map_obj_at(world, x, y)].bldg_id;
+        old_bldg = world.tile_defs[world.map.obj(x, y)].bldg_id;
     } else {
-        old_bldg = world.tile_defs[map_obj_at(world, static_cast<i16>(x - 1), y)].bldg_id;
+        old_bldg = world.tile_defs[world.map.obj(static_cast<i16>(x - 1), y)].bldg_id;
     }
     u8 old_h = kBldgDefs[old_bldg].demolish_height;
     u8 old_w = kBldgDefs[old_bldg].width_tiles;
@@ -652,10 +642,10 @@ i16 build_tile_region_owner(GameEngine &engine, i16 x, i16 y)
 {
     WorldState &world = engine.world_mut();
 
-    if ((map_flags_at(world, x, static_cast<i16>(y + 1)) & 3U) != 0) {
+    if (world.map.water_mask(x, static_cast<i16>(y + 1)) != 0U) {
         i16 sx = offscreen_tile_to_map_x(x);
         for (i16 i = 0; i < 4; i++) {
-            if ((map_flags_at(world, static_cast<i16>(sx + i - 2), static_cast<i16>(y + 1)) & 3U) == 0) {
+            if (world.map.water_mask(static_cast<i16>(sx + i - 2), static_cast<i16>(y + 1)) == 0U) {
                 return static_cast<i16>(sx + i - 2);
             }
         }

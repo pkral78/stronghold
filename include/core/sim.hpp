@@ -15,16 +15,6 @@
 
 namespace stronghold {
 
-/* Terrain & map-flag math helpers (src/core/terrain_query.cpp) */
-i16  geom_sign_i16(i16 val);
-u8   gfx_slope_shade_b(u8 e1, u8 e2, u8 e3);
-void gfx_map_flags_or_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask);
-void gfx_map_flags_and_rect(u16 *flags, i16 x1, i16 y1, i16 x2, i16 y2, u16 mask);
-u8   terrain_tile_is_flat(const WorldState &world, i16 x, i16 y, u16 *out_reason = nullptr);
-u8   terrain_tile_slope_class(const WorldState &world, i16 x, i16 y);
-u8   render3d_tile_flat(GameEngine &engine, i16 x, i16 y);
-u8   render3d_tile_slope_class(const GameEngine &engine, i16 x, i16 y);
-
 /* Pure domain helpers (src/core/core_helpers.cpp) */
 i16  offscreen_tile_to_map_x(i16 x);
 u8   lord_roll_dice(GameEngine &engine, i16 num, i16 sides);
@@ -48,14 +38,9 @@ u8   hud_can_toggle_view(const GameEngine &engine);
 void world_mark_water_tris(GameEngine &engine);
 void world_gen_map(GameEngine &engine);
 void world_init_tile_defs(GameEngine &engine);
-u8   world_tile_is_land(GameEngine &engine, i16 x, i16 y);
 void world_clear_units(GameEngine &engine);
 void world_reset_session(GameEngine &engine);
 void world_new_game(GameEngine &engine);
-u8   world_get_elev(GameEngine &engine, i16 x, i16 y);
-void world_set_elev(GameEngine &engine, i16 x, i16 y, u8 val);
-u8   world_get_water_mask(GameEngine &engine, i16 x, i16 y);
-i16  world_quad_elev_sum(GameEngine &engine, i16 x, i16 y);
 i16  world_river_dir_clear(GameEngine &engine, i16 x, i16 y, u8 dir);
 u8   world_pick_river_dir(GameEngine &engine, i16 x, i16 y, char prev_dir, u8 *turn_dir, u8 *turn_cnt);
 void world_mark_water_cell(GameEngine &engine, i16 x, i16 y);
@@ -140,17 +125,6 @@ u8   victory_needed_popularity(GameEngine &engine);
 void season_advance(GameEngine &engine);
 u8   victory_tile_owned_by(GameEngine &engine, i16 tile_idx, u8 region_idx);
 void season_repair_buildings(GameEngine &engine, u8 season_4);
-
-/* Binary SAVE.000 serialization (src/core/save_load.cpp) */
-u8   save_read_exact(GameEngine &engine, int fd, void *buf, u16 len);
-void save_post_load_fixup(GameEngine &engine);
-u8   save_load_from_fd(GameEngine &engine, int fd);
-u8   save_load_from_buffer(GameEngine &engine, const u8 *data, size_t len);
-u8   save_load_slot(GameEngine &engine, u8 slot);
-u8   save_write_exact(GameEngine &engine, int fd, const void *buf, u16 len);
-u8   save_write_to_fd(GameEngine &engine, int fd);
-u8   save_write_slot(GameEngine &engine, u8 slot);
-void save_delete_slot(GameEngine &engine, u8 slot);
 
 /* Tile passability, unit orders & simulation tick (src/core/sim_orders.cpp) */
 u8            sim_tile_has_water(GameEngine &engine, i16 x, i16 y);

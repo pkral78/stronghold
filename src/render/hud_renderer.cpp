@@ -106,13 +106,13 @@ void HudRenderer::draw_debug_grids(const BattleScene &battle, const EngineConfig
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
             fb[0xED80U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle.ent_grid_gnd[r][c] + 0x40U);
+                static_cast<u8>(battle.ent_grid_gnd.at(c, r) + 0x40U);
         }
     }
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
             fb[0xEDF3U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle.ent_grid_air[r][c] + 0x40U);
+                static_cast<u8>(battle.ent_grid_air.at(c, r) + 0x40U);
         }
     }
     video.present();

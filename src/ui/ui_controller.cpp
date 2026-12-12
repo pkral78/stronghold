@@ -663,7 +663,7 @@ int UiController::run(GameApp &app, int argc, char **argv)
     } while (!title_run_screen(app));
 
     world.loading_flag = 1;
-    save_load_slot(engine_, 0);
+    engine_.saves().load_slot(0);
     world.loading_flag = 0;
 
     hud_.map_overlay_mode = 0;

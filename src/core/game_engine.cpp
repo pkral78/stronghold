@@ -125,7 +125,7 @@ void GameEngine::compute_default_wall_columns()
             my < 0 || my >= WorldState::kMapHeight) {
             continue;
         }
-        const u16 tile_idx = world_.map_objs[static_cast<size_t>(mx) * 60U + static_cast<size_t>(my)];
+        const u16 tile_idx = world_.map.obj(mx, my);
         if (tile_idx < world_.tile_defs.size()) {
             const u8 bldg = world_.tile_defs[tile_idx].bldg_id;
             if (bldg < std::size(kBldgDefs) && (kBldgDefs[bldg].wall_flags & 2U) != 0U) {
@@ -244,7 +244,7 @@ u8 GameEngine::set_tile_bldg_debug(i16 step)
     if (tx < 0 || tx >= WorldState::kMapWidth || ty < 0 || ty >= WorldState::kMapHeight) {
         return 0xFFU;
     }
-    const u16 tile_idx = world_.map_objs[static_cast<size_t>(tx) * 60U + static_cast<size_t>(ty)];
+    const u16 tile_idx = world_.map.obj(tx, ty);
     if (tile_idx <= 247U || tile_idx >= world_.tile_defs.size()) {
         return 0xFFU;
     }

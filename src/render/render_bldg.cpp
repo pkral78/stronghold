@@ -11,15 +11,6 @@
 
 namespace stronghold {
 
-namespace {
-
-inline u16 map_flags_at(const WorldState &world, i16 x, i16 y) noexcept
-{
-    return world.map_flags[static_cast<i32>(y) * 148 + static_cast<i32>(x)];
-}
-
-} // namespace
-
 i16 Terrain3DRenderer::build_bldg_base_elev(i16 rel_col, i16 bldg_id) const noexcept
 {
     i16 raw0, raw1, raw2, raw3;
@@ -223,7 +214,7 @@ i8 Terrain3DRenderer::refresh_build_sprites()
     u16 mask = 0U;
     const i16 sx = offscreen_tile_to_map_x(world_.map_seed_y);
     for (i16 i = 0; i < 4; i++) {
-        mask |= (map_flags_at(world_, static_cast<i16>(sx + i - 2), world_.map_seed_x) & 0x3000U);
+        mask |= (world_.map.flags(static_cast<i16>(sx + i - 2), world_.map_seed_x) & 0x3000U);
     }
 
     hud_.scaffold_anim_active = 0U;
@@ -295,7 +286,7 @@ i8 Terrain3DRenderer::refresh_build_sprites()
             }
 
             if (dig_track == -1) {
-                switch (terrain_tile_slope_class(world_, world_.map_seed_y, static_cast<i16>(world_.map_seed_x + 1))) {
+                switch (world_.map.tile_slope_class(world_.map_seed_y, static_cast<i16>(world_.map_seed_x + 1))) {
                 case 0:
                     dig_track = static_cast<i8>(0x80);
                     break;

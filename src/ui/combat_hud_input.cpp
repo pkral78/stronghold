@@ -201,16 +201,17 @@ void render3d_render_scene(GameApp &app)
 
     app.engine.config_mut().sub_err = 0x27U;
     if (app.engine.config_mut().debug_flag != 0U) {
+        const WorldState &w = app.engine.world();
         std::printf("x:%d y:%d  %x %x %x %x   %x %x %x %x    \r",
-                    static_cast<int>(app.engine.world_mut().map_seed_y), static_cast<int>(app.engine.world_mut().map_seed_x),
-                    static_cast<unsigned>((app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x) * 148 + app.engine.world_mut().map_seed_y - 2] >> 4) & 0xFU),
-                    static_cast<unsigned>((app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x) * 148 + app.engine.world_mut().map_seed_y - 1] >> 4) & 0xFU),
-                    static_cast<unsigned>((app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x) * 148 + app.engine.world_mut().map_seed_y + 0] >> 4) & 0xFU),
-                    static_cast<unsigned>((app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x) * 148 + app.engine.world_mut().map_seed_y + 1] >> 4) & 0xFU),
-                    static_cast<unsigned>(app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x + 1) * 148 + app.engine.world_mut().map_seed_y - 2] & 3U),
-                    static_cast<unsigned>(app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x + 1) * 148 + app.engine.world_mut().map_seed_y - 1] & 3U),
-                    static_cast<unsigned>(app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x + 1) * 148 + app.engine.world_mut().map_seed_y + 0] & 3U),
-                    static_cast<unsigned>(app.engine.world_mut().map_flags[static_cast<i32>(app.engine.world_mut().map_seed_x + 1) * 148 + app.engine.world_mut().map_seed_y + 1] & 3U));
+                    static_cast<int>(w.map_seed_y), static_cast<int>(w.map_seed_x),
+                    static_cast<unsigned>((w.map.flags(static_cast<i16>(w.map_seed_y - 2), w.map_seed_x) >> 4) & 0xFU),
+                    static_cast<unsigned>((w.map.flags(static_cast<i16>(w.map_seed_y - 1), w.map_seed_x) >> 4) & 0xFU),
+                    static_cast<unsigned>((w.map.flags(w.map_seed_y,                       w.map_seed_x) >> 4) & 0xFU),
+                    static_cast<unsigned>((w.map.flags(static_cast<i16>(w.map_seed_y + 1), w.map_seed_x) >> 4) & 0xFU),
+                    static_cast<unsigned>(w.map.water_mask(static_cast<i16>(w.map_seed_y - 2), static_cast<i16>(w.map_seed_x + 1))),
+                    static_cast<unsigned>(w.map.water_mask(static_cast<i16>(w.map_seed_y - 1), static_cast<i16>(w.map_seed_x + 1))),
+                    static_cast<unsigned>(w.map.water_mask(w.map_seed_y,                       static_cast<i16>(w.map_seed_x + 1))),
+                    static_cast<unsigned>(w.map.water_mask(static_cast<i16>(w.map_seed_y + 1), static_cast<i16>(w.map_seed_x + 1))));
     }
 
     sim_refresh_bottom_bar(app);

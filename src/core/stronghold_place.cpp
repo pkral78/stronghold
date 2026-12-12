@@ -142,10 +142,7 @@ void place_stronghold(GameEngine &engine, char mode)
     }
 
     if (mode == 2) {
-        if (!render3d_tile_flat(engine, static_cast<i16>(world.map_seed_y - 2), world.map_seed_x) ||
-            !render3d_tile_flat(engine, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x) ||
-            !render3d_tile_flat(engine, world.map_seed_y,                       world.map_seed_x) ||
-            !render3d_tile_flat(engine, static_cast<i16>(world.map_seed_y + 1), world.map_seed_x)) {
+        if (!world.map.check_flat_area(static_cast<i16>(world.map_seed_y - 2), world.map_seed_x, 4, &world.flat_fail_reason)) {
             engine.events().on_unit_card_close();
             engine.events().on_message(
                 MsgTarget::CombatBar,
@@ -158,8 +155,7 @@ void place_stronghold(GameEngine &engine, char mode)
             return;
         }
     } else {
-        if (!render3d_tile_flat(engine, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x) ||
-            !render3d_tile_flat(engine, world.map_seed_y,                       world.map_seed_x)) {
+        if (!world.map.check_flat_area(static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 2, &world.flat_fail_reason)) {
             engine.events().on_unit_card_close();
             engine.events().on_message(
                 MsgTarget::CombatBar,
@@ -246,21 +242,21 @@ u16 place_bldg(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 region_idx)
     u16 slot = 0;
 
     if (bldg_id == 0) {
-        if (world.map_objs[static_cast<i32>(x) * 60 + y] < 0xF8U) {
-            world.map_objs[static_cast<i32>(x) * 60 + y] = 0;
+        if (world.map.obj(x, y) < 0xF8U) {
+            world.map.set_obj(x, y, 0U);
         } else {
-            slot = world.map_objs[static_cast<i32>(x) * 60 + y];
+            slot = world.map.obj(x, y);
             TileDef *td = &world.tile_defs[slot];
             td->bldg_id = 0;
             td->condition = 8;
             td->region_idx = 0xFF;
-            world.map_objs[static_cast<i32>(x) * 60 + y] = 0;
+            world.map.set_obj(x, y, 0U);
         }
-        world.map_flags[static_cast<i32>(y) * 148 + x] &= 0x3FFFU;
+        world.map.flags_mut(x, y) &= 0x3FFFU;
         return slot;
     }
 
-    if (world.map_objs[static_cast<i32>(x) * 60 + y] < 0xF8U) {
+    if (world.map.obj(x, y) < 0xF8U) {
         slot = 0xF8U;
         while (slot < world.tile_def_count && world.tile_defs[slot].bldg_id != 0) {
             slot++;
@@ -285,17 +281,17 @@ u16 place_bldg(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 region_idx)
                     }
                 } while (slot != start);
 
-                for (u16 mx = 0; mx < 0x94U; mx++) {
-                    for (u16 my = 0; my < 0x3CU; my++) {
-                        if (world.map_objs[static_cast<u32>(mx) * 60U + my] == slot) {
-                            world.map_objs[static_cast<u32>(mx) * 60U + my] = 0;
+                for (i16 mx = 0; mx < WorldMap::kWidth; mx++) {
+                    for (i16 my = 0; my < WorldMap::kHeight; my++) {
+                        if (world.map.obj(mx, my) == slot) {
+                            world.map.set_obj(mx, my, 0U);
                         }
                     }
                 }
             }
         }
     } else {
-        slot = world.map_objs[static_cast<i32>(x) * 60 + y];
+        slot = world.map.obj(x, y);
     }
 
     TileDef *td = &world.tile_defs[slot];
@@ -304,15 +300,15 @@ u16 place_bldg(GameEngine &engine, i16 x, i16 y, u8 bldg_id, u8 region_idx)
     td->region_idx = region_idx;
     td->x = x;
     td->y = y;
-    world.map_objs[static_cast<i32>(x) * 60 + y] = slot;
-    world.map_flags[static_cast<i32>(y) * 148 + x] =
-        static_cast<u16>((world.map_flags[static_cast<i32>(y) * 148 + x] & 0x3FFFU) |
-                         (static_cast<u16>(kBldgDefs[bldg_id].wall_flags) << 14));
+    world.map.set_obj(x, y, slot);
+    world.map.set_flags(x, y,
+        static_cast<u16>((world.map.flags(x, y) & 0x3FFFU) |
+                         (static_cast<u16>(kBldgDefs[bldg_id].wall_flags) << 14)));
 
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Mine)) == 0) {
         td->mine_timer = 0;
     } else {
-        u8 terrain = render3d_tile_slope_class(engine, x, y);
+        u8 terrain = world.map.tile_slope_class(x, y);
         if (terrain == 3) {
             td->mine_timer = static_cast<u8>(engine.rand_range(40) + 30U);
         } else if (terrain == 4) {
@@ -366,14 +362,14 @@ u8 stronghold_can_place(GameEngine &engine)
         }
     }
 
-    if (!render3d_tile_flat(engine, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x) ||
-        !render3d_tile_flat(engine, world.map_seed_y,                       world.map_seed_x)) {
+    u16 &fail_reason = engine.world_mut().flat_fail_reason;
+    if (!world.map.check_flat_area(static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 2, &fail_reason)) {
         return 0;
     }
 
     if (world.player_party_count == 1 &&
-        (!render3d_tile_flat(engine, static_cast<i16>(world.map_seed_y - 2), world.map_seed_x) ||
-         !render3d_tile_flat(engine, static_cast<i16>(world.map_seed_y + 1), world.map_seed_x))) {
+        (!world.map.is_flat(static_cast<i16>(world.map_seed_y - 2), world.map_seed_x, &fail_reason) ||
+         !world.map.is_flat(static_cast<i16>(world.map_seed_y + 1), world.map_seed_x, &fail_reason))) {
         return 0;
     }
 

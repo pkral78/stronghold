@@ -64,7 +64,7 @@ CORE_SRCS := \
 	src/core/data_defs.cpp \
 	src/core/data_files.cpp \
 	src/core/data_rules.cpp \
-	src/core/terrain_query.cpp \
+	src/core/world_map.cpp \
 	src/core/core_helpers.cpp \
 	src/core/pathfind.cpp \
 	src/core/world_gen.cpp \

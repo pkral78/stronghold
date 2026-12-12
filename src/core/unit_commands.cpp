@@ -15,7 +15,7 @@ i16 vis_bldg_sight_radius(GameEngine &engine, i16 tile_def_idx)
     const WorldState &world = engine.world();
     const TileDef *td = &world.tile_defs[static_cast<u16>(tile_def_idx)];
     i16 radius = kBldgDefs[td->bldg_id].sight_radius;
-    const u8 slope = render3d_tile_slope_class(engine, td->x, td->y);
+    const u8 slope = world.map.tile_slope_class(td->x, td->y);
     if (slope == 3U) {
         radius = static_cast<i16>((radius * 3) >> 1);
     } else if (slope == 4U) {
@@ -28,7 +28,7 @@ i16 vis_bldg_sight_radius(GameEngine &engine, i16 tile_def_idx)
     return radius;
 }
 
-/* Recomputes bit 3 (0x0008, currently visible) of `world.map_flags` from
+/* Recomputes bit 3 (0x0008, currently visible) of `world.map` from
  * all friendly units and lookout buildings when `world.units_dirty`. */
 void cmd_clear_mode(GameEngine &engine)
 {
@@ -39,7 +39,7 @@ void cmd_clear_mode(GameEngine &engine)
     }
     world.units_dirty = 0U;
 
-    gfx_map_flags_and_rect(world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
+    world.map.and_flags_rect(0, 0, 0x93, 0x3B, 0xFFF7U);
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
@@ -63,7 +63,7 @@ void cmd_clear_mode(GameEngine &engine)
             i16 y2 = static_cast<i16>(uy + rad);
             if (y1 < 0) y1 = 0;
             if (y2 > 0x3B) y2 = 0x3B;
-            gfx_map_flags_or_rect(world.map_flags.data(), x1, y1, x2, y2, 8U);
+            world.map.or_flags_rect(x1, y1, x2, y2, 8U);
         }
     }
 
@@ -83,7 +83,7 @@ void cmd_clear_mode(GameEngine &engine)
                 i16 y2 = static_cast<i16>(uy + rad);
                 if (y1 < 0) y1 = 0;
                 if (y2 > 0x3B) y2 = 0x3B;
-                gfx_map_flags_or_rect(world.map_flags.data(), x1, y1, x2, y2, 8U);
+                world.map.or_flags_rect(x1, y1, x2, y2, 8U);
             }
         }
     }

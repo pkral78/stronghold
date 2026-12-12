@@ -823,7 +823,7 @@ u8 inspector_bldg_needs_guard(GameApp &app, i16 tile_idx)
     map_y = (u16)td->y;
     flags = 0;
     for (i = 0; i < 4; i++) {
-        flags |= app.engine.world_mut().map_flags[(u32)map_y * 148U + (u32)(map_x + i - 2)] & 0x1000U;
+        flags |= app.engine.world().map.flags(static_cast<i16>(map_x + i - 2), static_cast<i16>(map_y)) & 0x1000U;
     }
     return (flags == 0) ? 1 : 0;
 }

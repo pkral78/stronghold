@@ -15,13 +15,13 @@ static constexpr const char *s_people_word[2] = { "person", "people" };
 
 u8 build_menu_elev_blocked(GameApp &app, i16 x, i16 y)
 {
-    i8 *p = app.engine.world_mut().map_elev.data() + (int)y * MAP_W + (int)x;
-    i8 e00 = p[0];
-    i8 e10 = p[1];
-    i8 e01 = p[MAP_W];
-    i8 e11 = p[MAP_W + 1];
-    i8 e02 = p[MAP_W * 2];
-    i8 e12 = p[MAP_W * 2 + 1];
+    const WorldMap &map = app.engine.world().map;
+    i8 e00 = map.elev(x,                       y);
+    i8 e10 = map.elev(static_cast<i16>(x + 1), y);
+    i8 e01 = map.elev(x,                       static_cast<i16>(y + 1));
+    i8 e11 = map.elev(static_cast<i16>(x + 1), static_cast<i16>(y + 1));
+    i8 e02 = map.elev(x,                       static_cast<i16>(y + 2));
+    i8 e12 = map.elev(static_cast<i16>(x + 1), static_cast<i16>(y + 2));
 
     if ((((e00 == 0 && e10 == 0) || (e02 == 0 && e12 == 0)) &&
          (e01 == 0 || e11 == 0)) ||
@@ -148,7 +148,7 @@ u8 build_menu_choose_party(GameApp &app, i16 x, i16 y, u16 *unit_ptr)
 
 u8 build_menu_tile_is_water_or_bridge(GameApp &app, i16 x, i16 y)
 {
-    if ((app.engine.world_mut().map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) {
+    if (app.engine.world().map.water_mask(x, static_cast<i16>(y + 1)) != 0U) {
         return 1;
     }
     {
@@ -160,12 +160,12 @@ u8 build_menu_tile_is_water_or_bridge(GameApp &app, i16 x, i16 y)
 
 u8 build_menu_tile_is_deep_water(GameApp &app, i16 x, i16 y)
 {
-    return ((app.engine.world_mut().map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) == 3U) ? 1 : 0;
+    return (app.engine.world().map.water_mask(x, static_cast<i16>(y + 1)) == 3U) ? 1 : 0;
 }
 
 u8 build_menu_tile_has_any_water(GameApp &app, i16 x, i16 y)
 {
-    return ((app.engine.world_mut().map_flags[((int)y + 1) * MAP_W + (int)x] & 3U) != 0) ? 1 : 0;
+    return (app.engine.world().map.water_mask(x, static_cast<i16>(y + 1)) != 0U) ? 1 : 0;
 }
 
 u8 build_menu_check_bridge_placement(GameApp &app, u8 bldg_id, i16 x, i16 y)
@@ -378,7 +378,7 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
                    !sim_tile_has_water(app.engine, x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
-        } else if (!render3d_tile_flat(app.engine, x, y) && (bflags & to_raw(BldgFlag::Tree)) == 0 &&
+        } else if (!app.engine.world().map.is_flat(x, y, &app.engine.world_mut().flat_fail_reason) && (bflags & to_raw(BldgFlag::Tree)) == 0 &&
                    kBldgDefs[bldg_id].wall_flags == 0) {
             strcpy(prompt_buf, "This location is unsuitable for buildings.");
             blocked = 1;
@@ -392,7 +392,7 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
         }
 
         if (blocked == 0 &&
-            (render3d_tile_flat(app.engine, x, y) || (bflags & to_raw(BldgFlag::Tree)) != 0 ||
+            (app.engine.world().map.is_flat(x, y, &app.engine.world_mut().flat_fail_reason) || (bflags & to_raw(BldgFlag::Tree)) != 0 ||
              kBldgDefs[bldg_id].wall_flags != 0)) {
             items[n_items] = "Place";
             actions[n_items++] = 1;
@@ -690,7 +690,7 @@ u8 build_menu_tile_water_class(GameApp &app, i16 x, i16 y)
     if (x < 0 || y < 0 || x + 1 >= MAP_W || y + 1 >= 60) {
         return 2;
     }
-    w = app.engine.world_mut().map_flags[(int)y * MAP_W + (int)x] & 3U;
+    w = app.engine.world().map.water_mask(x, y);
     if (w == 3U) {
         return 2;
     }
@@ -761,8 +761,9 @@ const char *build_menu_fit_text(char *dst, const char *src, void *font, i16 max_
 
 u8 build_menu_wall_water_blocked(GameApp &app, u8 mode, i16 x, i16 y)
 {
+    const WorldMap &map = app.engine.world().map;
     if (mode == 1) {
-        u16 f = app.engine.world_mut().map_flags[((int)y + 1) * MAP_W + (int)x];
+        u16 f = map.flags(x, static_cast<i16>(y + 1));
         if ((f & 4U) == 0) {
             if ((f & 1U) != 0) {
                 return 1;
@@ -771,10 +772,10 @@ u8 build_menu_wall_water_blocked(GameApp &app, u8 mode, i16 x, i16 y)
             return 1;
         }
     } else if (mode == 2) {
-        if ((app.engine.world_mut().map_flags[((int)y + 1) * MAP_W + (int)x] & 1U) != 0 &&
-            (app.engine.world_mut().map_flags[(int)y * MAP_W + (int)x] & 1U) != 0 &&
-            (app.engine.world_mut().map_flags[((int)y + 1) * MAP_W + ((int)x - 1)] & 2U) != 0 &&
-            (app.engine.world_mut().map_flags[(int)y * MAP_W + ((int)x - 1)] & 2U) != 0) {
+        if ((map.flags(x,                       static_cast<i16>(y + 1)) & 1U) != 0U &&
+            (map.flags(x,                       y)                       & 1U) != 0U &&
+            (map.flags(static_cast<i16>(x - 1), static_cast<i16>(y + 1)) & 2U) != 0U &&
+            (map.flags(static_cast<i16>(x - 1), y)                       & 2U) != 0U) {
             return 1;
         }
     }

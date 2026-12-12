@@ -10,47 +10,6 @@ namespace stronghold {
 
 namespace {
 
-inline u16 &map_flags_at(WorldState &world, int x, int y)
-{
-    return world.map_flags[y * 148 + x];
-}
-
-inline i8 &map_elev_at(WorldState &world, int x, int y)
-{
-    return world.map_elev[y * 148 + x];
-}
-
-inline u16 &map_obj_at(WorldState &world, int x, int y)
-{
-    return world.map_objs[x * 60 + y];
-}
-
-u8 econ_tile_flat_dry(GameEngine &engine, int x, int y)
-{
-    WorldState &world = engine.world_mut();
-    int e0, e1, mn, mx;
-
-    if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
-        world.flat_fail_reason = 2;
-        return 0;
-    }
-    if ((map_flags_at(world, x, y) & 3U) != 0 || (map_flags_at(world, x, y + 1) & 3U) != 0) {
-        world.flat_fail_reason = 1;
-        return 0;
-    }
-    e0 = static_cast<int>(map_elev_at(world, x, y + 1));
-    e1 = static_cast<int>(map_elev_at(world, x + 1, y + 1));
-    mn = e0;
-    mx = e0;
-    if (e1 < mn) mn = e1;
-    if (e1 > mx) mx = e1;
-    if (mx - mn < 9) {
-        world.flat_fail_reason = 3;
-        return 1;
-    }
-    return 0;
-}
-
 u16 econ_halve_for_dwarf(GameEngine &engine, u8 reg_idx, u16 val)
 {
     if (engine.world().regions[reg_idx]->char_class == 4) {
@@ -257,19 +216,19 @@ u8 econ_can_build_tile(GameEngine &engine, int x, int y)
 {
     WorldState &world = engine.world_mut();
 
-    if (!econ_tile_flat_dry(engine, x, y)) {
+    if (!world.map.is_flat(static_cast<i16>(x), static_cast<i16>(y), &world.flat_fail_reason)) {
         return 0;
     }
-    u8 b = world.tile_defs[map_obj_at(world, x, y)].bldg_id;
+    u8 b = world.tile_defs[world.map.obj(static_cast<i16>(x), static_cast<i16>(y))].bldg_id;
     if (b != 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::BuildOver)) == 0) {
         return 0;
     }
     if (x < 4) {
         return 0;
     }
-    if (kBldgDefs[world.tile_defs[map_obj_at(world, x - 1, y)].bldg_id].width_tiles >= 2) return 0;
-    if (kBldgDefs[world.tile_defs[map_obj_at(world, x - 2, y)].bldg_id].width_tiles >= 3) return 0;
-    if (kBldgDefs[world.tile_defs[map_obj_at(world, x - 3, y)].bldg_id].width_tiles >= 4) return 0;
+    if (kBldgDefs[world.tile_defs[world.map.obj(static_cast<i16>(x - 1), static_cast<i16>(y))].bldg_id].width_tiles >= 2) return 0;
+    if (kBldgDefs[world.tile_defs[world.map.obj(static_cast<i16>(x - 2), static_cast<i16>(y))].bldg_id].width_tiles >= 3) return 0;
+    if (kBldgDefs[world.tile_defs[world.map.obj(static_cast<i16>(x - 3), static_cast<i16>(y))].bldg_id].width_tiles >= 4) return 0;
 
     for (u16 i = 0; i < world.build_queue_count; i++) {
         if (world.build_queue[i].y == y &&
@@ -283,22 +242,22 @@ u8 econ_can_build_tile(GameEngine &engine, int x, int y)
 
 u8 econ_tile_owned_safe(GameEngine &engine, int x, int y, u8 reg_idx, u16 mask)
 {
-    WorldState &world = engine.world_mut();
-    if (world.tile_defs[map_obj_at(world, x, y)].region_idx != reg_idx) {
+    const WorldState &world = engine.world();
+    if (world.tile_defs[world.map.obj(static_cast<i16>(x), static_cast<i16>(y))].region_idx != reg_idx) {
         return 0;
     }
     int sx = static_cast<int>(offscreen_tile_to_map_x(static_cast<i16>(x)));
     u16 m = 0;
     for (int k = -2; k < 2; k++) {
-        m |= map_flags_at(world, sx + k, y);
+        m |= world.map.flags(static_cast<i16>(sx + k), static_cast<i16>(y));
     }
     return ((m & mask) == 0) ? 1 : 0;
 }
 
 u16 econ_find_monster_upgrade(GameEngine &engine, int x, int y)
 {
-    WorldState &world = engine.world_mut();
-    u16 obj = map_obj_at(world, x, y);
+    const WorldState &world = engine.world();
+    u16 obj = world.map.obj(static_cast<i16>(x), static_cast<i16>(y));
 
     if (obj >= 0xF8U || build_find_at(engine, static_cast<i16>(x), static_cast<i16>(y)) != -1) {
         return 0;
@@ -312,11 +271,11 @@ u16 econ_find_monster_upgrade(GameEngine &engine, int x, int y)
 
 u16 econ_find_forest_upgrade(GameEngine &engine, int x, int y, u8 reg_idx)
 {
-    WorldState &world = engine.world_mut();
+    const WorldState &world = engine.world();
     if ((world.regions[reg_idx]->flags & to_raw(RegionFlag::AutoExpand)) != 0) {
         return 0;
     }
-    u16 obj = map_obj_at(world, x, y);
+    u16 obj = world.map.obj(static_cast<i16>(x), static_cast<i16>(y));
     if (obj >= 0xF8U || build_find_at(engine, static_cast<i16>(x), static_cast<i16>(y)) != -1) {
         return 0;
     }
@@ -336,15 +295,15 @@ u16 econ_find_forest_upgrade(GameEngine &engine, int x, int y, u8 reg_idx)
 u8 econ_tile_flat_safe(GameEngine &engine, int x, int y, u16 mask)
 {
     WorldState &world = engine.world_mut();
-    if (!econ_tile_flat_dry(engine, x, y)) {
+    if (!world.map.is_flat(static_cast<i16>(x), static_cast<i16>(y), &world.flat_fail_reason)) {
         return 0;
     }
-    return ((map_flags_at(world, x, y) & mask) == 0) ? 1 : 0;
+    return ((world.map.flags(static_cast<i16>(x), static_cast<i16>(y)) & mask) == 0) ? 1 : 0;
 }
 
 u8 econ_dry_line_between(GameEngine &engine, u8 is_monster, int x1, int y1, int x2, int y2)
 {
-    WorldState &world = engine.world_mut();
+    const WorldState &world = engine.world();
     u8 toggle = 0;
 
     if (is_monster != 0) {
@@ -359,10 +318,10 @@ u8 econ_dry_line_between(GameEngine &engine, u8 is_monster, int x1, int y1, int 
     for (;;) {
         int step_x = sx;
         int step_y = sy;
-        if (sx != 0 && (map_flags_at(world, x1 + sx, y1) & 3U) != 0) {
+        if (sx != 0 && world.map.water_mask(static_cast<i16>(x1 + sx), static_cast<i16>(y1)) != 0U) {
             step_x = 0;
         }
-        if (sy != 0 && (map_flags_at(world, x1, y1 + sy) & 3U) != 0) {
+        if (sy != 0 && world.map.water_mask(static_cast<i16>(x1), static_cast<i16>(y1 + sy)) != 0U) {
             step_y = 0;
         }
         if (step_x == 0 && step_y == 0) {
@@ -387,14 +346,14 @@ u8 econ_dry_line_between(GameEngine &engine, u8 is_monster, int x1, int y1, int 
 
 u8 econ_find_active_build(GameEngine &engine, int *px, int *py, u8 reg_idx, u16 mask)
 {
-    WorldState &world = engine.world_mut();
+    const WorldState &world = engine.world();
     for (u16 i = 0; i < world.build_queue_count; i++) {
         if (world.build_queue[i].region_idx == reg_idx) {
             int sx = static_cast<int>(offscreen_tile_to_map_x(world.build_queue[i].x));
             int sy = static_cast<int>(world.build_queue[i].y);
             u16 m = 0;
             for (int k = -2; k < 2; k++) {
-                m |= map_flags_at(world, sx + k, sy);
+                m |= world.map.flags(static_cast<i16>(sx + k), static_cast<i16>(sy));
             }
             if ((m & mask) == 0) {
                 *px = sx;
@@ -588,7 +547,7 @@ i16 econ_calc_bldg_food(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y
     }
 
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) != 0) {
-        switch (render3d_tile_slope_class(engine, x, y)) {
+        switch (engine.world().map.tile_slope_class(x, y)) {
         case 1:
             val = static_cast<u16>(val << 1);
             break;
@@ -720,12 +679,12 @@ void region_init_ai(GameEngine &engine, u8 reg_idx)
 
         u16 mask_here = 0;
         for (u8 k = 0; k < 4; k++) {
-            mask_here |= (map_flags_at(world, sx + static_cast<int>(k) - 2, sy) & 0x3000U);
+            mask_here |= (world.map.flags(static_cast<i16>(sx + static_cast<int>(k) - 2), static_cast<i16>(sy)) & 0x3000U);
         }
         u16 mask_south = 0;
         if ((kBldgDefs[bldg_id].wall_flags & 3) == 1) {
             for (u8 k = 0; k < 4; k++) {
-                mask_south |= (map_flags_at(world, sx + static_cast<int>(k) - 2, sy + 1) & 0x3000U);
+                mask_south |= (world.map.flags(static_cast<i16>(sx + static_cast<int>(k) - 2), static_cast<i16>(sy + 1)) & 0x3000U);
             }
         }
         if ((mask_here & side_mask) == 0 && (mask_south & side_mask) == 0) {
@@ -1210,9 +1169,9 @@ void econ_tick(GameEngine &engine)
     }
 
     /* Mark tiles that have custom stance records */
-    gfx_map_flags_and_rect(world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
+    world.map.and_flags_rect(0, 0, 0x93, 0x3B, 0xFFF7U);
     for (i = 0; i < world.tile_order_count; i++) {
-        map_flags_at(world, world.tile_orders[i].x, world.tile_orders[i].y) |= 8U;
+        world.map.flags_mut(world.tile_orders[i].x, world.tile_orders[i].y) |= 8U;
     }
 
     if (world.econ_unit_cursor >= world.unit_count) {
@@ -1258,7 +1217,7 @@ void econ_tick(GameEngine &engine)
                 if (party < 5) {
                     sy = static_cast<int>(u->y);
                     sx = static_cast<int>(offscreen_tile_to_map_x(u->x));
-                    if ((map_flags_at(world, sx, sy) & 8U) == 0) {
+                    if ((world.map.flags(static_cast<i16>(sx), static_cast<i16>(sy)) & 8U) == 0U) {
                         pct_recruit = 0x22;
                         pct_train = 0x21;
                         pct_build = 0x22;

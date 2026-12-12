@@ -10,12 +10,6 @@
 
 namespace stronghold {
 
-namespace {
-
-constexpr i16 kMapW = 148;
-
-} // namespace
-
 /* Recomputes the in_combat flag for every unit pair sharing a tile. */
 void offscreen_reset_world_sim(GameEngine &engine)
 {
@@ -315,8 +309,8 @@ u8 offscreen_stronghold_vulnerable(GameEngine &engine, u8 reg_idx)
     const i16 rx = reg->castle_x;
     const i16 ry = reg->castle_y;
     const u16 obj = (reg_idx == kingdom_find_player_region(engine))
-                        ? world.map_objs[static_cast<i32>(rx - 2) * 60 + ry]
-                        : world.map_objs[static_cast<i32>(rx - 1) * 60 + ry];
+                        ? world.map.obj(static_cast<i16>(rx - 2), ry)
+                        : world.map.obj(static_cast<i16>(rx - 1), ry);
 
     const TileDef *td = &world.tile_defs[obj];
     if (td->region_idx == reg_idx) {
@@ -364,7 +358,7 @@ void battle_offscreen_tick_events(GameEngine &engine)
         u16 flags = 0U;
 
         for (i16 dx = -2; dx < 2; dx++) {
-            flags |= world.map_flags[static_cast<i32>(ry) * kMapW + (rxm + dx)];
+            flags |= world.map.flags(static_cast<i16>(rxm + dx), ry);
         }
 
         if ((((flags & enemy_mask) != 0U &&

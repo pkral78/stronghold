@@ -106,7 +106,7 @@ void victory_count_player_buildings(GameEngine &engine)
             i16 mx = offscreen_tile_to_map_x(td->x);
             u16 flags = 0;
             for (i16 j = 0; j < 4; j++) {
-                flags |= world.map_flags[static_cast<i32>(ty) * 0x94 + (mx + j) - 2] & 0x3000U;
+                flags |= world.map.flags(static_cast<i16>(mx + j - 2), ty) & 0x3000U;
             }
             if (flags == 0x1000U) {
                 world.player_bldg_count++;
@@ -253,7 +253,7 @@ u8 victory_tile_owned_by(GameEngine &engine, i16 tile_idx, u8 region_idx)
     u16 flags = 0;
 
     for (i16 j = 0; j < 4; j++) {
-        flags |= world.map_flags[static_cast<i32>(ty) * 0x94 + (mx + j) - 2] & 0x3000U;
+        flags |= world.map.flags(static_cast<i16>(mx + j - 2), ty) & 0x3000U;
     }
     u16 want = static_cast<u16>(0x1000U << world.regions[region_idx]->side);
     return (flags == want) ? 1 : 0;

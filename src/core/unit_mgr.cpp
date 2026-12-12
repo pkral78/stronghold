@@ -28,8 +28,8 @@ void unit_block_ent_col(GameEngine &engine, u16 col2)
     BattleScene &battle = engine.battle_mut();
     const u16 col = static_cast<u16>(col2 >> 1);
     if (col < 105U) {
-        for (u16 row = 0U; row < 10U; row++) {
-            battle.ent_grid_gnd[row][col] = 0xFFU;
+        for (i16 row = 0; row < 10; row++) {
+            battle.ent_grid_gnd.at(static_cast<i16>(col), row) = 0xFFU;
         }
     }
 }
@@ -421,23 +421,23 @@ u8 unit_ent_grid_valid(GameEngine &engine, u8 ent_idx)
         }
         if (ent->is_flying == 0U) {
             for (i16 x = x1; x <= x2; x++) {
-                if (battle.ent_grid_gnd[row][x] != static_cast<u8>(ent_idx + 1U)) {
+                if (battle.ent_grid_gnd.at(x, row) != static_cast<u8>(ent_idx + 1U)) {
                     return 0U;
                 }
             }
             for (i16 x = x1; x <= x2; x++) {
-                if (battle.ent_grid_gnd[row + 1][x] != static_cast<u8>(ent_idx + 1U)) {
+                if (battle.ent_grid_gnd.at(x, static_cast<i16>(row + 1)) != static_cast<u8>(ent_idx + 1U)) {
                     return 0U;
                 }
             }
         } else {
             for (i16 x = x1; x <= x2; x++) {
-                if (battle.ent_grid_air[row][x] != static_cast<u8>(ent_idx + 1U)) {
+                if (battle.ent_grid_air.at(x, row) != static_cast<u8>(ent_idx + 1U)) {
                     return 0U;
                 }
             }
             for (i16 x = x1; x <= x2; x++) {
-                if (battle.ent_grid_air[row + 1][x] != static_cast<u8>(ent_idx + 1U)) {
+                if (battle.ent_grid_air.at(x, static_cast<i16>(row + 1)) != static_cast<u8>(ent_idx + 1U)) {
                     return 0U;
                 }
             }
@@ -690,7 +690,7 @@ u8 unit_battle_active(GameEngine &engine)
     const i16 mx = offscreen_tile_to_map_x(world.map_seed_y);
 
     for (u8 i = 0U; i < 4U; i++) {
-        flags |= world.map_flags[static_cast<i32>(world.map_seed_x) * 0x94 + (mx + static_cast<i16>(i)) - 2] & 0x3000U;
+        flags |= world.map.flags(static_cast<i16>(mx + static_cast<i16>(i) - 2), world.map_seed_x) & 0x3000U;
     }
     return (flags == 0x3000U) ? 1U : 0U;
 }

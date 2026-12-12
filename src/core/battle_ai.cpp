@@ -62,7 +62,7 @@ u8 battle_find_spell_target(GameEngine &engine, void *ent_p, u8 *out_id)
             while ((sgn_y < 2 && dy != 0) || (sgn_y == -1 && dy == 0)) {
                 const i16 r = static_cast<i16>(row + dy * static_cast<i16>(sgn_y));
                 if (r >= 0 && r < 10) {
-                    tid = battle.ent_grid_gnd[r][x_start];
+                    tid = battle.ent_grid_gnd.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
                         battle.entities[tid - 1U].state == 0U) {
@@ -71,7 +71,7 @@ u8 battle_find_spell_target(GameEngine &engine, void *ent_p, u8 *out_id)
                             return *out_id;
                         }
                     }
-                    tid = battle.ent_grid_air[r][x_start];
+                    tid = battle.ent_grid_air.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
                         battle.entities[tid - 1U].state == 0U) {
@@ -127,7 +127,7 @@ u8 battle_find_melee_target(GameEngine &engine, void *ent_p, u8 *out_id)
             while ((sgn_y < 2 && dy != 0) || (sgn_y == -1 && dy == 0)) {
                 const i16 r = static_cast<i16>(row + dy * static_cast<i16>(sgn_y));
                 if (r >= 0 && r < 10) {
-                    tid = battle.ent_grid_gnd[r][x_start];
+                    tid = battle.ent_grid_gnd.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
                         battle.entities[tid - 1U].state == 0U) {
@@ -136,7 +136,7 @@ u8 battle_find_melee_target(GameEngine &engine, void *ent_p, u8 *out_id)
                             return *out_id;
                         }
                     }
-                    tid = battle.ent_grid_air[r][x_start];
+                    tid = battle.ent_grid_air.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
                         battle.entities[tid - 1U].state == 0U) {
@@ -446,15 +446,16 @@ u8 battle_ent_collides(GameEngine &engine, void *ent_p)
 
     if (e->is_flying == 0U) {
         for (; x1 <= x2; x1++) {
-            if (battle.ent_grid_gnd[row][x1] != 0U || battle.ent_grid_gnd[row + 1][x1] != 0U) {
+            if (battle.ent_grid_gnd.at(x1, row) != 0U ||
+                battle.ent_grid_gnd.at(x1, static_cast<i16>(row + 1)) != 0U) {
                 return 1U;
             }
         }
     } else {
         for (; x1 <= x2; x1++) {
-            if (battle.ent_grid_air[row][x1] != 0U ||
-                battle.ent_grid_air[row + 1][x1] != 0U ||
-                battle.ent_grid_air[row + 2][x1] != 0U) {
+            if (battle.ent_grid_air.at(x1, row) != 0U ||
+                battle.ent_grid_air.at(x1, static_cast<i16>(row + 1)) != 0U ||
+                battle.ent_grid_air.at(x1, static_cast<i16>(row + 2)) != 0U) {
                 return 1U;
             }
         }
@@ -489,12 +490,12 @@ void battle_mark_ent_grid(GameEngine &engine, u8 ent_id, void *ent_p)
     const u16 len = static_cast<u16>(x2 - x1 + 1);
 
     if (e->is_flying == 0U) {
-        std::memset(&battle.ent_grid_gnd[row][x1], ent_id, len);
-        std::memset(&battle.ent_grid_gnd[row + 1][x1], ent_id, len);
+        std::memset(battle.ent_grid_gnd.row(static_cast<size_t>(row)).data() + x1, ent_id, len);
+        std::memset(battle.ent_grid_gnd.row(static_cast<size_t>(row + 1)).data() + x1, ent_id, len);
     } else {
-        std::memset(&battle.ent_grid_air[row][x1], ent_id, len);
-        std::memset(&battle.ent_grid_air[row + 1][x1], ent_id, len);
-        std::memset(&battle.ent_grid_air[row + 2][x1], ent_id, len);
+        std::memset(battle.ent_grid_air.row(static_cast<size_t>(row)).data() + x1, ent_id, len);
+        std::memset(battle.ent_grid_air.row(static_cast<size_t>(row + 1)).data() + x1, ent_id, len);
+        std::memset(battle.ent_grid_air.row(static_cast<size_t>(row + 2)).data() + x1, ent_id, len);
     }
 }
 

@@ -198,8 +198,8 @@ void demo_populate_city(GameApp &app, u8 reg_idx)
                     continue;
                 }
                 if ((mx != app.engine.world_mut().map_seed_x || my < app.engine.world_mut().map_seed_y - 1 || my > app.engine.world_mut().map_seed_y + 1) &&
-                    render3d_tile_flat(app.engine, my, mx)) {
-                    app.engine.world_mut().map_objs[(i32)my * 60 + mx] = (u16)bldgs[app.engine.rand_range(14)];
+                    app.engine.world().map.is_flat(my, mx, &app.engine.world_mut().flat_fail_reason)) {
+                    app.engine.world_mut().map.set_obj(my, mx, (u16)bldgs[app.engine.rand_range(14)]);
                     if (app.engine.rand_range(5) == 0) {
                         unit_spawn(app.engine, my, mx, my, mx, units[app.engine.rand_range(8)], 1, reg_idx);
                     }
@@ -221,11 +221,11 @@ void demo_grow_city(GameApp &app)
         for (dx = -20; dx < 3; dx++) {
             my = (i16)(app.engine.world_mut().map_seed_y + dy);
             mx = (i16)(app.engine.world_mut().map_seed_x + dx);
-            if (render3d_tile_flat(app.engine, my, mx)) {
-                obj_idx = app.engine.world_mut().map_objs[(i32)my * 60 + mx];
-                bldg_id = app.engine.world_mut().tile_defs[obj_idx].bldg_id;
+            if (app.engine.world().map.is_flat(my, mx, &app.engine.world_mut().flat_fail_reason)) {
+                obj_idx = app.engine.world().map.obj(my, mx);
+                bldg_id = app.engine.world().tile_defs[obj_idx].bldg_id;
                 if (kBldgDefs[bldg_id].upgrade_delta != 0) {
-                    app.engine.world_mut().map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)kBldgDefs[bldg_id].upgrade_delta);
+                    app.engine.world_mut().map.set_obj(my, mx, (u16)((u16)bldg_id + (u16)kBldgDefs[bldg_id].upgrade_delta));
                 }
             }
         }

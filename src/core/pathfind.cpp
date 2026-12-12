@@ -249,10 +249,10 @@ u8 path_try_breach_wall(GameEngine &engine, i16 unit_idx, void *a, void *b)
     dx = geom_sign_i16(static_cast<i16>(tx - ux));
     dy = geom_sign_i16(static_cast<i16>(ty - uy));
 
-    if (dx != 0 && (world.map_flags[static_cast<i32>(uy + 1) * 148 + (ux + dx)] & 3U) == 0) {
+    if (dx != 0 && world.map.water_mask(static_cast<i16>(ux + dx), static_cast<i16>(uy + 1)) == 0U) {
         dx = 0;
     }
-    if (dy != 0 && (world.map_flags[static_cast<i32>(uy + dy + 1) * 148 + ux] & 3U) == 0) {
+    if (dy != 0 && world.map.water_mask(ux, static_cast<i16>(uy + dy + 1)) == 0U) {
         dy = 0;
     }
     if (dx == 0 && dy == 0) {

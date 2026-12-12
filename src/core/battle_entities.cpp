@@ -99,7 +99,7 @@ u8 ent_find_attack_target(GameEngine &engine, void *ent, u8 *out_id)
             while ((step_y < 2 && drow != 0) || (step_y == -1 && drow == 0)) {
                 const i16 row = static_cast<i16>(row_base + drow * static_cast<i16>(step_y));
                 if (row >= 0 && row < 10) {
-                    u8 g = battle.ent_grid_gnd[row][col_start];
+                    u8 g = battle.ent_grid_gnd.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
                         if (te->side != side && te->state == 0U) {
@@ -109,7 +109,7 @@ u8 ent_find_attack_target(GameEngine &engine, void *ent, u8 *out_id)
                             }
                         }
                     }
-                    g = battle.ent_grid_air[row][col_start];
+                    g = battle.ent_grid_air.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
                         if (te->side != side && te->state == 0U) {
@@ -181,7 +181,7 @@ u8 ent_find_heal_target(GameEngine &engine, void *ent, u8 *out_id, char self_idx
             while ((step_y < 2 && drow != 0) || (step_y == -1 && drow == 0)) {
                 const i16 row = static_cast<i16>(row_base + drow * static_cast<i16>(step_y));
                 if (row >= 0 && row < 10) {
-                    u8 g = battle.ent_grid_gnd[row][col_start];
+                    u8 g = battle.ent_grid_gnd.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
                         const UnitDef *tudef = te->unit_def;
@@ -199,7 +199,7 @@ u8 ent_find_heal_target(GameEngine &engine, void *ent, u8 *out_id, char self_idx
                             }
                         }
                     }
-                    g = battle.ent_grid_air[row][col_start];
+                    g = battle.ent_grid_air.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
                         const UnitDef *tudef = te->unit_def;
@@ -502,18 +502,18 @@ void ent_reorder_grid(GameEngine &engine, i16 old_idx, i16 new_idx)
     if (old_idx < new_idx) {
         for (i16 r = 0; r < 10; r++) {
             for (i16 c = 0; c < 105; c++) {
-                u8 v = battle.ent_grid_gnd[r][c];
+                u8 v = battle.ent_grid_gnd.at(c, r);
                 if (static_cast<i16>(v) > old_idx + 1 && static_cast<i16>(v) <= new_idx + 1) {
-                    battle.ent_grid_gnd[r][c] = static_cast<u8>(v - 1U);
+                    battle.ent_grid_gnd.at(c, r) = static_cast<u8>(v - 1U);
                 } else if (static_cast<i16>(v) == old_idx + 1) {
-                    battle.ent_grid_gnd[r][c] = static_cast<u8>(new_idx + 1);
+                    battle.ent_grid_gnd.at(c, r) = static_cast<u8>(new_idx + 1);
                 }
 
-                v = battle.ent_grid_air[r][c];
+                v = battle.ent_grid_air.at(c, r);
                 if (static_cast<i16>(v) > old_idx + 1 && static_cast<i16>(v) <= new_idx + 1) {
-                    battle.ent_grid_air[r][c] = static_cast<u8>(v - 1U);
+                    battle.ent_grid_air.at(c, r) = static_cast<u8>(v - 1U);
                 } else if (static_cast<i16>(v) == old_idx + 1) {
-                    battle.ent_grid_air[r][c] = static_cast<u8>(new_idx + 1);
+                    battle.ent_grid_air.at(c, r) = static_cast<u8>(new_idx + 1);
                 }
             }
         }
@@ -531,18 +531,18 @@ void ent_reorder_grid(GameEngine &engine, i16 old_idx, i16 new_idx)
     } else {
         for (i16 r = 0; r < 10; r++) {
             for (i16 c = 0; c < 105; c++) {
-                u8 v = battle.ent_grid_gnd[r][c];
+                u8 v = battle.ent_grid_gnd.at(c, r);
                 if (static_cast<i16>(v) >= new_idx + 1 && static_cast<i16>(v) < old_idx + 1) {
-                    battle.ent_grid_gnd[r][c] = static_cast<u8>(v + 1U);
+                    battle.ent_grid_gnd.at(c, r) = static_cast<u8>(v + 1U);
                 } else if (static_cast<i16>(v) == old_idx + 1) {
-                    battle.ent_grid_gnd[r][c] = static_cast<u8>(new_idx + 1);
+                    battle.ent_grid_gnd.at(c, r) = static_cast<u8>(new_idx + 1);
                 }
 
-                v = battle.ent_grid_air[r][c];
+                v = battle.ent_grid_air.at(c, r);
                 if (static_cast<i16>(v) >= new_idx + 1 && static_cast<i16>(v) < old_idx + 1) {
-                    battle.ent_grid_air[r][c] = static_cast<u8>(v + 1U);
+                    battle.ent_grid_air.at(c, r) = static_cast<u8>(v + 1U);
                 } else if (static_cast<i16>(v) == old_idx + 1) {
-                    battle.ent_grid_air[r][c] = static_cast<u8>(new_idx + 1);
+                    battle.ent_grid_air.at(c, r) = static_cast<u8>(new_idx + 1);
                 }
             }
         }
@@ -567,18 +567,18 @@ void ent_clear_from_grid(GameEngine &engine, i16 ent_id)
 
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
-            u8 v = battle.ent_grid_gnd[r][c];
+            u8 v = battle.ent_grid_gnd.at(c, r);
             if (v <= battle.entity_count && static_cast<i16>(v) > ent_id) {
-                battle.ent_grid_gnd[r][c] = static_cast<u8>(v - 1U);
+                battle.ent_grid_gnd.at(c, r) = static_cast<u8>(v - 1U);
             } else if (static_cast<i16>(v) == ent_id) {
-                battle.ent_grid_gnd[r][c] = 0U;
+                battle.ent_grid_gnd.at(c, r) = 0U;
             }
 
-            v = battle.ent_grid_air[r][c];
+            v = battle.ent_grid_air.at(c, r);
             if (v <= battle.entity_count && static_cast<i16>(v) > ent_id) {
-                battle.ent_grid_air[r][c] = static_cast<u8>(v - 1U);
+                battle.ent_grid_air.at(c, r) = static_cast<u8>(v - 1U);
             } else if (static_cast<i16>(v) == ent_id) {
-                battle.ent_grid_air[r][c] = 0U;
+                battle.ent_grid_air.at(c, r) = 0U;
             }
         }
     }
@@ -591,14 +591,14 @@ void ent_shift_grid(GameEngine &engine, i16 min_id)
 
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
-            u8 v = battle.ent_grid_gnd[r][c];
+            u8 v = battle.ent_grid_gnd.at(c, r);
             if (v <= battle.entity_count && static_cast<i16>(v) >= min_id) {
-                battle.ent_grid_gnd[r][c] = static_cast<u8>(v + 1U);
+                battle.ent_grid_gnd.at(c, r) = static_cast<u8>(v + 1U);
             }
 
-            v = battle.ent_grid_air[r][c];
+            v = battle.ent_grid_air.at(c, r);
             if (v <= battle.entity_count && static_cast<i16>(v) >= min_id) {
-                battle.ent_grid_air[r][c] = static_cast<u8>(v + 1U);
+                battle.ent_grid_air.at(c, r) = static_cast<u8>(v + 1U);
             }
         }
     }

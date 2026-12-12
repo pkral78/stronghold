@@ -20,6 +20,7 @@
 #include "view_query.hpp"
 #include "world_state.hpp"
 #include "battle_scene.hpp"
+#include "save_serializer.hpp"
 
 namespace stronghold {
 
@@ -48,6 +49,8 @@ public:
     EngineConfig        &config_mut() noexcept { return config_; }
     BattleFrameSnapshot &battle_snapshot_mut() noexcept { return last_battle_snapshot_; }
     Rng                 &rng() noexcept { return rng_; }
+    SaveSerializer      &saves() noexcept { return saves_; }
+    const SaveSerializer &saves() const noexcept { return saves_; }
 
     /* Injected platform/observer interfaces */
     IFileSystem      &fs() noexcept { return fs_; }
@@ -93,6 +96,7 @@ private:
     WorldState          world_{};
     BattleScene         battle_{};
     BattleFrameSnapshot last_battle_snapshot_{};
+    SaveSerializer      saves_{*this};
 
     std::array<std::string, kTempStrSlots> temp_strings_{};
     u8                                     temp_str_idx_ = 0U;
