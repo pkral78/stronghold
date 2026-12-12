@@ -3,7 +3,7 @@
  */
 #include <cstdio>
 #include <cstdlib>
-#include "sim.hpp"
+#include "world_map.hpp"
 #include "gfx.hpp"
 
 namespace stronghold {

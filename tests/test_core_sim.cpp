@@ -18,7 +18,8 @@
 #include "binary_io.hpp"
 #include "scope_guard.hpp"
 #include "save_serializer.hpp"
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 #include "plat_fs_host.hpp"
 
 using namespace stronghold;
@@ -460,7 +461,7 @@ void test_headless_battle_wall_collision()
     world.map.set_obj(40, 20, wall_tile_idx);
 
     /* Spawn a ground fighter unit at the camera tile */
-    Unit *u = unit_spawn(engine, 40, 20, 40, 20, 0U, 5U, 0U);
+    Unit *u = engine.units().spawn(40, 20, 40, 20, 0U, 5U, 0U);
     assert(u != nullptr);
 
     engine.battle_mut().reset();

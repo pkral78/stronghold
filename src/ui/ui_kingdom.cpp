@@ -733,7 +733,7 @@ std::unique_ptr<Region> lord_create(GameApp &app)
  * ------------------------------------------------------------------------- */
 void kingdom_click_lord_row(GameApp &app, u8 reg_idx)
 {
-    orders_flush_cur_tile(app.engine);
+    app.engine.orders().flush_cur_tile();
     hud_clear_card_bg(app);
     app.stop_audio();
     app.audio.set_midi_loop_track(-1);
@@ -759,7 +759,7 @@ void kingdom_overview(GameApp &app)
     u16 choice;
 
     app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
-    orders_flush_cur_tile(app.engine);
+    app.engine.orders().flush_cur_tile();
     hud_clear_card_bg(app);
     app.stop_audio();
     app.audio.set_midi_loop_track(-1);
@@ -1032,10 +1032,10 @@ void kingdom_show_leader(GameApp &app, u8 reg_idx)
             reg->flags ^= to_raw(RegionFlag::AutoBuild);
             if ((reg->flags & to_raw(RegionFlag::AutoBuild)) == 0) {
                 AssetStore::sprintf(prompt_buf, "%s will now build homes automatically.",
-                                   unit_format_lord_name(name_buf, reg));
+                                   UnitManager::format_lord_name(name_buf, reg->name));
             } else {
                 AssetStore::sprintf(prompt_buf, "%s will no longer build houses automatically.",
-                                   unit_format_lord_name(name_buf, reg));
+                                   UnitManager::format_lord_name(name_buf, reg->name));
             }
             custom_prompt = 1;
             stay = 1;

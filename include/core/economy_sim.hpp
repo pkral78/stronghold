@@ -41,7 +41,7 @@ private:
     u8   calc_unit_cap(u8 reg_idx);
     u8   try_recruit(int unit_idx);
     void demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx);
-    u32  base_train_xp(Unit *u) const;
+    u32  base_train_xp(const Unit *u) const;
     void try_equip_weapon(int unit_idx);
     void try_equip_armor(int unit_idx);
     void try_equip_shield(int unit_idx);

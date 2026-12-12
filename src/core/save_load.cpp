@@ -10,7 +10,8 @@
 
 #include "binary_io.hpp"
 #include "scope_guard.hpp"
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -50,7 +51,7 @@ void SaveSerializer::post_load_fixup()
         }
     }
 
-    sim_recount_units(engine_);
+    engine_.orders().recount_units();
     engine_.seasons().count_player_buildings();
     engine_.kingdom().reset_party_flags();
     engine_.events().on_world_loaded();
@@ -142,7 +143,7 @@ u8 SaveSerializer::load_impl(BinaryReader &reader)
 
                 engine_.events().on_message(MsgTarget::Screen, "Load complete.");
                 world.game_in_progress = 1U;
-                offscreen_reset_world_sim(engine_);
+                engine_.battle_sim().reset_world_sim();
                 post_load_fixup();
                 return 1U;
             }

@@ -1,11 +1,12 @@
 /*
- * sim_orders.cpp: Headless tile passability, unit orders, movement,
+ * sim_orders.cpp: OrderSystem headless tile passability, unit orders, movement,
  *                 combat recount, and main simulation tick.
  */
 #include <cstdio>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -16,23 +17,25 @@ bool unit_can_fly(u8 uid)
     return (kUnitDefs[uid].flags2 & UDEF2_FLYING) != 0U;
 }
 
-u8 sim_find_nearest_unit(GameEngine &engine, u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty)
+} // namespace
+
+u8 OrderSystem::find_nearest_unit(u16 *out_idx, i16 mode, char reg_idx, i16 tx, i16 ty) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     u16 best_dist = 0xFFFFU;
-    const i16 t_sx = offscreen_tile_to_map_x(tx);
+    const i16 t_sx = BattleSim::tile_to_map_x(tx);
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if (static_cast<char>(u->region_idx) == reg_idx) {
-            const i16 u_sx = offscreen_tile_to_map_x(u->x);
+            const i16 u_sx = BattleSim::tile_to_map_x(u->x);
             i16 dx = static_cast<i16>(u_sx - t_sx);
             if (dx < 0) dx = static_cast<i16>(-dx);
             i16 dy = static_cast<i16>(u->y - ty);
             if (dy < 0) dy = static_cast<i16>(-dy);
             const u16 dist = static_cast<u16>(dx + dy * 2);
             if (dist != 0U && dist < best_dist) {
-                if ((offscreen_tile_to_map_x(u->dest_x) != t_sx || u->dest_y != ty) &&
+                if ((BattleSim::tile_to_map_x(u->dest_x) != t_sx || u->dest_y != ty) &&
                     ((mode == 0 && (u->order_flags & to_raw(UnitOrder::Home)) == 0U) ||
                      (mode == 1 && u->dest_x == 0 && u->dest_y == 0 && (u->order_flags & to_raw(UnitOrder::Home)) == 0U) ||
                      (mode == 2 && (u->order_flags & to_raw(UnitOrder::Ready)) != 0U) ||
@@ -46,23 +49,23 @@ u8 sim_find_nearest_unit(GameEngine &engine, u16 *out_idx, i16 mode, char reg_id
     return (best_dist == 0xFFFFU) ? 0U : 1U;
 }
 
-u8 sim_find_furthest_assigned(GameEngine &engine, u16 *out_idx, char reg_idx, i16 tx, i16 ty)
+u8 OrderSystem::find_furthest_assigned(u16 *out_idx, char reg_idx, i16 tx, i16 ty) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     u16 best_dist = 0U;
-    const i16 t_sx = offscreen_tile_to_map_x(tx);
+    const i16 t_sx = BattleSim::tile_to_map_x(tx);
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if (static_cast<char>(u->region_idx) == reg_idx) {
-            const i16 u_sx = offscreen_tile_to_map_x(u->x);
+            const i16 u_sx = BattleSim::tile_to_map_x(u->x);
             i16 dx = static_cast<i16>(u_sx - t_sx);
             if (dx < 0) dx = static_cast<i16>(-dx);
             i16 dy = static_cast<i16>(u->y - ty);
             if (dy < 0) dy = static_cast<i16>(-dy);
             const u16 dist = static_cast<u16>(dx + dy * 2);
             if (dist > best_dist &&
-                offscreen_tile_to_map_x(u->dest_x) == t_sx &&
+                BattleSim::tile_to_map_x(u->dest_x) == t_sx &&
                 u->dest_y == ty) {
                 *out_idx = i;
                 best_dist = dist;
@@ -72,28 +75,26 @@ u8 sim_find_furthest_assigned(GameEngine &engine, u16 *out_idx, char reg_idx, i1
     return (best_dist == 0U) ? 0U : 1U;
 }
 
-u8 sim_check_exit_dir(GameEngine &engine, i16 *px, i16 y, u8 dir, u8 is_enemy)
+u8 OrderSystem::check_exit_dir(i16 *px, i16 y, u8 dir, u8 is_enemy) const
 {
     if ((dir & 1U) == 0U) {
-        return sim_tile_blocked(engine, *px, y, dir, is_enemy);
+        return tile_blocked(*px, y, dir, is_enemy);
     }
     i16 x = *px;
     do {
-        if (sim_tile_blocked(engine, *px, y, dir, is_enemy) != 0U) {
+        if (tile_blocked(*px, y, dir, is_enemy) != 0U) {
             return 1U;
         }
         x = static_cast<i16>(x + static_cast<i16>(kDirDx[dir]));
-    } while (offscreen_tile_to_map_x(*px) == offscreen_tile_to_map_x(x));
+    } while (BattleSim::tile_to_map_x(*px) == BattleSim::tile_to_map_x(x));
     *px = x;
     return 0U;
 }
 
-} // namespace
-
 /* Returns 1 if tile (x, y) and (x, y+1) are in bounds and both dry (water bits == 0). */
-u8 sim_tile_has_water(GameEngine &engine, i16 x, i16 y)
+u8 OrderSystem::tile_has_water(i16 x, i16 y) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
         return 0U;
     }
@@ -107,9 +108,9 @@ u8 sim_tile_has_water(GameEngine &engine, i16 x, i16 y)
 }
 
 /* Returns 1 if (x, y) is in bounds and (x, y+1) has water bits == 0. */
-u8 sim_tile_dry_south(GameEngine &engine, i16 x, i16 y)
+u8 OrderSystem::tile_dry_south(i16 x, i16 y) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
         return 0U;
     }
@@ -120,9 +121,9 @@ u8 sim_tile_dry_south(GameEngine &engine, i16 x, i16 y)
 }
 
 /* Returns 1 if the 4 corner elevations of tile (x, y) differ by < 60. */
-u8 sim_tile_slope_ok(GameEngine &engine, i16 x, i16 y)
+u8 OrderSystem::tile_slope_ok(i16 x, i16 y) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     i16 elev[4];
 
     if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
@@ -141,13 +142,13 @@ u8 sim_tile_slope_ok(GameEngine &engine, i16 x, i16 y)
     return (mx - mn < 0x3C) ? 1U : 0U;
 }
 
-u8 sim_tile_passable(GameEngine &engine, i16 x, i16 y)
+u8 OrderSystem::tile_passable(i16 x, i16 y) const
 {
-    const WorldState &world = engine.world();
-    if (sim_tile_dry_south(engine, x, y) == 0U) {
+    const WorldState &world = engine_.world();
+    if (tile_dry_south(x, y) == 0U) {
         return 0U;
     }
-    if (sim_tile_slope_ok(engine, x, y) == 0U) {
+    if (tile_slope_ok(x, y) == 0U) {
         return 0U;
     }
     const u8 bldg_id = world.tile_defs[world.map.obj(x, y)].bldg_id;
@@ -157,9 +158,9 @@ u8 sim_tile_passable(GameEngine &engine, i16 x, i16 y)
     return 1U;
 }
 
-u8 sim_tile_blocked(GameEngine &engine, i16 x, i16 y, u8 dir, u8 is_enemy)
+u8 OrderSystem::tile_blocked(i16 x, i16 y, u8 dir, u8 is_enemy) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
 
     if (x + static_cast<i16>(kDirDx[dir]) < 2 || y + static_cast<i16>(kDirDy[dir]) < 0 ||
         x + static_cast<i16>(kDirDx[dir]) > 0x91 || y + static_cast<i16>(kDirDy[dir]) > 0x39) {
@@ -173,9 +174,9 @@ u8 sim_tile_blocked(GameEngine &engine, i16 x, i16 y, u8 dir, u8 is_enemy)
     return static_cast<u8>(((fl >> (dir + 8U)) & 1U) ^ 1U);
 }
 
-u8 sim_tile_blocked_fly(GameEngine &engine, i16 x, i16 y, u8 dir, u8 is_enemy, u8 can_fly)
+u8 OrderSystem::tile_blocked_fly(i16 x, i16 y, u8 dir, u8 is_enemy, u8 can_fly) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
 
     if (x + static_cast<i16>(kDirDx[dir]) < 2 || y + static_cast<i16>(kDirDy[dir]) < 0 ||
         x + static_cast<i16>(kDirDx[dir]) > 0x91 || y + static_cast<i16>(kDirDy[dir]) > 0x39) {
@@ -192,9 +193,9 @@ u8 sim_tile_blocked_fly(GameEngine &engine, i16 x, i16 y, u8 dir, u8 is_enemy, u
     return static_cast<u8>(((fl >> (dir + 8U)) & 1U) ^ 1U);
 }
 
-u16 orders_get_max_priority(GameEngine &engine, u8 party)
+u16 OrderSystem::get_max_priority(u8 party) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     i16 count = 0;
 
     if (world.party_exists[party] == -1) {
@@ -216,21 +217,21 @@ u16 orders_get_max_priority(GameEngine &engine, u8 party)
     return static_cast<u16>(count);
 }
 
-i16 orders_px_to_priority(GameEngine &engine, i16 px, u8 party)
+i16 OrderSystem::px_to_priority(i16 px, u8 party)
 {
-    WorldState &world = engine.world_mut();
-    world.focus_max_prio = orders_get_max_priority(engine, party);
+    WorldState &world = engine_.world_mut();
+    world.focus_max_prio = get_max_priority(party);
     return static_cast<i16>((static_cast<i32>(px) * static_cast<i32>(world.focus_max_prio + 1U)) / 81L);
 }
 
-void orders_clear_all(GameEngine &engine)
+void OrderSystem::clear_all()
 {
-    engine.world_mut().tile_order_count = 0U;
+    engine_.world_mut().tile_order_count = 0U;
 }
 
-TileOrderRec *orders_find_for_tile(GameEngine &engine, i16 x, i16 y)
+TileOrderRec *OrderSystem::find_for_tile(i16 x, i16 y)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     for (u16 i = 0U; i < world.tile_order_count; i++) {
         if (world.tile_orders[i].x == x && world.tile_orders[i].y == y) {
             return &world.tile_orders[i];
@@ -240,9 +241,9 @@ TileOrderRec *orders_find_for_tile(GameEngine &engine, i16 x, i16 y)
 }
 
 /* Loads the current sector's tile-order record into world.cur_stance. */
-void orders_load_cur_tile(GameEngine &engine)
+void OrderSystem::load_cur_tile()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     for (u16 i = 0U; i < world.tile_order_count; i++) {
         if (world.tile_orders[i].x == world.map_seed_y &&
             world.tile_orders[i].y == world.map_seed_x) {
@@ -258,13 +259,13 @@ void orders_load_cur_tile(GameEngine &engine)
 }
 
 /* Flushes display-entity HP to units, saves current tile orders, and dispatches units. */
-void orders_flush_cur_tile(GameEngine &engine)
+void OrderSystem::flush_cur_tile()
 {
-    WorldState &world = engine.world_mut();
-    BattleScene &battle = engine.battle_mut();
+    WorldState &world = engine_.world_mut();
+    BattleScene &battle = engine_.battle_mut();
 
     if (battle.view_ents_synced != 0U) {
-        if (unit_battle_active(engine) == 0U) {
+        if (engine_.units().battle_active() == 0U) {
             for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
                 Unit *u = battle.entities[i].unit;
                 u->cur_hp = u->max_hp;
@@ -285,12 +286,12 @@ void orders_flush_cur_tile(GameEngine &engine)
         }
         world.tile_order_count--;
         if (std::memcmp(&world.default_stance, &world.cur_stance, sizeof(TileOrderRec)) == 0) {
-            orders_apply_to_tile(engine, &world.cur_stance);
+            apply_to_tile(&world.cur_stance);
             return;
         }
     } else {
         if (std::memcmp(&world.default_stance, &world.cur_stance, sizeof(TileOrderRec)) == 0) {
-            orders_apply_to_tile(engine, &world.cur_stance);
+            apply_to_tile(&world.cur_stance);
             return;
         }
         if (world.tile_order_count >= 300U) {
@@ -301,29 +302,29 @@ void orders_flush_cur_tile(GameEngine &engine)
 
     world.tile_orders[world.tile_order_count] = world.cur_stance;
     world.tile_order_count++;
-    orders_apply_to_tile(engine, &world.tile_orders[world.tile_order_count - 1U]);
+    apply_to_tile(&world.tile_orders[world.tile_order_count - 1U]);
 }
 
-u32 sim_elapsed_ticks(GameEngine &engine, u32 start_tick)
+u32 OrderSystem::elapsed_ticks(u32 start_tick) const
 {
-    const u32 now = engine.view().current_ticks();
+    const u32 now = engine_.view().current_ticks();
     if (start_tick > now) {
         return (now + 0x1800B0UL) - start_tick;
     }
     return now - start_tick;
 }
 
-void sim_dec_byte(u8 *p)
+void OrderSystem::dec_byte(u8 *p) noexcept
 {
     if (*p != 0U) {
         (*p)--;
     }
 }
 
-i16 sim_missing_view_ents(GameEngine &engine, i16 unit_idx)
+i16 OrderSystem::missing_view_ents(i16 unit_idx) const
 {
-    const BattleScene &battle = engine.battle();
-    const WorldState &world = engine.world();
+    const BattleScene &battle = engine_.battle();
+    const WorldState &world = engine_.world();
     u8 active = 0U;
 
     for (u8 i = 0U; i < battle.entity_count; i++) {
@@ -342,19 +343,19 @@ i16 sim_missing_view_ents(GameEngine &engine, i16 unit_idx)
     return static_cast<i16>(needed - static_cast<u16>(active));
 }
 
-void sim_update_region_unit(GameEngine &engine, i16 x, i16 y, u8 reg_idx, u8 *dirty_arr)
+void OrderSystem::update_region_unit(i16 x, i16 y, u8 reg_idx, u8 *dirty_arr)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
 
     if (static_cast<i8>(reg_idx) == -1) {
         return;
     }
-    const i16 sector_x = offscreen_tile_to_map_x(x);
+    const i16 sector_x = BattleSim::tile_to_map_x(x);
     for (u8 party = 0U; party < 5U; party++) {
         if (world.party_exists[party] == static_cast<i8>(reg_idx)) {
             u16 i;
             for (i = 0U; i < world.tile_order_count; i++) {
-                if (offscreen_tile_to_map_x(world.tile_orders[i].x) == sector_x &&
+                if (BattleSim::tile_to_map_x(world.tile_orders[i].x) == sector_x &&
                     world.tile_orders[i].y == y) {
                     break;
                 }
@@ -365,7 +366,7 @@ void sim_update_region_unit(GameEngine &engine, i16 x, i16 y, u8 reg_idx, u8 *di
             u16 cnt = 0U;
             for (u16 j = 0U; j < world.unit_count; j++) {
                 const Unit *u = &world.units[j];
-                if (offscreen_tile_to_map_x(u->dest_x) == sector_x &&
+                if (BattleSim::tile_to_map_x(u->dest_x) == sector_x &&
                     u->dest_y == y &&
                     u->region_idx == reg_idx) {
                     cnt++;
@@ -373,10 +374,10 @@ void sim_update_region_unit(GameEngine &engine, i16 x, i16 y, u8 reg_idx, u8 *di
             }
             if (world.tile_orders[i].priority[party] != static_cast<u8>(cnt)) {
                 world.tile_orders[i].priority[party] = static_cast<u8>(cnt);
-                if (offscreen_tile_to_map_x(world.map_seed_y) == sector_x &&
+                if (BattleSim::tile_to_map_x(world.map_seed_y) == sector_x &&
                     world.map_seed_x == y) {
                     if (dirty_arr == nullptr) {
-                        engine.events().on_party_slider_dirty(party);
+                        engine_.events().on_party_slider_dirty(party);
                     } else {
                         dirty_arr[party] = 1U;
                     }
@@ -386,9 +387,9 @@ void sim_update_region_unit(GameEngine &engine, i16 x, i16 y, u8 reg_idx, u8 *di
     }
 }
 
-void sim_update_unit_order(GameEngine &engine, i16 unit_idx, i16 tx, i16 ty, void *dirty_arr)
+void OrderSystem::update_unit_order(i16 unit_idx, i16 tx, i16 ty, void *dirty_arr)
 {
-    Unit *u = &engine.world_mut().units[static_cast<u16>(unit_idx)];
+    Unit *u = &engine_.world_mut().units[static_cast<u16>(unit_idx)];
 
     u->path_idx = 0U;
     u->path_len = 0U;
@@ -401,17 +402,17 @@ void sim_update_unit_order(GameEngine &engine, i16 unit_idx, i16 tx, i16 ty, voi
     u->dest_x = tx;
     u->dest_y = ty;
     if (old_x != 0 || old_y != 0) {
-        sim_update_region_unit(engine, old_x, old_y, u->region_idx, static_cast<u8 *>(dirty_arr));
+        update_region_unit(old_x, old_y, u->region_idx, static_cast<u8 *>(dirty_arr));
     }
     if (tx != 0 || ty != 0) {
-        sim_update_region_unit(engine, tx, ty, u->region_idx, static_cast<u8 *>(dirty_arr));
+        update_region_unit(tx, ty, u->region_idx, static_cast<u8 *>(dirty_arr));
     }
 }
 
-void sim_recount_units(GameEngine &engine)
+void OrderSystem::recount_units()
 {
-    WorldState &world = engine.world_mut();
-    EngineConfig &cfg = engine.config_mut();
+    WorldState &world = engine_.world_mut();
+    EngineConfig &cfg = engine_.config_mut();
     char msg[80];
 
     world.map.and_flags_rect(0, 0, 0x93, 0x3B, 0xCFFFU);
@@ -423,13 +424,13 @@ void sim_recount_units(GameEngine &engine)
 
     u8 friendly_new = 0U;
     u8 enemy_new = 0U;
-    const u8 in_battle = unit_battle_active(engine);
+    const u8 in_battle = engine_.units().battle_active();
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         Unit *u = &world.units[i];
         const i16 ux = u->x;
         const i16 uy = u->y;
-        const i16 sx = offscreen_tile_to_map_x(ux);
+        const i16 sx = BattleSim::tile_to_map_x(ux);
         u16 mask = 0U;
         for (i16 k = 0; k < 4; k++) {
             mask |= (world.map.flags(static_cast<i16>(sx + k - 2), uy) & 0x3000U);
@@ -440,12 +441,12 @@ void sim_recount_units(GameEngine &engine)
                     (void)std::snprintf(msg, sizeof(msg),
                                         "Intelligence reports %s unit engaged in combat. (%d, %d)",
                                         kUnitDefs[u->unit_type].name,
-                                        static_cast<int>(offscreen_tile_to_map_x(ux)),
+                                        static_cast<int>(BattleSim::tile_to_map_x(ux)),
                                         static_cast<int>(uy));
-                    engine.events().on_message(MsgTarget::ModalBanner, msg, false);
+                    engine_.events().on_message(MsgTarget::ModalBanner, msg, false);
                 }
                 u->in_combat = 1U;
-                if (engine.construction().tile_in_view(ux, uy) != 0U) {
+                if (engine_.construction().tile_in_view(ux, uy) != 0U) {
                     if (kUnitDefs[u->unit_type].side == 0U) {
                         friendly_new = 1U;
                     } else {
@@ -455,11 +456,11 @@ void sim_recount_units(GameEngine &engine)
             }
         } else {
             if (u->in_combat != 0U) {
-                if (engine.construction().tile_in_view(ux, uy) != 0U) {
+                if (engine_.construction().tile_in_view(ux, uy) != 0U) {
                     if (kUnitDefs[u->unit_type].side == 0U) {
-                        engine.events().on_music_track(0x26U);
+                        engine_.events().on_music_track(0x26U);
                     } else {
-                        engine.events().on_music_track(0x24U);
+                        engine_.events().on_music_track(0x24U);
                     }
                 }
                 u->in_combat = 0U;
@@ -470,13 +471,13 @@ void sim_recount_units(GameEngine &engine)
 
     if (enemy_new != 0U || friendly_new != 0U) {
         if (in_battle == 0U) {
-            engine.events().on_audio_stop();
-            engine.events().on_ambient_track(0xFFU);
-            engine.events().on_music_track(0x5AU);
+            engine_.events().on_audio_stop();
+            engine_.events().on_ambient_track(0xFFU);
+            engine_.events().on_music_track(0x5AU);
         } else if (friendly_new != 0U) {
-            engine.events().on_music_track(0x23U);
+            engine_.events().on_music_track(0x23U);
         } else if (enemy_new != 0U) {
-            engine.events().on_music_track(0x25U);
+            engine_.events().on_music_track(0x25U);
         }
     }
 
@@ -484,18 +485,18 @@ void sim_recount_units(GameEngine &engine)
     if (cfg.debug_flag != 0U) {
         std::printf("%d \r", static_cast<int>(cfg.sub_err));
     }
-    engine.construction().update_state();
+    engine_.construction().update_state();
 }
 
-void sim_tick_units(GameEngine &engine)
+void OrderSystem::tick_units()
 {
-    WorldState &world = engine.world_mut();
-    const BattleScene &battle = engine.battle();
-    EngineConfig &cfg = engine.config_mut();
+    WorldState &world = engine_.world_mut();
+    const BattleScene &battle = engine_.battle();
+    EngineConfig &cfg = engine_.config_mut();
     u8 dirty_parties[5];
     u8 moved = 0U;
 
-    orders_flush_cur_tile(engine);
+    flush_cur_tile();
     std::memset(dirty_parties, 0, sizeof(dirty_parties));
     cfg.sub_err = 0x3FU;
     if (cfg.debug_flag != 0U) {
@@ -513,8 +514,8 @@ void sim_tick_units(GameEngine &engine)
         i16 tx = u->dest_x;
         i16 ty = u->dest_y;
 
-        if (offscreen_tile_to_map_x(tx) == offscreen_tile_to_map_x(ux) && ty == uy) {
-            sim_update_unit_order(engine, static_cast<i16>(i), tx, ty, dirty_parties);
+        if (BattleSim::tile_to_map_x(tx) == BattleSim::tile_to_map_x(ux) && ty == uy) {
+            update_unit_order(static_cast<i16>(i), tx, ty, dirty_parties);
             tx = u->dest_x;
             ty = u->dest_y;
         }
@@ -533,7 +534,7 @@ void sim_tick_units(GameEngine &engine)
         if (u->path_idx < u->path_len) {
             const u8 step_idx = u->path_idx;
             u->move_dir = static_cast<u8>((u->path_steps[step_idx >> 2] >> ((step_idx & 3U) << 1)) & 3U);
-            if (sim_tile_blocked(engine, ux, uy, u->move_dir, is_enemy) == 0U) {
+            if (tile_blocked(ux, uy, u->move_dir, is_enemy) == 0U) {
                 ux = static_cast<i16>(ux + static_cast<i16>(kDirDx[u->move_dir]));
                 uy = static_cast<i16>(uy + static_cast<i16>(kDirDy[u->move_dir]));
                 u->x = ux;
@@ -546,34 +547,34 @@ void sim_tick_units(GameEngine &engine)
         } else {
             const i16 sx = geom_sign_i16(static_cast<i16>(tx - ux));
             const i16 sy = geom_sign_i16(static_cast<i16>(ty - uy));
-            if (sx != 0 && engine.rand_range(2) != 0U &&
-                sim_tile_blocked_fly(engine, ox, oy, static_cast<u8>(2 - sx), is_enemy, can_fly) == 0U) {
+            if (sx != 0 && engine_.rand_range(2) != 0U &&
+                tile_blocked_fly(ox, oy, static_cast<u8>(2 - sx), is_enemy, can_fly) == 0U) {
                 ux = static_cast<i16>(ux + sx);
                 u->x = ux;
                 u->move_dir = static_cast<u8>(2 - sx);
             } else if (sy != 0 &&
-                       sim_tile_blocked_fly(engine, ox, oy, static_cast<u8>(sy + 1), is_enemy, can_fly) == 0U) {
+                       tile_blocked_fly(ox, oy, static_cast<u8>(sy + 1), is_enemy, can_fly) == 0U) {
                 uy = static_cast<i16>(uy + sy);
                 u->y = uy;
                 u->move_dir = static_cast<u8>(sy + 1);
             } else if (sx != 0 &&
-                       sim_tile_blocked_fly(engine, ox, oy, static_cast<u8>(2 - sx), is_enemy, can_fly) == 0U) {
+                       tile_blocked_fly(ox, oy, static_cast<u8>(2 - sx), is_enemy, can_fly) == 0U) {
                 ux = static_cast<i16>(ux + sx);
                 u->x = ux;
                 u->move_dir = static_cast<u8>(2 - sx);
-            } else if (engine.pathfinder().find_path(static_cast<i16>(i)) != 0U) {
+            } else if (engine_.pathfinder().find_path(static_cast<i16>(i)) != 0U) {
                 const u8 step_idx = u->path_idx;
                 u->move_dir = static_cast<u8>((u->path_steps[step_idx >> 2] >> ((step_idx & 3U) << 1)) & 3U);
-                if (sim_tile_blocked(engine, ox, oy, u->move_dir, is_enemy) == 0U) {
+                if (tile_blocked(ox, oy, u->move_dir, is_enemy) == 0U) {
                     ux = static_cast<i16>(ux + static_cast<i16>(kDirDx[u->move_dir]));
                     uy = static_cast<i16>(uy + static_cast<i16>(kDirDy[u->move_dir]));
                     u->x = ux;
                     u->y = uy;
                     u->path_idx++;
                 }
-            } else if (engine.pathfinder().try_breach_wall(static_cast<i16>(i), &moved, dirty_parties) == 0U) {
+            } else if (engine_.pathfinder().try_breach_wall(static_cast<i16>(i), &moved, dirty_parties) == 0U) {
                 if (kUnitDefs[u->unit_type].side == 0U) {
-                    sim_update_unit_order(engine, static_cast<i16>(i), u->home_x, u->home_y, dirty_parties);
+                    update_unit_order(static_cast<i16>(i), u->home_x, u->home_y, dirty_parties);
                 }
             }
         }
@@ -584,7 +585,7 @@ void sim_tick_units(GameEngine &engine)
         ty = u->dest_y;
 
         moved = 1U;
-        if (offscreen_tile_to_map_x(tx) == offscreen_tile_to_map_x(ux) && ty == uy) {
+        if (BattleSim::tile_to_map_x(tx) == BattleSim::tile_to_map_x(ux) && ty == uy) {
             u->dest_x = 0;
             u->dest_y = 0;
             const u8 party = (static_cast<i8>(u->region_idx) == -1)
@@ -592,12 +593,12 @@ void sim_tick_units(GameEngine &engine)
                                  : world.regions[u->region_idx]->party_idx;
             if (static_cast<i8>(party) != -1) {
                 for (u16 j = 0U; j < world.tile_order_count; j++) {
-                    if (offscreen_tile_to_map_x(world.tile_orders[j].x) == offscreen_tile_to_map_x(ux) &&
+                    if (BattleSim::tile_to_map_x(world.tile_orders[j].x) == BattleSim::tile_to_map_x(ux) &&
                         world.tile_orders[j].y == uy) {
-                        sim_dec_byte(&world.tile_orders[j].priority[party]);
+                        dec_byte(&world.tile_orders[j].priority[party]);
                         if (world.tile_orders[j].y == world.map_seed_x &&
-                            offscreen_tile_to_map_x(world.tile_orders[j].x) ==
-                                offscreen_tile_to_map_x(world.map_seed_y)) {
+                            BattleSim::tile_to_map_x(world.tile_orders[j].x) ==
+                                BattleSim::tile_to_map_x(world.map_seed_y)) {
                             dirty_parties[party] = 1U;
                         }
                         break;
@@ -619,22 +620,22 @@ void sim_tick_units(GameEngine &engine)
                                        : 0U;
             if (was_in_view != 0U || now_in_view != 0U) {
                 if (was_in_view == 0U) {
-                    unit_unmark_entities(engine);
+                    engine_.units().unmark_entities();
                     u8 cnt = static_cast<u8>((static_cast<u16>(u->count) + 15U) / 16U);
                     const i16 side = ((u->move_dir & 1U) != 0U) ? static_cast<i16>(static_cast<i16>(u->move_dir) - 2) : 0;
                     while (cnt-- != 0U) {
-                        (void)unit_add_display_entity(engine, static_cast<i16>(i), side, 0U);
+                        (void)engine_.units().add_display_entity(static_cast<i16>(i), side, 0U);
                     }
                 } else if (now_in_view == 0U) {
                     u8 cnt = static_cast<u8>((static_cast<u16>(u->count) + 15U) / 16U);
                     while (cnt-- != 0U) {
-                        ent_notify_unit_moved(engine, u);
+                        engine_.battle_sim().notify_unit_moved(u);
                     }
                 } else {
-                    u8 cnt = static_cast<u8>(sim_missing_view_ents(engine, static_cast<i16>(i)));
+                    u8 cnt = static_cast<u8>(missing_view_ents(static_cast<i16>(i)));
                     while (cnt != 0U) {
                         const i16 side = ((u->move_dir & 1U) != 0U) ? static_cast<i16>(static_cast<i16>(u->move_dir) - 2) : 0;
-                        if (unit_add_display_entity(engine, static_cast<i16>(i), side, 0U) == 0U) {
+                        if (engine_.units().add_display_entity(static_cast<i16>(i), side, 0U) == 0U) {
                             break;
                         }
                         cnt--;
@@ -650,31 +651,31 @@ void sim_tick_units(GameEngine &engine)
                     static_cast<unsigned>(world.path_fail_cnt),
                     static_cast<unsigned>(world.path_req_cnt));
     }
-    sim_recount_units(engine);
+    recount_units();
     cfg.sub_err = 0x3DU;
     if (cfg.debug_flag != 0U) {
         std::printf("%d %u %u  \r", static_cast<int>(cfg.sub_err),
                     static_cast<unsigned>(world.path_fail_cnt),
                     static_cast<unsigned>(world.path_req_cnt));
     }
-    engine.construction().update_state();
+    engine_.construction().update_state();
     cfg.sub_err = 0x0CU;
     if (cfg.debug_flag != 0U) {
         std::printf("%d %u %u  \r", static_cast<int>(cfg.sub_err),
                     static_cast<unsigned>(world.path_fail_cnt),
                     static_cast<unsigned>(world.path_req_cnt));
     }
-    battle_offscreen_tick(engine, &moved);
+    engine_.battle_sim().offscreen_tick(&moved);
     cfg.sub_err = 0x1FU;
     if (moved != 0U) {
-        engine.events().on_hud_dirty(kHudDirty2DViews);
+        engine_.events().on_hud_dirty(kHudDirty2DViews);
         cfg.sub_err = 0x13U;
     }
-    orders_load_cur_tile(engine);
+    load_cur_tile();
     cfg.sub_err = 0x1DU;
     for (u16 j = 0U; j < 5U; j++) {
         if (dirty_parties[j] != 0U) {
-            engine.events().on_party_slider_dirty(static_cast<u8>(j));
+            engine_.events().on_party_slider_dirty(static_cast<u8>(j));
         }
     }
     cfg.sub_err = 0x0DU;
@@ -683,23 +684,23 @@ void sim_tick_units(GameEngine &engine)
                     static_cast<unsigned>(world.path_fail_cnt),
                     static_cast<unsigned>(world.path_req_cnt));
     }
-    battle_offscreen_tick_events(engine);
+    engine_.battle_sim().offscreen_tick_events();
     cfg.sub_err = 0x0EU;
     world.units_dirty = 1U;
 }
 
-void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
+void OrderSystem::apply_to_tile(TileOrderRec *order_rec)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     const i16 rec_x = order_rec->x;
     i16 dst_x = rec_x;
     const i16 dst_y = order_rec->y;
-    const i16 sector_x = offscreen_tile_to_map_x(dst_x);
+    const i16 sector_x = BattleSim::tile_to_map_x(dst_x);
 
-    if (sim_tile_dry_south(engine, dst_x, dst_y) == 0U) {
+    if (tile_dry_south(dst_x, dst_y) == 0U) {
         i16 k;
         for (k = -2; k < 2; k++) {
-            if (sim_tile_dry_south(engine, static_cast<i16>(dst_x + k), dst_y) != 0U) {
+            if (tile_dry_south(static_cast<i16>(dst_x + k), dst_y) != 0U) {
                 break;
             }
         }
@@ -715,7 +716,7 @@ void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
             const u8 reg_idx = u->region_idx;
             if (reg_idx != 0xFFU &&
                 static_cast<i16>(world.regions[reg_idx]->party_idx) == party &&
-                offscreen_tile_to_map_x(u->dest_x) == sector_x &&
+                BattleSim::tile_to_map_x(u->dest_x) == sector_x &&
                 u->dest_y == dst_y) {
                 cnt++;
             }
@@ -724,7 +725,7 @@ void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
         if (order_rec->priority[party] != static_cast<u8>(cnt)) {
             u16 uidx = 0U;
             while (static_cast<i16>(cnt) < static_cast<i16>(order_rec->priority[party]) &&
-                   sim_find_nearest_unit(engine, &uidx, 3, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
+                   find_nearest_unit(&uidx, 3, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
                 Unit *u = &world.units[uidx];
                 u->path_len = 0U;
                 u->dest_x = dst_x;
@@ -733,7 +734,7 @@ void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
                 cnt++;
             }
             while (static_cast<i16>(cnt) < static_cast<i16>(order_rec->priority[party]) &&
-                   sim_find_nearest_unit(engine, &uidx, 2, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
+                   find_nearest_unit(&uidx, 2, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
                 Unit *u = &world.units[uidx];
                 u->path_len = 0U;
                 u->dest_x = dst_x;
@@ -741,7 +742,7 @@ void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
                 cnt++;
             }
             while (static_cast<i16>(cnt) < static_cast<i16>(order_rec->priority[party]) &&
-                   sim_find_nearest_unit(engine, &uidx, 1, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
+                   find_nearest_unit(&uidx, 1, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
                 Unit *u = &world.units[uidx];
                 u->path_len = 0U;
                 u->dest_x = dst_x;
@@ -749,7 +750,7 @@ void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
                 cnt++;
             }
             while (static_cast<i16>(cnt) < static_cast<i16>(order_rec->priority[party]) &&
-                   sim_find_nearest_unit(engine, &uidx, 0, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
+                   find_nearest_unit(&uidx, 0, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
                 Unit *u = &world.units[uidx];
                 u->path_len = 0U;
                 u->dest_x = dst_x;
@@ -757,7 +758,7 @@ void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
                 cnt++;
             }
             while (static_cast<i16>(cnt) > static_cast<i16>(order_rec->priority[party]) &&
-                   sim_find_furthest_assigned(engine, &uidx, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
+                   find_furthest_assigned(&uidx, static_cast<char>(reg_idx), rec_x, dst_y) != 0U) {
                 Unit *u = &world.units[uidx];
                 u->path_len = 0U;
                 u->dest_x = u->home_x;
@@ -768,10 +769,10 @@ void orders_apply_to_tile(GameEngine &engine, TileOrderRec *order_rec)
     }
 }
 
-u8 orders_get_priority_px(GameEngine &engine, u8 party)
+u8 OrderSystem::get_priority_px(u8 party)
 {
-    WorldState &world = engine.world_mut();
-    world.focus_max_prio = orders_get_max_priority(engine, party);
+    WorldState &world = engine_.world_mut();
+    world.focus_max_prio = get_max_priority(party);
     u16 px = (world.focus_max_prio == 0U)
                  ? 0U
                  : static_cast<u16>((static_cast<i32>(world.cur_stance.priority[party]) * 80L) /
@@ -782,13 +783,13 @@ u8 orders_get_priority_px(GameEngine &engine, u8 party)
     return static_cast<u8>(px);
 }
 
-void orders_get_stance_pcts(GameEngine &engine, u8 party, u8 *build, u8 *train, u8 *recruit)
+void OrderSystem::get_stance_pcts(u8 party, u8 *build, u8 *train, u8 *recruit) const
 {
-    orders_calc_stance_pcts(&engine.world_mut().cur_stance, party, build, train, recruit);
+    calc_stance_pcts(&engine_.world().cur_stance, party, build, train, recruit);
 }
 
-void orders_calc_stance_pcts(TileOrderRec *order_rec, u8 party,
-                             u8 *build, u8 *train, u8 *recruit)
+void OrderSystem::calc_stance_pcts(const TileOrderRec *order_rec, u8 party,
+                                   u8 *build, u8 *train, u8 *recruit) noexcept
 {
     const i8 sx = order_rec->stance_x[party];
     const i8 sy = order_rec->stance_y[party];
@@ -804,39 +805,38 @@ void orders_calc_stance_pcts(TileOrderRec *order_rec, u8 party,
     }
 }
 
-void sim_on_unit_exit_view(GameEngine &engine, void *unit, u8 dir)
+void OrderSystem::on_unit_exit_view(Unit *unit, u8 dir)
 {
-    Unit *u = static_cast<Unit *>(unit);
-    const u8 is_enemy = kUnitDefs[u->unit_type].side;
-    i16 tx = u->x;
+    const u8 is_enemy = kUnitDefs[unit->unit_type].side;
+    i16 tx = unit->x;
 
     if (dir == 0xFFU) {
-        dir = static_cast<u8>(engine.rand_range(4));
+        dir = static_cast<u8>(engine_.rand_range(4));
         const u8 start_dir = dir;
         do {
-            tx = u->x;
-            if (sim_check_exit_dir(engine, &tx, u->y, dir, is_enemy) == 0U) {
+            tx = unit->x;
+            if (check_exit_dir(&tx, unit->y, dir, is_enemy) == 0U) {
                 goto do_move;
             }
             dir = static_cast<u8>((dir + 1U) & 3U);
         } while (dir != start_dir);
         return;
     }
-    tx = u->x;
+    tx = unit->x;
     dir ^= 2U;
 
 do_move:
-    const i16 ty = static_cast<i16>(u->y + static_cast<i16>(kDirDy[dir]));
-    u->y = ty;
-    u->x = engine.construction().wrap_map_x(static_cast<i16>(tx + static_cast<i16>(kDirDx[dir])), ty);
-    sim_recount_units(engine);
-    engine.battle_mut().ent_map_dirty = 1U;
+    const i16 ty = static_cast<i16>(unit->y + static_cast<i16>(kDirDy[dir]));
+    unit->y = ty;
+    unit->x = engine_.construction().wrap_map_x(static_cast<i16>(tx + static_cast<i16>(kDirDx[dir])), ty);
+    recount_units();
+    engine_.battle_mut().ent_map_dirty = 1U;
 }
 
-void sim_tick(GameEngine &engine)
+void OrderSystem::tick()
 {
-    WorldState &world = engine.world_mut();
-    EngineConfig &cfg = engine.config_mut();
+    WorldState &world = engine_.world_mut();
+    EngineConfig &cfg = engine_.config_mut();
 
     world.game_unsaved = 1U;
     world.game_day++;
@@ -845,7 +845,7 @@ void sim_tick(GameEngine &engine)
         std::printf("%d \r", static_cast<int>(cfg.sub_err));
     }
     world.pass_time_flag = 0U;
-    sim_tick_units(engine);
+    tick_units();
     if (cfg.hud_dirty == 0U) {
         world.ai_tick_timer++;
         if (world.ai_tick_timer > 9U) {
@@ -854,7 +854,7 @@ void sim_tick(GameEngine &engine)
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
             }
-            engine.ai().strategic_tick();
+            engine_.ai().strategic_tick();
         }
         world.season_tick_timer++;
         if (world.season_tick_timer > 14U) {
@@ -863,13 +863,13 @@ void sim_tick(GameEngine &engine)
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
             }
-            engine.economy().season_tick();
-            engine.seasons().check_castle_growth();
-            cmd_clear_mode(engine);
-            engine.seasons().advance_season();
+            engine_.economy().season_tick();
+            engine_.seasons().check_castle_growth();
+            clear_mode();
+            engine_.seasons().advance_season();
         }
         if (world.force_season_flag != 0U) {
-            engine.seasons().advance_season();
+            engine_.seasons().advance_season();
         }
         world.econ_tick_timer++;
         if (world.econ_tick_timer > 4U) {
@@ -878,29 +878,29 @@ void sim_tick(GameEngine &engine)
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
             }
-            engine.economy().tick();
+            engine_.economy().tick();
             cfg.sub_err = 0x3CU;
             if (cfg.debug_flag != 0U) {
                 std::printf("%d \r", static_cast<int>(cfg.sub_err));
             }
         }
         world.sim_tick_count++;
-        world.sim_last_tick = engine.view().current_ticks();
+        world.sim_last_tick = engine_.view().current_ticks();
     }
 }
 
-void sim_on_entity_stoned(GameEngine &engine)
+void OrderSystem::on_entity_stoned()
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        if (engine.construction().tile_in_view(u->x, u->y) != 0U) {
-            for (i16 missing = sim_missing_view_ents(engine, static_cast<i16>(i)); missing != 0; missing--) {
+        if (engine_.construction().tile_in_view(u->x, u->y) != 0U) {
+            for (i16 missing = missing_view_ents(static_cast<i16>(i)); missing != 0; missing--) {
                 const i8 side = ((u->move_dir & 1U) == 0U)
                                     ? static_cast<i8>(0)
                                     : static_cast<i8>(static_cast<i16>(u->move_dir) - 2);
-                if (unit_add_display_entity(engine, static_cast<i16>(i), side, 0U) == 0U) {
+                if (engine_.units().add_display_entity(static_cast<i16>(i), side, 0U) == 0U) {
                     break;
                 }
             }
@@ -908,14 +908,14 @@ void sim_on_entity_stoned(GameEngine &engine)
     }
 }
 
-void sim_sum_view_power(const GameEngine &engine, u32 *friendly_out, u32 *enemy_out)
+void OrderSystem::sum_view_power(u32 *friendly_out, u32 *enemy_out) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     *enemy_out = 0U;
     *friendly_out = 0U;
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        if (engine.construction().tile_in_view(u->x, u->y) != 0U) {
+        if (engine_.construction().tile_in_view(u->x, u->y) != 0U) {
             const i16 power = static_cast<i16>(static_cast<u16>(u->count) *
                                                static_cast<u16>(u->level) *
                                                static_cast<u16>(u->level));
@@ -928,9 +928,9 @@ void sim_sum_view_power(const GameEngine &engine, u32 *friendly_out, u32 *enemy_
     }
 }
 
-void sim_sum_ent_hp(const GameEngine &engine, u32 *friendly_out, u32 *enemy_out)
+void OrderSystem::sum_ent_hp(u32 *friendly_out, u32 *enemy_out) const
 {
-    const BattleScene &battle = engine.battle();
+    const BattleScene &battle = engine_.battle();
     *enemy_out = 0U;
     *friendly_out = 0U;
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {

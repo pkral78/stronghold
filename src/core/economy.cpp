@@ -4,7 +4,8 @@
 #include <cstdio>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -110,7 +111,7 @@ void EconomySim::demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
     }
 }
 
-u32 EconomySim::base_train_xp(Unit *u) const
+u32 EconomySim::base_train_xp(const Unit *u) const
 {
     const Region *reg = engine_.world().regions[u->region_idx].get();
     u16 lvl = static_cast<u16>(static_cast<u16>(reg->train_speed) + 1U);
@@ -140,7 +141,7 @@ void EconomySim::try_equip_weapon(int unit_idx)
     if (reg_idx == 0xFF) {
         return;
     }
-    i8 cur = ent_get_unit_weapon_bonus(u);
+    i8 cur = BattleSim::get_unit_weapon_bonus(u);
     Region *reg = world.regions[reg_idx].get();
     for (i8 tier = 0; tier < 3; tier++) {
         i16 pool = reg->weap_avail[tier];
@@ -161,7 +162,7 @@ void EconomySim::try_equip_armor(int unit_idx)
     if (reg_idx == 0xFF) {
         return;
     }
-    i8 cur = ent_get_ac_bonus(u);
+    i8 cur = BattleSim::get_ac_bonus(u);
     Region *reg = world.regions[reg_idx].get();
     for (i8 tier = 0; tier < 4; tier++) {
         i16 pool = reg->arm_avail[tier];
@@ -244,7 +245,7 @@ u8 EconomySim::tile_owned_safe(int x, int y, u8 reg_idx, u16 mask) const
     if (world.tile_defs[world.map.obj(static_cast<i16>(x), static_cast<i16>(y))].region_idx != reg_idx) {
         return 0;
     }
-    int sx = static_cast<int>(offscreen_tile_to_map_x(static_cast<i16>(x)));
+    int sx = static_cast<int>(BattleSim::tile_to_map_x(static_cast<i16>(x)));
     u16 m = 0;
     for (int k = -2; k < 2; k++) {
         m |= world.map.flags(static_cast<i16>(sx + k), static_cast<i16>(y));
@@ -347,7 +348,7 @@ u8 EconomySim::find_active_build(int *px, int *py, u8 reg_idx, u16 mask) const
     const WorldState &world = engine_.world();
     for (u16 i = 0; i < world.build_queue_count; i++) {
         if (world.build_queue[i].region_idx == reg_idx) {
-            int sx = static_cast<int>(offscreen_tile_to_map_x(world.build_queue[i].x));
+            int sx = static_cast<int>(BattleSim::tile_to_map_x(world.build_queue[i].x));
             int sy = static_cast<int>(world.build_queue[i].y);
             u16 m = 0;
             for (int k = -2; k < 2; k++) {
@@ -670,7 +671,7 @@ void EconomySim::init_region_ai(u8 reg_idx)
             continue;
         }
         u8 bldg_id = td->bldg_id;
-        int sx = static_cast<int>(offscreen_tile_to_map_x(td->x));
+        int sx = static_cast<int>(BattleSim::tile_to_map_x(td->x));
         int sy = static_cast<int>(td->y);
 
         u16 mask_here = 0;
@@ -1149,7 +1150,7 @@ void EconomySim::tick()
                     engine_.events().on_message(
                         MsgTarget::CombatBar,
                         engine_.fmt_temp("Mine exhausted at (%d, %d).",
-                                         static_cast<int>(offscreen_tile_to_map_x(td->x)),
+                                         static_cast<int>(BattleSim::tile_to_map_x(td->x)),
                                          static_cast<int>(td->y))
                     );
                     engine_.events().on_wait_ticks(static_cast<u32>(cfg.msg_delay) * 2U + 0x24U);
@@ -1212,13 +1213,13 @@ void EconomySim::tick()
                 party = world.regions[owner]->party_idx;
                 if (party < 5) {
                     sy = static_cast<int>(u->y);
-                    sx = static_cast<int>(offscreen_tile_to_map_x(u->x));
+                    sx = static_cast<int>(BattleSim::tile_to_map_x(u->x));
                     if ((world.map.flags(static_cast<i16>(sx), static_cast<i16>(sy)) & 8U) == 0U) {
                         pct_recruit = 0x22;
                         pct_train = 0x21;
                         pct_build = 0x22;
                     } else {
-                        orders_calc_stance_pcts(orders_find_for_tile(engine_, static_cast<i16>(sx), static_cast<i16>(sy)),
+                        OrderSystem::calc_stance_pcts(engine_.orders().find_for_tile(static_cast<i16>(sx), static_cast<i16>(sy)),
                                                 party, &pct_build, &pct_train, &pct_recruit);
                     }
                 } else {
@@ -1258,10 +1259,10 @@ void EconomySim::tick()
                     reg = world.regions[owner].get();
                     if (reg->side != 0 || u->level < reg->max_train_lvl) {
                         u32 xp = scale_xp(
-                            unit_apply_prime_req_xp(engine_, u, (base_train_xp(u) * 3U) >> 1),
+                            engine_.units().apply_prime_req_xp(u, (base_train_xp(u) * 3U) >> 1),
                             xp_bonus);
                         u->xp += xp;
-                        combat_level_up_unit(engine_, u);
+                        engine_.battle_sim().level_up_unit(u);
                     }
                 }
                 try_equip_weapon(static_cast<int>(i));
@@ -1302,7 +1303,7 @@ void EconomySim::tick()
 
     world.econ_unit_cursor = i;
     world.units_dirty = 1;
-    cmd_clear_mode(engine_);
+    engine_.orders().clear_mode();
 
     cfg.sub_err = 0x44;
     if (cfg.debug_flag != 0) {
@@ -1318,12 +1319,12 @@ void EconomySim::tick()
                         MsgTarget::ModalBanner,
                         engine_.fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
                                          kUnitDefs[u->unit_type].name,
-                                         static_cast<int>(offscreen_tile_to_map_x(u->x)),
+                                         static_cast<int>(BattleSim::tile_to_map_x(u->x)),
                                          static_cast<int>(u->y)),
                         false
                     );
                 }
-                unit_remove(engine_, j);
+                engine_.units().remove(j);
             }
         }
     }

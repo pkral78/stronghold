@@ -7,7 +7,8 @@
 #include <cstring>
 
 #include "endian.hpp"
-#include "sim.hpp"
+#include "world_map.hpp"
+#include "data_tables.hpp"
 #include "gfx.hpp"
 #include "sprite_blitter.hpp"
 

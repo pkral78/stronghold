@@ -4,23 +4,24 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
 /* Finds a region unit not currently stationed at home that can be sent to (tx, ty). */
-i16 KingdomAI::find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty)
+i16 KingdomAI::find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty) const
 {
     WorldState &world = engine_.world_mut();
-    i16 tx_m = offscreen_tile_to_map_x(tx);
-    i16 hx_m = offscreen_tile_to_map_x(hx);
+    i16 tx_m = BattleSim::tile_to_map_x(tx);
+    i16 hx_m = BattleSim::tile_to_map_x(hx);
 
     for (u16 i = 0; i < world.unit_count; i++) {
         Unit *u = &world.units[i];
         if (u->region_idx == reg_idx && (u->order_flags & to_raw(UnitOrder::Home)) == 0) {
-            i16 ux_m = offscreen_tile_to_map_x(u->x);
+            i16 ux_m = BattleSim::tile_to_map_x(u->x);
             if ((ux_m == hx_m && u->y == hy) ||
-                (offscreen_tile_to_map_x(u->dest_x) != tx_m ||
+                (BattleSim::tile_to_map_x(u->dest_x) != tx_m ||
                  u->dest_y != ty)) {
                 return static_cast<i16>(i);
             }
@@ -37,9 +38,9 @@ i16 KingdomAI::dispatch_raid(u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 h
     for (u16 i = 0; i < world.unit_count; i++) {
         Unit *u = &world.units[i];
         if (u->region_idx == reg_idx) {
-            if ((offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(tx) &&
+            if ((BattleSim::tile_to_map_x(u->x) == BattleSim::tile_to_map_x(tx) &&
                  u->y == ty) ||
-                (offscreen_tile_to_map_x(u->dest_x) == offscreen_tile_to_map_x(tx) &&
+                (BattleSim::tile_to_map_x(u->dest_x) == BattleSim::tile_to_map_x(tx) &&
                  u->dest_y == ty)) {
                 u->order_flags |= to_raw(UnitOrder::RaidBusy);
             }
@@ -67,12 +68,12 @@ u8 KingdomAI::find_nearest_unit(u16 *out_idx, u8 allow_busy, u8 reg_idx, i16 tx,
 {
     const WorldState &world = engine_.world();
     u16 best_dist = 0xFFFFU;
-    i16 tx_m = offscreen_tile_to_map_x(tx);
+    i16 tx_m = BattleSim::tile_to_map_x(tx);
 
     for (u16 i = 0; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if (u->region_idx == reg_idx) {
-            i16 ux_m = offscreen_tile_to_map_x(u->x);
+            i16 ux_m = BattleSim::tile_to_map_x(u->x);
             u16 dist = static_cast<u16>(std::abs(static_cast<int>(ux_m) - static_cast<int>(tx_m)) +
                                         std::abs(static_cast<int>(u->y) - static_cast<int>(ty)) * 2);
             if (dist != 0 && dist < best_dist &&
@@ -100,9 +101,9 @@ void KingdomAI::dispatch_units(u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_bus
     for (i = 0; i < world.unit_count; i++) {
         Unit *u = &world.units[i];
         if (u->region_idx == reg_idx) {
-            if ((offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(tx) &&
+            if ((BattleSim::tile_to_map_x(u->x) == BattleSim::tile_to_map_x(tx) &&
                  u->y == ty) ||
-                (offscreen_tile_to_map_x(u->dest_x) == offscreen_tile_to_map_x(tx) &&
+                (BattleSim::tile_to_map_x(u->dest_x) == BattleSim::tile_to_map_x(tx) &&
                  u->dest_y == ty)) {
                 have++;
                 if (mark_busy != 0) {
@@ -138,7 +139,7 @@ void KingdomAI::add_waypoint(u8 reg_idx, u8 kind, i16 x, i16 y)
     for (i = 0; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if (u->region_idx == reg_idx) {
-            if (offscreen_tile_to_map_x(u->dest_x) == offscreen_tile_to_map_x(x) &&
+            if (BattleSim::tile_to_map_x(u->dest_x) == BattleSim::tile_to_map_x(x) &&
                 u->dest_y == y) {
                 have++;
             }
@@ -182,7 +183,7 @@ u8 KingdomAI::find_passable_near(i16 *x, i16 *y)
                     for (i8 sy = -1; sy <= -1 || (dy != 0 && sy <= 1); sy = static_cast<i8>(sy + 2)) {
                         i16 cx = static_cast<i16>(bx + static_cast<i16>(dx) * static_cast<i16>(sy));
                         i16 cy = static_cast<i16>(by + static_cast<i16>(dy) * static_cast<i16>(sy));
-                        if (sim_tile_passable(engine_, cx, cy)) {
+                        if (engine_.orders().tile_passable(cx, cy)) {
                             *x = cx;
                             *y = cy;
                             return 1;
@@ -235,7 +236,7 @@ void KingdomAI::strategic_tick()
         target_u = 0xFFFFU;
         rx = reg->castle_x;
         ry = reg->castle_y;
-        home_xm = offscreen_tile_to_map_x(rx);
+        home_xm = BattleSim::tile_to_map_x(rx);
 
         for (u_idx = 0; u_idx < world.unit_count; u_idx++) {
             int dx, dy, dist;
@@ -247,7 +248,7 @@ void KingdomAI::strategic_tick()
                 if (dx / 2 + dy < 10) {
                     reg->near_own_units++;
                     if (ry == u->y &&
-                        offscreen_tile_to_map_x(u->x) == home_xm) {
+                        BattleSim::tile_to_map_x(u->x) == home_xm) {
                         reg->home_units++;
                     }
                 }
@@ -327,7 +328,7 @@ void KingdomAI::strategic_tick()
                     (void)std::snprintf(msg_buf, sizeof(msg_buf),
                                         "Spies report %s heading towards stronghold. (%d, %d)",
                                         kUnitDefs[reg->unit_type].name,
-                                        static_cast<int>(offscreen_tile_to_map_x(trx)),
+                                        static_cast<int>(BattleSim::tile_to_map_x(trx)),
                                         static_cast<int>(try_));
                     engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
                 }
@@ -367,18 +368,18 @@ void KingdomAI::strategic_tick()
 i16 KingdomAI::count_tile_units(i16 x, i16 y, char is_enemy, u8 *has_home) const
 {
     const WorldState &world = engine_.world();
-    i16 xm = offscreen_tile_to_map_x(x);
+    i16 xm = BattleSim::tile_to_map_x(x);
     i16 count = 0;
 
     *has_home = 0;
     for (u16 i = 0; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if ((u->order_flags & to_raw(UnitOrder::Home)) != 0 &&
-            offscreen_tile_to_map_x(u->home_x) == xm &&
+            BattleSim::tile_to_map_x(u->home_x) == xm &&
             u->home_y == y) {
             *has_home = 1;
         }
-        if (offscreen_tile_to_map_x(u->x) == xm &&
+        if (BattleSim::tile_to_map_x(u->x) == xm &&
             u->y == y) {
             if (static_cast<char>(kUnitDefs[u->unit_type].side) != is_enemy) {
                 return 0xFF;
@@ -420,7 +421,7 @@ void KingdomAI::disperse_crowds()
 
         if ((u->in_combat == 0 && is_enemy == 0) ||
             (is_enemy != 0 && reg_idx != 0xFFU && world.regions[reg_idx]->ai_state == 0)) {
-            xm = offscreen_tile_to_map_x(u->x);
+            xm = BattleSim::tile_to_map_x(u->x);
             if (u->dest_x == 0 && u->dest_y == 0 &&
                 (u->order_flags & (to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Home))) == 0) {
                 pick = i;
@@ -431,7 +432,7 @@ void KingdomAI::disperse_crowds()
             stack_cnt = 1;
             for (j = static_cast<u16>(i + 1U); j < world.unit_count; j++) {
                 u2 = &world.units[j];
-                if (offscreen_tile_to_map_x(u2->x) == xm &&
+                if (BattleSim::tile_to_map_x(u2->x) == xm &&
                     u2->y == u->y) {
                     u2->battle_done = 1;
                     if (u2->dest_x == 0 && u2->dest_y == 0 &&
@@ -450,9 +451,9 @@ void KingdomAI::disperse_crowds()
                 start_dir = static_cast<u8>(engine_.rand_range(4));
                 dir = start_dir;
                 do {
-                    nx = offscreen_tile_to_map_x(static_cast<i16>(up->x + kDirDx[dir] * 4));
+                    nx = BattleSim::tile_to_map_x(static_cast<i16>(up->x + kDirDx[dir] * 4));
                     ny = static_cast<i16>(up->y + kDirDy[dir]);
-                    if (sim_tile_passable(engine_, nx, ny)) {
+                    if (engine_.orders().tile_passable(nx, ny)) {
                         u16 adj_cnt = static_cast<u16>(count_tile_units(nx, ny, is_enemy, &has_home));
                         if (adj_cnt < stack_cnt) {
                             up->dest_x = nx;
@@ -492,7 +493,7 @@ void KingdomAI::on_unit_casualty(u8 reg_idx)
             reg->war_timer = 25;
             engine_.events().on_music_track(0x52);
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is attacking.",
-                                unit_capitalize_temp(engine_, reg->name));
+                                engine_.units().capitalize_temp(reg->name));
             engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
             reg->flags |= to_raw(RegionFlag::AtWar);
         }
@@ -537,7 +538,7 @@ void KingdomAI::check_war_trigger(u8 reg_idx)
                 engine_.events().on_music_track(0x52);
                 reg->war_timer = 25;
                 (void)std::snprintf(msg_buf, sizeof(msg_buf), "Intelligence reports %s attacking.",
-                                    unit_capitalize_temp(engine_, reg->name));
+                                    engine_.units().capitalize_temp(reg->name));
                 engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
                 reg->flags |= to_raw(RegionFlag::AtWar);
             }

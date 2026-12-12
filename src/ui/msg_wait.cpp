@@ -34,7 +34,7 @@ u8 wait_ticks(GameApp &app, u32 ticks)
             break;
         }
         app.plat.input.idle();
-    } while (sim_elapsed_ticks(app.engine, app.hud.msg_start_tick) < ticks);
+    } while (app.engine.orders().elapsed_ticks(app.hud.msg_start_tick) < ticks);
 
     if (was_busy != 0U) {
         app.cursor.hide(&app.hud.screen_rect);

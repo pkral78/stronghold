@@ -2,7 +2,7 @@
  * hud_renderer.cpp: Pure read-only HUD, backdrop, hourglass/sun dial,
  *                   combat power bar, action button, message box & debug grids.
  */
-#include "sim.hpp"
+#include "game_engine.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 
@@ -57,7 +57,7 @@ u16 HudRenderer::compute_power_bar_height(u32 friendly_power, u32 enemy_power) c
     if (battle_.view_ents_synced != 0U) {
         u32 friendly_hp = 0U;
         u32 enemy_hp = 0U;
-        sim_sum_ent_hp(engine_, &friendly_hp, &enemy_hp);
+        engine_.orders().sum_ent_hp(&friendly_hp, &enemy_hp);
         if (friendly_hp != 0U || enemy_hp != 0U) {
             u16 h2;
             if (friendly_hp == 0U && enemy_hp != 0U) {

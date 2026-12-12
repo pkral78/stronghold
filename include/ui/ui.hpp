@@ -15,7 +15,7 @@
 #include "plat_video.hpp"
 #include "game_types.hpp"
 #include "asset_types.hpp"
-#include "core/sim.hpp"
+#include "game_engine.hpp"
 #include "gfx.hpp"
 #include "game_app.hpp"
 

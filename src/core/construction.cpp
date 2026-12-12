@@ -5,7 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -29,7 +30,7 @@ u8 ConstructionSim::edge_has_gate(i16 x, i16 y, u8 dir) const
     const WorldState &world = engine_.world();
     u8 b;
 
-    if (!sim_tile_passable(engine_, static_cast<i16>(x + static_cast<i16>(kDirDx[dir])),
+    if (!engine_.orders().tile_passable(static_cast<i16>(x + static_cast<i16>(kDirDx[dir])),
                            static_cast<i16>(y + static_cast<i16>(kDirDy[dir])))) {
         return 0;
     }
@@ -82,11 +83,11 @@ void ConstructionSim::flood_tile(i16 x, i16 y)
                 if (kUnitDefs[uid].side == 0) {
                     (void)std::snprintf(msg_buf, sizeof(msg_buf),
                                         "%s unit drowns.  (%d, %d)",
-                                        unit_format_lord_name(name_buf, kUnitDefs[uid].name),
+                                        UnitManager::format_lord_name(name_buf, kUnitDefs[uid].name),
                                         static_cast<int>(x), static_cast<int>(y));
                     engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
                 }
-                unit_remove(engine_, static_cast<u16>(i));
+                engine_.units().remove(static_cast<u16>(i));
             } else {
                 u->x = dry_x;
             }
@@ -138,7 +139,7 @@ void ConstructionSim::check_site_enemy(i16 qidx)
     if (reg_idx == 0xFFU || world.regions[reg_idx]->side != 0) {
         return;
     }
-    i16 sx = offscreen_tile_to_map_x(q->x);
+    i16 sx = BattleSim::tile_to_map_x(q->x);
     i16 sy = q->y;
     u8 side = world.regions[reg_idx]->side;
     u16 mask = 0;
@@ -148,7 +149,7 @@ void ConstructionSim::check_site_enemy(i16 qidx)
 
     if ((q->flags & (to_raw(BuildQueueFlag::Started) | to_raw(BuildQueueFlag::Replace))) == to_raw(BuildQueueFlag::Started) &&
         mask == static_cast<u16>(0x1000U << (side ^ 1U)) &&
-        !offscreen_has_defenders_in_view(engine_, sx, sy, side)) {
+        !engine_.battle_sim().has_defenders_in_view(sx, sy, side)) {
         if (tile_in_view(sx, sy)) {
             engine_.events().on_message(MsgTarget::CombatBar, "Construction abandoned.");
         }
@@ -187,7 +188,7 @@ void ConstructionSim::sync_visible_timers()
 u8 ConstructionSim::advance_at(i16 x, i16 y, u8 side)
 {
     WorldState &world = engine_.world_mut();
-    i16 sx = offscreen_tile_to_map_x(x);
+    i16 sx = BattleSim::tile_to_map_x(x);
     u8 found = 0;
 
     for (u16 i = 0; i < world.build_queue_count; i++) {
@@ -213,7 +214,7 @@ u8 ConstructionSim::advance_at(i16 x, i16 y, u8 side)
 u8 ConstructionSim::tile_in_view(i16 x, i16 y) const
 {
     const WorldState &world = engine_.world();
-    if (offscreen_tile_to_map_x(x) == offscreen_tile_to_map_x(world.map_seed_y) &&
+    if (BattleSim::tile_to_map_x(x) == BattleSim::tile_to_map_x(world.map_seed_y) &&
         world.map_seed_x == y) {
         return 1;
     }
@@ -225,7 +226,7 @@ u8 ConstructionSim::edge_steep(i16 x, i16 y, u8 dir) const
     const WorldState &world = engine_.world();
     u8 b;
 
-    if (!sim_tile_passable(engine_, static_cast<i16>(x + static_cast<i16>(kDirDx[dir])),
+    if (!engine_.orders().tile_passable(static_cast<i16>(x + static_cast<i16>(kDirDx[dir])),
                            static_cast<i16>(y + static_cast<i16>(kDirDy[dir])))) {
         return 1;
     }
@@ -407,7 +408,7 @@ void ConstructionSim::finish_build(i16 x, i16 y, u8 bldg_id, u8 reg_idx)
     }
     if (kBldgDefs[bldg_id].sight_radius != 0 ||
         kBldgDefs[old_bldg].sight_radius != 0) {
-        cmd_clear_mode(engine_);
+        engine_.orders().clear_mode();
     }
 }
 
@@ -639,7 +640,7 @@ i16 ConstructionSim::tile_region_owner(i16 x, i16 y) const
     const WorldState &world = engine_.world();
 
     if (world.map.water_mask(x, static_cast<i16>(y + 1)) != 0U) {
-        i16 sx = offscreen_tile_to_map_x(x);
+        i16 sx = BattleSim::tile_to_map_x(x);
         for (i16 i = 0; i < 4; i++) {
             if (world.map.water_mask(static_cast<i16>(sx + i - 2), static_cast<i16>(y + 1)) == 0U) {
                 return static_cast<i16>(sx + i - 2);

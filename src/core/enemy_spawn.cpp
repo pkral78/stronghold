@@ -6,7 +6,8 @@
 #include <cstring>
 #include <memory>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -251,14 +252,14 @@ u8 KingdomAI::create_enemy_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct
 
             if ((kUnitDefs[unit_id].flags3 & UDEF3_BOSS_MINDARK) == 0) {
                 if (world.enemy_wave < 2) {
-                    unit_spawn(engine_, x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
+                    engine_.units().spawn(x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
                 } else {
                     for (i16 k = 0; k < static_cast<i16>(wave2_unit_count()); k++) {
-                        unit_spawn(engine_, x, y, x, y, unit_id, 10, reg_idx);
+                        engine_.units().spawn(x, y, x, y, unit_id, 10, reg_idx);
                     }
                 }
             } else {
-                unit_spawn(engine_, x, y, x, y, unit_id, 1, reg_idx);
+                engine_.units().spawn(x, y, x, y, unit_id, 1, reg_idx);
                 for (i16 k = 0; k < static_cast<i16>(wave2_unit_count()) * 2; k++) {
                     engine_.construction().spawn_wave_unit(reg_idx, x, y, 2);
                 }

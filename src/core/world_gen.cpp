@@ -6,7 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -355,9 +356,9 @@ void WorldGenerator::new_game()
     }
 
     generate_map();
-    orders_clear_all(engine_);
+    engine_.orders().clear_all();
     clear_units();
-    offscreen_reset_world_sim(engine_);
+    engine_.battle_sim().reset_world_sim();
 
     world.map_seed_y        = 0x48;
     world.map_seed_x        = 0x1E;

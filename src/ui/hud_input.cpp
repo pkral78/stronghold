@@ -20,7 +20,7 @@ void hud_draw_party_btn(GameApp &app, i16 party, u8 *fb)
     i16 y;
 
     if (party < 5 && app.engine.world_mut().party_exists[party] != -1) {
-        px = (u16)(((u16)orders_get_priority_px(app.engine, (u8)party) * 23U) / 81U);
+        px = (u16)(((u16)app.engine.orders().get_priority_px((u8)party) * 23U) / 81U);
         y = (i16)(party * 13 + 0x91);
         if (px != 0) {
             gfx_fill_rect(0x124, y, (i16)(px + 0x123U), y, app.hud.pal_hdr[6], fb);
@@ -43,7 +43,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
         if (fb == app.screen_fb()) {
             hud_clear_sparkle(app);
         }
-        max_lvl = orders_get_max_priority(app.engine, app.hud.active_party);
+        max_lvl = app.engine.orders().get_max_priority(app.hud.active_party);
         if (app.engine.construction().tile_region_owner(app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x) < 0) {
             max_lvl = 0;
         }
@@ -54,7 +54,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
         }
         app.engine.world_mut().cur_stance.priority[app.hud.active_party] = (u8)level;
 
-        px = (u16)orders_get_priority_px(app.engine, app.hud.active_party);
+        px = (u16)app.engine.orders().get_priority_px(app.hud.active_party);
         if (px != 0) {
             gfx_fill_rect(0xEA, 0x6D, (i16)(px + 0xE9U), 0x6F, app.hud.pal_hdr[6], fb);
         }
@@ -144,7 +144,7 @@ void hud_redraw_view(GameApp &app)
             app.engine.battle_mut().sel_ent_x = 0x128;
             app.engine.battle_mut().sel_ent_y = 0x73;
         } else {
-            app.engine.battle_mut().sel_ent_x = (i16)((i16)orders_get_priority_px(app.engine, app.hud.active_party) + 0xE4);
+            app.engine.battle_mut().sel_ent_x = (i16)((i16)app.engine.orders().get_priority_px(app.hud.active_party) + 0xE4);
             app.engine.battle_mut().sel_ent_y = 0x68;
         }
     } else {
@@ -235,7 +235,7 @@ void hud_step_build_queue(GameApp &app)
     u16 i;
     BuildQueueEntry *q;
 
-    if (sim_elapsed_ticks(app.engine, app.engine.world_mut().build_last_tick) < 2UL) {
+    if (app.engine.orders().elapsed_ticks(app.engine.world_mut().build_last_tick) < 2UL) {
         return;
     }
 
@@ -316,8 +316,8 @@ void hud_step_anim_tick(GameApp &app)
     ent_step_all(app);
 
     if (app.engine.world_mut().pass_time_flag ||
-        ((!app.engine.world_mut().paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) &&
-         sim_elapsed_ticks(app.engine, app.engine.world_mut().sim_last_tick) > 90UL)) {
+        ((!app.engine.world_mut().paused || (app.engine.units().battle_active() && !app.hud.map_overlay_mode)) &&
+         app.engine.orders().elapsed_ticks(app.engine.world_mut().sim_last_tick) > 90UL)) {
         app.engine.step_simulation();
     }
 
@@ -339,7 +339,7 @@ void hud_step_anim_tick(GameApp &app)
             printf("%d \r", 8);
         }
         if ((u8)app.engine.world_mut().events_dirty) {
-            battle_offscreen_tick_events(app.engine);
+            app.engine.battle_sim().offscreen_tick_events();
         }
     }
 
@@ -784,7 +784,7 @@ void input_handle_click(GameApp &app)
 
     /* Bottom-left main menu button */
     if (x >= 9 && x <= 0x18 && y >= 0xB5 && y <= 0xC4 && !app.cursor.drag) {
-        orders_flush_cur_tile(app.engine);
+        app.engine.orders().flush_cur_tile();
         view_refresh_hud(app);
         return;
     }
@@ -830,7 +830,7 @@ void input_handle_click(GameApp &app)
 
     /* Large priority slider bar */
     if (x >= 0xEA && x <= 0x13A && y >= 0x6D && y <= 0x6F && app.hud.active_party <= 4) {
-        hud_set_priority(app, orders_px_to_priority(app.engine, (i16)(x - 0xEA), app.hud.active_party), app.screen_fb());
+        hud_set_priority(app, app.engine.orders().px_to_priority((i16)(x - 0xEA), app.hud.active_party), app.screen_fb());
         orders_focus_party(app, app.hud.active_party, (app.hud.party_mode == 2) ? 0 : 1);
         app.hud.party_mode = 2;
         hud_redraw_view(app);

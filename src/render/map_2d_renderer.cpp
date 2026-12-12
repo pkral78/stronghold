@@ -3,7 +3,6 @@
  *                      (zero camera mutations, zero cursor/input coupling).
  */
 #include "data_tables.hpp"
-#include "sim.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 
@@ -490,7 +489,7 @@ void Map2DRenderer::draw_overview_map()
     if (config_.suppress_msgs == 0U) {
         font_.draw_line(
             AssetStore::sprintf(coord_buf, "(%d, %d)",
-                                static_cast<int>(offscreen_tile_to_map_x(world_.map_seed_y)),
+                                static_cast<int>(BattleSim::tile_to_map_x(world_.map_seed_y)),
                                 static_cast<int>(world_.map_seed_x)),
             assets_.font_2, 0x13F, 0xE0);
     }

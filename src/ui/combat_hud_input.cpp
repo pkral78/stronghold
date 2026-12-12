@@ -40,12 +40,12 @@ void render2d_tick_fx(GameApp &app)
 {
     RectBuf sun_rect = { 0x00D3, 0x00AF, 0x00DF, 0x00B2, app.screen_fb() };
 
-    if (sim_elapsed_ticks(app.engine, app.hud.pal_cycle_tick) >= 9UL) {
+    if (app.engine.orders().elapsed_ticks(app.hud.pal_cycle_tick) >= 9UL) {
         app.renderer.map2d().apply_alert_palette_cycle(app.plat.input.ticks());
     }
 
     if (app.hud.sun_anim_suppress == 0U && app.engine.world_mut().paused == 0U && app.hud.bottom_bar_mode == 1U &&
-        sim_elapsed_ticks(app.engine, app.hud.sun_anim_tick) >= 4UL) {
+        app.engine.orders().elapsed_ticks(app.hud.sun_anim_tick) >= 4UL) {
         app.cursor.hide(&sun_rect);
         app.renderer.map2d().step_sun_anim(app.plat.input.ticks());
         app.cursor.show(&sun_rect);
@@ -65,7 +65,7 @@ void render2d_click_overview(GameApp &app, i16 x, i16 y, i16 btn)
     if (btn != 0 || app.engine.world_mut().map_seed_y != nx || app.engine.world_mut().map_seed_x != ny) {
         app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
-        orders_flush_cur_tile(app.engine);
+        app.engine.orders().flush_cur_tile();
         app.engine.battle_mut().view_ents_synced = 0U;
         app.engine.set_camera_tile(nx, ny);
         view_rebuild_screen(app, 1);
@@ -85,7 +85,7 @@ void minimap_click(GameApp &app, i16 x, i16 y, i16 btn)
     if (btn != 0 || app.engine.world_mut().map_seed_y != nx || app.engine.world_mut().map_seed_x != ny) {
         app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
-        orders_flush_cur_tile(app.engine);
+        app.engine.orders().flush_cur_tile();
         app.engine.battle_mut().view_ents_synced = 0U;
         app.engine.set_camera_tile(nx, ny);
         view_rebuild_screen(app, 1);
@@ -286,7 +286,7 @@ void entity_renderer_draw_battle(GameApp &app, const BattleFrameSnapshot &snap)
 
 void battle_render_entities(GameApp &app)
 {
-    battle_step_entities(app.engine);
+    app.engine.battle_sim().step_entities();
     entity_renderer_draw_battle(app, app.engine.last_battle_snapshot());
 }
 
@@ -312,7 +312,7 @@ void ent_step_all(GameApp &app)
     RectBuf view_clip = { 12, 7, 222, 150, app.screen_fb() };
 
     app.engine.battle_mut().ent_map_dirty = 0U;
-    if (ent_any_anim_active(app.engine) != 0U) {
+    if (app.engine.battle_sim().any_anim_active() != 0U) {
         app.engine.battle_mut().ent_anim_active = 1U;
     }
 
@@ -323,7 +323,7 @@ void ent_step_all(GameApp &app)
             app.hud.combat_msg_fb = static_cast<u8 *>(app.hud.fli_buf);
             view_clip.fb = app.hud.combat_msg_fb;
 
-            if (ent_any_anim_active(app.engine) == 0U) {
+            if (app.engine.battle_sim().any_anim_active() == 0U) {
                 app.engine.battle_mut().ent_anim_active = 0U;
             }
             battle_render_entities(app);
@@ -364,15 +364,15 @@ void view_update_party_ui(GameApp &app, u8 party)
         }
     }
 
-    orders_get_stance_pcts(app.engine, party, &build, &train, &recruit);
+    app.engine.orders().get_stance_pcts(party, &build, &train, &recruit);
     msg_show(app,
         AssetStore::sprintf(
             msg,
             "The %d unit%s loyal to %s %s %d%% recruiting, %d%% training, and %d%% building.",
             static_cast<int>(count),
-            combat_plural_s(count),
+            BattleSim::plural_s(count),
             app.engine.world_mut().regions[static_cast<u8>(reg_id)]->name,
-            combat_is_or_are(count),
+            BattleSim::is_or_are(count),
             static_cast<int>(recruit), static_cast<int>(train), static_cast<int>(build)),
         app.screen_fb());
 }
@@ -400,7 +400,7 @@ void orders_focus_party(GameApp &app, u8 party, i16 force)
         app.engine.world_mut().cur_stance.priority[party] = 0U;
         return;
     }
-    app.engine.world_mut().focus_max_prio = orders_get_max_priority(app.engine, party);
+    app.engine.world_mut().focus_max_prio = app.engine.orders().get_max_priority(party);
     if (val > app.engine.world_mut().focus_max_prio) {
         val = app.engine.world_mut().focus_max_prio;
         app.engine.world_mut().cur_stance.priority[party] = static_cast<u8>(val);
@@ -412,7 +412,7 @@ void orders_focus_party(GameApp &app, u8 party, i16 force)
                 "Attracting %u of a possible %u %s%s to this location.",
                 static_cast<unsigned>(val), static_cast<unsigned>(app.engine.world_mut().focus_max_prio),
                 kClassUnitNames[static_cast<u8>(cls)],
-                combat_plural_s(static_cast<i16>(val))),
+                BattleSim::plural_s(static_cast<i16>(val))),
             app.screen_fb());
     }
 }
@@ -436,7 +436,7 @@ void sim_refresh_bottom_bar(GameApp &app)
         return;
     }
 
-    sim_sum_view_power(app.engine, &friendly, &enemy);
+    app.engine.orders().sum_view_power(&friendly, &enemy);
     if (friendly == 0U || enemy == 0U) {
         if (hide_cur != 0U) app.cursor.hide(&full_rect);
         app.renderer.hud_renderer().draw_sun_dial(app.renderer.map2d(), app.plat.input.ticks());
@@ -470,10 +470,10 @@ void combat_debug_petrify(GameApp &app)
     for (i16 i = 0; i < static_cast<i16>(app.engine.battle_mut().entity_count); i++) {
         DisplayEntity *e = &app.engine.battle_mut().entities[i];
         if ((e->status_flags & to_raw(EntStatus::Stoned)) == 0U) {
-            combat_dec_if_active(app.engine, e);
+            app.engine.battle_sim().dec_if_active(e);
             e->status_flags |= to_raw(EntStatus::Stoned);
             app.play_sfx(0x1BU, 0, static_cast<u16>(AudioEngine::screen_x_to_pan(e->x)));
-            sim_on_entity_stoned(app.engine);
+            app.engine.orders().on_entity_stoned();
             return;
         }
     }
@@ -524,7 +524,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
         app.play_music(6U, 0);
     }
 
-    cmd_clear_mode(app.engine);
+    app.engine.orders().clear_mode();
     app.hud.map_overlay_mode = app.hud.view_2d_pref;
     if (app.hud.view_2d_pref == 0U && app.engine.kingdom().can_toggle_view(app.engine.config()) == 0U) {
         app.hud.map_overlay_mode = 1U;
@@ -541,7 +541,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
 
     app.engine.config_mut().sub_err = 10U;
     if (app.engine.config_mut().debug_flag != 0U) std::printf("%d \r", 10);
-    unit_clear_entities(app.engine);
+    app.engine.units().clear_entities();
 
     app.engine.config_mut().sub_err = 11U;
     if (app.engine.config_mut().debug_flag != 0U) std::printf("%d \r", 11);
@@ -549,7 +549,7 @@ void view_rebuild_screen(GameApp &app, i16 play_sfx)
 
     app.engine.config_mut().sub_err = 12U;
     if (app.engine.config_mut().debug_flag != 0U) std::printf("%d \r", 12);
-    orders_load_cur_tile(app.engine);
+    app.engine.orders().load_cur_tile();
 
     app.engine.config_mut().sub_err = 13U;
     if (app.engine.config_mut().debug_flag != 0U) std::printf("%d \r", 13);
@@ -597,8 +597,8 @@ void view_refresh_panels(GameApp &app)
 {
     app.renderer.init_noise();
     msg_reset_timer(app);
-    unit_clear_entities(app.engine);
-    orders_load_cur_tile(app.engine);
+    app.engine.units().clear_entities();
+    app.engine.orders().load_cur_tile();
     app.hud.vga_fb = app.screen_fb();
 
     for (i16 i = 0; i < 5; i++) {
@@ -661,7 +661,7 @@ void view_toggle(GameApp &app)
         msg_show_vga(app, "You cannot see the terrain here.");
         app.stop_audio();
     } else {
-        unit_clear_entities(app.engine);
+        app.engine.units().clear_entities();
         render3d_redraw_scene_raw(app);
         if (app.hud.map_overlay_mode != 0U) {
             app.stop_audio();
@@ -771,7 +771,7 @@ void view_debug_reveal_map(GameApp &app)
 {
     for (i16 i = 0; i < static_cast<i16>(app.engine.battle_mut().entity_count); i++) {
         if (app.engine.battle_mut().entities[i].side != 0U) {
-            combat_kill_entity(app.engine, nullptr, &app.engine.battle_mut().entities[i]);
+            app.engine.battle_sim().kill_entity(nullptr, &app.engine.battle_mut().entities[i]);
         }
     }
 }

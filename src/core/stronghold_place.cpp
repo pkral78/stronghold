@@ -4,7 +4,8 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -26,10 +27,9 @@ void ConstructionSim::spawn_undead_minion(
         default: break;
         }
         if (mode == 2) {
-            unit_spawn(engine_, sx, sy, tx, ty, unit_type, 10, reg_idx);
+            engine_.units().spawn(sx, sy, tx, ty, unit_type, 10, reg_idx);
         } else {
-            unit_spawn(
-                engine_,
+            engine_.units().spawn(
                 sx, sy, tx, ty, unit_type,
                 world.regions[reg_idx]->unit_size_cap,
                 reg_idx
@@ -43,8 +43,7 @@ void ConstructionSim::spawn_undead_minion(
         } else {
             unit_type = 0x13;
         }
-        unit_spawn(
-            engine_,
+        engine_.units().spawn(
             sx, sy, tx, ty, unit_type,
             world.regions[reg_idx]->unit_size_cap,
             reg_idx
@@ -62,38 +61,38 @@ void ConstructionSim::spawn_wave_unit(u8 reg_idx, i16 tx, i16 ty, i16 mode)
     switch (static_cast<u8>(reg->char_class)) {
     case 0: /* Fighter */
         if (engine_.rand_range(2) == 0) {
-            unit_spawn(engine_, sx, sy, tx, ty, 0, 1, reg_idx);
+            engine_.units().spawn(sx, sy, tx, ty, 0, 1, reg_idx);
             if (engine_.rand_range(2) == 0) {
-                unit_spawn(engine_, sx, sy, tx, ty, 5, 1, reg_idx);
+                engine_.units().spawn(sx, sy, tx, ty, 5, 1, reg_idx);
             }
         } else {
-            unit_spawn(engine_, sx, sy, tx, ty, 5, 1, reg_idx);
+            engine_.units().spawn(sx, sy, tx, ty, 5, 1, reg_idx);
             if (engine_.rand_range(2) == 0) {
-                unit_spawn(engine_, sx, sy, tx, ty, 0, 1, reg_idx);
+                engine_.units().spawn(sx, sy, tx, ty, 0, 1, reg_idx);
             }
         }
         break;
     case 1: /* Mage */
-        unit_spawn(engine_, sx, sy, tx, ty, 1, 1, reg_idx);
+        engine_.units().spawn(sx, sy, tx, ty, 1, 1, reg_idx);
         break;
     case 2: /* Cleric */
-        unit_spawn(engine_, sx, sy, tx, ty, 2, 1, reg_idx);
+        engine_.units().spawn(sx, sy, tx, ty, 2, 1, reg_idx);
         break;
     case 3: /* Thief */
-        unit_spawn(engine_, sx, sy, tx, ty, 3, 1, reg_idx);
+        engine_.units().spawn(sx, sy, tx, ty, 3, 1, reg_idx);
         break;
     case 4: /* Dwarf */
-        unit_spawn(engine_, sx, sy, tx, ty, 10, 1, reg_idx);
+        engine_.units().spawn(sx, sy, tx, ty, 10, 1, reg_idx);
         break;
     case 5: /* Elf */
-        unit_spawn(engine_, sx, sy, tx, ty, 8, 1, reg_idx);
+        engine_.units().spawn(sx, sy, tx, ty, 8, 1, reg_idx);
         break;
     case 6: /* Halfling */
-        unit_spawn(engine_, sx, sy, tx, ty, 11, 1, reg_idx);
+        engine_.units().spawn(sx, sy, tx, ty, 11, 1, reg_idx);
         break;
     case 0xFF: /* Monster lord */
         if ((kUnitDefs[reg->unit_type].flags3 & UDEF3_BOSS_MINDARK) == 0) {
-            unit_spawn(engine_, sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
+            engine_.units().spawn(sx, sy, tx, ty, reg->unit_type, 1, reg_idx);
         }
         break;
     }
@@ -119,7 +118,7 @@ void ConstructionSim::place_stronghold(char mode)
     for (u16 i = 0; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if (kUnitDefs[u->unit_type].side != 0 &&
-            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(world.map_seed_y) &&
+            BattleSim::tile_to_map_x(u->x) == BattleSim::tile_to_map_x(world.map_seed_y) &&
             u->y == world.map_seed_x) {
             engine_.events().on_unit_card_close();
             engine_.events().on_message(MsgTarget::CombatBar, "A fortress cannot be placed among enemy units.");
@@ -226,7 +225,7 @@ void ConstructionSim::place_stronghold(char mode)
     world.pending_place_reg = 0;
     engine_.kingdom().reset_party_flags();
     engine_.events().on_unit_card_close();
-    cmd_clear_mode(engine_);
+    engine_.orders().clear_mode();
     engine_.events().on_message(MsgTarget::CombatBar, "");
     if (world.enemy_wave == 0) {
         engine_.ai().spawn_wave(2);
@@ -322,11 +321,11 @@ u16 ConstructionSim::place_bldg(i16 x, i16 y, u8 bldg_id, u8 region_idx)
 u8 ConstructionSim::tile_occupied(i16 x, i16 y) const
 {
     const WorldState &world = engine_.world();
-    i16 mx = offscreen_tile_to_map_x(x);
+    i16 mx = BattleSim::tile_to_map_x(x);
 
     for (u16 i = 0; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        if (offscreen_tile_to_map_x(u->x) == mx && u->y == y) {
+        if (BattleSim::tile_to_map_x(u->x) == mx && u->y == y) {
             return 1;
         }
     }
@@ -345,7 +344,7 @@ u8 ConstructionSim::can_place_stronghold()
     for (u16 i = 0; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if (kUnitDefs[u->unit_type].side != 0 &&
-            offscreen_tile_to_map_x(u->x) == offscreen_tile_to_map_x(world.map_seed_y) &&
+            BattleSim::tile_to_map_x(u->x) == BattleSim::tile_to_map_x(world.map_seed_y) &&
             u->y == world.map_seed_x) {
             return 0;
         }

@@ -299,7 +299,7 @@ void cmd_command_region(GameApp &app, u8 party)
                         "%d %s%s loyal to %s found. Left click: set triangles. R: ready. U: unassign. H: home. Right click: abort.",
                         (int)found,
                         kClassUnitNames[cls],
-                        combat_plural_s(found),
+                        BattleSim::plural_s(found),
                         build_menu_fit_text(fit_buf, app.engine.world_mut().regions[reg_idx]->name, app.assets.font, 0x43, 3)
                     ),
                     app.screen_fb()
@@ -342,9 +342,9 @@ void cmd_command_region(GameApp &app, u8 party)
                     u->x >= tx1 && u->x <= tx2 &&
                     u->y >= ty1 && u->y <= ty2) {
                     if (action < 2U) {
-                        cmd_set_tile_stance(app.engine, party, u->x, u->y);
+                        app.engine.orders().set_tile_stance(party, u->x, u->y);
                     } else {
-                        cmd_apply_unit(app.engine, (char)action, (i16)i, dirty_parties);
+                        app.engine.orders().apply_unit((char)action, (i16)i, dirty_parties);
                     }
                     found++;
                 }
@@ -363,7 +363,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     AssetStore::sprintf(
                         msg_buf,
                         "Priorities adjusted for %d %s%s.",
-                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], BattleSim::plural_s(found)
                     )
                 );
             } else if (action == 2U) {
@@ -371,7 +371,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     AssetStore::sprintf(
                         msg_buf,
                         "%d %s%s unassigned.",
-                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], BattleSim::plural_s(found)
                     )
                 );
             } else if (action == 3U) {
@@ -379,7 +379,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     AssetStore::sprintf(
                         msg_buf,
                         "%d %s%s readied.",
-                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], BattleSim::plural_s(found)
                     )
                 );
             } else if (action == 4U) {
@@ -387,7 +387,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     AssetStore::sprintf(
                         msg_buf,
                         "%d %s%s homed.",
-                        (int)found, kClassUnitNames[cls], combat_plural_s(found)
+                        (int)found, kClassUnitNames[cls], BattleSim::plural_s(found)
                     )
                 );
             }

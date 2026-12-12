@@ -1,12 +1,13 @@
 /*
- * spells.cpp: Pure headless spell validation, casting, beam state stepping,
- *             D&D saving throws & undead level drain.
+ * spells.cpp: SpellSystem headless spell validation, casting, beam state
+ *             stepping, D&D saving throws & undead level drain.
  */
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -97,12 +98,11 @@ constexpr const u8 *s_save_tables[7] = {
 } // namespace
 
 /* Quick eligibility check whether caster has any castable spells vs target_idx. */
-u8 spell_can_cast_at(GameEngine &engine, void *caster, i16 target_idx)
+u8 SpellSystem::can_cast_at(const DisplayEntity *caster, i16 target_idx) const
 {
-    const DisplayEntity *ce = static_cast<const DisplayEntity *>(caster);
-    const UnitDef *cdef = ce->unit_def;
-    const Unit *cunit = ce->unit;
-    const UnitDef *tdef = engine.battle().entities[target_idx].unit_def;
+    const UnitDef *cdef = caster->unit_def;
+    const Unit *cunit = caster->unit;
+    const UnitDef *tdef = engine_.battle().entities[target_idx].unit_def;
     const u16 cflags = cdef->flags1;
 
     if ((cflags & UDEF1_MAGE) != 0U) {
@@ -128,25 +128,23 @@ u8 spell_can_cast_at(GameEngine &engine, void *caster, i16 target_idx)
 }
 
 /* Rolls 1..40 against a lord's ability score (default 6 if unaffiliated). */
-u8 spell_roll_cast_stat(GameEngine &engine, void *ent, u8 stat_idx)
+u8 SpellSystem::roll_cast_stat(const DisplayEntity *ent, u8 stat_idx)
 {
-    const DisplayEntity *e = static_cast<const DisplayEntity *>(ent);
-    const Unit *unit = e->unit;
+    const Unit *unit = ent->unit;
     const u8 reg_idx = unit->region_idx;
-    const u8 stat_val = (reg_idx == 0xFFU) ? 6U : engine.world().regions[reg_idx]->abilities[stat_idx];
+    const u8 stat_val = (reg_idx == 0xFFU) ? 6U : engine_.world().regions[reg_idx]->abilities[stat_idx];
 
-    return (static_cast<u16>(stat_val) >= static_cast<u16>(engine.rand_range(40) + 1U)) ? 1U : 0U;
+    return (static_cast<u16>(stat_val) >= static_cast<u16>(engine_.rand_range(40) + 1U)) ? 1U : 0U;
 }
 
 /* Checks caster class/level, target immunities/flags, and spell probability. */
-u8 spell_is_valid(GameEngine &engine, void *caster, const SpellDef *sp, i16 target_idx)
+u8 SpellSystem::is_valid(const DisplayEntity *caster, const SpellDef *sp, i16 target_idx)
 {
     static constexpr u8 mage_lvl[10]   = { 0, 1, 3, 5, 7, 9, 11, 15, 18, 21 };
     static constexpr u8 cleric_lvl[12] = { 0, 2, 4, 6, 8, 10, 12, 17, 17, 17, 17, 0 };
-    const DisplayEntity *ce = static_cast<const DisplayEntity *>(caster);
-    const UnitDef *cdef = ce->unit_def;
-    const Unit *cunit = ce->unit;
-    const DisplayEntity *te = &engine.battle().entities[target_idx];
+    const UnitDef *cdef = caster->unit_def;
+    const Unit *cunit = caster->unit;
+    const DisplayEntity *te = &engine_.battle().entities[target_idx];
     const UnitDef *tdef = te->unit_def;
     const Unit *tunit = te->unit;
     const u16 cflags = cdef->flags1;
@@ -184,58 +182,57 @@ u8 spell_is_valid(GameEngine &engine, void *caster, const SpellDef *sp, i16 targ
     if (sp->req_unit_status != 0U && (tunit->status_flags & static_cast<u16>(sp->req_unit_status)) == 0U) return 0U;
     if (sp->ground_only != 0U && te->is_flying != 0U) return 0U;
     if (tunit->level >= sp->max_target_lvl) return 0U;
-    if (sp->cast_chance < 100U && static_cast<u8>(engine.rand_range(100)) >= sp->cast_chance) return 0U;
+    if (sp->cast_chance < 100U && static_cast<u8>(engine_.rand_range(100)) >= sp->cast_chance) return 0U;
     return 1U;
 }
 
-u8 spell_level_cast_check(GameEngine &engine, u8 level, u8 min_lvl)
+u8 SpellSystem::level_cast_check(u8 level, u8 min_lvl)
 {
     if (level < min_lvl) {
         return 0U;
     }
     if (level == min_lvl) {
-        return (engine.rand_range(8) == 0U) ? 1U : 0U;
+        return (engine_.rand_range(8) == 0U) ? 1U : 0U;
     }
     return 1U;
 }
 
 /* Decides whether a spellcasting entity casts a spell instead of melee. */
-u8 spell_should_cast(GameEngine &engine, void *caster, i16 target_idx)
+u8 SpellSystem::should_cast(const DisplayEntity *caster, i16 target_idx)
 {
-    const DisplayEntity *ce = static_cast<const DisplayEntity *>(caster);
-    const UnitDef *cdef = ce->unit_def;
-    const Unit *cunit = ce->unit;
-    const DisplayEntity *te = &engine.battle().entities[target_idx];
+    const UnitDef *cdef = caster->unit_def;
+    const Unit *cunit = caster->unit;
+    const DisplayEntity *te = &engine_.battle().entities[target_idx];
     const UnitDef *tdef = te->unit_def;
     const u16 cflags = cdef->flags1;
 
     if ((cflags & UDEF1_MAGE) != 0U) {
-        if (spell_level_cast_check(engine, cunit->level, 1U) == 0U) {
+        if (level_cast_check(cunit->level, 1U) == 0U) {
             return 0U;
         }
         if ((tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0U || cunit->level >= 3U) {
-            return spell_roll_cast_stat(engine, caster, 1U);
+            return roll_cast_stat(caster, 1U);
         }
         return 0U;
     }
 
     if ((cflags & UDEF1_CLERIC) != 0U) {
         u8 min_lvl;
-        if (spell_is_valid(engine, caster, &kSpells[8], target_idx) != 0U) {
+        if (is_valid(caster, &kSpells[8], target_idx) != 0U) {
             min_lvl = 4U;
-        } else if (spell_is_valid(engine, caster, &kSpells[10], target_idx) != 0U) {
+        } else if (is_valid(caster, &kSpells[10], target_idx) != 0U) {
             min_lvl = 10U;
         } else {
             return 0U;
         }
-        if (spell_level_cast_check(engine, cunit->level, min_lvl) == 0U) {
+        if (level_cast_check(cunit->level, min_lvl) == 0U) {
             return 0U;
         }
-        return spell_roll_cast_stat(engine, caster, 2U);
+        return roll_cast_stat(caster, 2U);
     }
 
     if ((cflags & UDEF1_CHARM_CASTER) != 0U &&
-        spell_roll_cast_stat(engine, caster, 5U) != 0U &&
+        roll_cast_stat(caster, 5U) != 0U &&
         (te->status_flags & (to_raw(EntStatus::MindAffected) | to_raw(EntStatus::CharmImmune))) == 0U &&
         (tdef->flags3 & UDEF3_MIND_IMMUNE) == 0U &&
         (tdef->flags1 & UDEF1_HUMANOID) != 0U) {
@@ -245,32 +242,31 @@ u8 spell_should_cast(GameEngine &engine, void *caster, i16 target_idx)
 }
 
 /* Collects all valid spells (1..15) for caster vs its target and picks one. */
-u8 spell_pick(GameEngine &engine, void *caster)
+u8 SpellSystem::pick(const DisplayEntity *caster)
 {
-    const DisplayEntity *ce = static_cast<const DisplayEntity *>(caster);
     u8 valid[16];
     u8 count = 0U;
 
-    if (static_cast<i8>(ce->target_idx) == -1) {
+    if (static_cast<i8>(caster->target_idx) == -1) {
         return 0U;
     }
 
     std::memset(valid, 0, 15U);
     for (u8 i = 0U; i < 15U; i++) {
-        if (spell_is_valid(engine, caster, &kSpells[i], static_cast<i16>(ce->target_idx)) != 0U) {
+        if (is_valid(caster, &kSpells[i], static_cast<i16>(caster->target_idx)) != 0U) {
             valid[count++] = static_cast<u8>(i + 1U);
         }
     }
     if (count == 0U) {
         return 0U;
     }
-    return valid[engine.rand_range(static_cast<i16>(count))];
+    return valid[engine_.rand_range(static_cast<i16>(count))];
 }
 
 /* Picks and launches a spell for entity caster_idx. */
-u8 spell_begin_cast(GameEngine &engine, i16 caster_idx)
+u8 SpellSystem::begin_cast(i16 caster_idx)
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     DisplayEntity *ce = &battle.entities[caster_idx];
     const UnitDef *cdef = ce->unit_def;
     char msg_buf[160];
@@ -288,29 +284,29 @@ u8 spell_begin_cast(GameEngine &engine, i16 caster_idx)
     if ((cdef->flags1 & UDEF1_PREFER_BOW) != 0U &&
         (tdef->flags2 & UDEF2_MISSILE_IMMUNE) == 0U &&
         ((tdef->flags2 & UDEF2_REQ_MAGIC_WPN) == 0U ||
-         ent_get_weapon_bonus(ce) > 0) &&
-        engine.rand_range(2) == 0U) {
+         BattleSim::get_weapon_bonus(ce) > 0) &&
+        engine_.rand_range(2) == 0U) {
         return 0U;
     }
 
-    const u8 spell_id = spell_pick(engine, ce);
+    const u8 spell_id = pick(ce);
     if (spell_id == 0U) {
-        ent_reset_anim(engine, ce);
+        engine_.battle_sim().reset_anim(ce);
         return 0U;
     }
 
     (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s casts a %s spell %s %s.",
-                        unit_capitalize_temp(engine, cdef->name),
+                        engine_.units().capitalize_temp(cdef->name),
                         kSpells[spell_id - 1U].name,
                         kSpells[spell_id - 1U].prep,
                         tdef->name);
-    engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+    engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
 
     ce->spell_id = spell_id;
     if (kSpells[spell_id - 1U].cast_sfx == 0x39U) {
-        engine.events().on_sfx(static_cast<u8>(engine.rand_range(2) + 0x39U), ce->x);
+        engine_.events().on_sfx(static_cast<u8>(engine_.rand_range(2) + 0x39U), ce->x);
     } else {
-        engine.events().on_sfx(kSpells[spell_id - 1U].cast_sfx, ce->x);
+        engine_.events().on_sfx(kSpells[spell_id - 1U].cast_sfx, ce->x);
     }
 
     if (kSpells[spell_id - 1U].fx_anim == 0U) {
@@ -320,7 +316,7 @@ u8 spell_begin_cast(GameEngine &engine, i16 caster_idx)
 
     const AnimSpec *sp = ce->anim_spec();
     if (sp == nullptr) {
-        engine.fatal_error(0x42);
+        engine_.fatal_error(0x42);
     }
     ce->proj_frame = 0U;
     ce->proj_y = static_cast<u8>(static_cast<u8>(sp->proj_off_y) + static_cast<u8>(ce->screen_y));
@@ -334,9 +330,9 @@ u8 spell_begin_cast(GameEngine &engine, i16 caster_idx)
 }
 
 /* Steps instant-beam spell state (Lightning Bolt = 1, Web = 8) and captures draw cmd. */
-void spell_step_beam(GameEngine &engine, i16 caster_idx, BattleEntityDrawCmd *cmd)
+void SpellSystem::step_beam(i16 caster_idx, BattleEntityDrawCmd *cmd)
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     DisplayEntity *ce = &battle.entities[caster_idx];
     const u8 tgt_idx = ce->target_idx;
 
@@ -391,45 +387,43 @@ void spell_step_beam(GameEngine &engine, i16 caster_idx, BattleEntityDrawCmd *cm
     ce->proj_frame++;
     ce->action_state = 2U;
     if (ce->proj_frame == 0xFFU) {
-        combat_finish_attack(engine, ce, static_cast<i16>(tgt_idx));
+        engine_.battle_sim().finish_attack(ce, static_cast<i16>(tgt_idx));
         ce->spell_id = 0U;
         ce->action_state = 0U;
     }
 }
 
 /* High-level Dwarf (lvl >= 16) / Halfling (lvl >= 9) half damage from spells. */
-u8 spell_save_vs_spell_half(GameEngine &engine, void *ent)
+u8 SpellSystem::save_vs_spell_half(const DisplayEntity *ent)
 {
-    const DisplayEntity *e = static_cast<const DisplayEntity *>(ent);
-    const UnitDef *udef = e->unit_def;
-    const Unit *unit = e->unit;
+    const UnitDef *udef = ent->unit_def;
+    const Unit *unit = ent->unit;
     char name_buf[80];
     char msg_buf[120];
 
     if ((udef->char_class == 4 && unit->level >= 16U) ||
         (udef->char_class == 6 && unit->level >= 9U)) {
         (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from spells.",
-                            unit_capitalize_temp(engine, ent_format_unit_title(ent, name_buf)));
-        engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                            engine_.units().capitalize_temp(BattleSim::format_unit_title(ent, name_buf)));
+        engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
         return 1U;
     }
     return 0U;
 }
 
 /* High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath. */
-u8 spell_save_vs_breath(GameEngine &engine, void *ent)
+u8 SpellSystem::save_vs_breath(const DisplayEntity *ent)
 {
-    const DisplayEntity *e = static_cast<const DisplayEntity *>(ent);
-    const UnitDef *udef = e->unit_def;
-    const Unit *unit = e->unit;
+    const UnitDef *udef = ent->unit_def;
+    const Unit *unit = ent->unit;
     char name_buf[80];
     char msg_buf[120];
 
     if ((udef->char_class == 5 && unit->level >= 14U) ||
         (udef->char_class == 6 && unit->level >= 15U)) {
         (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from dragon breath.",
-                            unit_capitalize_temp(engine, ent_format_unit_title(ent, name_buf)));
-        engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                            engine_.units().capitalize_temp(BattleSim::format_unit_title(ent, name_buf)));
+        engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
         return 1U;
     }
     return 0U;
@@ -437,16 +431,15 @@ u8 spell_save_vs_breath(GameEngine &engine, void *ent)
 
 /* Resolves all 15 spell effects (Lightning, Magic Missile, Charm, Fireball,
  * Hold, Sleep, Web, Finger of Death, Disintegrate, Flesh to Stone, Mass Charm). */
-void spell_resolve_hit(GameEngine &engine, void *atk, i16 def_idx)
+void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
 {
-    BattleScene &battle = engine.battle_mut();
-    DisplayEntity *ae = static_cast<DisplayEntity *>(atk);
-    const UnitDef *audef = ae->unit_def;
-    const Unit *aunit = ae->unit;
+    BattleScene &battle = engine_.battle_mut();
+    const UnitDef *audef = atk->unit_def;
+    const Unit *aunit = atk->unit;
     DisplayEntity *de = &battle.entities[def_idx];
     const UnitDef *dudef = de->unit_def;
     const Unit *dunit = de->unit;
-    const u8 spell = ae->spell_id;
+    const u8 spell = atk->spell_id;
     char buf_a[80];
     char buf_d[80];
     char msg_buf[160];
@@ -454,167 +447,167 @@ void spell_resolve_hit(GameEngine &engine, void *atk, i16 def_idx)
     if (spell == 1U) {
         i16 dmg;
         if ((audef->flags3 & UDEF3_LIGHTNING_BREATH) == 0U) {
-            dmg = static_cast<i16>(engine.kingdom().roll_dice(static_cast<i16>(aunit->level), 6));
-            if (spell_save_vs_spell_half(engine, de) != 0U) {
+            dmg = static_cast<i16>(engine_.kingdom().roll_dice(static_cast<i16>(aunit->level), 6));
+            if (save_vs_spell_half(de) != 0U) {
                 dmg >>= 1;
             }
         } else {
-            dmg = static_cast<i16>(ae->cur_hp);
-            if (spell_save_vs_breath(engine, de) != 0U) {
+            dmg = static_cast<i16>(atk->cur_hp);
+            if (save_vs_breath(de) != 0U) {
                 dmg >>= 1;
             }
         }
         if ((dudef->flags3 & UDEF3_LIGHTNING_BREATH) == 0U) {
-            if (spell_saving_throw(engine, de, 3) != 0U) {
+            if (saving_throw(de, 3) != 0U) {
                 dmg >>= 1;
             }
-            combat_apply_damage(engine, atk, de, dmg);
+            engine_.battle_sim().apply_damage(atk, de, dmg);
             de->fx_id = 11U;
             de->fx_frame = 0U;
         } else {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from lightning.",
-                                unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
         }
     } else if (spell == 2U) {
         const i16 missiles = static_cast<i16>((aunit->level / 5U) * 2U + 1U);
-        i16 dmg = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(missiles, 6)) + missiles);
-        if (spell_save_vs_spell_half(engine, de) != 0U) {
+        i16 dmg = static_cast<i16>(static_cast<i16>(engine_.kingdom().roll_dice(missiles, 6)) + missiles);
+        if (save_vs_spell_half(de) != 0U) {
             dmg >>= 1;
         }
-        combat_apply_damage(engine, atk, de, dmg);
+        engine_.battle_sim().apply_damage(atk, de, dmg);
         de->fx_id = 11U;
         de->fx_frame = 0U;
     } else if (spell == 10U) {
         if ((de->status_flags & (to_raw(EntStatus::Charmed) | to_raw(EntStatus::CharmImmune))) == 0U) {
-            if (engine.rand_range(3) == 0U && spell_saving_throw(engine, de, 3) == 0U) {
+            if (engine_.rand_range(3) == 0U && saving_throw(de, 3) == 0U) {
                 (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is charmed by %s.",
-                                    unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)),
-                                    ent_format_unit_title(atk, buf_a));
-                engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-                combat_dec_if_active(engine, de);
-                de->side = ae->side;
+                                    engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
+                                    BattleSim::format_unit_title(atk, buf_a));
+                engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                engine_.battle_sim().dec_if_active(de);
+                de->side = atk->side;
                 de->status_flags |= to_raw(EntStatus::Charmed);
-                engine.events().on_sfx(0x1BU, de->x);
+                engine_.events().on_sfx(0x1BU, de->x);
             } else {
                 (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s fails to charm %s.",
-                                    unit_capitalize_temp(engine, ent_format_unit_title(atk, buf_d)),
-                                    ent_format_unit_title(de, buf_a));
-                engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                                    engine_.units().capitalize_temp(BattleSim::format_unit_title(atk, buf_d)),
+                                    BattleSim::format_unit_title(de, buf_a));
+                engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
                 de->status_flags |= to_raw(EntStatus::CharmImmune);
             }
         }
     } else if (spell == 3U || spell == 5U) {
         if ((de->status_flags & to_raw(EntStatus::Charmed)) == 0U &&
-            spell_saving_throw(engine, de, 3) == 0U) {
+            saving_throw(de, 3) == 0U) {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is charmed by %s.",
-                                unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)),
-                                ent_format_unit_title(atk, buf_a));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-            de->side = ae->side;
-            combat_dec_if_active(engine, de);
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
+                                BattleSim::format_unit_title(atk, buf_a));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+            de->side = atk->side;
+            engine_.battle_sim().dec_if_active(de);
             de->status_flags |= to_raw(EntStatus::Charmed);
-            engine.events().on_sfx(0x1BU, de->x);
+            engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 4U) {
-        engine.events().on_sfx(0x4CU, de->x);
+        engine_.events().on_sfx(0x4CU, de->x);
         if ((dudef->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
-            engine.events().on_spell_impact_delay(6U);
-            i16 dmg = static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(static_cast<i16>(aunit->level), 6)) + 1);
-            if (spell_saving_throw(engine, de, 3) != 0U) {
+            engine_.events().on_spell_impact_delay(6U);
+            i16 dmg = static_cast<i16>(static_cast<i16>(engine_.kingdom().roll_dice(static_cast<i16>(aunit->level), 6)) + 1);
+            if (saving_throw(de, 3) != 0U) {
                 dmg >>= 1;
             }
-            if (spell_save_vs_spell_half(engine, de) != 0U) {
+            if (save_vs_spell_half(de) != 0U) {
                 dmg >>= 1;
             }
             if ((dudef->flags2 & UDEF2_FIRE_BREATH) != 0U) {
                 (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from fire.",
-                                    unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)));
-                engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                                    engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)));
+                engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
                 dmg >>= 1;
             }
-            combat_apply_damage(engine, atk, de, dmg);
+            engine_.battle_sim().apply_damage(atk, de, dmg);
             de->fx_id = 10U;
             de->fx_frame = 0U;
         } else {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is immune to fire.",
-                                unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
         }
     } else if (spell == 6U) {
         if (de->is_flying == 0U && (de->status_flags & to_raw(EntStatus::Held)) == 0U &&
-            spell_saving_throw(engine, de, 3) == 0U) {
+            saving_throw(de, 3) == 0U) {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is held by %s.",
-                                unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)),
-                                ent_format_unit_title(atk, buf_a));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-            combat_dec_if_active(engine, de);
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
+                                BattleSim::format_unit_title(atk, buf_a));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+            engine_.battle_sim().dec_if_active(de);
             de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16U;
             de->fx_frame = 0U;
-            engine.events().on_sfx(0x1BU, de->x);
+            engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 7U) {
         if (de->is_flying == 0U && (de->status_flags & to_raw(EntStatus::Asleep)) == 0U &&
             dunit->level < 5U) {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is put to sleep by %s.",
-                                unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)),
-                                ent_format_unit_title(atk, buf_a));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-            combat_dec_if_active(engine, de);
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
+                                BattleSim::format_unit_title(atk, buf_a));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+            engine_.battle_sim().dec_if_active(de);
             de->status_flags |= to_raw(EntStatus::Asleep);
-            engine.events().on_sfx(0x1BU, de->x);
+            engine_.events().on_sfx(0x1BU, de->x);
             de->fx_id = 12U;
             de->fx_frame = 0U;
         }
     } else if (spell == 8U) {
         if (de->is_flying == 0U && (de->status_flags & to_raw(EntStatus::Webbed)) == 0U) {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is entangled in a web created by %s.",
-                                unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)),
-                                ent_format_unit_title(atk, buf_a));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-            de->fx_flip = ae->beam_flip;
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
+                                BattleSim::format_unit_title(atk, buf_a));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+            de->fx_flip = atk->beam_flip;
             de->fx_id = 13U;
             de->fx_frame = 5U;
             de->status_flags |= to_raw(EntStatus::Webbed);
-            engine.events().on_sfx(0x1BU, de->x);
+            engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 9U) {
         if ((de->status_flags & to_raw(EntStatus::Held)) == 0U &&
-            spell_saving_throw(engine, de, 3) == 0U) {
+            saving_throw(de, 3) == 0U) {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is held by %s.",
-                                unit_capitalize_temp(engine, ent_format_unit_title(de, buf_d)),
-                                ent_format_unit_title(atk, buf_a));
-            engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-            combat_dec_if_active(engine, de);
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
+                                BattleSim::format_unit_title(atk, buf_a));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+            engine_.battle_sim().dec_if_active(de);
             de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16U;
             de->fx_frame = 0U;
-            engine.events().on_sfx(0x1BU, de->x);
+            engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 11U) {
-        if (spell_saving_throw(engine, de, 3) == 0U) {
-            combat_apply_damage(engine, atk, de, static_cast<i16>(de->cur_hp));
+        if (saving_throw(de, 3) == 0U) {
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
             de->fx_id = 11U;
             de->fx_frame = 0U;
         }
     } else if (spell == 12U) {
-        if (dunit->level < 8U && spell_saving_throw(engine, de, 3) == 0U) {
-            combat_apply_damage(engine, atk, de, static_cast<i16>(de->cur_hp));
+        if (dunit->level < 8U && saving_throw(de, 3) == 0U) {
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
             de->fx_id = 11U;
             de->fx_frame = 0U;
         }
     } else if (spell == 13U) {
-        if (spell_saving_throw(engine, de, 3) == 0U) {
-            combat_apply_damage(engine, atk, de, static_cast<i16>(de->cur_hp));
+        if (saving_throw(de, 3) == 0U) {
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
             de->fx_id = 11U;
             de->fx_frame = 0U;
         }
     } else if (spell == 14U) {
-        if (de->is_flying == 0U && spell_saving_throw(engine, de, 3) == 0U) {
-            combat_dec_if_active(engine, de);
+        if (de->is_flying == 0U && saving_throw(de, 3) == 0U) {
+            engine_.battle_sim().dec_if_active(de);
             de->status_flags |= to_raw(EntStatus::Stoned);
-            engine.events().on_sfx(0x1BU, de->x);
+            engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 15U) {
         i16 rem_hd = 30;
@@ -623,18 +616,18 @@ void spell_resolve_hit(GameEngine &engine, void *atk, i16 def_idx)
 
         do {
             if ((cur->status_flags & to_raw(EntStatus::Charmed)) == 0U &&
-                spell_saving_throw(engine, cur, 3) == 0U) {
+                saving_throw(cur, 3) == 0U) {
                 (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is charmed by %s.",
-                                    unit_capitalize_temp(engine, ent_format_unit_title(cur, buf_d)),
-                                    ent_format_unit_title(atk, buf_a));
-                engine.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-                combat_dec_if_active(engine, cur);
-                cur->side = ae->side;
+                                    engine_.units().capitalize_temp(BattleSim::format_unit_title(cur, buf_d)),
+                                    BattleSim::format_unit_title(atk, buf_a));
+                engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+                engine_.battle_sim().dec_if_active(cur);
+                cur->side = atk->side;
                 cur->status_flags |= to_raw(EntStatus::Charmed);
-                engine.events().on_sfx(0x1BU, cur->x);
+                engine_.events().on_sfx(0x1BU, cur->x);
             }
             do {
-                cur = static_cast<DisplayEntity *>(spell_find_mass_target(engine, atk, 14U, static_cast<u8>(rem_hd), &cursor));
+                cur = find_mass_target(atk, 14U, static_cast<u8>(rem_hd), &cursor);
                 if (cur == nullptr) {
                     break;
                 }
@@ -648,10 +641,9 @@ void spell_resolve_hit(GameEngine &engine, void *atk, i16 def_idx)
 }
 
 /* Iterates display entities matching Mass Charm HD budget & spell validity. */
-void *spell_find_mass_target(GameEngine &engine, void *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
+DisplayEntity *SpellSystem::find_mass_target(const DisplayEntity *caster, u8 spell_idx, u8 max_hd, i16 *cursor)
 {
-    BattleScene &battle = engine.battle_mut();
-    const DisplayEntity *ce = static_cast<const DisplayEntity *>(caster);
+    BattleScene &battle = engine_.battle_mut();
 
     while (*cursor < static_cast<i16>(battle.entity_count)) {
         const i16 idx = *cursor;
@@ -659,8 +651,8 @@ void *spell_find_mass_target(GameEngine &engine, void *caster, u8 spell_idx, u8 
         const Unit *tunit = te->unit;
         const UnitDef *tdef = te->unit_def;
         if (tunit->level <= max_hd &&
-            tdef->side != ce->side &&
-            spell_is_valid(engine, caster, &kSpells[spell_idx], idx) != 0U) {
+            tdef->side != caster->side &&
+            is_valid(caster, &kSpells[spell_idx], idx) != 0U) {
             (*cursor)++;
             return te;
         }
@@ -670,11 +662,10 @@ void *spell_find_mass_target(GameEngine &engine, void *caster, u8 spell_idx, u8 
 }
 
 /* Performs a D&D saving throw for display entity ent. */
-u8 spell_saving_throw(GameEngine &engine, void *ent, i16 save_type)
+u8 SpellSystem::saving_throw(const DisplayEntity *ent, i16 save_type)
 {
-    const DisplayEntity *e = static_cast<const DisplayEntity *>(ent);
-    const Unit *unit = e->unit;
-    const UnitDef *udef = e->unit_def;
+    const Unit *unit = ent->unit;
+    const UnitDef *udef = ent->unit_def;
     u8 lvl = unit->level;
     u8 cls = static_cast<u8>(udef->char_class);
 
@@ -692,19 +683,18 @@ u8 spell_saving_throw(GameEngine &engine, void *ent, i16 save_type)
 
     i8 target = static_cast<i8>(row[save_type + 1]);
     if (save_type == 3 && unit->region_idx != 0xFFU) {
-        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(engine.world().regions[unit->region_idx]->abilities[2]));
+        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(engine_.world().regions[unit->region_idx]->abilities[2]));
     }
-    return (static_cast<i16>(engine.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
+    return (static_cast<i16>(engine_.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
 }
 
 /* Performs a D&D saving throw directly on a world unit record.
  * Preserves the original 1993 quirk setting reg->abilities[2] = 18 on save_type == 3. */
-u8 spell_unit_saving_throw(GameEngine &engine, void *unit, u8 save_type)
+u8 SpellSystem::unit_saving_throw(const Unit *unit, u8 save_type)
 {
-    WorldState &world = engine.world_mut();
-    const Unit *u = static_cast<const Unit *>(unit);
-    u8 lvl = u->level;
-    const u8 uid = u->unit_type;
+    WorldState &world = engine_.world_mut();
+    u8 lvl = unit->level;
+    const u8 uid = unit->unit_type;
     u8 cls = static_cast<u8>(kUnitDefs[uid].char_class);
 
     if (cls == 0xFFU) {
@@ -720,67 +710,65 @@ u8 spell_unit_saving_throw(GameEngine &engine, void *unit, u8 save_type)
     }
 
     i8 target = static_cast<i8>(row[save_type + 1]);
-    if (save_type == 3U && u->region_idx != 0xFFU) {
-        world.regions[u->region_idx]->abilities[2] = 18U;
-        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(world.regions[u->region_idx]->abilities[2]));
+    if (save_type == 3U && unit->region_idx != 0xFFU) {
+        world.regions[unit->region_idx]->abilities[2] = 18U;
+        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(world.regions[unit->region_idx]->abilities[2]));
     }
-    return (static_cast<i16>(engine.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
+    return (static_cast<i16>(engine_.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
 }
 
 /* Drains `levels` experience levels from a world unit; returns 1 if killed (lvl 0). */
-u8 spell_drain_unit_levels(GameEngine &engine, void *unit, u8 levels)
+u8 SpellSystem::drain_unit_levels(Unit *unit, u8 levels)
 {
-    Unit *u = static_cast<Unit *>(unit);
     u16 lost_hp = 0U;
 
-    while (levels != 0U && u->level != 0U) {
-        lost_hp = static_cast<u16>(lost_hp + static_cast<u16>(unit_roll_level_hp(engine, u)));
-        u->level--;
+    while (levels != 0U && unit->level != 0U) {
+        lost_hp = static_cast<u16>(lost_hp + static_cast<u16>(engine_.units().roll_level_hp(unit)));
+        unit->level--;
         levels--;
     }
 
-    const u8 killed = (u->level == 0U) ? 1U : 0U;
+    const u8 killed = (unit->level == 0U) ? 1U : 0U;
     if (killed != 0U) {
-        u->level = 1U;
+        unit->level = 1U;
     }
 
-    if (lost_hp < static_cast<u16>(u->max_hp)) {
-        u->max_hp = static_cast<u8>(u->max_hp - static_cast<u8>(lost_hp));
+    if (lost_hp < static_cast<u16>(unit->max_hp)) {
+        unit->max_hp = static_cast<u8>(unit->max_hp - static_cast<u8>(lost_hp));
     } else {
-        u->max_hp = 1U;
+        unit->max_hp = 1U;
     }
-    if (lost_hp < static_cast<u16>(u->cur_hp)) {
-        u->cur_hp = static_cast<u8>(u->cur_hp - static_cast<u8>(lost_hp));
+    if (lost_hp < static_cast<u16>(unit->cur_hp)) {
+        unit->cur_hp = static_cast<u8>(unit->cur_hp - static_cast<u8>(lost_hp));
     } else {
-        u->cur_hp = 1U;
+        unit->cur_hp = 1U;
     }
-    if (u->max_hp < u->cur_hp) {
-        u->cur_hp = u->max_hp;
+    if (unit->max_hp < unit->cur_hp) {
+        unit->cur_hp = unit->max_hp;
     }
 
-    u8 cls = static_cast<u8>(kUnitDefs[u->unit_type].char_class);
+    u8 cls = static_cast<u8>(kUnitDefs[unit->unit_type].char_class);
     if (cls == 0xFFU) {
         cls = 0U;
     }
-    u->xp = kXpTables[cls][u->level - 1U];
+    unit->xp = kXpTables[cls][unit->level - 1U];
     return killed;
 }
 
 /* Applies undead energy drain to display entity def; kills if reduced to level 0. */
-u8 spell_drain_levels(GameEngine &engine, void *atk, void *def, i16 levels)
+u8 SpellSystem::drain_levels(DisplayEntity *atk, DisplayEntity *def, i16 levels)
 {
-    BattleScene &battle = engine.battle_mut();
-    DisplayEntity *de = static_cast<DisplayEntity *>(def);
-    Unit *unit = de->unit;
+    BattleScene &battle = engine_.battle_mut();
+    Unit *unit = def->unit;
 
-    if (spell_drain_unit_levels(engine, unit, static_cast<u8>(levels)) != 0U) {
-        combat_kill_entity(engine, atk, def);
+    if (drain_unit_levels(unit, static_cast<u8>(levels)) != 0U) {
+        engine_.battle_sim().kill_entity(atk, def);
         return 0U;
     }
 
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
         DisplayEntity *oe = &battle.entities[i];
-        if (oe->unit_idx == de->unit_idx) {
+        if (oe->unit_idx == def->unit_idx) {
             if (unit->max_hp < oe->max_hp) {
                 oe->max_hp = unit->max_hp;
             }
@@ -789,7 +777,7 @@ u8 spell_drain_levels(GameEngine &engine, void *atk, void *def, i16 levels)
             }
         }
     }
-    engine.events().on_sfx(0x1CU, de->x);
+    engine_.events().on_sfx(0x1CU, def->x);
     return 1U;
 }
 

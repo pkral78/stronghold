@@ -39,7 +39,7 @@ i16 build_menu_next_party_on_tile(GameApp &app, i16 min_reg, i16 xm, i16 y, u16 
 
     for (i = 0; i < app.engine.world_mut().unit_count; i++) {
         Unit *u = &app.engine.world_mut().units[i];
-        if (offscreen_tile_to_map_x(u->x) == xm &&
+        if (BattleSim::tile_to_map_x(u->x) == xm &&
             u->y == y &&
             kUnitDefs[u->unit_type].side == 0 &&
             (int)u->region_idx > (int)min_reg &&
@@ -53,7 +53,7 @@ i16 build_menu_next_party_on_tile(GameApp &app, i16 min_reg, i16 xm, i16 y, u16 
 
 u8 build_menu_find_builder_party(GameApp &app, i16 x, i16 y, u16 *out_unit, u8 *multi, char pref_reg)
 {
-    i16 xm = offscreen_tile_to_map_x(x);
+    i16 xm = BattleSim::tile_to_map_x(x);
     u16 pref_last = 0xFFFFU;
     u16 any_unit = 0xFFFFU;
     u16 seen_reg = 0xFFFFU;
@@ -64,7 +64,7 @@ u8 build_menu_find_builder_party(GameApp &app, i16 x, i16 y, u16 *out_unit, u8 *
 
     for (i = 0; i < app.engine.world_mut().unit_count; i++) {
         Unit *u = &app.engine.world_mut().units[i];
-        if (offscreen_tile_to_map_x(u->x) == xm &&
+        if (BattleSim::tile_to_map_x(u->x) == xm &&
             u->y == y) {
             u8 uid = u->unit_type;
             if (kUnitDefs[uid].side != 0) {
@@ -104,7 +104,7 @@ u8 build_menu_find_builder_party(GameApp &app, i16 x, i16 y, u16 *out_unit, u8 *
 
 u8 build_menu_choose_party(GameApp &app, i16 x, i16 y, u16 *unit_ptr)
 {
-    i16 xm = offscreen_tile_to_map_x(x);
+    i16 xm = BattleSim::tile_to_map_x(x);
     u16 unit_ids[10];
     char *names[10];
     u16 u_cur = *unit_ptr;
@@ -300,7 +300,7 @@ u8 build_menu_arena_exists(GameApp &app, u8 bldg_id)
 
 void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, u8 multi)
 {
-    u8 sub_x = (u8)(x - (offscreen_tile_to_map_x(x) - 2));
+    u8 sub_x = (u8)(x - (BattleSim::tile_to_map_x(x) - 2));
     u8 done;
     const char *items[10];
     u8 actions[10];
@@ -322,10 +322,10 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
         done = 0;
         if (kBldgDefs[bldg_id].desc != NULL) {
             AssetStore::sprintf(prompt_buf, kBldgDefs[bldg_id].desc,
-                               unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name));
+                               app.engine.units().capitalize_temp(kBldgDefs[bldg_id].name));
         } else {
             AssetStore::sprintf(prompt_buf, "%s:",
-                               unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name));
+                               app.engine.units().capitalize_temp(kBldgDefs[bldg_id].name));
         }
 
         if (build_menu_arena_exists(app, bldg_id)) {
@@ -375,7 +375,7 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
         } else if (kBldgDefs[bldg_id].bldg_kind != 2 &&
                    kBldgDefs[bldg_id].wall_flags != 1 &&
                    kBldgDefs[bldg_id].wall_flags != 2 &&
-                   !sim_tile_has_water(app.engine, x, y)) {
+                   !app.engine.orders().tile_has_water(x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
         } else if (!app.engine.world().map.is_flat(x, y, &app.engine.world_mut().flat_fail_reason) && (bflags & to_raw(BldgFlag::Tree)) == 0 &&
@@ -510,7 +510,7 @@ void build_menu_excavate(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x
 
         strcpy(prompt_buf,
                app.assets.fmt_temp("%s: Search this location for minerals?  Active party is %s the %s.",
-                              unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name),
+                              app.engine.units().capitalize_temp(kBldgDefs[bldg_id].name),
                               build_menu_fit_text(fit_buf, app.engine.world_mut().regions[reg_idx]->name,
                                              app.assets.font, 0x55, 3),
                               app.engine.economy().region_class_name(reg_idx)));
@@ -598,7 +598,7 @@ void build_menu_forest(GameApp &app, u8 multi, u8 bldg_id, i16 unit_idx, i16 x, 
         strcpy(prompt_buf,
                app.assets.fmt_temp(
                    "%s: Claim this tree? Harvest value is %d gold. Active party is %s the %s.",
-                   unit_capitalize_temp(app.engine, kBldgDefs[bldg_id].name),
+                   app.engine.units().capitalize_temp(kBldgDefs[bldg_id].name),
                    (int)harvest_gp,
                    build_menu_fit_text(fit_buf, app.engine.world_mut().regions[reg_idx]->name, app.assets.font, 0x55, 3),
                    app.engine.economy().region_class_name(reg_idx)));

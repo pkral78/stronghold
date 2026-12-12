@@ -25,7 +25,7 @@ public:
     KingdomAI &operator=(KingdomAI &&) = delete;
 
     /* Strategic AI, raids, dispersion & war declarations */
-    i16  find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty);
+    i16  find_raid_unit(u8 reg_idx, i16 hx, i16 hy, i16 tx, i16 ty) const;
     i16  dispatch_raid(u8 reg_idx, u8 count, i16 tx, i16 ty, i16 hx, i16 hy);
     u8   find_nearest_unit(u16 *out_idx, u8 allow_busy, u8 reg_idx, i16 tx, i16 ty) const;
     void dispatch_units(u8 reg_idx, u8 count, i16 tx, i16 ty, u8 mark_busy);

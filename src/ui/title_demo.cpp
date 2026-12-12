@@ -33,7 +33,7 @@ u8 demo_wait_abort(GameApp &app, u32 ticks)
             }
             return 2;
         }
-        if (sim_elapsed_ticks(app.engine, start_tick) >= ticks) {
+        if (app.engine.orders().elapsed_ticks(start_tick) >= ticks) {
             return 0;
         }
         app.plat.input.idle();
@@ -69,7 +69,7 @@ u8 demo_wait_ticks(GameApp &app, u8 ticks)
         if (key != 0) {
             break;
         }
-        if (sim_elapsed_ticks(app.engine, app.hud.msg_start_tick) >= (u32)ticks) {
+        if (app.engine.orders().elapsed_ticks(app.hud.msg_start_tick) >= (u32)ticks) {
             break;
         }
         app.plat.input.idle();
@@ -194,14 +194,14 @@ void demo_populate_city(GameApp &app, u8 reg_idx)
             my = (i16)(app.engine.world_mut().map_seed_y + dy);
             mx = (i16)(app.engine.world_mut().map_seed_x + dx);
             if (dy > -11 || app.engine.rand_range(3) == 0) {
-                if (mx == 0x24 && offscreen_tile_to_map_x(my) == offscreen_tile_to_map_x(0x48)) {
+                if (mx == 0x24 && BattleSim::tile_to_map_x(my) == BattleSim::tile_to_map_x(0x48)) {
                     continue;
                 }
                 if ((mx != app.engine.world_mut().map_seed_x || my < app.engine.world_mut().map_seed_y - 1 || my > app.engine.world_mut().map_seed_y + 1) &&
                     app.engine.world().map.is_flat(my, mx, &app.engine.world_mut().flat_fail_reason)) {
                     app.engine.world_mut().map.set_obj(my, mx, (u16)bldgs[app.engine.rand_range(14)]);
                     if (app.engine.rand_range(5) == 0) {
-                        unit_spawn(app.engine, my, mx, my, mx, units[app.engine.rand_range(8)], 1, reg_idx);
+                        app.engine.units().spawn(my, mx, my, mx, units[app.engine.rand_range(8)], 1, reg_idx);
                     }
                 }
             }
@@ -332,16 +332,16 @@ u8 title_run_screen(GameApp &app)
     reg_mindark = app.engine.ai().create_enemy_lord(0x1A, 1, 1, 100);
     strcpy(app.engine.world_mut().regions[reg_mindark]->name, "Mindark");
 
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 1, 1, 1);
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 2, 1, 1);
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 2, 1, 1);
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 11, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 8, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 3, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 1, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0, 1, 1);
+    app.engine.units().spawn(0x48, 0x24, 0x48, 0x24, 1, 1, 1);
+    app.engine.units().spawn(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
+    app.engine.units().spawn(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
+    app.engine.units().spawn(0x48, 0x24, 0x48, 0x24, 11, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 8, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 3, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 1, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0, 1, 1);
     app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y - 16);
 
     memset(pal, 0, sizeof(pal));
@@ -532,16 +532,16 @@ u8 title_run_screen(GameApp &app)
     app.engine.world_mut().map_seed_x = 0x10;
     app.engine.construction().place_bldg(0x68, 0x10, 0, 0xFF);
     app.engine.construction().place_bldg((i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x86, 0xFF);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x0D, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x21, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x16, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x07, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x03, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x05, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x0D, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x21, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x16, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x07, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x03, 1, 1);
+    app.engine.units().spawn((i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x05, 1, 1);
     app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     intro_draw_subtitle(app, "Force and fury meet magic spells as battles", 0);

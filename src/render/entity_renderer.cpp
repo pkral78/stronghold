@@ -6,7 +6,6 @@
 #include <cstdlib>
 
 #include "data_tables.hpp"
-#include "sim.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 

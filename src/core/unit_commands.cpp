@@ -1,18 +1,19 @@
 /*
- * unit_commands.cpp: Pure headless fog-of-war visibility grid recomputation,
+ * unit_commands.cpp: OrderSystem fog-of-war visibility grid recomputation,
  *                    per-tile stance override table, and batch unit commands.
  */
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
 /* Computes sight radius of building `tile_def_idx` with elevation
  * scaling and region bonus. */
-i16 vis_bldg_sight_radius(GameEngine &engine, i16 tile_def_idx)
+i16 OrderSystem::bldg_sight_radius(i16 tile_def_idx) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     const TileDef *td = &world.tile_defs[static_cast<u16>(tile_def_idx)];
     i16 radius = kBldgDefs[td->bldg_id].sight_radius;
     const u8 slope = world.map.tile_slope_class(td->x, td->y);
@@ -30,9 +31,9 @@ i16 vis_bldg_sight_radius(GameEngine &engine, i16 tile_def_idx)
 
 /* Recomputes bit 3 (0x0008, currently visible) of `world.map` from
  * all friendly units and lookout buildings when `world.units_dirty`. */
-void cmd_clear_mode(GameEngine &engine)
+void OrderSystem::clear_mode()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
 
     if (world.units_dirty == 0U) {
         return;
@@ -55,8 +56,8 @@ void cmd_clear_mode(GameEngine &engine)
             }
             const i16 ux = u->x;
             const i16 uy = u->y;
-            i16 x1 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
-            i16 x2 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
+            i16 x1 = static_cast<i16>(BattleSim::tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
+            i16 x2 = static_cast<i16>(BattleSim::tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
             if (x1 < 0) x1 = 0;
             if (x2 > 0x93) x2 = 0x93;
             i16 y1 = static_cast<i16>(uy - rad);
@@ -72,11 +73,11 @@ void cmd_clear_mode(GameEngine &engine)
         if (kBldgDefs[td->bldg_id].sight_radius != 0) {
             const u8 owner = td->region_idx;
             if (owner != 0xFFU && world.regions[owner]->side == 0U) {
-                const i16 rad = vis_bldg_sight_radius(engine, static_cast<i16>(i));
+                const i16 rad = bldg_sight_radius(static_cast<i16>(i));
                 const i16 ux = td->x;
                 const i16 uy = td->y;
-                i16 x1 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
-                i16 x2 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
+                i16 x1 = static_cast<i16>(BattleSim::tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
+                i16 x2 = static_cast<i16>(BattleSim::tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
                 if (x1 < 0) x1 = 0;
                 if (x2 > 0x93) x2 = 0x93;
                 i16 y1 = static_cast<i16>(uy - rad);
@@ -90,15 +91,15 @@ void cmd_clear_mode(GameEngine &engine)
 }
 
 /* Updates the 19-byte stance override entry for `(x, y)` in world.tile_orders. */
-void cmd_set_tile_stance(GameEngine &engine, u8 party, i16 x, i16 y)
+void OrderSystem::set_tile_stance(u8 party, i16 x, i16 y)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     TileOrderRec rec;
-    const i16 mx = offscreen_tile_to_map_x(x);
+    const i16 mx = BattleSim::tile_to_map_x(x);
     u16 i;
 
     for (i = 0U; i < world.tile_order_count; i++) {
-        if (offscreen_tile_to_map_x(world.tile_orders[i].x) == mx &&
+        if (BattleSim::tile_to_map_x(world.tile_orders[i].x) == mx &&
             world.tile_orders[i].y == y) {
             rec = world.tile_orders[i];
             break;
@@ -140,20 +141,20 @@ void cmd_set_tile_stance(GameEngine &engine, u8 party, i16 x, i16 y)
 }
 
 /* Applies Unassign (2), Ready (3), or Home (4) to `unit_idx`. */
-void cmd_apply_unit(GameEngine &engine, char cmd, i16 unit_idx, char *dirty_parties)
+void OrderSystem::apply_unit(char cmd, i16 unit_idx, char *dirty_parties)
 {
-    Unit *u = &engine.world_mut().units[static_cast<u16>(unit_idx)];
+    Unit *u = &engine_.world_mut().units[static_cast<u16>(unit_idx)];
 
     u->order_flags &= static_cast<u8>(~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Home) | to_raw(UnitOrder::Rally)));
     if (cmd == 3) {
         u->order_flags |= to_raw(UnitOrder::Ready);
-        sim_update_unit_order(engine, unit_idx, 0, 0, dirty_parties);
+        update_unit_order(unit_idx, 0, 0, dirty_parties);
     } else if (cmd == 4) {
         u->order_flags |= to_raw(UnitOrder::Home);
         u->home_x = u->x;
         u->home_y = u->y;
         u->order_flags &= static_cast<u8>(~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally)));
-        sim_update_unit_order(engine, unit_idx, 0, 0, dirty_parties);
+        update_unit_order(unit_idx, 0, 0, dirty_parties);
     }
 }
 

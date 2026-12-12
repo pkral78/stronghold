@@ -499,7 +499,7 @@ void UiController::handle_key(GameApp &app, Key key)
 
     case Key::Esc:
     case Key::F1:
-        orders_flush_cur_tile(engine_);
+        engine_.orders().flush_cur_tile();
         view_refresh_hud(app);
         break;
 
@@ -619,7 +619,7 @@ void UiController::handle_key(GameApp &app, Key key)
         break;
 
     case Key::Space:
-        if (!hud_.map_overlay_mode && unit_battle_active(engine_)) {
+        if (!hud_.map_overlay_mode && engine_.units().battle_active()) {
             msg_show(app, "Sorry, you may not pass time during a battle.", plat_.video.screen_fb());
         } else {
             world.pass_time_flag = 1;

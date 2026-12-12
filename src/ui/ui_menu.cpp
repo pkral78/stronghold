@@ -38,7 +38,7 @@ void menu_clear_bar(GameApp &app)
 void menu_update_pause_btn(GameApp &app)
 {
     app.hud.vga_fb = app.screen_fb();
-    if (!app.engine.world_mut().paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) {
+    if (!app.engine.world_mut().paused || (app.engine.units().battle_active() && !app.hud.map_overlay_mode)) {
         app.renderer.blitter().blit(app.assets.dialog_btns[0], 0xEB, 0x74, &app.hud.screen_rect, 16, 0);
         app.hud.text_x = 0xF0;
         app.hud.text_y = 0x76;
@@ -126,7 +126,7 @@ void menu_redraw_world(GameApp &app)
 /* Toggles game pause state (disallowed during active 3D battle). */
 void menu_toggle_pause(GameApp &app)
 {
-    if (!unit_battle_active(app.engine) || app.hud.map_overlay_mode) {
+    if (!app.engine.units().battle_active() || app.hud.map_overlay_mode) {
         app.engine.world_mut().paused = (u8)(!app.engine.world_mut().paused);
         if (app.engine.world_mut().paused) {
             msg_show(app, 

@@ -5,7 +5,6 @@
 #include <cstring>
 
 #include "data_tables.hpp"
-#include "sim.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 
@@ -212,7 +211,7 @@ void Terrain3DRenderer::draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
 i8 Terrain3DRenderer::refresh_build_sprites()
 {
     u16 mask = 0U;
-    const i16 sx = offscreen_tile_to_map_x(world_.map_seed_y);
+    const i16 sx = BattleSim::tile_to_map_x(world_.map_seed_y);
     for (i16 i = 0; i < 4; i++) {
         mask |= (world_.map.flags(static_cast<i16>(sx + i - 2), world_.map_seed_x) & 0x3000U);
     }

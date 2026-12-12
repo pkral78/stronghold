@@ -5,7 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -58,7 +59,7 @@ u8 SeasonVictorySim::promote_castle(u8 is_growth)
         won = 0;
     }
 
-    const char *lord_name = unit_format_lord_name(name_buf, reg->name);
+    const char *lord_name = UnitManager::format_lord_name(name_buf, reg->name);
     engine_.events().on_promotion(won ? 2U : 0U, lord_name, title_buf, is_growth);
 
     if (won) {
@@ -103,7 +104,7 @@ void SeasonVictorySim::count_player_buildings()
             owner != 0xFFU &&
             world.regions[owner]->side == 0) {
             i16 ty = td->y;
-            i16 mx = offscreen_tile_to_map_x(td->x);
+            i16 mx = BattleSim::tile_to_map_x(td->x);
             u16 flags = 0;
             for (i16 j = 0; j < 4; j++) {
                 flags |= world.map.flags(static_cast<i16>(mx + j - 2), ty) & 0x3000U;
@@ -248,7 +249,7 @@ u8 SeasonVictorySim::tile_owned_by(i16 tile_idx, u8 region_idx) const
 {
     const WorldState &world = engine_.world();
     const TileDef *td = &world.tile_defs[static_cast<u16>(tile_idx)];
-    i16 mx = offscreen_tile_to_map_x(td->x);
+    i16 mx = BattleSim::tile_to_map_x(td->x);
     i16 ty = td->y;
     u16 flags = 0;
 
@@ -284,7 +285,7 @@ void SeasonVictorySim::repair_buildings(u8 season_4)
     if (repaired > 0) {
         engine_.events().on_wait_ticks(36UL);
         (void)std::snprintf(msg_buf, sizeof(msg_buf), "%d building%s repaired.",
-                            static_cast<int>(repaired), combat_plural_s(repaired));
+                            static_cast<int>(repaired), BattleSim::plural_s(repaired));
         engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, false);
     }
 }

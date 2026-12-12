@@ -202,7 +202,7 @@ char *unit_card_format_armor(char *dst, u8 unit_id, i8 base_ac, i8 ac_bonus)
 /* Compute a unit's effective Armor Class (base AC - armor bonus - Dex mod). */
 i8 unit_card_calc_ac(GameApp &app, void *unit)
 {
-    return unit_calc_ac(app.engine, unit);
+    return app.engine.units().calc_ac(static_cast<const Unit *>(unit));
 }
 
 /* Format an XP value with commas, abbreviating >= 1,000,000 as "...K". */
@@ -267,7 +267,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     /* Unit name / title */
     app.hud.text_y = 10;
     app.hud.text_x = 135;
-    app.renderer.font().draw_clipped(ent_format_unit_title(card, line_buf), app.assets.font_2, 222, 0xE0);
+    app.renderer.font().draw_clipped(BattleSim::format_unit_title(e, line_buf), app.assets.font_2, 222, 0xE0);
 
     /* Ready / Home / Unassigned checkboxes (player units or debug mode) */
     if (!app.engine.config_mut().suppress_msgs && (def->side == 0 || app.engine.config_mut().debug_flag)) {
@@ -379,7 +379,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     }
 
     if (def->side != 0) {
-        app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "XP value %lu", (unsigned long)combat_get_monster_xp(u)),
+        app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "XP value %lu", (unsigned long)BattleSim::get_monster_xp(u)),
             app.assets.font_2, 222, 0xE0);
     }
 
@@ -394,7 +394,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     app.hud.text_y = 0x4A;
     app.hud.text_x = 135;
     if (kUnitDefs[def->unit_id].weapon != NULL) {
-        bonus = ent_get_weapon_bonus(card);
+        bonus = BattleSim::get_weapon_bonus(e);
         if (bonus == 0) {
             app.renderer.font().draw_clipped(unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card),
                 app.assets.font_2, 222, 0xE0);
@@ -415,7 +415,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     app.hud.text_y = 0x54;
     app.hud.text_x = 135;
     if (def->side == 0) {
-        bonus = ent_get_armor_bonus(card);
+        bonus = BattleSim::get_armor_bonus(e);
     } else {
         bonus = 0;
     }
@@ -452,10 +452,10 @@ char *unit_card_format_ready_status(GameApp &app, u8 ent_idx, char *dst)
 
     if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
         return AssetStore::sprintf(dst, "  %s is ready.",
-                                  unit_capitalize_temp(app.engine, def->name));
+                                  app.engine.units().capitalize_temp(def->name));
     }
     return AssetStore::sprintf(dst, "  %s is not readied.",
-                              unit_capitalize_temp(app.engine, def->name));
+                              app.engine.units().capitalize_temp(def->name));
 }
 
 /* Clear the primary-ready flag (bit 2) on all units belonging to reg_idx. */
@@ -488,7 +488,7 @@ void unit_card_toggle_ready(GameApp &app, u8 ent_idx)
         unit_card_clear_region_ready(app, (i8)u->region_idx);
         u->order_flags |= to_raw(UnitOrder::Rally);
         unit_idx = e->unit_idx;
-        sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
+        app.engine.orders().update_unit_order(unit_idx, 0, 0, tmp);
     } else {
         u->order_flags &= (u8)~to_raw(UnitOrder::Rally);
     }
@@ -504,7 +504,7 @@ void unit_card_toggle_ready(GameApp &app, u8 ent_idx)
     } else {
         unit_card_msg(app, 
             AssetStore::sprintf(msg_buf, "%s is no longer ready.",
-                               unit_capitalize_temp(app.engine, def->name)));
+                               app.engine.units().capitalize_temp(def->name)));
     }
 }
 
@@ -516,13 +516,13 @@ u8 unit_card_is_home(GameApp &app, i16 unit_idx)
     if ((u->order_flags & to_raw(UnitOrder::Home)) == 0) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
+    if (BattleSim::tile_to_map_x(u->x) != BattleSim::tile_to_map_x(app.engine.world_mut().map_seed_y)) {
         return 0;
     }
     if (u->y != app.engine.world_mut().map_seed_x) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->home_x) != offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
+    if (BattleSim::tile_to_map_x(u->home_x) != BattleSim::tile_to_map_x(app.engine.world_mut().map_seed_y)) {
         return 0;
     }
     if (u->home_y != app.engine.world_mut().map_seed_x) {
@@ -560,12 +560,12 @@ void unit_card_set_home(GameApp &app, u8 ent_idx)
     u->order_flags |= to_raw(UnitOrder::Home);
     u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally));
 
-    sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
+    app.engine.orders().update_unit_order(unit_idx, 0, 0, tmp);
     unit_card_msg(app, 
         AssetStore::sprintf(msg_buf,
                            "%s is now based at (%d, %d). This unit will remain home when attracted.",
-                           unit_capitalize_temp(app.engine, def->name),
-                           (int)offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y),
+                           app.engine.units().capitalize_temp(def->name),
+                           (int)BattleSim::tile_to_map_x(app.engine.world_mut().map_seed_y),
                            (int)app.engine.world_mut().map_seed_x));
     unit_card_draw(app, e, NULL);
 }
@@ -592,11 +592,11 @@ void unit_card_clear_home(GameApp &app, u8 ent_idx)
     u->home_y = app.engine.world_mut().map_seed_x;
     u->order_flags &= (u8)~to_raw(UnitOrder::Home);
 
-    sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
+    app.engine.orders().update_unit_order(unit_idx, 0, 0, tmp);
     unit_card_msg(app, 
         AssetStore::sprintf(msg_buf,
                            "%s can now be called away from home.",
-                           unit_capitalize_temp(app.engine, def->name)));
+                           app.engine.units().capitalize_temp(def->name)));
     unit_card_draw(app, e, NULL);
 }
 
@@ -641,7 +641,7 @@ u8 unit_card_prev_entity(GameApp &app, u8 ent_idx)
 /* Split the unit stack represented by display entity ent_idx. */
 void unit_card_split_entity(GameApp &app, u8 ent_idx)
 {
-    unit_split(app.engine, app.engine.battle_mut().entities[ent_idx].unit_idx);
+    app.engine.units().split(app.engine.battle_mut().entities[ent_idx].unit_idx);
 }
 
 /* Enter card view for entity ent_idx, draw card, and start class/monster theme. */
@@ -704,7 +704,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
     app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
     app.plat.video.present();
     app.hud.force_exit_card = 0;
-    orders_flush_cur_tile(app.engine);
+    app.engine.orders().flush_cur_tile();
     hud_clear_card_bg(app);
     app.stop_audio();
     app.hud.saved_active_party = app.hud.active_party;
@@ -722,7 +722,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
             }
             if (kXpTables[cls][u->level] != 0UL) {
                 u->xp = kXpTables[cls][u->level];
-                combat_level_up_unit(app.engine, u);
+                app.engine.battle_sim().level_up_unit(u);
             }
             app.hud.debug_level_up--;
         }
@@ -733,7 +733,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
 
         u = &app.engine.world_mut().units[(u16)unit_idx];
         if (u->home_y == app.engine.world_mut().map_seed_x &&
-            offscreen_tile_to_map_x(u->home_x) == offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
+            BattleSim::tile_to_map_x(u->home_x) == BattleSim::tile_to_map_x(app.engine.world_mut().map_seed_y)) {
             advisor_speak_neighborhood(app, e->unit->region_idx);
         }
 
@@ -839,8 +839,8 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
                         unit_card_open(app, (i16)ent_idx);
                         u = &app.engine.world_mut().units[(u16)unit_idx];
                         if (u->home_y == app.engine.world_mut().map_seed_x &&
-                            offscreen_tile_to_map_x(u->home_x) ==
-                            offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
+                            BattleSim::tile_to_map_x(u->home_x) ==
+                            BattleSim::tile_to_map_x(app.engine.world_mut().map_seed_y)) {
                             advisor_speak_neighborhood(app, e->unit->region_idx);
                         }
                     }

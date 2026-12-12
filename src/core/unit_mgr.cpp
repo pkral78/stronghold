@@ -1,20 +1,21 @@
 /*
- * unit_mgr.cpp: Pure headless unit/display-entity lifecycle, spatial occupancy
- *               grid, selection cycling, AD&D HP/XP/AC rules (zero AssetStore).
+ * unit_mgr.cpp: UnitManager headless unit/display-entity lifecycle, spatial
+ *               occupancy grid, selection cycling, AD&D HP/XP/AC rules.
  */
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
 /* Clear active display entity list and occupancy grids if view uninitialized */
-void unit_clear_entities(GameEngine &engine)
+void UnitManager::clear_entities()
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     if (battle.view_ents_synced == 0U) {
         battle.entity_count = 0U;
         battle.clear_grids();
@@ -23,9 +24,9 @@ void unit_clear_entities(GameEngine &engine)
 }
 
 /* Mark an entire ground occupancy column as blocked (0xFF) */
-void unit_block_ent_col(GameEngine &engine, u16 col2)
+void UnitManager::block_ent_col(u16 col2)
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     const u16 col = static_cast<u16>(col2 >> 1);
     if (col < 105U) {
         for (i16 row = 0; row < 10; row++) {
@@ -35,23 +36,23 @@ void unit_block_ent_col(GameEngine &engine, u16 col2)
 }
 
 /* Clear live-sync mark on all display entities */
-void unit_unmark_entities(GameEngine &engine)
+void UnitManager::unmark_entities()
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
         battle.entities[i].sync_mark = 0U;
     }
 }
 
 /* Synchronize visible display entities with active units in viewport */
-void unit_sync_view_entities(GameEngine &engine)
+void UnitManager::sync_view_entities()
 {
-    const WorldState &world = engine.world();
-    BattleScene &battle = engine.battle_mut();
+    const WorldState &world = engine_.world();
+    BattleScene &battle = engine_.battle_mut();
     u16 visible[600];
     i16 vis_count = 0;
 
-    unit_unmark_entities(engine);
+    unmark_entities();
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if (static_cast<u16>(u->x) >= static_cast<u16>(world.map_seed_y - 2) &&
@@ -88,13 +89,13 @@ void unit_sync_view_entities(GameEngine &engine)
 
         while (cnt_a != 0U || cnt_b != 0U) {
             if (cnt_a != 0U) {
-                (void)unit_add_display_entity(engine, static_cast<i16>(visible[idx_a]), 0,
-                                              static_cast<u8>(battle.view_ents_synced == 0U));
+                (void)add_display_entity(static_cast<i16>(visible[idx_a]), 0,
+                                         static_cast<u8>(battle.view_ents_synced == 0U));
                 cnt_a--;
             }
             if (cnt_b != 0U) {
-                (void)unit_add_display_entity(engine, static_cast<i16>(visible[idx_b]), 0,
-                                              static_cast<u8>(battle.view_ents_synced == 0U));
+                (void)add_display_entity(static_cast<i16>(visible[idx_b]), 0,
+                                         static_cast<u8>(battle.view_ents_synced == 0U));
                 cnt_b--;
             }
         }
@@ -105,7 +106,7 @@ void unit_sync_view_entities(GameEngine &engine)
 
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
         if (battle.entities[i].sync_mark == 0U) {
-            combat_remove_entity(engine, i, 0);
+            engine_.battle_sim().remove_entity(i, 0);
             i--;
         }
     }
@@ -114,10 +115,10 @@ void unit_sync_view_entities(GameEngine &engine)
 }
 
 /* Remove a unit record from world.units and fix up display entity indices */
-void unit_remove(GameEngine &engine, u16 unit_idx)
+void UnitManager::remove(u16 unit_idx)
 {
-    WorldState &world = engine.world_mut();
-    BattleScene &battle = engine.battle_mut();
+    WorldState &world = engine_.world_mut();
+    BattleScene &battle = engine_.battle_mut();
 
     if (battle.view_ents_synced != 0U) {
         for (u16 i = 0U; i < static_cast<u16>(battle.entity_count); i++) {
@@ -153,22 +154,22 @@ void unit_remove(GameEngine &engine, u16 unit_idx)
 
     world.unit_count--;
     if (is_monster == 0U && (tx != 0 || ty != 0)) {
-        sim_update_region_unit(engine, tx, ty, reg_idx, nullptr);
+        engine_.orders().update_region_unit(tx, ty, reg_idx, nullptr);
     }
-    sim_recount_units(engine);
+    engine_.orders().recount_units();
 }
 
 /* Return 1 if a friendly garrisoned guard unit already occupies (x, y) */
-u8 unit_has_friendly_guard(GameEngine &engine, i16 x, i16 y)
+u8 UnitManager::has_friendly_guard(i16 x, i16 y) const
 {
-    const WorldState &world = engine.world();
-    const i16 mx = offscreen_tile_to_map_x(x);
+    const WorldState &world = engine_.world();
+    const i16 mx = BattleSim::tile_to_map_x(x);
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
         if ((u->order_flags & to_raw(UnitOrder::Home)) != 0U &&
             u->home_y == y &&
-            offscreen_tile_to_map_x(u->home_x) == mx &&
+            BattleSim::tile_to_map_x(u->home_x) == mx &&
             static_cast<i8>(u->region_idx) != -1 &&
             world.regions[u->region_idx]->side == 0U) {
             return 1U;
@@ -178,23 +179,23 @@ u8 unit_has_friendly_guard(GameEngine &engine, i16 x, i16 y)
 }
 
 /* Spawn a new unit record in world.units and optionally create its display entity */
-Unit *unit_spawn(GameEngine &engine, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
+Unit *UnitManager::spawn(i16 x, i16 y, i16 tx, i16 ty, u8 unit_type, u8 count, u8 region_idx)
 {
-    WorldState &world = engine.world_mut();
-    BattleScene &battle = engine.battle_mut();
+    WorldState &world = engine_.world_mut();
+    BattleScene &battle = engine_.battle_mut();
 
     if (world.unit_count > 600U) {
-        engine.fatal_error(0x26);
+        engine_.fatal_error(0x26);
     }
 
     world.units_dirty = 1U;
     if (world.enemy_wave < 2U) {
         if (world.unit_count > 0x21BU) {
-            unit_remove(engine, unit_pick_cull_unit(engine));
+            remove(pick_cull_unit());
             world.unit_count--;
         }
     } else if (world.unit_count > 599U) {
-        unit_remove(engine, unit_pick_cull_unit(engine));
+        remove(pick_cull_unit());
         world.unit_count--;
     }
 
@@ -223,7 +224,7 @@ Unit *unit_spawn(GameEngine &engine, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type,
 
     if (world.regions[region_idx]->char_class != -1) {
         i16 hp = static_cast<i16>(static_cast<i16>(kUnitDefs[unit_type].base_hp) +
-                                  static_cast<i16>(ent_get_stat_mod(engine, region_idx, 4U)));
+                                  static_cast<i16>(engine_.battle_sim().get_stat_mod(region_idx, 4U)));
         if (hp < 1) {
             hp = 1;
         }
@@ -232,7 +233,7 @@ Unit *unit_spawn(GameEngine &engine, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type,
     }
 
     if (kUnitDefs[unit_type].side == 0U) {
-        if (unit_has_friendly_guard(engine, tx, ty) == 0U) {
+        if (has_friendly_guard(tx, ty) == 0U) {
             u->order_flags = to_raw(UnitOrder::Home);
         }
     } else if (tx == x && ty == y) {
@@ -255,7 +256,7 @@ Unit *unit_spawn(GameEngine &engine, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type,
         kUnitDefs[unit_type].base_level < 5U &&
         kUnitDefs[unit_type].char_class != -1) {
         while (u->level < 5U) {
-            const u8 hp_gain = unit_roll_level_hp(engine, u);
+            const u8 hp_gain = roll_level_hp(u);
             u->cur_hp = static_cast<u8>(u->cur_hp + hp_gain);
             u->max_hp = static_cast<u8>(u->max_hp + hp_gain);
             u->level++;
@@ -271,13 +272,13 @@ Unit *unit_spawn(GameEngine &engine, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type,
 
     const u16 idx = world.unit_count;
     world.unit_count++;
-    sim_recount_units(engine);
+    engine_.orders().recount_units();
 
     if (battle.view_ents_synced != 0U) {
         if (static_cast<u16>(u->x) >= static_cast<u16>(world.map_seed_y - 2) &&
             static_cast<u16>(u->x) <= static_cast<u16>(world.map_seed_y + 1) &&
             u->y == world.map_seed_x) {
-            (void)unit_add_display_entity(engine, static_cast<i16>(idx), 0, 0U);
+            (void)add_display_entity(static_cast<i16>(idx), 0, 0U);
         }
     }
 
@@ -285,10 +286,10 @@ Unit *unit_spawn(GameEngine &engine, i16 x, i16 y, i16 tx, i16 ty, u8 unit_type,
 }
 
 /* Convert/promote an existing unit to a new unit type & region */
-void unit_promote(GameEngine &engine, i16 unit_idx, u8 new_type, char region_idx)
+void UnitManager::promote(i16 unit_idx, u8 new_type, char region_idx)
 {
-    WorldState &world = engine.world_mut();
-    BattleScene &battle = engine.battle_mut();
+    WorldState &world = engine_.world_mut();
+    BattleScene &battle = engine_.battle_mut();
 
     if (region_idx == -1) {
         return;
@@ -310,7 +311,7 @@ void unit_promote(GameEngine &engine, i16 unit_idx, u8 new_type, char region_idx
         u->trait_flags |= to_raw(UnitTrait::Female);
     }
 
-    sim_recount_units(engine);
+    engine_.orders().recount_units();
 
     if (battle.view_ents_synced != 0U &&
         static_cast<u16>(u->x) >= static_cast<u16>(world.map_seed_y - 2) &&
@@ -331,22 +332,22 @@ void unit_promote(GameEngine &engine, i16 unit_idx, u8 new_type, char region_idx
                 if (unit_anim_spec(ent->unit_def, 4U) == nullptr || unit_anim_spec(ent->unit_def, 0U) == nullptr) {
                     ent->is_flying = (unit_anim_spec(ent->unit_def, 4U) == nullptr) ? 0U : 1U;
                 } else {
-                    ent->is_flying = static_cast<u8>(engine.rand_range(2));
+                    ent->is_flying = static_cast<u8>(engine_.rand_range(2));
                 }
-                engine.events().on_sfx(0x1BU, ent->x);
+                engine_.events().on_sfx(0x1BU, ent->x);
             }
         }
     }
 }
 
 /* Split a unit stack in half into a new world.units slot */
-void unit_split(GameEngine &engine, i16 unit_idx)
+void UnitManager::split(i16 unit_idx)
 {
-    WorldState &world = engine.world_mut();
-    BattleScene &battle = engine.battle_mut();
+    WorldState &world = engine_.world_mut();
+    BattleScene &battle = engine_.battle_mut();
 
     if (world.unit_count > 600U) {
-        engine.fatal_error(0x26);
+        engine_.fatal_error(0x26);
     }
     if (world.unit_count == 600U) {
         return;
@@ -361,7 +362,7 @@ void unit_split(GameEngine &engine, i16 unit_idx)
     const u16 new_idx = world.unit_count;
     u16 moved = static_cast<u16>(dst->count);
     world.unit_count++;
-    sim_recount_units(engine);
+    engine_.orders().recount_units();
 
     if (battle.view_ents_synced != 0U) {
         u8 toggle = 0U;
@@ -380,26 +381,26 @@ void unit_split(GameEngine &engine, i16 unit_idx)
 }
 
 /* Copy string into EngineConfig::capitalize_buf and capitalize first letter */
-char *unit_capitalize_temp(GameEngine &engine, const char *src)
+char *UnitManager::capitalize_temp(const char *src)
 {
-    auto &buf = engine.config_mut().capitalize_buf;
+    auto &buf = engine_.config_mut().capitalize_buf;
     (void)std::snprintf(buf.data(), buf.size(), "%s", src);
     buf[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(buf[0])));
     return buf.data();
 }
 
 /* Copy lord name into dst and capitalize first letter */
-char *unit_format_lord_name(char *dst, const void *lord)
+char *UnitManager::format_lord_name(char *dst, const char *lord)
 {
-    std::strcpy(dst, static_cast<const char *>(lord));
+    std::strcpy(dst, lord);
     dst[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(dst[0])));
     return dst;
 }
 
 /* Verify that a display entity's occupancy grid footprint matches its ID */
-u8 unit_ent_grid_valid(GameEngine &engine, u8 ent_idx)
+u8 UnitManager::ent_grid_valid(u8 ent_idx) const
 {
-    const BattleScene &battle = engine.battle();
+    const BattleScene &battle = engine_.battle();
     const DisplayEntity *ent = &battle.entities[ent_idx];
     const i16 ex = ent->x;
     const i16 ey = ent->y;
@@ -417,7 +418,7 @@ u8 unit_ent_grid_valid(GameEngine &engine, u8 ent_idx)
         if (x1 > 0x68) x1 = 0x68;
         if (x2 > 0x68) x2 = 0x68;
         if (x2 < x1) {
-            engine.fatal_error(0x25);
+            engine_.fatal_error(0x25);
         }
         if (ent->is_flying == 0U) {
             for (i16 x = x1; x <= x2; x++) {
@@ -447,49 +448,49 @@ u8 unit_ent_grid_valid(GameEngine &engine, u8 ent_idx)
 }
 
 /* Compute default vertical screen Y coordinate for a display entity */
-i16 unit_calc_ent_y(GameEngine &engine, DisplayEntity *ent)
+i16 UnitManager::calc_ent_y(const DisplayEntity *ent) const
 {
-    const i16 col = ent_clamp_x(ent->x);
+    const i16 col = BattleSim::clamp_x(ent->x);
     if (ent->is_flying == 0U) {
         const AnimSpec *spr = unit_anim_spec(ent->unit_def, 0U);
-        return static_cast<i16>(spr->anchor_y - static_cast<i16>(engine.view().terrain_y_at(col)) + 0x93);
+        return static_cast<i16>(spr->anchor_y - static_cast<i16>(engine_.view().terrain_y_at(col)) + 0x93);
     }
     const AnimSpec *spr = unit_anim_spec(ent->unit_def, 4U);
-    return static_cast<i16>(spr->anchor_y - static_cast<i16>(engine.view().terrain_y_at(col)) + 0xAC);
+    return static_cast<i16>(spr->anchor_y - static_cast<i16>(engine_.view().terrain_y_at(col)) + 0xAC);
 }
 
 /* Find non-colliding X/Y slot and insert display entity sorted by Y into battle.entities */
-u8 unit_place_entity(GameEngine &engine, DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
+u8 UnitManager::place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random_y)
 {
-    const WorldState &world = engine.world();
-    BattleScene &battle = engine.battle_mut();
+    const WorldState &world = engine_.world();
+    BattleScene &battle = engine_.battle_mut();
     static constexpr i16 start_x_tbl[4] = { 33, 81, 129, 177 };
 
     if (keep_pos == 0U) {
         if (dir < 0) {
             ent->x = 0;
-            ent->y = static_cast<i16>(engine.rand_range(20));
+            ent->y = static_cast<i16>(engine_.rand_range(20));
         } else if (dir == 0) {
             i16 slot = static_cast<i16>(ent->unit->x - world.map_seed_y + 2);
             if (slot < 0) slot = 0;
             if (slot > 3) slot = 3;
             ent->x = start_x_tbl[slot];
-            ent->y = (random_y == 0U) ? static_cast<i16>(0x20) : static_cast<i16>(engine.rand_range(20));
+            ent->y = (random_y == 0U) ? static_cast<i16>(0x20) : static_cast<i16>(engine_.rand_range(20));
         } else {
             ent->x = 0xD2;
-            ent->y = static_cast<i16>(engine.rand_range(20));
+            ent->y = static_cast<i16>(engine_.rand_range(20));
         }
     }
 
     const i16 init_x = ent->x;
     const i16 step = (init_x < 0x6A) ? 1 : -1;
-    battle_update_ent_screen(engine, ent);
+    engine_.battle_sim().update_ent_screen(ent);
 
     for (;;) {
-        if ((ent->is_flying != 0U || battle_col_blocked(engine, ent->x) == 0U) &&
-            battle_ent_collides(engine, ent) == 0U) {
+        if ((ent->is_flying != 0U || engine_.battle_sim().col_blocked(ent->x) == 0U) &&
+            engine_.battle_sim().ent_collides(ent) == 0U) {
             if (ent->y == 0x20) {
-                ent->y = unit_calc_ent_y(engine, ent);
+                ent->y = calc_ent_y(ent);
             }
             i16 ins_idx = 0;
             while (ins_idx < static_cast<i16>(battle.entity_count) &&
@@ -502,8 +503,8 @@ u8 unit_place_entity(GameEngine &engine, DisplayEntity *ent, i16 dir, u8 keep_po
             }
             ent->sync_mark = 1U;
             std::memcpy(&battle.entities[ins_idx], ent, sizeof(DisplayEntity));
-            ent_shift_grid(engine, static_cast<i16>(ins_idx + 1));
-            battle_mark_ent_grid(engine, static_cast<u8>(ins_idx + 1), &battle.entities[ins_idx]);
+            engine_.battle_sim().shift_grid(static_cast<i16>(ins_idx + 1));
+            engine_.battle_sim().mark_ent_grid(static_cast<u8>(ins_idx + 1), &battle.entities[ins_idx]);
             battle.entity_count++;
 
             for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
@@ -529,17 +530,17 @@ u8 unit_place_entity(GameEngine &engine, DisplayEntity *ent, i16 dir, u8 keep_po
         if (dir == 0 && random_y == 0U) {
             ent->y = 0x20;
         } else {
-            ent->y = static_cast<i16>(engine.rand_range(20));
+            ent->y = static_cast<i16>(engine_.rand_range(20));
         }
-        battle_update_ent_screen(engine, ent);
+        engine_.battle_sim().update_ent_screen(ent);
     }
 }
 
 /* Reuse or allocate a DisplayEntity for unit_idx in the current viewport */
-u8 unit_add_display_entity(GameEngine &engine, i16 unit_idx, i16 dir, u8 random_y)
+u8 UnitManager::add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
 {
-    WorldState &world = engine.world_mut();
-    BattleScene &battle = engine.battle_mut();
+    WorldState &world = engine_.world_mut();
+    BattleScene &battle = engine_.battle_mut();
     DisplayEntity ent;
 
     if (battle.view_ents_synced != 0U) {
@@ -549,12 +550,12 @@ u8 unit_add_display_entity(GameEngine &engine, i16 unit_idx, i16 dir, u8 random_
                 cur->unit_idx == unit_idx &&
                 (cur->status_flags & to_raw(EntStatus::Incapacitated)) == 0U) {
                 cur->sync_mark = 1U;
-                if ((cur->is_flying == 0U && battle_col_blocked(engine, cur->x) != 0U) ||
-                    unit_ent_grid_valid(engine, static_cast<u8>(i)) == 0U) {
+                if ((cur->is_flying == 0U && engine_.battle_sim().col_blocked(cur->x) != 0U) ||
+                    ent_grid_valid(static_cast<u8>(i)) == 0U) {
                     std::memcpy(&ent, cur, sizeof(ent));
                     ent.target_idx = 0xFFU;
-                    combat_remove_entity(engine, i, 0);
-                    return unit_place_entity(engine, &ent, dir, 1U, random_y);
+                    engine_.battle_sim().remove_entity(i, 0);
+                    return place_entity(&ent, dir, 1U, random_y);
                 }
                 return 1U;
             }
@@ -572,7 +573,7 @@ u8 unit_add_display_entity(GameEngine &engine, i16 unit_idx, i16 dir, u8 random_
     ent.unit_idx = unit_idx;
     ent.unit_def = &kUnitDefs[u->unit_type];
 
-    if (unit_battle_active(engine) == 0U) {
+    if (battle_active() == 0U) {
         u->cur_hp = u->max_hp;
     }
     ent.max_hp = u->max_hp;
@@ -589,24 +590,24 @@ u8 unit_add_display_entity(GameEngine &engine, i16 unit_idx, i16 dir, u8 random_
             ent.is_flying = 1U;
         }
     } else {
-        ent.is_flying = static_cast<u8>(engine.rand_range(2));
+        ent.is_flying = static_cast<u8>(engine_.rand_range(2));
     }
 
-    const i8 vel_x = static_cast<i8>(static_cast<i16>(engine.rand_range(2)) * 2 - 1);
+    const i8 vel_x = static_cast<i8>(static_cast<i16>(engine_.rand_range(2)) * 2 - 1);
     ent.dx = vel_x;
     if (vel_x > 0) {
         ent.facing = 0U;
     } else if (vel_x < 0) {
         ent.facing = 1U;
     } else {
-        ent.facing = static_cast<u8>(engine.rand_range(2));
+        ent.facing = static_cast<u8>(engine_.rand_range(2));
     }
 
-    return unit_place_entity(engine, &ent, dir, 0U, random_y);
+    return place_entity(&ent, dir, 0U, random_y);
 }
 
 /* Roll AD&D hit-point gain on level-up (1d4/1d6/1d8 + CON mod, or post-9 flat) */
-u8 unit_roll_level_hp(GameEngine &engine, Unit *unit)
+u8 UnitManager::roll_level_hp(const Unit *unit)
 {
     u8 cls = static_cast<u8>(kUnitDefs[unit->unit_type].char_class);
     if (cls == 0xFFU) {
@@ -626,8 +627,8 @@ u8 unit_roll_level_hp(GameEngine &engine, Unit *unit)
     }
 
     i16 hp = (unit->level <= 9U)
-                 ? static_cast<i16>(static_cast<i16>(engine.kingdom().roll_dice(1, static_cast<i16>(die))) +
-                                    static_cast<i16>(ent_get_stat_mod(engine, unit->region_idx, 4U)))
+                 ? static_cast<i16>(static_cast<i16>(engine_.kingdom().roll_dice(1, static_cast<i16>(die))) +
+                                    static_cast<i16>(engine_.battle_sim().get_stat_mod(unit->region_idx, 4U)))
                  : static_cast<i16>(post9);
     if (hp < 1) {
         hp = 1;
@@ -636,9 +637,9 @@ u8 unit_roll_level_hp(GameEngine &engine, Unit *unit)
 }
 
 /* Apply AD&D Prime Requisite +5% / +10% experience point bonus */
-u32 unit_apply_prime_req_xp(GameEngine &engine, Unit *unit, u32 xp)
+u32 UnitManager::apply_prime_req_xp(const Unit *unit, u32 xp) const
 {
-    const Region *reg = engine.world().regions[unit->region_idx].get();
+    const Region *reg = engine_.world().regions[unit->region_idx].get();
     u8 cls = static_cast<u8>(kUnitDefs[unit->unit_type].char_class);
     if (cls == 0xFFU) {
         cls = 0U;
@@ -683,11 +684,11 @@ u32 unit_apply_prime_req_xp(GameEngine &engine, Unit *unit, u32 xp)
 }
 
 /* Return 1 if both friendly (0x1000) and enemy (0x2000) forces occupy current view */
-u8 unit_battle_active(GameEngine &engine)
+u8 UnitManager::battle_active() const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     u16 flags = 0U;
-    const i16 mx = offscreen_tile_to_map_x(world.map_seed_y);
+    const i16 mx = BattleSim::tile_to_map_x(world.map_seed_y);
 
     for (u8 i = 0U; i < 4U; i++) {
         flags |= world.map.flags(static_cast<i16>(mx + static_cast<i16>(i) - 2), world.map_seed_x) & 0x3000U;
@@ -696,9 +697,9 @@ u8 unit_battle_active(GameEngine &engine)
 }
 
 /* Update cursor target coordinates from currently selected display entity */
-void unit_update_sel_pos(GameEngine &engine)
+void UnitManager::update_sel_pos()
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     if (battle.sel_entity < battle.entity_count) {
         battle.sel_ent_x = battle.entities[battle.sel_entity].screen_x;
         battle.sel_ent_y = static_cast<i16>(battle.entities[battle.sel_entity].screen_y - 16);
@@ -706,9 +707,9 @@ void unit_update_sel_pos(GameEngine &engine)
 }
 
 /* Select the leftmost (lowest screen_x, then screen_y) display entity */
-u8 unit_select_leftmost_ent(GameEngine &engine)
+u8 UnitManager::select_leftmost_ent()
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     i8 best = -1;
     u16 best_x = 0x7FFFU;
     u16 best_y = 0x7FFFU;
@@ -730,9 +731,9 @@ u8 unit_select_leftmost_ent(GameEngine &engine)
 }
 
 /* Select the rightmost (highest screen_x, then screen_y) display entity */
-u8 unit_select_rightmost_ent(GameEngine &engine)
+u8 UnitManager::select_rightmost_ent()
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     i8 best = -1;
     u16 best_x = 0U;
     u16 best_y = 0U;
@@ -754,9 +755,9 @@ u8 unit_select_rightmost_ent(GameEngine &engine)
 }
 
 /* Advance selection to next display entity to the right */
-u8 unit_select_next_ent(GameEngine &engine)
+u8 UnitManager::select_next_ent()
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     u8 best = 0xFFU;
     u16 best_x = 0x7FFFU;
     u16 best_y = 0x7FFFU;
@@ -782,9 +783,9 @@ u8 unit_select_next_ent(GameEngine &engine)
 }
 
 /* Move selection to previous display entity to the left */
-u8 unit_select_prev_ent(GameEngine &engine)
+u8 UnitManager::select_prev_ent()
 {
-    BattleScene &battle = engine.battle_mut();
+    BattleScene &battle = engine_.battle_mut();
     u8 best = 0xFFU;
     u16 best_x = 0U;
     u16 best_y = 0U;
@@ -810,9 +811,9 @@ u8 unit_select_prev_ent(GameEngine &engine)
 }
 
 /* Pick an off-screen unit to cull when world.units approaches the 600-unit cap */
-u16 unit_pick_cull_unit(GameEngine &engine)
+u16 UnitManager::pick_cull_unit()
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     u8 max_enemy_reg = 0xFFU;
     u8 max_friend_reg = 0xFFU;
     u16 max_enemy_cnt = 0U;
@@ -832,11 +833,11 @@ u16 unit_pick_cull_unit(GameEngine &engine)
     }
 
     if (max_enemy_reg != 0xFFU && max_enemy_cnt > 14U) {
-        const u16 start_idx = engine.rand_range(static_cast<i16>(world.unit_count));
+        const u16 start_idx = engine_.rand_range(static_cast<i16>(world.unit_count));
         u16 i = start_idx;
         do {
             const Unit *u = &world.units[i];
-            if (u->region_idx == max_enemy_reg && engine.construction().tile_in_view(u->x, u->y) == 0U) {
+            if (u->region_idx == max_enemy_reg && engine_.construction().tile_in_view(u->x, u->y) == 0U) {
                 return i;
             }
             i++;
@@ -845,12 +846,12 @@ u16 unit_pick_cull_unit(GameEngine &engine)
     }
 
     if (max_friend_reg != 0xFFU && max_friend_cnt > 29U) {
-        const u16 start_idx = engine.rand_range(static_cast<i16>(world.unit_count));
+        const u16 start_idx = engine_.rand_range(static_cast<i16>(world.unit_count));
         u16 i = start_idx;
         do {
             const Unit *u = &world.units[i];
             if (u->region_idx == max_friend_reg &&
-                engine.construction().tile_in_view(u->x, u->y) == 0U &&
+                engine_.construction().tile_in_view(u->x, u->y) == 0U &&
                 (u->order_flags & (to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Home))) == 0U) {
                 return i;
             }
@@ -859,20 +860,19 @@ u16 unit_pick_cull_unit(GameEngine &engine)
         } while (i != start_idx);
     }
 
-    return engine.rand_range(static_cast<i16>(world.unit_count));
+    return engine_.rand_range(static_cast<i16>(world.unit_count));
 }
 
 /* Compute a unit's effective Armor Class (base AC - armor bonus - Dex mod). */
-i8 unit_calc_ac(GameEngine &engine, void *unit)
+i8 UnitManager::calc_ac(const Unit *unit) const
 {
-    const Unit *u = static_cast<const Unit *>(unit);
-    const UnitDef *def = &kUnitDefs[u->unit_type];
+    const UnitDef *def = &kUnitDefs[unit->unit_type];
 
     if (def->char_class == -1) {
         return def->base_ac;
     }
-    return static_cast<i8>(def->base_ac - ent_get_ac_bonus(unit) -
-                           ent_get_stat_mod(engine, u->region_idx, 3U));
+    return static_cast<i8>(def->base_ac - BattleSim::get_ac_bonus(unit) -
+                           engine_.battle_sim().get_stat_mod(unit->region_idx, 3U));
 }
 
 } // namespace stronghold

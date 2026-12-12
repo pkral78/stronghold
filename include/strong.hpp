@@ -12,7 +12,6 @@
 #include "platform.hpp"
 #include "game_types.hpp"
 #include "data_tables.hpp"
-#include "core/sim.hpp"
 #include "gfx.hpp"
 #include "audio.hpp"
 #include "game_app.hpp"

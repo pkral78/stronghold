@@ -4,7 +4,8 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -58,28 +59,28 @@ void Pathfinder::flood_fill(i16 start_x, i16 start_y, u8 flags)
             cell = static_cast<i32>(cx + off_x) * 161 + (cy + off_y);
 
             if (grid[cell - 161] == 0 &&
-                !sim_tile_blocked(engine_, cx, cy, 3, flags) && nxt_cnt < 300) {
+                !engine_.orders().tile_blocked(cx, cy, 3, flags) && nxt_cnt < 300) {
                 grid[cell - 161] = step;
                 nxt_x[nxt_cnt] = static_cast<i16>(cx - 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell + 161] == 0 &&
-                !sim_tile_blocked(engine_, cx, cy, 1, flags) && nxt_cnt < 300) {
+                !engine_.orders().tile_blocked(cx, cy, 1, flags) && nxt_cnt < 300) {
                 grid[cell + 161] = step;
                 nxt_x[nxt_cnt] = static_cast<i16>(cx + 1);
                 nxt_y[nxt_cnt] = cy;
                 nxt_cnt++;
             }
             if (grid[cell - 1] == 0 &&
-                !sim_tile_blocked(engine_, cx, cy, 0, flags) && nxt_cnt < 300) {
+                !engine_.orders().tile_blocked(cx, cy, 0, flags) && nxt_cnt < 300) {
                 grid[cell - 1] = step;
                 nxt_x[nxt_cnt] = cx;
                 nxt_y[nxt_cnt] = static_cast<i16>(cy - 1);
                 nxt_cnt++;
             }
             if (grid[cell + 1] == 0 &&
-                !sim_tile_blocked(engine_, cx, cy, 2, flags) && nxt_cnt < 300) {
+                !engine_.orders().tile_blocked(cx, cy, 2, flags) && nxt_cnt < 300) {
                 grid[cell + 1] = step;
                 nxt_x[nxt_cnt] = cx;
                 nxt_y[nxt_cnt] = static_cast<i16>(cy + 1);
@@ -278,7 +279,7 @@ u8 Pathfinder::try_breach_wall(i16 unit_idx, void *a, void *b)
         return 0;
     }
 
-    sim_update_unit_order(engine_, unit_idx, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), b);
+    engine_.orders().update_unit_order(unit_idx, static_cast<i16>(ux + dx), static_cast<i16>(uy + dy), b);
     u->home_x = static_cast<i16>(ux + dx);
     u->home_y = static_cast<i16>(uy + dy);
     u->order_flags |= to_raw(UnitOrder::Home);

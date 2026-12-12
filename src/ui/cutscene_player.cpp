@@ -177,10 +177,10 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
         cutscene_draw_banner_line(app, lines[7], lines[7], 1, 0xF2U);
         cutscene_draw_banner_line(app, lines[8], lines[8], 2, 0xF2U);
     } else if (mode == 4U || mode == 6U) {
-        unit_format_lord_name(buf2, lord_name);
+        UnitManager::format_lord_name(buf2, lord_name);
         cutscene_draw_banner_line(app, AssetStore::sprintf(buf1, lines[12], buf2), nullptr, 1, 0xF2U);
     } else if (mode == 5U) {
-        unit_format_lord_name(buf2, lord_name);
+        UnitManager::format_lord_name(buf2, lord_name);
         cutscene_draw_banner_line(app, AssetStore::sprintf(buf1, lines[12], buf2), nullptr, 0, 0xF2U);
         cutscene_draw_banner_line(app, lines[13], nullptr, 1, 0xF2U);
     } else {

@@ -87,7 +87,7 @@ void advisor_speak_neighborhood(GameApp &app, u8 reg_idx)
         return;
     }
 
-    map_x = offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y);
+    map_x = BattleSim::tile_to_map_x(app.engine.world_mut().map_seed_y);
     for (pass = 0; pass < 4U; pass++) {
         for (dx = -2; dx < 2; dx++) {
             if (app.engine.construction().find_at((i16)(map_x + dx), app.engine.world_mut().map_seed_x) == -1) {
