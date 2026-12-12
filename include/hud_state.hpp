@@ -245,8 +245,6 @@ public:
     const char *argv1 = "";
     char orig_cwd[80]{};
     u8   debug_level_up    = 0U;
-    u8   debug_kill_enemy  = 0U;
-    u8   debug_kill_player = 0U;
 
 private:
     AssetStore *assets_ = nullptr;

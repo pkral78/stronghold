@@ -20,7 +20,7 @@ void hud_draw_party_btn(GameApp &app, i16 party, u8 *fb)
     i16 y;
 
     if (party < 5 && app.world.party_exists[party] != -1) {
-        px = (u16)(((u16)orders_get_priority_px(app, (u8)party) * 23U) / 81U);
+        px = (u16)(((u16)orders_get_priority_px(app.engine, (u8)party) * 23U) / 81U);
         y = (i16)(party * 13 + 0x91);
         if (px != 0) {
             gfx_fill_rect(0x124, y, (i16)(px + 0x123U), y, app.hud.pal_hdr[6], fb);
@@ -43,7 +43,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
         if (fb == app.screen_fb()) {
             hud_clear_sparkle(app);
         }
-        max_lvl = orders_get_max_priority(app, app.hud.active_party);
+        max_lvl = orders_get_max_priority(app.engine, app.hud.active_party);
         if (build_tile_region_owner(app.engine, app.world.map_seed_y, app.world.map_seed_x) < 0) {
             max_lvl = 0;
         }
@@ -54,7 +54,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
         }
         app.world.cur_stance.priority[app.hud.active_party] = (u8)level;
 
-        px = (u16)orders_get_priority_px(app, app.hud.active_party);
+        px = (u16)orders_get_priority_px(app.engine, app.hud.active_party);
         if (px != 0) {
             gfx_fill_rect(0xEA, 0x6D, (i16)(px + 0xE9U), 0x6F, app.hud.pal_hdr[6], fb);
         }
@@ -144,7 +144,7 @@ void hud_redraw_view(GameApp &app)
             app.battle.sel_ent_x = 0x128;
             app.battle.sel_ent_y = 0x73;
         } else {
-            app.battle.sel_ent_x = (i16)((i16)orders_get_priority_px(app, app.hud.active_party) + 0xE4);
+            app.battle.sel_ent_x = (i16)((i16)orders_get_priority_px(app.engine, app.hud.active_party) + 0xE4);
             app.battle.sel_ent_y = 0x68;
         }
     } else {
@@ -236,7 +236,7 @@ void hud_step_build_queue(GameApp &app)
     u16 i;
     BuildQueueEntry *q;
 
-    if (sim_elapsed_ticks(app, app.world.build_last_tick) < 2UL) {
+    if (sim_elapsed_ticks(app.engine, app.world.build_last_tick) < 2UL) {
         return;
     }
 
@@ -318,8 +318,8 @@ void hud_step_anim_tick(GameApp &app)
 
     if (app.world.pass_time_flag ||
         ((!app.world.paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) &&
-         sim_elapsed_ticks(app, app.world.sim_last_tick) > 90UL)) {
-        sim_tick(app);
+         sim_elapsed_ticks(app.engine, app.world.sim_last_tick) > 90UL)) {
+        app.engine.step_simulation();
     }
 
     if (!app.config.hud_dirty) {
@@ -340,7 +340,7 @@ void hud_step_anim_tick(GameApp &app)
             printf("%d \r", 8);
         }
         if ((u8)app.world.events_dirty) {
-            battle_offscreen_tick_events(app);
+            battle_offscreen_tick_events(app.engine);
         }
     }
 
@@ -404,13 +404,13 @@ u16 input_wait_debug_key(GameApp &app)
         } else if (k == Key::AltF) {
             combat_debug_add_gold(app, 10);
         } else if (k == Key::AltG) {
-            app.hud.debug_kill_player = 1;
+            app.config.debug_kill_player = 1;
         } else if (k == Key::AltH) {
             msg_show_vga(app, AssetStore::sprintf(buf, "The seed is %lx.", (unsigned long)app.world.world_seed));
         } else if (k == Key::AltJ) {
             inspector_debug_expand_all(app);
         } else if (k == Key::AltK) {
-            app.hud.debug_kill_enemy = 1;
+            app.config.debug_kill_enemy = 1;
         } else if (k == Key::AltL) {
             app.hud.debug_level_up++;
             msg_show_vga(app, 
@@ -799,7 +799,7 @@ void input_handle_click(GameApp &app)
 
     /* Bottom-left main menu button */
     if (x >= 9 && x <= 0x18 && y >= 0xB5 && y <= 0xC4 && !app.cursor.drag) {
-        orders_flush_cur_tile(app);
+        orders_flush_cur_tile(app.engine);
         view_refresh_hud(app);
         return;
     }
@@ -845,7 +845,7 @@ void input_handle_click(GameApp &app)
 
     /* Large priority slider bar */
     if (x >= 0xEA && x <= 0x13A && y >= 0x6D && y <= 0x6F && app.hud.active_party <= 4) {
-        hud_set_priority(app, orders_px_to_priority(app, (i16)(x - 0xEA), app.hud.active_party), app.screen_fb());
+        hud_set_priority(app, orders_px_to_priority(app.engine, (i16)(x - 0xEA), app.hud.active_party), app.screen_fb());
         orders_focus_party(app, app.hud.active_party, (app.hud.party_mode == 2) ? 0 : 1);
         app.hud.party_mode = 2;
         hud_redraw_view(app);

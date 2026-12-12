@@ -734,7 +734,7 @@ std::unique_ptr<Region> lord_create(GameApp &app)
  * ------------------------------------------------------------------------- */
 void kingdom_click_lord_row(GameApp &app, u8 reg_idx)
 {
-    orders_flush_cur_tile(app);
+    orders_flush_cur_tile(app.engine);
     hud_clear_card_bg(app);
     app.stop_audio();
     app.audio.set_midi_loop_track(-1);
@@ -760,7 +760,7 @@ void kingdom_overview(GameApp &app)
     u16 choice;
 
     sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
-    orders_flush_cur_tile(app);
+    orders_flush_cur_tile(app.engine);
     hud_clear_card_bg(app);
     app.stop_audio();
     app.audio.set_midi_loop_track(-1);

@@ -60,7 +60,8 @@ public:
 
     void on_message(MsgTarget target, const char *text, bool to_combat_fb = false) override;
     void on_wait_ticks(u32 ticks) override;
-    void on_sfx(u8 snd_id, i16 param = 0) override;
+    void on_wait_sound(u8 fallback_ticks) override;
+    void on_sfx(u8 snd_id, i16 param = 105) override;
     void on_music_track(u8 track_id) override;
     void on_ambient_track(u8 track_id) override;
     void on_audio_purge() override;
@@ -70,10 +71,14 @@ public:
     void on_world_loaded() override;
     void on_session_reset() override;
     void on_unit_card_close() override;
+    void on_spell_impact_delay(u16 ticks) override;
     void on_season_will_change(u8 old_season) override;
     void on_season_changed(u8 new_season, bool is_summer) override;
     void on_promotion(u8 mode, const char *lord_name, const char *title, u8 is_growth) override;
+    void on_stronghold_fallen(u8 mode, const char *unit_name, u8 cutscene_id, bool is_player) override;
     void on_campaign_victory(const char *lord_name, const char *title) override;
+    void on_campaign_defeat(const char *unit_name) override;
+    void on_all_enemies_defeated(bool won_game) override;
 
 private:
     GameApp *app_ = nullptr;

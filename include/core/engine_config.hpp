@@ -17,6 +17,8 @@ struct EngineConfig {
     u8                    hud_dirty         = 0U;  /* exact u8 — serialized in SAVE.000 */
     u8                    suppress_msgs     = 0U;
     u8                    suppress_nav_msg  = 0U;
+    u8                    debug_kill_enemy  = 0U;
+    u8                    debug_kill_player = 0U;
     std::array<char, 80>  sav_dir{};
     std::array<char, 80>  sav_path{};
     std::array<char, 160> tmp_path_buf{};

@@ -33,7 +33,7 @@ u8 demo_wait_abort(GameApp &app, u32 ticks)
             }
             return 2;
         }
-        if (sim_elapsed_ticks(app, start_tick) >= ticks) {
+        if (sim_elapsed_ticks(app.engine, start_tick) >= ticks) {
             return 0;
         }
         app.plat.input.idle();
@@ -69,7 +69,7 @@ u8 demo_wait_ticks(GameApp &app, u8 ticks)
         if (key != 0) {
             break;
         }
-        if (sim_elapsed_ticks(app, app.hud.msg_start_tick) >= (u32)ticks) {
+        if (sim_elapsed_ticks(app.engine, app.hud.msg_start_tick) >= (u32)ticks) {
             break;
         }
         app.plat.input.idle();

@@ -20,6 +20,7 @@ enum class MsgTarget : u8 {
 inline constexpr u8 kHudDirty2DViews      = 0x01U; /* render3d_refresh_2d_views */
 inline constexpr u8 kHudDirtyMinimap      = 0x02U; /* render3d_redraw_minimap */
 inline constexpr u8 kHudDirtyBuildSprites = 0x04U; /* build_refresh_sprites */
+inline constexpr u8 kHudDirtyBottomBar    = 0x08U; /* sim_refresh_bottom_bar */
 
 class IGameEvents {
 public:
@@ -33,9 +34,10 @@ public:
         (void)to_combat_fb;
     }
     virtual void on_wait_ticks(u32 ticks) { (void)ticks; }
+    virtual void on_wait_sound(u8 fallback_ticks) { (void)fallback_ticks; }
 
-    /* Audio triggers */
-    virtual void on_sfx(u8 snd_id, i16 param = 0)
+    /* Audio triggers (param = screen X 0..210 for stereo pan; default 105 = center 0x40) */
+    virtual void on_sfx(u8 snd_id, i16 param = 105)
     {
         (void)snd_id;
         (void)param;
@@ -93,6 +95,7 @@ public:
         (void)title;
     }
     virtual void on_campaign_defeat(const char *unit_name) { (void)unit_name; }
+    virtual void on_all_enemies_defeated(bool won_game) { (void)won_game; }
 };
 
 class NullGameEvents : public IGameEvents {};

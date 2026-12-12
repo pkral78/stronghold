@@ -63,15 +63,25 @@ CORE_SRCS := \
 	src/core/ai_strategy.cpp \
 	src/core/enemy_spawn.cpp \
 	src/core/seasons_victory.cpp \
-	src/core/save_load.cpp
+	src/core/save_load.cpp \
+	src/core/combat_rules.cpp \
+	src/core/battle_entities.cpp \
+	src/core/battle_ai.cpp \
+	src/core/battle_offscreen.cpp \
+	src/core/spells.cpp \
+	src/core/unit_mgr.cpp \
+	src/core/unit_commands.cpp \
+	src/core/sim_orders.cpp
 
-# Layers 2/3 & Part B (linked against libstronghold_core.a)
+# Layers 2/3 (linked against libstronghold_core.a)
 COMMON_SRCS := \
 	src/main.cpp \
 	src/classic_bridge.cpp \
 	src/app_boot.cpp \
 	src/projection.cpp \
 	src/render_bldg.cpp \
+	src/entity_renderer.cpp \
+	src/unit_anims.cpp \
 	src/gfx_prim.cpp \
 	src/gfx_rle.cpp \
 	src/gfx_fli.cpp \
@@ -91,14 +101,8 @@ COMMON_SRCS := \
 	src/manifest_core.cpp \
 	src/manifest_bldg.cpp \
 	src/manifest_ui.cpp \
-	src/sim_orders.cpp \
-	src/unit_mgr.cpp \
-	src/entity_anim.cpp \
-	src/battle_offscreen.cpp \
-	src/spells.cpp \
 	src/visibility_cmd.cpp \
 	src/combat_hud.cpp \
-	src/battle_ai.cpp \
 	src/hud_input.cpp \
 	src/ui_dialog.cpp \
 	src/ui_kingdom.cpp \
@@ -195,11 +199,12 @@ build/dos32/STRONG.EXE: $(DOS_OBJS) $(DOS_CORE_LIB) $(DOS_STUB)
 
 # --- Host C++26 unit tests ---
 
-test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync
+test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync build/tests/test_core_sim
 	build/tests/test_plat
 	build/tests/test_gfx_rng
 	build/tests/test_dat_load
 	build/tests/test_cursor_sync
+	build/tests/test_core_sim
 
 verify32: dos32
 	python3 tools/verify_dos32.py
@@ -247,6 +252,17 @@ build/tests/test_cursor_sync: tests/test_cursor_sync.cpp src/mouse_cursor.cpp sr
 		src/mouse_cursor.cpp src/audio.cpp src/resource.cpp \
 		src/gfx_prim.cpp src/gfx_rle.cpp \
 		$(HOST_PLAT_SRCS) \
+		$(HOST_CORE_LIB)
+
+build/tests/obj/plat_fs_host.o: src/plat/host/plat_fs_host.cpp src/plat/host/plat_fs_host.hpp $(CORE_HEADERS)
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_CORE_CXXFLAGS) -Isrc/plat/host -c $< -o $@
+
+build/tests/test_core_sim: tests/test_core_sim.cpp build/tests/obj/plat_fs_host.o $(HOST_CORE_LIB) $(CORE_HEADERS) src/plat/host/plat_fs_host.hpp
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_CORE_CXXFLAGS) -Isrc/plat/host -o $@ \
+		tests/test_core_sim.cpp \
+		build/tests/obj/plat_fs_host.o \
 		$(HOST_CORE_LIB)
 
 clean:

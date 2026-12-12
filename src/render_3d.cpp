@@ -262,7 +262,8 @@ void render3d_draw_foreground(GameApp &app, RectBuf *clip)
                                   app.hud.proj_sq_x1[sq],
                                   (i16)((i16)HudState::kProjYTbl[0] - py_l), 16,
                                   99, 16, clip);
-                unit_block_ent_col(app, (u16)(app.hud.proj_sq_x1[sq] - 12));
+                const i16 wall_col = (i16)(app.hud.proj_sq_x1[sq] - 12);
+                app.engine.set_blocked_wall_columns(&wall_col, 1U);
             }
         }
     }
@@ -587,10 +588,7 @@ void render3d_render_scene(GameApp &app)
         }
     }
 
-    if (app.battle.clear_ents_on_draw) {
-        unit_clear_entities(app);
-        app.battle.clear_ents_on_draw = 0;
-    }
+    (void)app.engine.consume_clear_ents_on_draw();
 
     app.hud.anim_dirty = 1;
     app.config.sub_err = 0x26;

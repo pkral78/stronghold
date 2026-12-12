@@ -144,7 +144,7 @@ int GameApp::run(int argc, char **argv)
 
             case Key::Esc:
             case Key::F1:
-                orders_flush_cur_tile(*this);
+                orders_flush_cur_tile(engine);
                 view_refresh_hud(*this);
                 break;
 

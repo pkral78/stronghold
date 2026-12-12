@@ -81,7 +81,7 @@ i8 ClassicViewQuery::terrain_slope_at(i16 col) const
 
 bool ClassicViewQuery::any_visual_anim_active() const
 {
-    return hud_.scaffold_anim_active != 0U;
+    return hud_.scaffold_anim_active != 0U || hud_.anim_dirty != 0U;
 }
 
 i8 ClassicViewQuery::anim_frame_dx(u8 unit_type, u8 anim_variant, u8 slot, u8 frame_num, i8 fallback_dx) const
@@ -153,12 +153,20 @@ void ClassicGameEvents::on_wait_ticks(u32 ticks)
     wait_ticks(*app_, ticks);
 }
 
+void ClassicGameEvents::on_wait_sound(u8 fallback_ticks)
+{
+    if (app_ == nullptr) {
+        return;
+    }
+    wait_sound(*app_, fallback_ticks);
+}
+
 void ClassicGameEvents::on_sfx(u8 snd_id, i16 param)
 {
     if (app_ == nullptr) {
         return;
     }
-    app_->play_sfx(snd_id, param, 0x40U);
+    app_->play_sfx(snd_id, 0, static_cast<u16>(AudioEngine::screen_x_to_pan(param)));
 }
 
 void ClassicGameEvents::on_music_track(u8 track_id)
@@ -206,6 +214,9 @@ void ClassicGameEvents::on_hud_dirty(u8 flags)
     }
     if ((flags & kHudDirty2DViews) != 0U) {
         render3d_refresh_2d_views(*app_);
+    }
+    if ((flags & kHudDirtyBottomBar) != 0U) {
+        sim_refresh_bottom_bar(*app_);
     }
 }
 
@@ -259,6 +270,14 @@ void ClassicGameEvents::on_unit_card_close()
     unit_card_close(*app_);
 }
 
+void ClassicGameEvents::on_spell_impact_delay(u16 ticks)
+{
+    if (app_ == nullptr) {
+        return;
+    }
+    menu_step_time(*app_, static_cast<i16>(ticks));
+}
+
 void ClassicGameEvents::on_season_will_change(u8 /*old_season*/)
 {
     if (app_ == nullptr) {
@@ -287,7 +306,8 @@ void ClassicGameEvents::on_season_changed(u8 new_season, bool is_summer)
         msg_show_modal(*app_, "The season has changed to summer.", app_->screen_fb());
     } else {
         msg_show_modal(*app_,
-                       AssetStore::sprintf(msg_buf, "The season has changed to %s.", season_names[new_season]),
+                       AssetStore::sprintf(msg_buf, "The season has changed to %s.",
+                                           season_names[new_season < 3U ? new_season : 0U]),
                        app_->screen_fb());
     }
 
@@ -302,6 +322,14 @@ void ClassicGameEvents::on_promotion(u8 mode, const char *lord_name, const char 
         return;
     }
     cutscene_show_promotion(*app_, mode, lord_name, title, is_growth);
+}
+
+void ClassicGameEvents::on_stronghold_fallen(u8 mode, const char *unit_name, u8 cutscene_id, bool /*is_player*/)
+{
+    if (app_ == nullptr) {
+        return;
+    }
+    cutscene_show_promotion(*app_, static_cast<i16>(cutscene_id), unit_name, nullptr, mode);
 }
 
 void ClassicGameEvents::on_campaign_victory(const char * /*lord_name*/, const char * /*title*/)
@@ -322,6 +350,53 @@ void ClassicGameEvents::on_campaign_victory(const char * /*lord_name*/, const ch
     app_->cursor.show(&app_->hud.screen_rect);
     app_->stop_audio();
     app_->audio.set_midi_loop_track(-1);
+}
+
+void ClassicGameEvents::on_campaign_defeat(const char * /*unit_name*/)
+{
+    if (app_ == nullptr) {
+        return;
+    }
+    app_->play_music(0x44, 0);
+    app_->audio.set_midi_loop_track(0x44);
+    msg_show_modal(*app_, "Your main stronghold has been destroyed. Game over.", app_->screen_fb());
+    highscores_record(*app_);
+    app_->cursor.hide(&app_->hud.screen_rect);
+    unit_card_draw_bg(*app_);
+    highscores_show(*app_);
+    app_->cursor.reset_drawn();
+    app_->cursor.show(&app_->hud.screen_rect);
+    app_->stop_audio();
+    app_->audio.set_midi_loop_track(-1);
+}
+
+void ClassicGameEvents::on_all_enemies_defeated(bool won_game)
+{
+    if (app_ == nullptr) {
+        return;
+    }
+    app_->stop_audio();
+    app_->audio.set_midi_loop_track(0x54);
+    app_->play_music(0x54, 0);
+    msg_show_modal(*app_, "You have defeated all enemies.", app_->screen_fb());
+    wait_sound(*app_, 0x5A);
+    if (!won_game) {
+        wait_ticks(*app_, static_cast<u32>(app_->config.victory_msg_delay) << 4);
+    } else {
+        highscores_record(*app_);
+        app_->cursor.hide(&app_->hud.screen_rect);
+        unit_card_draw_bg(*app_);
+        msg_show_modal(*app_,
+                       "You may continue playing, but your score will not be recorded.",
+                       app_->screen_fb());
+        highscores_show(*app_);
+        app_->cursor.reset_drawn();
+        menu_redraw_world(*app_);
+        view_redraw_all(*app_);
+        app_->cursor.show(&app_->hud.screen_rect);
+    }
+    app_->audio.set_midi_loop_track(-1);
+    app_->stop_audio();
 }
 
 } // namespace stronghold

@@ -130,7 +130,7 @@ u8 video_fli_play_stream(GameApp &app, i16 file_id, u8 *pal_out, u8 delay_ticks)
             if (aborted >= 1U) {
                 break;
             }
-            if (sim_elapsed_ticks(app, start_tick) >= (u32)delay_ticks) {
+            if (sim_elapsed_ticks(app.engine, start_tick) >= (u32)delay_ticks) {
                 start_tick = app.plat.input.ticks();
                 break;
             }

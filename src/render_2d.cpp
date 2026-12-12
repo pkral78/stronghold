@@ -30,7 +30,7 @@ void render2d_tick_fx(GameApp &app)
     u8 pal_eb[2][3] = { { 0x3F, 0x28, 0x00 }, { 0x3F, 0x30, 0x00 } };
     RectBuf sun_rect = { 0x00D3, 0x00AF, 0x00DF, 0x00B2, app.screen_fb() };
 
-    if (sim_elapsed_ticks(app, app.hud.pal_cycle_tick) >= 9UL) {
+    if (sim_elapsed_ticks(app.engine, app.hud.pal_cycle_tick) >= 9UL) {
         app.hud.pal_cycle_tick = app.plat.input.ticks();
         app.hud.pal_cycle_toggle = (u8)(!app.hud.pal_cycle_toggle);
         gfx_set_palette_range(app.plat.video, pal_ef[app.hud.pal_cycle_toggle], 0xEF, 1);
@@ -39,7 +39,7 @@ void render2d_tick_fx(GameApp &app)
     }
 
     if (app.hud.sun_anim_suppress == 0 && app.world.paused == 0 && app.hud.bottom_bar_mode == 1 &&
-        sim_elapsed_ticks(app, app.hud.sun_anim_tick) >= 4UL) {
+        sim_elapsed_ticks(app.engine, app.hud.sun_anim_tick) >= 4UL) {
         app.cursor.hide(&sun_rect);
         render2d_step_sun_anim(app);
         app.cursor.show(&sun_rect);
@@ -594,7 +594,7 @@ void render2d_click_overview(GameApp &app, i16 x, i16 y, i16 btn)
     if (btn != 0 || app.world.map_seed_y != nx || app.world.map_seed_x != ny) {
         sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
-        orders_flush_cur_tile(app);
+        orders_flush_cur_tile(app.engine);
         app.battle.view_ents_synced = 0;
         app.world.map_seed_x = ny;
         app.world.map_seed_y = nx;
@@ -623,7 +623,7 @@ void minimap_click(GameApp &app, i16 x, i16 y, i16 btn)
     if (btn != 0 || app.world.map_seed_y != nx || app.world.map_seed_x != ny) {
         sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
-        orders_flush_cur_tile(app);
+        orders_flush_cur_tile(app.engine);
         app.battle.view_ents_synced = 0;
         app.world.map_seed_x = ny;
         app.world.map_seed_y = nx;

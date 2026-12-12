@@ -375,7 +375,7 @@ void build_menu_open(GameApp &app, i16 x, i16 y, u16 unit_idx, char class_mask, 
         } else if (kBldgDefs[bldg_id].bldg_kind != 2 &&
                    kBldgDefs[bldg_id].wall_flags != 1 &&
                    kBldgDefs[bldg_id].wall_flags != 2 &&
-                   !sim_tile_has_water(app, x, y)) {
+                   !sim_tile_has_water(app.engine, x, y)) {
             strcpy(prompt_buf, "Buildings cannot be placed over water.");
             blocked = 1;
         } else if (!render3d_tile_flat(app.engine, x, y) && (bflags & to_raw(BldgFlag::Tree)) == 0 &&

@@ -59,7 +59,7 @@ void inspector_open_tab(GameApp &app, i16 tab)
     i16 nitems;
 
     done_item[0] = "Done";
-    orders_flush_cur_tile(app);
+    orders_flush_cur_tile(app.engine);
     app.hud.saved_active_party = app.hud.active_party;
     dirty = 0;
     stronghold_draw_msg_frame(app);
@@ -670,7 +670,7 @@ void inspector_inspect_bldg(GameApp &app, u8 slot, u8 *dirty_ptr, i16 unit_idx,
             }
 
             if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
-                battle_offscreen_tick_events(app);
+                battle_offscreen_tick_events(app.engine);
             }
             return;
 

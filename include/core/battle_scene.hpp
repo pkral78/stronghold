@@ -22,6 +22,7 @@ struct BattleEntityDrawCmd {
     i16 screen_x        = 0;
     i16 screen_y        = 0;
     u8  facing          = 0U;
+    u8  is_flying       = 0U;
     u8  state           = 0U;
     u8  flee_state      = 0U;
     u8  action_timer    = 0U;
@@ -38,6 +39,7 @@ struct BattleEntityDrawCmd {
     u8  target_idx      = 0xFFU;
     i16 target_screen_x = 0;
     i16 target_screen_y = 0;
+    i16 target_anchor_y = 0;
 };
 
 /* Read-only battle frame snapshot consumed by EntityRenderer::draw() */

@@ -202,15 +202,7 @@ char *unit_card_format_armor(char *dst, u8 unit_id, i8 base_ac, i8 ac_bonus)
 /* Compute a unit's effective Armor Class (base AC - armor bonus - Dex mod). */
 i8 unit_card_calc_ac(GameApp &app, void *unit)
 {
-    Unit *u = (Unit *)unit;
-    u8 uid = u->unit_type;
-    const UnitDef *def = &kUnitDefs[uid];
-
-    if (def->char_class == -1) {
-        return def->base_ac;
-    }
-    return (i8)(def->base_ac - ent_get_ac_bonus(unit) -
-                ent_get_stat_mod(app.engine, u->region_idx, 3));
+    return unit_calc_ac(app.engine, unit);
 }
 
 /* Format an XP value with commas, abbreviating >= 1,000,000 as "...K". */
@@ -664,7 +656,7 @@ u8 unit_card_prev_entity(GameApp &app, u8 ent_idx)
 /* Split the unit stack represented by display entity ent_idx. */
 void unit_card_split_entity(GameApp &app, u8 ent_idx)
 {
-    unit_split(app, app.battle.entities[ent_idx].unit_idx);
+    unit_split(app.engine, app.battle.entities[ent_idx].unit_idx);
 }
 
 /* Enter card view for entity ent_idx, draw card, and start class/monster theme. */
@@ -727,7 +719,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
     sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
     app.plat.video.present();
     app.hud.force_exit_card = 0;
-    orders_flush_cur_tile(app);
+    orders_flush_cur_tile(app.engine);
     hud_clear_card_bg(app);
     app.stop_audio();
     app.hud.saved_active_party = app.hud.active_party;

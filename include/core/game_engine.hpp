@@ -67,6 +67,21 @@ public:
     char *vfmt_temp(const char *fmt, va_list ap);
     void  flush_temp_strings();
 
+    /* High-level simulation, session, battle, and camera commands */
+    void new_game();
+    void new_game(u32 seed);
+    void reset_session();
+    void step_simulation();
+    void sync_and_step_battle();
+    void set_blocked_wall_columns(const i16 *cols, u8 count);
+    void compute_default_wall_columns();
+    void set_camera_tile(i16 map_x, i16 map_y);
+    bool pan_camera(i16 dir, bool fast);
+    void sync_sim_clock();
+    void dismiss_battle_entity(i16 ent_idx, i16 flag = 0);
+    u8   set_tile_bldg_debug(i16 step);
+    bool consume_clear_ents_on_draw();
+
 private:
     IFileSystem        &fs_;
     IFatalHandler      &fatal_;

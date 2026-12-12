@@ -1,93 +1,12 @@
 /*
- * visibility_cmd.c: Fog-of-war visibility grid recomputation, 2D region command mode,
- *                   per-tile stance override table, and batch unit commands.
+ * visibility_cmd.cpp: Interactive 2D region command mode (pure visibility
+ *                     & batch unit commands live in src/core/unit_commands.cpp).
  */
 #include <string.h>
 #include "plat_input.hpp"
 #include "plat_video.hpp"
 #include "strong.hpp"
 namespace stronghold {
-
-/* Computes sight radius of building `tile_def_idx` with elevation
- * scaling and region bonus. */
-i16 vis_bldg_sight_radius(GameEngine &engine, i16 tile_def_idx)
-{
-    const WorldState &world = engine.world();
-    const TileDef *td = &world.tile_defs[static_cast<u16>(tile_def_idx)];
-    i16 radius = kBldgDefs[td->bldg_id].sight_radius;
-    u8 slope = render3d_tile_slope_class(engine, td->x, td->y);
-    if (slope == 3) {
-        radius = static_cast<i16>((radius * 3) >> 1);
-    } else if (slope == 4) {
-        radius = static_cast<i16>(radius << 1);
-    }
-    u8 owner = td->region_idx;
-    if (owner != 0xFFU && (world.regions[owner]->flags & to_raw(RegionFlag::Observatory)) != 0) {
-        radius = static_cast<i16>(radius + 5);
-    }
-    return radius;
-}
-
-/* Recomputes bit 3 (0x0008, currently visible) of `world.map_flags` from
- * all friendly units and lookout buildings when `world.units_dirty`. */
-void cmd_clear_mode(GameEngine &engine)
-{
-    WorldState &world = engine.world_mut();
-
-    if (!world.units_dirty) {
-        return;
-    }
-    world.units_dirty = 0;
-
-    gfx_map_flags_and_rect(world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
-
-    for (u16 i = 0; i < world.unit_count; i++) {
-        const Unit *u = &world.units[i];
-        u8 utype = u->unit_type;
-        if (kUnitDefs[utype].side == 0) {
-            i16 rad;
-            if (utype == 3) {
-                rad = 15;
-            } else if (utype == 11) {
-                rad = 8;
-            } else {
-                rad = 5;
-            }
-            i16 ux = u->x;
-            i16 uy = u->y;
-            i16 x1 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
-            i16 x2 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
-            if (x1 < 0) x1 = 0;
-            if (x2 > 0x93) x2 = 0x93;
-            i16 y1 = static_cast<i16>(uy - rad);
-            i16 y2 = static_cast<i16>(uy + rad);
-            if (y1 < 0) y1 = 0;
-            if (y2 > 0x3B) y2 = 0x3B;
-            gfx_map_flags_or_rect(world.map_flags.data(), x1, y1, x2, y2, 8);
-        }
-    }
-
-    for (u16 i = 0xF8U; i < world.tile_def_count; i++) {
-        const TileDef *td = &world.tile_defs[i];
-        if (kBldgDefs[td->bldg_id].sight_radius != 0) {
-            u8 owner = td->region_idx;
-            if (owner != 0xFFU && world.regions[owner]->side == 0) {
-                i16 rad = vis_bldg_sight_radius(engine, static_cast<i16>(i));
-                i16 ux = td->x;
-                i16 uy = td->y;
-                i16 x1 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux - rad * 2)) - 2);
-                i16 x2 = static_cast<i16>(offscreen_tile_to_map_x(static_cast<i16>(ux + rad * 2)) + 1);
-                if (x1 < 0) x1 = 0;
-                if (x2 > 0x93) x2 = 0x93;
-                i16 y1 = static_cast<i16>(uy - rad);
-                i16 y2 = static_cast<i16>(uy + rad);
-                if (y1 < 0) y1 = 0;
-                if (y2 > 0x3B) y2 = 0x3B;
-                gfx_map_flags_or_rect(world.map_flags.data(), x1, y1, x2, y2, 8);
-            }
-        }
-    }
-}
 
 /* Processes keyboard cursor movement and action hotkeys in 2D region
  * command mode. Returns 1 to abort, 0 to continue. */
@@ -423,9 +342,9 @@ void cmd_command_region(GameApp &app, u8 party)
                     u->x >= tx1 && u->x <= tx2 &&
                     u->y >= ty1 && u->y <= ty2) {
                     if (action < 2U) {
-                        cmd_set_tile_stance(app, party, u->x, u->y);
+                        cmd_set_tile_stance(app.engine, party, u->x, u->y);
                     } else {
-                        cmd_apply_unit(app, (char)action, (i16)i, dirty_parties);
+                        cmd_apply_unit(app.engine, (char)action, (i16)i, dirty_parties);
                     }
                     found++;
                 }
@@ -491,74 +410,6 @@ cleanup:
     app.assets.free(saved_bg);
     app.assets.free(off_fb);
     app.cursor.hide(&app.hud.screen_rect);
-}
-
-/* Updates the 19-byte stance override entry for `(x, y)` in engine_ctx().world.tile_orders. */
-void cmd_set_tile_stance(GameApp &app, u8 party, i16 x, i16 y)
-{
-    TileOrderRec rec;
-    i16 mx;
-    u16 i;
-
-    mx = offscreen_tile_to_map_x(x);
-    for (i = 0; i < app.world.tile_order_count; i++) {
-        if (offscreen_tile_to_map_x(app.world.tile_orders[i].x) == mx &&
-            app.world.tile_orders[i].y == y) {
-            rec = app.world.tile_orders[i];
-            break;
-        }
-    }
-
-    if (i >= app.world.tile_order_count) {
-        rec = app.world.default_stance;
-    }
-
-    rec.x = app.world.map_seed_y;
-    rec.y = app.world.map_seed_x;
-    rec.stance_x[party] = app.world.cur_stance.stance_x[party];
-    rec.stance_y[party] = app.world.cur_stance.stance_y[party];
-
-    if (i < app.world.tile_order_count) {
-        if (i + 1U < app.world.tile_order_count) {
-            memmove(&app.world.tile_orders[i], &app.world.tile_orders[i + 1],
-                    (size_t)(app.world.tile_order_count - i - 1U) * sizeof(TileOrderRec));
-        }
-        app.world.tile_order_count--;
-        if (memcmp(&app.world.default_stance, &rec, sizeof(TileOrderRec)) == 0) {
-            return;
-        }
-    } else {
-        if (memcmp(&app.world.default_stance, &rec, sizeof(TileOrderRec)) == 0) {
-            return;
-        }
-        if (app.world.tile_order_count >= 300U) {
-            memmove(&app.world.tile_orders[0], &app.world.tile_orders[1], 299U * sizeof(TileOrderRec));
-            app.world.tile_order_count = 299;
-        }
-    }
-
-    rec.x = mx;
-    rec.y = y;
-    app.world.tile_orders[app.world.tile_order_count] = rec;
-    app.world.tile_order_count++;
-}
-
-/* Applies Unassign (2), Ready (3), or Home (4) to `unit_idx`. */
-void cmd_apply_unit(GameApp &app, char cmd, i16 unit_idx, char *dirty_parties)
-{
-    Unit *u = &app.world.units[(u16)unit_idx];
-
-    u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Home) | to_raw(UnitOrder::Rally));
-    if (cmd == 3) {
-        u->order_flags |= to_raw(UnitOrder::Ready);
-        sim_update_unit_order(app.engine, unit_idx, 0, 0, dirty_parties);
-    } else if (cmd == 4) {
-        u->order_flags |= to_raw(UnitOrder::Home);
-        u->home_x = u->x;
-        u->home_y = u->y;
-        u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally));
-        sim_update_unit_order(app.engine, unit_idx, 0, 0, dirty_parties);
-    }
 }
 
 } // namespace stronghold
