@@ -19,29 +19,6 @@ static void flash_dialog_item(GameApp &app, const char *const *items, i16 row, i
 
 namespace {
 
-struct ScopedAssetBuf {
-    AssetStore &assets;
-    void       *ptr = nullptr;
-
-    ScopedAssetBuf(AssetStore &a, void *p) noexcept : assets(a), ptr(p) {}
-    ScopedAssetBuf(const ScopedAssetBuf &)            = delete;
-    ScopedAssetBuf &operator=(const ScopedAssetBuf &) = delete;
-
-    ~ScopedAssetBuf()
-    {
-        if (ptr != nullptr) {
-            assets.free(ptr);
-        }
-    }
-
-    void *release() noexcept
-    {
-        void *p = ptr;
-        ptr = nullptr;
-        return p;
-    }
-};
-
 struct ScopedSaveList {
     GameApp                 &app;
     std::array<char *, 100>  entries{};
@@ -147,15 +124,13 @@ void dialog_draw_sparkle(GameApp &app)
         app.assets.free(app.hud.sparkle_save_buf);
         app.hud.sparkle_save_buf = nullptr;
     }
-    app.hud.sparkle_save_buf = sprite_capture_rle(app, 
-        app.screen_fb(),
+    app.hud.sparkle_save_buf = app.renderer.blitter().capture_rle(app.screen_fb(),
         app.engine.battle_mut().sel_ent_x,
         app.engine.battle_mut().sel_ent_y,
         (i16)(app.engine.battle_mut().sel_ent_x + 13),
         (i16)(app.engine.battle_mut().sel_ent_y + 9)
     );
-    sprite_blit_rle(app, 
-        app.assets.star_sparkle[0],
+    app.renderer.blitter().blit_rle(app.assets.star_sparkle[0],
         (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x),
         app.screen_fb()
     );
@@ -169,18 +144,18 @@ void dialog_draw_sparkle(GameApp &app)
 /* Flashes the bullet and text of a dialog option row. */
 static void flash_dialog_item(GameApp &app, const char *const *items, i16 row, i16 offset)
 {
-    sprite_blit_rle(app, app.assets.hud_buttons[8], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[8], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
     app.hud.text_x = 0x2A;
     app.hud.text_y = (u16)(row * 15 + 0x1D);
-    font_draw_line(app, items[row + offset], app.assets.font, 0xDE, 8);
+    app.renderer.font().draw_line(items[row + offset], app.assets.font, 0xDE, 8);
     app.plat.video.present();
 
     menu_step_time(app, 3);
 
-    sprite_blit_rle(app, app.assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
     app.hud.text_x = 0x2A;
     app.hud.text_y = (u16)(row * 15 + 0x1D);
-    font_draw_line(app, items[row + offset], app.assets.font, 0xDE, 0x0F);
+    app.renderer.font().draw_line(items[row + offset], app.assets.font, 0xDE, 0x0F);
     app.plat.video.present();
 }
 
@@ -215,7 +190,7 @@ u8 dialog_hit_test(GameApp &app, const char *const *items, i16 count, i16 offset
 void dialog_clear(GameApp &app)
 {
     stronghold_draw_msg_frame(app);
-    sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
+    app.renderer.blitter().blit(app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
     app.plat.video.present();
 }
 
@@ -227,18 +202,18 @@ void dialog_draw_input_line(GameApp &app, void *bg, const char *text, u16 *curso
     clip.x1 = (i16)*cursor_x;
     clip.y1 = (i16)(row * 15 + 0x1D);
     clip.y2 = (i16)(clip.y1 + 11);
-    sprite_blit_clipped(app, bg, 0x16, (i16)(row * 15 + 0x1D), &clip, 0);
+    app.renderer.blitter().blit_clipped(bg, 0x16, (i16)(row * 15 + 0x1D), &clip, 0);
 
     app.hud.text_x = 0x2A;
     app.hud.text_y = (u16)(row * 15 + 0x1D);
-    font_draw_line(app, text, app.assets.font, 0xDE, 0x0F);
+    app.renderer.font().draw_line(text, app.assets.font, 0xDE, 0x0F);
 
     if (app.hud.text_x < *cursor_x) {
         clip.x1 = (i16)app.hud.text_x;
-        sprite_blit_clipped(app, bg, 0x16, (i16)(row * 15 + 0x1D), &clip, 0);
+        app.renderer.blitter().blit_clipped(bg, 0x16, (i16)(row * 15 + 0x1D), &clip, 0);
     }
     *cursor_x = app.hud.text_x;
-    font_draw_char(app, '_', (u8 *)app.assets.font, 0x0F);
+    app.renderer.font().draw_char('_', (u8 *)app.assets.font, 0x0F);
     app.plat.video.present();
 }
 
@@ -249,10 +224,10 @@ void dialog_draw_items(GameApp &app, const char *const *items, i16 count)
 
     for (i = 0; i < count; i++) {
         if (items[i] != NULL) {
-            sprite_blit_rle(app, app.assets.hud_buttons[7], (u16)(0x2096U + (u16)i * 4800U), app.screen_fb());
+            app.renderer.blitter().blit_rle(app.assets.hud_buttons[7], (u16)(0x2096U + (u16)i * 4800U), app.screen_fb());
             app.hud.text_x = 0x2A;
             app.hud.text_y = (u16)(i * 15 + 0x1D);
-            font_draw_line(app, items[i], app.assets.font, 0xDE, 0x0F);
+            app.renderer.font().draw_line(items[i], app.assets.font, 0xDE, 0x0F);
         }
     }
     app.plat.video.present();
@@ -272,7 +247,7 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
     if (title != NULL) {
         app.hud.text_x = 0x16;
         app.hud.text_y = 0x0B;
-        font_draw_line(app, title, app.assets.font, 0xDE, 7);
+        app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
     }
 
     page_off = 0;
@@ -344,7 +319,7 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
                 if (title != NULL) {
                     app.hud.text_x = 0x16;
                     app.hud.text_y = 0x0B;
-                    font_draw_line(app, title, app.assets.font, 0xDE, 7);
+                    app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
                 }
                 dialog_draw_items(app, page_items, page_count);
                 app.hud.active_party = 8;
@@ -368,7 +343,7 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
                 if (title != NULL) {
                     app.hud.text_x = 0x16;
                     app.hud.text_y = 0x0B;
-                    font_draw_line(app, title, app.assets.font, 0xDE, 7);
+                    app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
                 }
                 dialog_draw_items(app, page_items, page_count);
                 app.hud.active_party = 8;
@@ -401,7 +376,7 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
                 if (title != NULL) {
                     app.hud.text_x = 0x16;
                     app.hud.text_y = 0x0B;
-                    font_draw_line(app, title, app.assets.font, 0xDE, 7);
+                    app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
                 }
                 dialog_draw_items(app, page_items, page_count);
                 dialog_draw_sparkle(app);
@@ -428,7 +403,7 @@ u8 dialog_run_menu(GameApp &app, const char *title, const char *const *items, i1
 /* Prompts the player for a text string in the modal dialog area. */
 char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial_buf)
 {
-    ScopedAssetBuf owned_initial{ app.assets, initial_buf };
+    ScopedAssetPtr<char> owned_initial{ app.assets, initial_buf };
     char buf[80];
     u16 cursor_x;
     u8 len;
@@ -440,7 +415,7 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
     if (title != NULL) {
         app.hud.text_x = 0x16;
         app.hud.text_y = 0x0B;
-        font_draw_line(app, title, app.assets.font, 0xDE, 7);
+        app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
     }
 
     if (initial_buf != NULL) {
@@ -450,7 +425,7 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
     }
     len = (u8)strlen(buf);
 
-    ScopedAssetBuf bg{ app.assets, sprite_capture_rle(app,
+    ScopedAssetPtr<u8> bg{ app.assets, app.renderer.blitter().capture_rle(
         app.screen_fb(),
         0x16,
         (i16)(row * 15 + 0x1D),
@@ -461,8 +436,8 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
     app.hud.text_x = 0x2A;
     app.hud.text_y = (u16)(row * 15 + 0x1D);
     cursor_x = 0;
-    dialog_draw_input_line(app, bg.ptr, buf, &cursor_x, row);
-    sprite_blit_rle(app, app.assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
+    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[7], (u16)(0x2096U + (u16)row * 4800U), app.screen_fb());
     app.plat.video.present();
     cutscene_flush_input(app);
     app.hud.in_menu = 1;
@@ -473,12 +448,12 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
         if (ch >= 0x20 && ch <= 0x7E && len < 79 && ch != '@') {
             buf[len] = (char)ch;
             buf[len + 1] = '\0';
-            if ((u16)(font_measure_str(buf, (u8 *)app.assets.font) +
-                      font_measure_str("_", (u8 *)app.assets.font) + 0x2A) < 0xE0) {
+            if ((u16)(FontRenderer::measure_str(buf, (u8 *)app.assets.font) +
+                      FontRenderer::measure_str("_", (u8 *)app.assets.font) + 0x2A) < 0xE0) {
                 len++;
             }
             buf[len] = '\0';
-            dialog_draw_input_line(app, bg.ptr, buf, &cursor_x, row);
+            dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
         } else {
             switch (to_key(key)) {
             case Key::Backspace:
@@ -487,7 +462,7 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
-                    dialog_draw_input_line(app, bg.ptr, buf, &cursor_x, row);
+                    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
                 }
                 break;
 
@@ -512,9 +487,8 @@ char *dialog_prompt_text(GameApp &app, const char *title, i16 row, char *initial
                     return NULL;
                 }
                 {
-                    char *out = (char *)app.assets.realloc(owned_initial.ptr, (u32)len + 1UL);
-                    owned_initial.release();
-                    return strcpy(out, buf);
+                    (void)owned_initial.realloc((u32)len + 1UL);
+                    return strcpy(owned_initial.release(), buf);
                 }
 
             case Key::Esc:
@@ -681,7 +655,7 @@ void dialog_change_msg_delay(GameApp &app)
 /* Clears the bottom message box on screen. */
 void ui_clear_msg_bar(GameApp &app)
 {
-    sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
     app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
 }
 
@@ -691,7 +665,7 @@ void ui_draw_cancel_bar(GameApp &app)
     ui_clear_msg_bar(app);
     app.hud.text_x = 0x1D;
     app.hud.text_y = 0xB7;
-    font_draw_line(app, "Cancel", app.assets.font, 0xCF, 0x0F);
+    app.renderer.font().draw_line("Cancel", app.assets.font, 0xCF, 0x0F);
     app.plat.video.present_rect(0x1D, 0x9C, 0xCF, 199);
 }
 
@@ -717,7 +691,7 @@ void dialog_run_system_menu(GameApp &app)
     u8 confirmed;
 
     msg_show_vga(app, "Stronghold V 1.00");
-    sprite_blit_rle(app, app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
     unit_card_draw_bg(app);
     dialog_clear(app);
 
@@ -1011,12 +985,12 @@ i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
     if (title != NULL) {
         app.hud.text_x = 0x16;
         app.hud.text_y = 0x0B;
-        font_draw_line(app, title, app.assets.font, 0xDE, 7);
+        app.renderer.font().draw_line(title, app.assets.font, 0xDE, 7);
     }
 
     len = 0;
     buf[0] = '\0';
-    ScopedAssetBuf bg{ app.assets, sprite_capture_rle(app,
+    ScopedAssetPtr<u8> bg{ app.assets, app.renderer.blitter().capture_rle(
         app.screen_fb(),
         0x16,
         (i16)(row * 15 + 0x1D),
@@ -1027,7 +1001,7 @@ i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
     app.hud.text_x = 0x2A;
     app.hud.text_y = (u16)(row * 15 + 0x1D);
     cursor_x = 0;
-    dialog_draw_input_line(app, bg.ptr, buf, &cursor_x, row);
+    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
     cutscene_flush_input(app);
 
     for (;;) {
@@ -1036,12 +1010,12 @@ i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
         if (isdigit((unsigned char)ch) && len < 2) {
             buf[len] = (char)ch;
             buf[len + 1] = '\0';
-            if ((u16)(font_measure_str(buf, (u8 *)app.assets.font) +
-                      font_measure_str("_", (u8 *)app.assets.font) + 0x2A) < 0xE0) {
+            if ((u16)(FontRenderer::measure_str(buf, (u8 *)app.assets.font) +
+                      FontRenderer::measure_str("_", (u8 *)app.assets.font) + 0x2A) < 0xE0) {
                 len++;
             }
             buf[len] = '\0';
-            dialog_draw_input_line(app, bg.ptr, buf, &cursor_x, row);
+            dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
         } else {
             switch (to_key(key)) {
             case Key::Backspace:
@@ -1050,7 +1024,7 @@ i16 dialog_prompt_num(GameApp &app, const char *title, i16 row)
                 if (len > 0) {
                     len--;
                     buf[len] = '\0';
-                    dialog_draw_input_line(app, bg.ptr, buf, &cursor_x, row);
+                    dialog_draw_input_line(app, bg.get(), buf, &cursor_x, row);
                 }
                 break;
 

@@ -187,7 +187,7 @@ void app_load_config(GameApp &app)
 void world_alloc(GameApp &app)
 {
     app.engine.world_mut().alloc();
-    world_build_proj_tables(app);
+    app.renderer.terrain3d().build_proj_tables();
     app.hud.bottom_bar_mode = 0xFF;
 }
 
@@ -203,13 +203,13 @@ void world_free_temp_buffers(GameApp &app)
 /* Runtime bootstrap of VGA palette, 3 bitmap fonts & 4 mouse cursors */
 void assets_init_gfx(GameApp &app)
 {
-    assets_init_fonts_and_pal(app.assets, app.hud, app.plat.video, app.engine.world_mut(), app.engine.config_mut());
+    app.renderer.packer().init_gfx();
 
     u8 *fb_buf = static_cast<u8 *>(app.assets.alloc(0xFA0FUL));
     for (i16 i = 0; i < 4; i++) {
         gfx_fill_rect(0, 0, 17, 17, 0, fb_buf);
-        sprite_blit_rle(app.assets, app.assets.cursor_entries[i], 0, fb_buf);
-        assets_unload_entry(app.assets, app.assets.cursor_entries[i]);
+        app.renderer.blitter().blit_rle(app.assets.cursor_entries[i], 0, fb_buf);
+        app.renderer.packer().unload_entry(app.assets.cursor_entries[i]);
         app.cursor.save_under(fb_buf, 0, 0);
         app.cursor.set_sprite_copy(static_cast<size_t>(i), app.cursor.save_buf.data());
     }
@@ -230,11 +230,11 @@ void app_init(GameApp &app)
     }
     if (std::strcmp(app.hud.argv1, "grab") == 0) {
         app.hud.anim_enabled = 1;
-        manifest_init_dat(app, 1);
+        app.renderer.packer().init_dat(1);
         app.assets.init_files();
     } else {
         app.assets.init_files();
-        manifest_init_dat(app, 0);
+        app.renderer.packer().init_dat(0);
     }
 
     app.audio.set_sfx_enabled(1U);
@@ -242,10 +242,10 @@ void app_init(GameApp &app)
     app.assets.set_dat_fd(app.assets.open_file(0));
     app.audio.init_dig(app.hud.audio_config());
     app.audio.init_midi(app.hud.audio_config());
-    sprite_init_noise(app);
+    app.renderer.init_noise();
     app.cursor.init();
     app.plat.video.set_mode(0x13);
-    world_build_remap_lut(app);
+    app.renderer.terrain3d().build_remap_lut();
     assets_init_gfx(app);
     world_alloc(app);
     app.assets.flush_temp_strings();
@@ -268,22 +268,6 @@ u8 save_load_demo_world(GameApp &app)
 /* Original manual word lookup check */
 void app_check_manual(GameApp &app)
 {
-    struct ScopedAssetStr {
-        AssetStore &assets;
-        char       *ptr = nullptr;
-
-        ScopedAssetStr(AssetStore &a, char *p) noexcept : assets(a), ptr(p) {}
-        ScopedAssetStr(const ScopedAssetStr &)            = delete;
-        ScopedAssetStr &operator=(const ScopedAssetStr &) = delete;
-
-        ~ScopedAssetStr()
-        {
-            if (ptr != nullptr) {
-                assets.free(ptr);
-            }
-        }
-    };
-
     char msg[80];
 
     if (app.hud.cp_passed != 0) {
@@ -296,30 +280,30 @@ void app_check_manual(GameApp &app)
 
         app.hud.text_x = 0x16;
         app.hud.text_y = 0x0C;
-        font_draw_line(app, "Stronghold copy protection.", app.assets.font, 0xDE, 8);
+        app.renderer.font().draw_line("Stronghold copy protection.", app.assets.font, 0xDE, 8);
 
         app.hud.text_x = 0x16;
         app.hud.text_y = 0x2F;
-        font_draw_line(app,
+        app.renderer.font().draw_line(
             AssetStore::sprintf(msg, "Turn to page #%d of the manual.", static_cast<int>(HudState::kCpPages[idx])),
             app.assets.font, 0xDE, 8);
 
         app.hud.text_x = 0x16;
         app.hud.text_y = 0x43;
-        font_draw_line(app,
+        app.renderer.font().draw_line(
             AssetStore::sprintf(msg, "Including titles, count to line #%d.", static_cast<int>(HudState::kCpLines[idx])),
             app.assets.font, 0xDE, 8);
 
         app.hud.text_x = 0x16;
         app.hud.text_y = 0x57;
-        font_draw_line(app, "Enter the first word.", app.assets.font, 0xDE, 8);
+        app.renderer.font().draw_line("Enter the first word.", app.assets.font, 0xDE, 8);
 
         char *hint = static_cast<char *>(app.assets.alloc(2UL));
         hint[0] = HudState::kCpWords[idx][0];
         hint[1] = '\0';
 
-        ScopedAssetStr input{ app.assets, dialog_prompt_text(app, nullptr, 6, hint) };
-        WorldGenerator::normalize_answer(input.ptr);
+        ScopedAssetPtr<char> input{ app.assets, dialog_prompt_text(app, nullptr, 6, hint) };
+        WorldGenerator::normalize_answer(input.get());
 
         if (app.hud.dialog_cancelled != 0) {
             if (app.engine.world_mut().game_in_progress != 0) {
@@ -328,7 +312,7 @@ void app_check_manual(GameApp &app)
             app.fatal_error(0);
         }
 
-        if (input.ptr != nullptr && ascii_stricmp(input.ptr, HudState::kCpWords[idx]) == 0) {
+        if (input && ascii_stricmp(input.get(), HudState::kCpWords[idx]) == 0) {
             dialog_clear(app);
             app.hud.cp_passed = 1;
             return;

@@ -12,16 +12,6 @@
 
 namespace stronghold {
 
-u8 render3d_shade_tri(u8 e1, u8 e2, u8 e3, u8 flags, u8 mask)
-{
-    return Terrain3DRenderer::shade_tri(e1, e2, e3, flags, mask);
-}
-
-u8 render3d_shade_cliff(u8 e1, u8 e2, u8 e3, u8 flags, u8 mask)
-{
-    return Terrain3DRenderer::shade_cliff(e1, e2, e3, flags, mask);
-}
-
 i16 Terrain3DRenderer::rel_elev(i16 dx, i16 dy) const noexcept
 {
     const i16 mx = static_cast<i16>(dx + world_.map_seed_y);
@@ -173,10 +163,10 @@ void Terrain3DRenderer::draw_foreground(RectBuf *clip)
         if (bldg != 0) {
             const i16 py_l = proj_elev(col, -1, &raw_l);
             if (kBldgDefs[bldg].wall_flags & 2U) {
-                sprite_blit_column(assets_, assets_.bldg_sprites_a[bldg][1],
-                                   hud_.proj_sq_x1[sq],
-                                   static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[0]) - py_l), 16,
-                                   99, 16, clip);
+                blitter_.blit_column(assets_.bldg_sprites_a[bldg][1],
+                                     hud_.proj_sq_x1[sq],
+                                     static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[0]) - py_l), 16,
+                                     99, 16, clip);
                 if (hud_.wall_block_count < hud_.wall_block_cols.size()) {
                     hud_.wall_block_cols[hud_.wall_block_count++] = static_cast<i16>(hud_.proj_sq_x1[sq] - 12);
                 }
@@ -192,8 +182,8 @@ void Terrain3DRenderer::draw_front_walls(RectBuf *clip) const
         if (col + 47 > 11 && col < 223) {
             const i16 bldg = static_cast<i16>(rel_bldg(col, 0));
             if (kBldgDefs[bldg].wall_flags & 5U) {
-                sprite_blit(assets_, assets_.bldg_sprites_a[bldg][2],
-                            hud_.proj_sq_x1[sq], 144, clip, 16, 0);
+                blitter_.blit(assets_.bldg_sprites_a[bldg][2],
+                              hud_.proj_sq_x1[sq], 144, clip, 16, 0);
             }
         }
     }
@@ -213,10 +203,10 @@ void Terrain3DRenderer::render_terrain_and_horizon()
     const i16 sky_off = static_cast<i16>(world_.map_seed_y >> 2);
     const i16 sky_idx = static_cast<i16>((static_cast<i16>(world_.season_idx) + static_cast<i16>(world_.cur_season)) * 2);
     if (0x14B - sky_off > 11) {
-        sprite_blit(assets_, assets_.sky_banners[sky_idx], static_cast<i16>(12 - sky_off), 7, &hud_.view_rect, 16, 0);
+        blitter_.blit(assets_.sky_banners[sky_idx], static_cast<i16>(12 - sky_off), 7, &hud_.view_rect, 16, 0);
     }
     if (0x14C - sky_off < 223) {
-        sprite_blit(assets_, assets_.sky_banners[sky_idx + 1], static_cast<i16>(0x14C - sky_off), 7, &hud_.view_rect, 16, 0);
+        blitter_.blit(assets_.sky_banners[sky_idx + 1], static_cast<i16>(0x14C - sky_off), 7, &hud_.view_rect, 16, 0);
     }
     gfx_fill_rect(12, 67, 222, 86, 0xF0U, hud_.view_rect.fb);
 
@@ -332,34 +322,33 @@ void Terrain3DRenderer::render_terrain_and_horizon()
                             const u16 side = hud_.proj_sq_side[sq];
                             if (assets_.bldg_sprites_b[bldg][side] == nullptr ||
                                 row > 2 || bldg_stage > 7U) {
-                                sprite_blit(assets_, assets_.bldg_sprites_a[bldg][side],
-                                            hud_.proj_sq_x1[sq],
-                                            static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
-                                            &hud_.view_rect, scales[row], 0);
+                                blitter_.blit(assets_.bldg_sprites_a[bldg][side],
+                                              hud_.proj_sq_x1[sq],
+                                              static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
+                                              &hud_.view_rect, scales[row], 0);
                             } else {
-                                sprite_blit(assets_, assets_.bldg_sprites_b[bldg][side],
-                                            hud_.proj_sq_x1[sq],
-                                            static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
-                                            &hud_.view_rect, scales[row], 0);
+                                blitter_.blit(assets_.bldg_sprites_b[bldg][side],
+                                              hud_.proj_sq_x1[sq],
+                                              static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
+                                              &hud_.view_rect, scales[row], 0);
                                 if (bldg_stage > 1U) {
-                                    sprite_blit_tinted(assets_, hud_, assets_.bldg_sprites_a[bldg][side],
-                                                       hud_.proj_sq_x1[sq],
-                                                       static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
-                                                       &hud_.view_rect, scales[row], 0, 0,
-                                                       static_cast<u8>((bldg_stage * 255U) >> 3), 0);
+                                    blitter_.blit_tinted(assets_.bldg_sprites_a[bldg][side],
+                                                         hud_.proj_sq_x1[sq],
+                                                         static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
+                                                         &hud_.view_rect, scales[row], 0, 0,
+                                                         static_cast<u8>((bldg_stage * 255U) >> 3), 0);
                                 }
                             }
                         } else {
-                            sprite_blit(assets_, assets_.bldg_sprites_a[bldg][world_.cur_season],
-                                        hud_.proj_sq_x1[sq],
-                                        static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
-                                        &hud_.view_rect, scales[row], 0);
+                            blitter_.blit(assets_.bldg_sprites_a[bldg][world_.cur_season],
+                                          hud_.proj_sq_x1[sq],
+                                          static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - avg_y),
+                                          &hud_.view_rect, scales[row], 0);
                         }
                     } else {
                         if (kBldgDefs[bldg].wall_flags & 0x10U) {
                             for (i16 k = 0; k < 6; k++) {
-                                sprite_blit_foliage_line(
-                                    assets_, hud_,
+                                blitter_.blit_foliage_line(
                                     assets_.bldg_sprites_a[bldg][1],
                                     assets_.bldg_sprites_b[bldg][1],
                                     static_cast<i16>((hud_.proj_sq_x1[sq] * (5 - k)) / 5 + (hud_.proj_sq_x2[sq] * k) / 5),
@@ -375,44 +364,44 @@ void Terrain3DRenderer::render_terrain_and_horizon()
                         }
                         if (kBldgDefs[bldg].wall_flags & 0x0AU) {
                             if (hud_.proj_sq_x1[sq] == hud_.proj_sq_y1[sq]) {
-                                sprite_blit_column(assets_, assets_.bldg_sprites_a[bldg][1],
-                                                   hud_.proj_sq_x1[sq],
-                                                   static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - py_tl), scales[row],
-                                                   static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row + 1]) - py_bl), scales[row + 1],
-                                                   &hud_.view_rect);
+                                blitter_.blit_column(assets_.bldg_sprites_a[bldg][1],
+                                                     hud_.proj_sq_x1[sq],
+                                                     static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - py_tl), scales[row],
+                                                     static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row + 1]) - py_bl), scales[row + 1],
+                                                     &hud_.view_rect);
                             } else {
-                                sprite_blit_slanted(assets_, assets_.bldg_sprites_a[bldg][0],
-                                                    hud_.proj_sq_x1[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tl),
-                                                    scales[row],
-                                                    hud_.proj_sq_y1[sq], static_cast<i16>(hud_.proj_y_bot[row] - py_bl),
-                                                    scales[row + 1],
-                                                    &hud_.view_rect, 0);
+                                blitter_.blit_slanted(assets_.bldg_sprites_a[bldg][0],
+                                                      hud_.proj_sq_x1[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tl),
+                                                      scales[row],
+                                                      hud_.proj_sq_y1[sq], static_cast<i16>(hud_.proj_y_bot[row] - py_bl),
+                                                      scales[row + 1],
+                                                      &hud_.view_rect, 0);
                             }
                         }
                         if (kBldgDefs[bldg].wall_flags & 0x08U) {
                             if (hud_.proj_sq_y2[sq] == hud_.proj_sq_x2[sq]) {
-                                sprite_blit_column(assets_, assets_.bldg_sprites_a[bldg][1],
-                                                   hud_.proj_sq_x2[sq],
-                                                   static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - py_tr), scales[row],
-                                                   static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row + 1]) - py_br), scales[row + 1],
-                                                   &hud_.view_rect);
+                                blitter_.blit_column(assets_.bldg_sprites_a[bldg][1],
+                                                     hud_.proj_sq_x2[sq],
+                                                     static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row]) - py_tr), scales[row],
+                                                     static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[row + 1]) - py_br), scales[row + 1],
+                                                     &hud_.view_rect);
                             } else {
-                                sprite_blit_slanted(assets_, assets_.bldg_sprites_a[bldg][0],
-                                                    hud_.proj_sq_x2[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tr),
-                                                    scales[row],
-                                                    hud_.proj_sq_y2[sq], static_cast<i16>(hud_.proj_y_bot[row] - py_br),
-                                                    scales[row + 1],
-                                                    &hud_.view_rect, 0);
+                                blitter_.blit_slanted(assets_.bldg_sprites_a[bldg][0],
+                                                      hud_.proj_sq_x2[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tr),
+                                                      scales[row],
+                                                      hud_.proj_sq_y2[sq], static_cast<i16>(hud_.proj_y_bot[row] - py_br),
+                                                      scales[row + 1],
+                                                      &hud_.view_rect, 0);
                             }
                         }
                         if ((kBldgDefs[bldg].wall_flags & 0x04U) ||
                             ((kBldgDefs[bldg].wall_flags & 0x01U) && row != 0)) {
-                            sprite_blit_slanted(assets_, assets_.bldg_sprites_a[bldg][0],
-                                                hud_.proj_sq_x1[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tl),
-                                                scales[row],
-                                                hud_.proj_sq_x2[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tr),
-                                                scales[row],
-                                                &hud_.view_rect, 0);
+                            blitter_.blit_slanted(assets_.bldg_sprites_a[bldg][0],
+                                                  hud_.proj_sq_x1[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tl),
+                                                  scales[row],
+                                                  hud_.proj_sq_x2[sq], static_cast<i16>(hud_.proj_y_top[row] - py_tr),
+                                                  scales[row],
+                                                  &hud_.view_rect, 0);
                         }
                     }
                 }
@@ -451,8 +440,7 @@ void Terrain3DRenderer::render_terrain_and_horizon()
     hud_.text_x = 0xB6U;
     hud_.text_y = 10U;
     if (!config_.suppress_msgs) {
-        font_draw_line(
-            assets_, hud_,
+        font_.draw_line(
             AssetStore::sprintf(coord_buf, "(%d, %d)",
                                 static_cast<int>(offscreen_tile_to_map_x(world_.map_seed_y)),
                                 static_cast<int>(world_.map_seed_x)),
@@ -478,10 +466,10 @@ void Terrain3DRenderer::render_mini_3d(bool can_toggle_view, Map2DRenderer &map2
     const i16 sky_off = static_cast<i16>((world_.map_seed_y * 6) >> 6);
     const i16 sky_idx = static_cast<i16>((static_cast<i16>(world_.season_idx) + static_cast<i16>(world_.cur_season)) * 2);
     if (0x166 - sky_off > 0xEE) {
-        sprite_blit(assets_, assets_.sky_banners[sky_idx], static_cast<i16>(0xEF - sky_off), 7, &hud_.mini_rect, 6, 0);
+        blitter_.blit(assets_.sky_banners[sky_idx], static_cast<i16>(0xEF - sky_off), 7, &hud_.mini_rect, 6, 0);
     }
     if (0x167 - sky_off < 0x135) {
-        sprite_blit(assets_, assets_.sky_banners[sky_idx + 1], static_cast<i16>(0x22F - sky_off), 7, &hud_.mini_rect, 6, 0);
+        blitter_.blit(assets_.sky_banners[sky_idx + 1], static_cast<i16>(0x22F - sky_off), 7, &hud_.mini_rect, 6, 0);
     }
     gfx_fill_rect(0xEF, 0x1D, 0x134, 0x24, 0xF0U, hud_.mini_rect.fb);
 
@@ -582,70 +570,70 @@ void Terrain3DRenderer::render_mini_3d(bool can_toggle_view, Map2DRenderer &map2
                     const u16 side = hud_.mini_sq_side[sq];
                     if (assets_.bldg_sprites_b[bldg][side] == nullptr ||
                         row > 1 || bldg_stage > 7U) {
-                        sprite_blit(assets_, assets_.bldg_sprites_a[bldg][side],
-                                    hud_.mini_sq_x1[sq],
-                                    static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
-                                    &hud_.mini_rect, scales[row + 2], 0);
+                        blitter_.blit(assets_.bldg_sprites_a[bldg][side],
+                                      hud_.mini_sq_x1[sq],
+                                      static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
+                                      &hud_.mini_rect, scales[row + 2], 0);
                     } else {
-                        sprite_blit(assets_, assets_.bldg_sprites_b[bldg][side],
-                                    hud_.mini_sq_x1[sq],
-                                    static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
-                                    &hud_.mini_rect, scales[row + 2], 0);
+                        blitter_.blit(assets_.bldg_sprites_b[bldg][side],
+                                      hud_.mini_sq_x1[sq],
+                                      static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
+                                      &hud_.mini_rect, scales[row + 2], 0);
                         if (bldg_stage > 1U) {
-                            sprite_blit_tinted(assets_, hud_, assets_.bldg_sprites_a[bldg][side],
-                                               hud_.mini_sq_x1[sq],
-                                               static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
-                                               &hud_.mini_rect, scales[row + 2], 0, 0,
-                                               static_cast<u8>((bldg_stage * 255U) >> 3), 0);
+                            blitter_.blit_tinted(assets_.bldg_sprites_a[bldg][side],
+                                                 hud_.mini_sq_x1[sq],
+                                                 static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
+                                                 &hud_.mini_rect, scales[row + 2], 0, 0,
+                                                 static_cast<u8>((bldg_stage * 255U) >> 3), 0);
                         }
                     }
                 } else {
-                    sprite_blit(assets_, assets_.bldg_sprites_a[bldg][world_.cur_season],
-                                hud_.mini_sq_x1[sq],
-                                static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
-                                &hud_.mini_rect, scales[row + 2], 0);
+                    blitter_.blit(assets_.bldg_sprites_a[bldg][world_.cur_season],
+                                  hud_.mini_sq_x1[sq],
+                                  static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - avg_y),
+                                  &hud_.mini_rect, scales[row + 2], 0);
                 }
             } else {
                 if (kBldgDefs[bldg].wall_flags & 0x0AU) {
                     if (hud_.mini_sq_x1[sq] == hud_.mini_sq_y1[sq]) {
-                        sprite_blit_column(assets_, assets_.bldg_sprites_a[bldg][1],
-                                           hud_.mini_sq_x1[sq],
-                                           static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - py_tl), scales[row + 2],
-                                           static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row + 1]) - py_bl), scales[row + 3],
-                                           &hud_.mini_rect);
+                        blitter_.blit_column(assets_.bldg_sprites_a[bldg][1],
+                                             hud_.mini_sq_x1[sq],
+                                             static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - py_tl), scales[row + 2],
+                                             static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row + 1]) - py_bl), scales[row + 3],
+                                             &hud_.mini_rect);
                     } else {
-                        sprite_blit_slanted(assets_, assets_.bldg_sprites_a[bldg][0],
-                                            hud_.mini_sq_x1[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tl),
-                                            scales[row + 2],
-                                            hud_.mini_sq_y1[sq], static_cast<i16>(hud_.mini_y_bot[row] - py_bl),
-                                            scales[row + 3],
-                                            &hud_.mini_rect, 0);
+                        blitter_.blit_slanted(assets_.bldg_sprites_a[bldg][0],
+                                              hud_.mini_sq_x1[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tl),
+                                              scales[row + 2],
+                                              hud_.mini_sq_y1[sq], static_cast<i16>(hud_.mini_y_bot[row] - py_bl),
+                                              scales[row + 3],
+                                              &hud_.mini_rect, 0);
                     }
                 }
                 if (kBldgDefs[bldg].wall_flags & 0x08U) {
                     if (hud_.mini_sq_y2[sq] == hud_.mini_sq_x2[sq]) {
-                        sprite_blit_column(assets_, assets_.bldg_sprites_a[bldg][1],
-                                           hud_.mini_sq_x2[sq],
-                                           static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - py_tr), scales[row + 2],
-                                           static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row + 1]) - py_br), scales[row + 3],
-                                           &hud_.mini_rect);
+                        blitter_.blit_column(assets_.bldg_sprites_a[bldg][1],
+                                             hud_.mini_sq_x2[sq],
+                                             static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row]) - py_tr), scales[row + 2],
+                                             static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[row + 1]) - py_br), scales[row + 3],
+                                             &hud_.mini_rect);
                     } else {
-                        sprite_blit_slanted(assets_, assets_.bldg_sprites_a[bldg][0],
-                                            hud_.mini_sq_x2[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tr),
-                                            scales[row + 2],
-                                            hud_.mini_sq_y2[sq], static_cast<i16>(hud_.mini_y_bot[row] - py_br),
-                                            scales[row + 3],
-                                            &hud_.mini_rect, 0);
+                        blitter_.blit_slanted(assets_.bldg_sprites_a[bldg][0],
+                                              hud_.mini_sq_x2[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tr),
+                                              scales[row + 2],
+                                              hud_.mini_sq_y2[sq], static_cast<i16>(hud_.mini_y_bot[row] - py_br),
+                                              scales[row + 3],
+                                              &hud_.mini_rect, 0);
                     }
                 }
                 if ((kBldgDefs[bldg].wall_flags & 0x04U) ||
                     ((kBldgDefs[bldg].wall_flags & 0x01U) && row != 0)) {
-                    sprite_blit_slanted(assets_, assets_.bldg_sprites_a[bldg][0],
-                                        hud_.mini_sq_x1[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tl),
-                                        scales[row + 2],
-                                        hud_.mini_sq_x2[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tr),
-                                        scales[row + 2],
-                                        &hud_.mini_rect, 0);
+                    blitter_.blit_slanted(assets_.bldg_sprites_a[bldg][0],
+                                          hud_.mini_sq_x1[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tl),
+                                          scales[row + 2],
+                                          hud_.mini_sq_x2[sq], static_cast<i16>(hud_.mini_y_top[row] - py_tr),
+                                          scales[row + 2],
+                                          &hud_.mini_rect, 0);
                 }
             }
         }
@@ -695,14 +683,14 @@ void Terrain3DRenderer::render_mini_3d(bool can_toggle_view, Map2DRenderer &map2
         const i16 bldg = static_cast<i16>(rel_bldg(col, 0));
         if (kBldgDefs[bldg].wall_flags & 2U) {
             const i16 py_l = static_cast<i16>(proj_elev(col, -1, &raw_bl) / 3);
-            sprite_blit_column(assets_, assets_.bldg_sprites_a[bldg][1],
-                               hud_.mini_sq_x1[sq],
-                               static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[0]) - py_l), 6,
-                               0x27, 6, &hud_.mini_rect);
+            blitter_.blit_column(assets_.bldg_sprites_a[bldg][1],
+                                 hud_.mini_sq_x1[sq],
+                                 static_cast<i16>(static_cast<i16>(HudState::kMiniYTbl[0]) - py_l), 6,
+                                 0x27, 6, &hud_.mini_rect);
         }
         if (kBldgDefs[bldg].wall_flags & 1U) {
-            sprite_blit(assets_, assets_.bldg_sprites_a[bldg][2],
-                        hud_.mini_sq_x1[sq], 0x33, &hud_.mini_rect, scales[2], 0);
+            blitter_.blit(assets_.bldg_sprites_a[bldg][2],
+                          hud_.mini_sq_x1[sq], 0x33, &hud_.mini_rect, scales[2], 0);
         }
     }
 }

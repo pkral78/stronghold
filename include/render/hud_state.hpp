@@ -56,7 +56,10 @@ public:
     };
 
     explicit HudState(AssetStore *assets = nullptr) noexcept
-        : assets_(assets)
+        : view_save_top(assets)
+        , view_save_bot(assets)
+        , remap_lut(assets)
+        , assets_(assets)
     {
     }
 
@@ -96,24 +99,15 @@ public:
 
     void free_scratch_buffers() noexcept
     {
+        view_save_top.reset();
+        view_save_bot.reset();
+        remap_lut.reset();
         if (assets_ == nullptr) {
             return;
-        }
-        if (view_save_top != nullptr) {
-            assets_->free(view_save_top);
-            view_save_top = nullptr;
-        }
-        if (view_save_bot != nullptr) {
-            assets_->free(view_save_bot);
-            view_save_bot = nullptr;
         }
         if (fli_buf != nullptr) {
             assets_->free(fli_buf);
             fli_buf = nullptr;
-        }
-        if (remap_lut != nullptr) {
-            assets_->free(remap_lut);
-            remap_lut = nullptr;
         }
         if (sparkle_save_buf != nullptr) {
             assets_->free(sparkle_save_buf);
@@ -129,12 +123,12 @@ public:
     RectBuf mini_rect       = { 239,   7, 308,  54, nullptr };
     RectBuf msg_rect        = {  29, 156, 207, 199, nullptr };
     RectBuf side_panel_rect = { 230,  57, 319, 199, nullptr };
-    void   *view_save_top   = nullptr;
-    void   *view_save_bot   = nullptr;
+    ScopedAssetPtr<u8> view_save_top;
+    ScopedAssetPtr<u8> view_save_bot;
     void   *fli_buf         = nullptr;
 
     /* Palette cycling & dithering LUT (visual_rng lives on GameRenderer) */
-    u8                  *remap_lut        = nullptr;
+    ScopedAssetPtr<u8>   remap_lut;
     std::array<u8, 8>    pal_hdr{};
     u32                  pal_cycle_tick   = 0U;
     u8                   pal_cycle_toggle = 0U;

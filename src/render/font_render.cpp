@@ -1,12 +1,13 @@
 /*
- * font_render.cpp: Pure proportional bitmap font loader, glyph/line drawing,
- *                  and non-interactive message box rendering.
+ * font_render.cpp: FontRenderer — proportional bitmap font parser, glyph/line
+ *                  drawing, measurement, and non-interactive message box rendering.
  */
 #include <cstdio>
 #include <cstring>
 
 #include "endian.hpp"
 #include "gfx.hpp"
+#include "font_renderer.hpp"
 
 namespace stronghold {
 
@@ -24,7 +25,7 @@ void copy_glyph_rect(const u8 *src, u8 *dst, i16 w, i16 h)
 
 } // namespace
 
-u8 *font_parse(AssetStore &assets, u8 *lbm_pixels)
+u8 *FontRenderer::parse(AssetStore &assets, u8 *lbm_pixels)
 {
     u16 src_offs[96];
     u16 glyph_offs[96];
@@ -96,26 +97,16 @@ u8 *font_parse(AssetStore &assets, u8 *lbm_pixels)
     return font;
 }
 
-u8 *font_load(AssetStore &assets, i16 res_id, u8 debug_flag)
+void FontRenderer::draw_char(char ch, const void *font_ptr, u8 color)
 {
-    LbmImage *img = lbm_load(assets, res_id, 0, 0, debug_flag);
-    if (img == nullptr) {
-        assets.fatal_error(6);
-    }
-    u8 *font = font_parse(assets, img->pixels);
-    assets.free(img->alloc);
-    assets.free(img);
-    return font;
-}
+    const u8 *font = static_cast<const u8 *>(font_ptr);
 
-void font_draw_char(AssetStore &assets, HudState &hud, char ch, u8 *font, u8 color)
-{
     if (ch == '\r' || ch == '\n' || ch == 0x1A) {
         return;
     }
     if (ch == 0x7F) {
-        sprite_blit_rle(assets, assets.glyph_7f_sprite,
-                        static_cast<u16>(hud.text_y * 320 + hud.text_x + 320), hud.vga_fb);
+        blitter_.blit_rle(assets_.glyph_7f_sprite,
+                          static_cast<u16>(hud_.text_y * 320 + hud_.text_x + 320), hud_.vga_fb);
         return;
     }
     const u8 idx = static_cast<u8>(static_cast<u8>(ch) - 0x20U);
@@ -125,10 +116,10 @@ void font_draw_char(AssetStore &assets, HudState &hud, char ch, u8 *font, u8 col
     }
     const u16 h = font[0];
     const u16 w = font[idx + 0xC1];
-    u8 *dst = hud.vga_fb + static_cast<i32>(hud.text_y) * 320 + static_cast<i32>(hud.text_x);
+    u8 *dst = hud_.vga_fb + static_cast<i32>(hud_.text_y) * 320 + static_cast<i32>(hud_.text_x);
     const u8 *src = font + static_cast<u32>(rd_u16_le(font + static_cast<u32>(idx) * 2U + 1U)) + 0x121U;
 
-    if (hud.font_mode == 2U) {
+    if (hud_.font_mode == 2U) {
         for (u16 row = 0U; row < h; row++) {
             for (i16 col = 0; col < static_cast<i16>(w); col++) {
                 if (*src == 0x9FU || *src == 0x9BU) {
@@ -141,7 +132,7 @@ void font_draw_char(AssetStore &assets, HudState &hud, char ch, u8 *font, u8 col
             }
             dst += 320 - w;
         }
-    } else if (hud.font_mode == 0U) {
+    } else if (hud_.font_mode == 0U) {
         for (u16 row = 0U; row < h; row++) {
             for (i16 col = 0; col < static_cast<i16>(w); col++) {
                 if (*src == 1U) {
@@ -174,33 +165,34 @@ void font_draw_char(AssetStore &assets, HudState &hud, char ch, u8 *font, u8 col
             dst += 320 - w;
         }
     }
-    hud.text_x = static_cast<u16>(hud.text_x + w);
+    hud_.text_x = static_cast<u16>(hud_.text_x + w);
 }
 
-u8 font_char_width(u8 *font, u8 ch)
+u8 FontRenderer::char_width(const void *font_ptr, u8 ch) noexcept
 {
+    const u8 *font = static_cast<const u8 *>(font_ptr);
     if (ch < 0x20U) {
         return 0U;
     }
     return font[ch + 0xA1];
 }
 
-u16 font_draw_line(AssetStore &assets, HudState &hud, const char *text, void *font, i16 max_x, u8 color)
+u16 FontRenderer::draw_line(const char *text, const void *font, i16 max_x, u8 color)
 {
     if (*text == '\0') {
         return 0U;
     }
     u16 break_pos = 0U;
     u16 last_fit = 0U;
-    i16 cur_x = static_cast<i16>(hud.text_x);
+    i16 cur_x = static_cast<i16>(hud_.text_x);
     u16 i = 0U;
     while (text[i] != '\0' && text[i] != '\n' && text[i] != 0x1A &&
-           static_cast<u16>(cur_x + font_char_width(static_cast<u8 *>(font), static_cast<u8>(text[i]))) <= static_cast<u16>(max_x + 1)) {
+           static_cast<u16>(cur_x + char_width(font, static_cast<u8>(text[i]))) <= static_cast<u16>(max_x + 1)) {
         if (text[i] == ' ') {
             break_pos = static_cast<u16>(i + 1U);
         }
         last_fit = static_cast<u16>(i + 1U);
-        cur_x = static_cast<i16>(cur_x + font_char_width(static_cast<u8 *>(font), static_cast<u8>(text[i])));
+        cur_x = static_cast<i16>(cur_x + char_width(font, static_cast<u8>(text[i])));
         i++;
     }
     if (text[i] == '\0' || text[i] == '\n' || text[i] == ' ' || text[i] == 0x1A) {
@@ -210,7 +202,7 @@ u16 font_draw_line(AssetStore &assets, HudState &hud, const char *text, void *fo
         break_pos = last_fit;
     }
     for (i = 0U; i < break_pos; i++) {
-        font_draw_char(assets, hud, text[i], static_cast<u8 *>(font), color);
+        draw_char(text[i], font, color);
     }
     while (text[break_pos] == '\r') {
         break_pos++;
@@ -228,16 +220,16 @@ u16 font_draw_line(AssetStore &assets, HudState &hud, const char *text, void *fo
     return break_pos;
 }
 
-u16 font_draw_clipped(AssetStore &assets, HudState &hud, const char *text, void *font, i16 max_x, u8 color)
+u16 FontRenderer::draw_clipped(const char *text, const void *font, i16 max_x, u8 color)
 {
-    u8 *f = static_cast<u8 *>(font);
+    const u8 *f = static_cast<const u8 *>(font);
 
     if (*text == '\0') {
         return 0U;
     }
     u16 count = 0U;
     i16 i = 0;
-    i16 cur_x = static_cast<i16>(hud.text_x);
+    i16 cur_x = static_cast<i16>(hud_.text_x);
     while (text[i] != '\0' && text[i] != '\n' &&
            static_cast<u16>(cur_x + f[static_cast<u8>(text[i]) + 0xA1]) <= static_cast<u16>(max_x + 1)) {
         count = static_cast<u16>(i + 1);
@@ -245,12 +237,12 @@ u16 font_draw_clipped(AssetStore &assets, HudState &hud, const char *text, void 
         i++;
     }
     for (u16 k = 0U; k < count; k++) {
-        font_draw_char(assets, hud, text[k], f, color);
+        draw_char(text[k], f, color);
     }
     return count;
 }
 
-i16 font_measure_str(const char *text, void *font)
+i16 FontRenderer::measure_str(const char *text, const void *font) noexcept
 {
     const u8 *f = static_cast<const u8 *>(font);
 
@@ -264,31 +256,30 @@ i16 font_measure_str(const char *text, void *font)
     return w;
 }
 
-void msg_render_box(AssetStore &assets, HudState &hud, IVideo &video,
-                    const EngineConfig &config, const char *msg, u8 *fb)
+void FontRenderer::msg_show(const EngineConfig &config, const char *msg, u8 *fb)
 {
     if (config.suppress_msgs == 0U) {
-        hud.msg_active = 1U;
-        hud.vga_fb = fb;
-        sprite_blit_rle(assets, assets.msg_box_sprite, 0xC31DU, fb);
-        for (hud.text_y = 0x9CU;
-             hud.text_x = 0x1DU, hud.text_y + 9U < 200U;
-             hud.text_y = static_cast<u16>(hud.text_y + 11U)) {
-            const u16 n = font_draw_line(assets, hud, msg, assets.font, 0xCF, 0xED);
+        hud_.msg_active = 1U;
+        hud_.vga_fb = fb;
+        blitter_.blit_rle(assets_.msg_box_sprite, 0xC31DU, fb);
+        for (hud_.text_y = 0x9CU;
+             hud_.text_x = 0x1DU, hud_.text_y + 9U < 200U;
+             hud_.text_y = static_cast<u16>(hud_.text_y + 11U)) {
+            const u16 n = draw_line(msg, assets_.font, 0xCF, 0xED);
             if (std::strlen(msg) <= n) {
-                assets.flush_temp_strings();
-                if (fb == video.screen_fb()) {
-                    video.present_rect(0x1D, 0x9C, 0xCF, 199);
+                assets_.flush_temp_strings();
+                if (fb == video_.screen_fb()) {
+                    video_.present_rect(0x1D, 0x9C, 0xCF, 199);
                 }
                 return;
             }
             msg += n;
         }
-        if (fb == video.screen_fb()) {
-            video.present_rect(0x1D, 0x9C, 0xCF, 199);
+        if (fb == video_.screen_fb()) {
+            video_.present_rect(0x1D, 0x9C, 0xCF, 199);
         }
-    } else if (fb != video.screen_fb()) {
-        gfx_blit_rect(0x1D, 0x9C, 0xCF, 199, video.screen_fb(), fb);
+    } else if (fb != video_.screen_fb()) {
+        gfx_blit_rect(0x1D, 0x9C, 0xCF, 199, video_.screen_fb(), fb);
     }
 }
 

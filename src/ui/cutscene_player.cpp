@@ -20,18 +20,18 @@ void cutscene_draw_banner_line(GameApp &app, const char *text, const char *short
     if (!app.engine.config_mut().suppress_msgs) {
         app.hud.text_x = 0U;
         app.hud.text_y = static_cast<u16>(static_cast<u16>(line) * 11U + 152U);
-        i16 w = font_measure_str(text, static_cast<u8 *>(app.assets.font));
+        i16 w = FontRenderer::measure_str(text, app.assets.font);
         if (short_text == nullptr || w < 320) {
             app.hud.text_x = static_cast<u16>(app.hud.text_x + (static_cast<u16>(320 - w) >> 1));
         } else {
             text = short_text;
-            w = font_measure_str(short_text, static_cast<u8 *>(app.assets.font));
+            w = FontRenderer::measure_str(short_text, app.assets.font);
             if (w < 320) {
                 app.hud.text_x = static_cast<u16>(app.hud.text_x + (static_cast<u16>(320 - w) >> 1));
             }
         }
         app.hud.font_mode = 1U;
-        font_draw_clipped(app, text, app.assets.font, 319, color);
+        app.renderer.font().draw_clipped(text, app.assets.font, 319, color);
         app.hud.font_mode = 0U;
         app.plat.video.present();
     } else {
@@ -44,7 +44,7 @@ void fade_out_palette(GameApp &app, u8 *pal)
 {
     u32 tick = app.plat.input.ticks();
     for (i16 step = 10; step >= 0; step--) {
-        palette_apply_fade_step(app.plat.video, pal, static_cast<u16>(step), 10U);
+        app.renderer.palette().apply_fade_step(pal, static_cast<u16>(step), 10U);
         while (app.plat.input.ticks() == tick) {
             app.plat.input.idle();
         }
@@ -57,7 +57,7 @@ void fade_in_palette(GameApp &app, u8 *pal)
 {
     u32 tick = app.plat.input.ticks();
     for (u16 step = 0U; step <= 10U; step++) {
-        palette_apply_fade_step(app.plat.video, pal, step, 10U);
+        app.renderer.palette().apply_fade_step(pal, step, 10U);
         while (app.plat.input.ticks() == tick) {
             app.plat.input.idle();
         }
@@ -65,18 +65,12 @@ void fade_in_palette(GameApp &app, u8 *pal)
     }
 }
 
-/* Load cutscene palette and merge shared banner/button palette tail */
-u8 *cutscene_load_scene_pal(GameApp &app, u8 scene)
-{
-    return cutscene_load_scene_pal(app.assets, scene);
-}
-
 /* Fade the active seasonal game palette out (dir==0) or in (dir!=0) */
 void fade_game_palette(GameApp &app, i16 dir)
 {
     u8 pal[768];
     void *raw_pal = app.assets.load(app.assets.pal_entry);
-    app.renderer.unpack_season_palette(raw_pal, pal);
+    app.renderer.palette().unpack_season_palette(raw_pal, pal);
     if (static_cast<char>(dir) == 0) {
         fade_out_palette(app, pal);
     } else {
@@ -87,7 +81,7 @@ void fade_game_palette(GameApp &app, i16 dir)
 /* Composite 5-layer parallax panorama into rect->fb and copy to screen */
 void cutscene_draw_parallax(GameApp &app, u8 scene, i16 scroll_x, RectBuf *rect)
 {
-    cutscene_render_parallax(app.assets, app.plat.video, scene, scroll_x, rect);
+    app.renderer.palette().render_parallax(scene, scroll_x, rect);
 }
 
 /* Drain keyboard buffer and wait until all mouse buttons are released */
@@ -151,11 +145,11 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
     }
     app.cursor.busy = 1U;
     gfx_fill_rect(0, 0, 319, 199, 0xECU, app.screen_fb());
-    sprite_blit_rle(app, app.assets.scene_sprites[6], 0xB400U, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.scene_sprites[6], 0xB400U, app.screen_fb());
 
     const i8 step = (scene == 2U) ? 2 : -2;
     if (scene == 4U) {
-        sprite_blit_rle(app, app.assets.title_screens[1], 0U, app.screen_fb());
+        app.renderer.blitter().blit_rle(app.assets.title_screens[1], 0U, app.screen_fb());
         app.plat.video.present();
     } else if (step < 0) {
         cutscene_draw_parallax(app, scene, 0xEF, &view_rect);
@@ -163,7 +157,7 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
         cutscene_draw_parallax(app, scene, 0, &view_rect);
     }
 
-    u8 *pal = cutscene_load_scene_pal(app, scene);
+    u8 *pal = app.renderer.palette().load_scene_pal(scene);
     i8 midi_track = 0x2D;
     if (mode == 4U) {
         midi_track = 0x44;
@@ -214,7 +208,7 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
         u8 frames_left = 119U;
         while (frames_left-- != 0U) {
             if (scroll_x == 100 && mode == 2U) {
-                sprite_blit_rle(app, app.assets.scene_sprites[6], 0xB400U, app.screen_fb());
+                app.renderer.blitter().blit_rle(app.assets.scene_sprites[6], 0xB400U, app.screen_fb());
                 cutscene_draw_banner_line(app, lines[9], lines[9], 0, 0xF2U);
                 cutscene_draw_banner_line(app, lines[10], lines[10], 1, 0xF2U);
                 cutscene_draw_banner_line(app, lines[11], lines[11], 2, 0xF2U);
@@ -260,7 +254,7 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
             }
         } else {
             i16 mx = 0, my = 0;
-            sprite_blit_rle(app, app.assets.scene_sprites[5], 0xE908U, app.screen_fb());
+            app.renderer.blitter().blit_rle(app.assets.scene_sprites[5], 0xE908U, app.screen_fb());
             app.cursor.drawn = 0U;
             app.cursor.show(&app.hud.screen_rect);
             app.plat.video.present();
@@ -292,11 +286,11 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
     app.cursor.hide(&app.hud.screen_rect);
     app.cursor.reset_drawn();
     app.assets.free(off_raw);
-    pal = cutscene_load_scene_pal(app, scene);
+    pal = app.renderer.palette().load_scene_pal(scene);
     fade_out_palette(app, pal);
     app.stop_audio();
     app.audio.set_midi_loop_track(-1);
-    app_draw_backdrop(app);
+    app.renderer.hud().draw_backdrop();
     if (!app.engine.config_mut().suppress_msgs) {
         fade_game_palette(app, 1);
     }

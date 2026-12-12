@@ -260,7 +260,7 @@ void help_print_text(GameApp &app, const char *text)
     app.hud.text_x = 19;
     app.hud.text_y = 12;
     while (app.hud.text_y + 9U <= 199U) {
-        n = font_draw_line(app, text, app.assets.font, 215, 237);
+        n = app.renderer.font().draw_line(text, app.assets.font, 215, 237);
         if (strlen(text) <= (size_t)n) {
             break;
         }

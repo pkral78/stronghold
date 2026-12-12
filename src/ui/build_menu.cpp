@@ -733,11 +733,11 @@ const char *build_menu_fit_text(char *dst, const char *src, void *font, i16 max_
     i16 ellipsis_w;
     int i, w;
 
-    if ((u16)font_measure_str(src, (u8 *)font) <= (u16)max_w) {
+    if ((u16)FontRenderer::measure_str(src, (u8 *)font) <= (u16)max_w) {
         return src;
     }
 
-    ellipsis_w = font_measure_str((mode == 2) ? ".." : "...", (u8 *)font);
+    ellipsis_w = FontRenderer::measure_str((mode == 2) ? ".." : "...", (u8 *)font);
     i = 0;
     w = 0;
     while (src[i] != '\0') {

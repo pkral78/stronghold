@@ -29,7 +29,7 @@ void menu_clear_bar(GameApp &app)
 {
     if (!app.hud.card_mode) {
         stronghold_draw_msg_frame(app);
-        sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+        app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
         app.plat.video.present();
     }
 }
@@ -39,15 +39,15 @@ void menu_update_pause_btn(GameApp &app)
 {
     app.hud.vga_fb = app.screen_fb();
     if (!app.engine.world_mut().paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) {
-        sprite_blit(app, app.assets.dialog_btns[0], 0xEB, 0x74, &app.hud.screen_rect, 16, 0);
+        app.renderer.blitter().blit(app.assets.dialog_btns[0], 0xEB, 0x74, &app.hud.screen_rect, 16, 0);
         app.hud.text_x = 0xF0;
         app.hud.text_y = 0x76;
-        font_draw_clipped(app, "Pause", app.assets.font_3, 0x13F, 0xE0);
+        app.renderer.font().draw_clipped("Pause", app.assets.font_3, 0x13F, 0xE0);
     } else {
-        sprite_blit(app, app.assets.dialog_btns[1], 0xEB, 0x74, &app.hud.screen_rect, 16, 0);
+        app.renderer.blitter().blit(app.assets.dialog_btns[1], 0xEB, 0x74, &app.hud.screen_rect, 16, 0);
         app.hud.text_x = 0xF1;
         app.hud.text_y = 0x76;
-        font_draw_clipped(app, "Resume", app.assets.font_4, 0x13F, 0xE0);
+        app.renderer.font().draw_clipped("Resume", app.assets.font_4, 0x13F, 0xE0);
     }
     app.plat.video.present();
 }
@@ -55,7 +55,7 @@ void menu_update_pause_btn(GameApp &app)
 /* Flashes the 2D/3D view toggle button and redraws its state. */
 void menu_toggle_view_btn(GameApp &app)
 {
-    sprite_blit(app, app.assets.hud_buttons[1], 0xDF, 8, &app.hud.screen_rect, 16, 0);
+    app.renderer.blitter().blit(app.assets.hud_buttons[1], 0xDF, 8, &app.hud.screen_rect, 16, 0);
     menu_step_time(app, 3);
     menu_draw_view_btn(app);
 }
@@ -64,11 +64,11 @@ void menu_toggle_view_btn(GameApp &app)
 void menu_draw_view_btn(GameApp &app)
 {
     if (!app.engine.kingdom().can_toggle_view(app.engine.config()) || app.engine.config_mut().suppress_msgs) {
-        sprite_blit(app, app.assets.hud_buttons[1], 0xDF, 8, &app.hud.screen_rect, 16, 0);
+        app.renderer.blitter().blit(app.assets.hud_buttons[1], 0xDF, 8, &app.hud.screen_rect, 16, 0);
     } else if (!app.hud.map_overlay_mode) {
-        sprite_blit(app, app.assets.hud_buttons[3], 0xDF, 8, &app.hud.screen_rect, 16, 0);
+        app.renderer.blitter().blit(app.assets.hud_buttons[3], 0xDF, 8, &app.hud.screen_rect, 16, 0);
     } else {
-        sprite_blit(app, app.assets.hud_buttons[2], 0xDF, 8, &app.hud.screen_rect, 16, 0);
+        app.renderer.blitter().blit(app.assets.hud_buttons[2], 0xDF, 8, &app.hud.screen_rect, 16, 0);
     }
     app.plat.video.present();
 }
@@ -83,10 +83,10 @@ void menu_redraw_world(GameApp &app)
     char line_buf[128];
 
     stronghold_draw_msg_frame(app);
-    sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
+    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
     if (!app.engine.config_mut().suppress_msgs) {
-        sprite_blit_rle(app, app.assets.panel_bgs[0], 0x8FA4U, app.screen_fb());
-        sprite_blit_rle(app, app.assets.hud_buttons[6], 0xE249U, app.screen_fb());
+        app.renderer.blitter().blit_rle(app.assets.panel_bgs[0], 0x8FA4U, app.screen_fb());
+        app.renderer.blitter().blit_rle(app.assets.hud_buttons[6], 0xE249U, app.screen_fb());
         app.hud.vga_fb = app.screen_fb();
         for (i = 0; i < 5; i++) {
             if (app.engine.world_mut().party_exists[i] != -1) {
@@ -98,8 +98,7 @@ void menu_redraw_world(GameApp &app)
                 } else {
                     cls_ch = kClassNames[cls][0];
                 }
-                font_draw_line(app, 
-                    AssetStore::sprintf(
+                app.renderer.font().draw_line(AssetStore::sprintf(
                         line_buf,
                         "%s-%c",
                         build_menu_fit_text(
@@ -156,35 +155,32 @@ static void draw_menu_buttons(GameApp &app, const char *const *items, i16 count)
     const char *label;
     char fit_buf[120];
 
-    sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
+    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
     x = 0xEB;
     y = 0x3C;
     for (i = 0; i < count; i++) {
         if (items[i] != NULL) {
-            sprite_blit_rle(app, app.assets.dialog_btns[4], (u16)(x + y * 320), app.screen_fb());
+            app.renderer.blitter().blit_rle(app.assets.dialog_btns[4], (u16)(x + y * 320), app.screen_fb());
             app.hud.vga_fb = app.screen_fb();
             app.hud.text_x = (u16)(x + 6);
             app.hud.text_y = (u16)(y + 2);
             label = items[i];
             if (label[0] == '%') {
                 app.hud.font_mode = 2;
-                font_draw_clipped(app, 
-                    build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
+                app.renderer.font().draw_clipped(build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
                     app.assets.font_4,
                     0x13F,
                     0x0F
                 );
                 app.hud.font_mode = 0;
             } else if (label[0] == '@') {
-                font_draw_clipped(app, 
-                    build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
+                app.renderer.font().draw_clipped(build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
                     app.assets.font_4,
                     0x13F,
                     0x0F
                 );
             } else {
-                font_draw_clipped(app, 
-                    build_menu_fit_text(fit_buf, items[i], app.assets.font_4, 0x45, 3),
+                app.renderer.font().draw_clipped(build_menu_fit_text(fit_buf, items[i], app.assets.font_4, 0x45, 3),
                     app.assets.font_4,
                     0x13F,
                     0x0F
@@ -207,27 +203,26 @@ void menu_draw_gold_box(GameApp &app, u8 reg_idx)
     u32 fund;
 
     app.hud.vga_fb = app.screen_fb();
-    app.hud.text_x = (u16)(0x10EU - ((u16)font_measure_str("Gold", (u8 *)app.assets.font) >> 1));
+    app.hud.text_x = (u16)(0x10EU - ((u16)FontRenderer::measure_str("Gold", (u8 *)app.assets.font) >> 1));
     app.hud.text_y = 0x9C;
-    font_draw_line(app, "Gold", app.assets.font, 0x13F, 0xED);
+    app.renderer.font().draw_line("Gold", app.assets.font, 0x13F, 0xED);
 
     gold = (u32)app.engine.world_mut().regions[reg_idx]->gold;
     kingdom_fmt_commas(buf, gold);
-    app.hud.text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)app.assets.font) >> 1));
+    app.hud.text_x = (u16)(0x10EU - ((u16)FontRenderer::measure_str(buf, (u8 *)app.assets.font) >> 1));
     app.hud.text_y = 0xA7;
-    font_draw_line(app, buf, app.assets.font, 0x13F, 0xED);
+    app.renderer.font().draw_line(buf, app.assets.font, 0x13F, 0xED);
 
     if (build_menu_get_region_fund(app, reg_idx) != 0UL) {
-        app.hud.text_x = (u16)(0x10EU - ((u16)font_measure_str("Fund", (u8 *)app.assets.font) >> 1));
+        app.hud.text_x = (u16)(0x10EU - ((u16)FontRenderer::measure_str("Fund", (u8 *)app.assets.font) >> 1));
         app.hud.text_y = 0xB2;
-        font_draw_line(app, "Fund", app.assets.font, 0x13F, 0xED);
+        app.renderer.font().draw_line("Fund", app.assets.font, 0x13F, 0xED);
 
         fund = build_menu_get_region_fund(app, reg_idx);
         kingdom_fmt_commas(buf, fund);
-        app.hud.text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)app.assets.font) >> 1));
+        app.hud.text_x = (u16)(0x10EU - ((u16)FontRenderer::measure_str(buf, (u8 *)app.assets.font) >> 1));
         app.hud.text_y = 0xBD;
-        font_draw_line(app, 
-            kingdom_fmt_commas(buf, build_menu_get_region_fund(app, reg_idx)),
+        app.renderer.font().draw_line(kingdom_fmt_commas(buf, build_menu_get_region_fund(app, reg_idx)),
             app.assets.font,
             0x13F,
             0xED
@@ -242,28 +237,25 @@ void menu_flash_button(GameApp &app, i16 x, i16 y, const char *label)
     char fit_buf[80];
 
     app.hud.vga_fb = app.screen_fb();
-    sprite_blit_rle(app, app.assets.dialog_btns[5], (u16)(x + y * 320), app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.dialog_btns[5], (u16)(x + y * 320), app.screen_fb());
     app.hud.text_x = (u16)(x + 6);
     app.hud.text_y = (u16)(y + 2);
     if (label[0] == '%') {
         app.hud.font_mode = 2;
-        font_draw_clipped(app, 
-            build_menu_fit_text(fit_buf, label + 1, app.assets.font_3, 0x45, 3),
+        app.renderer.font().draw_clipped(build_menu_fit_text(fit_buf, label + 1, app.assets.font_3, 0x45, 3),
             app.assets.font_3,
             0x13F,
             8
         );
         app.hud.font_mode = 0;
     } else if (label[0] == '@') {
-        font_draw_clipped(app, 
-            build_menu_fit_text(fit_buf, label + 1, app.assets.font_3, 0x45, 3),
+        app.renderer.font().draw_clipped(build_menu_fit_text(fit_buf, label + 1, app.assets.font_3, 0x45, 3),
             app.assets.font_3,
             0x13F,
             8
         );
     } else {
-        font_draw_line(app, 
-            build_menu_fit_text(fit_buf, label, app.assets.font_3, 0x45, 3),
+        app.renderer.font().draw_line(build_menu_fit_text(fit_buf, label, app.assets.font_3, 0x45, 3),
             app.assets.font_3,
             0x13F,
             8
@@ -272,28 +264,25 @@ void menu_flash_button(GameApp &app, i16 x, i16 y, const char *label)
 
     menu_step_time(app, 3);
 
-    sprite_blit_rle(app, app.assets.dialog_btns[4], (u16)(x + y * 320), app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.dialog_btns[4], (u16)(x + y * 320), app.screen_fb());
     app.hud.text_x = (u16)(x + 6);
     app.hud.text_y = (u16)(y + 2);
     if (label[0] == '%') {
         app.hud.font_mode = 2;
-        font_draw_clipped(app, 
-            build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
+        app.renderer.font().draw_clipped(build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
             app.assets.font_4,
             0x13F,
             8
         );
         app.hud.font_mode = 0;
     } else if (label[0] == '@') {
-        font_draw_clipped(app, 
-            build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
+        app.renderer.font().draw_clipped(build_menu_fit_text(fit_buf, label + 1, app.assets.font_4, 0x45, 3),
             app.assets.font_4,
             0x13F,
             8
         );
     } else {
-        font_draw_line(app, 
-            build_menu_fit_text(fit_buf, label, app.assets.font_4, 0x45, 3),
+        app.renderer.font().draw_line(build_menu_fit_text(fit_buf, label, app.assets.font_4, 0x45, 3),
             app.assets.font_4,
             0x13F,
             8
@@ -337,15 +326,13 @@ void menu_draw_sparkle(GameApp &app)
         app.assets.free(app.hud.sparkle_save_buf);
         app.hud.sparkle_save_buf = nullptr;
     }
-    app.hud.sparkle_save_buf = sprite_capture_rle(app, 
-        app.screen_fb(),
+    app.hud.sparkle_save_buf = app.renderer.blitter().capture_rle(app.screen_fb(),
         app.engine.battle_mut().sel_ent_x,
         app.engine.battle_mut().sel_ent_y,
         (i16)(app.engine.battle_mut().sel_ent_x + 13),
         (i16)(app.engine.battle_mut().sel_ent_y + 9)
     );
-    sprite_blit_rle(app, 
-        app.assets.star_sparkle[0],
+    app.renderer.blitter().blit_rle(app.assets.star_sparkle[0],
         (u16)(app.engine.battle_mut().sel_ent_x + app.engine.battle_mut().sel_ent_y * 320),
         app.screen_fb()
     );

@@ -9,6 +9,8 @@
 #include <cstdarg>
 #include <cstddef>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "types.hpp"
@@ -246,6 +248,117 @@ private:
 
     std::array<std::string, kTempStrSlots> temp_strs_{};
     u8                                     temp_str_idx_ = 0U;
+};
+
+/*
+ * Non-copyable, movable RAII wrapper over AssetStore::alloc / realloc / free.
+ * Safely frees heap buffers on normal exit and exception unwind (e.g. GameExit).
+ */
+template <typename T>
+class ScopedAssetPtr {
+public:
+    ScopedAssetPtr() noexcept = default;
+
+    explicit ScopedAssetPtr(AssetStore *assets, T *ptr = nullptr) noexcept
+        : assets_(assets)
+        , ptr_(ptr)
+    {
+    }
+
+    explicit ScopedAssetPtr(AssetStore &assets, T *ptr = nullptr) noexcept
+        : assets_(&assets)
+        , ptr_(ptr)
+    {
+    }
+
+    ~ScopedAssetPtr() noexcept
+    {
+        reset();
+    }
+
+    ScopedAssetPtr(const ScopedAssetPtr &) = delete;
+    ScopedAssetPtr &operator=(const ScopedAssetPtr &) = delete;
+
+    ScopedAssetPtr(ScopedAssetPtr &&other) noexcept
+        : assets_(other.assets_)
+        , ptr_(other.release())
+    {
+    }
+
+    ScopedAssetPtr &operator=(ScopedAssetPtr &&other) noexcept
+    {
+        if (this != &other) {
+            reset();
+            assets_ = other.assets_;
+            ptr_ = other.release();
+        }
+        return *this;
+    }
+
+    [[nodiscard]] static ScopedAssetPtr alloc(AssetStore &assets, u32 size)
+    {
+        return ScopedAssetPtr(assets, static_cast<T *>(assets.alloc(size)));
+    }
+
+    T *get() const noexcept { return ptr_; }
+    explicit operator bool() const noexcept { return ptr_ != nullptr; }
+
+    T &operator[](size_t idx) const noexcept
+        requires (!std::is_void_v<T>)
+    {
+        return ptr_[idx];
+    }
+
+    T &operator*() const noexcept
+        requires (!std::is_void_v<T>)
+    {
+        return *ptr_;
+    }
+
+    T *operator->() const noexcept { return ptr_; }
+
+    T *realloc(u32 new_size)
+    {
+        if (assets_ == nullptr) {
+            return nullptr;
+        }
+        T *p = static_cast<T *>(assets_->realloc(ptr_, new_size));
+        if (p != nullptr) {
+            ptr_ = p;
+        }
+        return p;
+    }
+
+    void reset(T *new_ptr = nullptr) noexcept
+    {
+        if (ptr_ == new_ptr) {
+            return;
+        }
+        if (ptr_ != nullptr && assets_ != nullptr) {
+            assets_->free(ptr_);
+        }
+        ptr_ = new_ptr;
+    }
+
+    void reset(AssetStore &assets, T *new_ptr = nullptr) noexcept
+    {
+        if (ptr_ != nullptr && assets_ != nullptr && ptr_ != new_ptr) {
+            assets_->free(ptr_);
+        }
+        assets_ = &assets;
+        ptr_ = new_ptr;
+    }
+
+    [[nodiscard]] T *release() noexcept
+    {
+        T *p = ptr_;
+        ptr_ = nullptr;
+        return p;
+    }
+
+private:
+    AssetStore *assets_ = nullptr;
+    T          *ptr_    = nullptr;
 };
 
 } // namespace stronghold

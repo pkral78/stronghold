@@ -44,8 +44,8 @@ u8 unit_card_capped_level(void *ent)
 /* Blit the unit-card parchment backdrop and right-side scroll panel. */
 void unit_card_draw_bg(GameApp &app)
 {
-    sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
-    sprite_blit_rle(app, app.assets.hud_buttons[0], 0x0ADFU, app.screen_fb());
+    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
+    app.renderer.blitter().blit_rle(app.assets.hud_buttons[0], 0x0ADFU, app.screen_fb());
     app.plat.video.present();
 }
 
@@ -77,7 +77,7 @@ void unit_card_draw_portrait(GameApp &app, const void *unit_def, u8 slot, u8 *pa
     u8 *sub_pal;
 
     pal_res = app.assets.load(app.assets.dialog_btns[6]);
-    season_unpack_palette(app, pal_res, pal_out);
+    app.renderer.palette().unpack_season_palette(pal_res, pal_out);
 
     spr = app.assets.unit_rt[uid].port_spr[slot];
     pal_ent = app.assets.unit_rt[uid].port_pal[slot];
@@ -93,7 +93,7 @@ void unit_card_draw_portrait(GameApp &app, const void *unit_def, u8 slot, u8 *pa
 
     if (spr != NULL) {
         gfx_fill_rect(15, 9, 131, 114, 0xEC, app.screen_fb());
-        sprite_blit(app, spr, 16, 10, &app.hud.screen_rect, 16, 0);
+        app.renderer.blitter().blit(spr, 16, 10, &app.hud.screen_rect, 16, 0);
     }
     app.plat.video.present();
 }
@@ -267,52 +267,51 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     /* Unit name / title */
     app.hud.text_y = 10;
     app.hud.text_x = 135;
-    font_draw_clipped(app, ent_format_unit_title(card, line_buf), app.assets.font_2, 222, 0xE0);
+    app.renderer.font().draw_clipped(ent_format_unit_title(card, line_buf), app.assets.font_2, 222, 0xE0);
 
     /* Ready / Home / Unassigned checkboxes (player units or debug mode) */
     if (!app.engine.config_mut().suppress_msgs && (def->side == 0 || app.engine.config_mut().debug_flag)) {
         app.hud.text_y = 0xB5;
         app.hud.text_x = 0x13;
         if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
-            sprite_blit(app, app.assets.dialog_btns[3], 0x10, 0xB3, &app.hud.screen_rect, 16, 0);
+            app.renderer.blitter().blit(app.assets.dialog_btns[3], 0x10, 0xB3, &app.hud.screen_rect, 16, 0);
             app.hud.text_x = 0x47;
-            font_draw_clipped(app, "\x7f", app.assets.font_3, 222, 0xE0);
+            app.renderer.font().draw_clipped("\x7f", app.assets.font_3, 222, 0xE0);
             app.hud.text_x = 0x13;
         } else {
-            sprite_blit(app, app.assets.dialog_btns[2], 0x10, 0xB3, &app.hud.screen_rect, 16, 0);
+            app.renderer.blitter().blit(app.assets.dialog_btns[2], 0x10, 0xB3, &app.hud.screen_rect, 16, 0);
         }
-        font_draw_clipped(app, "Ready", app.assets.font_3, 222, 0xE0);
+        app.renderer.font().draw_clipped("Ready", app.assets.font_3, 222, 0xE0);
 
         app.hud.text_y = 0xB5;
         app.hud.text_x = 0x57;
         if (unit_card_is_home(app, e->unit_idx)) {
-            sprite_blit(app, app.assets.dialog_btns[3], 0x54, 0xB3, &app.hud.screen_rect, 16, 0);
+            app.renderer.blitter().blit(app.assets.dialog_btns[3], 0x54, 0xB3, &app.hud.screen_rect, 16, 0);
             app.hud.text_x = 0x8B;
-            font_draw_clipped(app, "\x7f", app.assets.font_3, 222, 0xE0);
+            app.renderer.font().draw_clipped("\x7f", app.assets.font_3, 222, 0xE0);
             app.hud.text_x = 0x57;
         } else {
-            sprite_blit(app, app.assets.dialog_btns[2], 0x54, 0xB3, &app.hud.screen_rect, 16, 0);
+            app.renderer.blitter().blit(app.assets.dialog_btns[2], 0x54, 0xB3, &app.hud.screen_rect, 16, 0);
         }
-        font_draw_clipped(app, "Home", app.assets.font_4, 222, 0xE0);
+        app.renderer.font().draw_clipped("Home", app.assets.font_4, 222, 0xE0);
 
         app.hud.text_y = 0xB5;
         app.hud.text_x = 0x9B;
         if (!unit_card_is_home(app, e->unit_idx) && (u->order_flags & to_raw(UnitOrder::Ready)) == 0) {
-            sprite_blit(app, app.assets.dialog_btns[3], 0x98, 0xB3, &app.hud.screen_rect, 16, 0);
+            app.renderer.blitter().blit(app.assets.dialog_btns[3], 0x98, 0xB3, &app.hud.screen_rect, 16, 0);
             app.hud.text_x = 0xCF;
-            font_draw_clipped(app, "\x7f", app.assets.font_3, 222, 0xE0);
+            app.renderer.font().draw_clipped("\x7f", app.assets.font_3, 222, 0xE0);
             app.hud.text_x = 0x9B;
         } else {
-            sprite_blit(app, app.assets.dialog_btns[2], 0x98, 0xB3, &app.hud.screen_rect, 16, 0);
+            app.renderer.blitter().blit(app.assets.dialog_btns[2], 0x98, 0xB3, &app.hud.screen_rect, 16, 0);
         }
-        font_draw_clipped(app, "Unassigned", app.assets.font_4, 222, 0xE0);
+        app.renderer.font().draw_clipped("Unassigned", app.assets.font_4, 222, 0xE0);
     }
 
     /* Unit count */
     app.hud.text_y = 0x11;
     app.hud.text_x = 135;
-    font_draw_clipped(app, 
-        AssetStore::sprintf(line_buf, "Unit of %d", (int)u->count),
+    app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "Unit of %d", (int)u->count),
         app.assets.font_2, 222, 0xE0);
 
     /* Loyalty */
@@ -321,15 +320,13 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     reg_idx = u->region_idx;
     if (reg_idx != 0xFFU) {
         lord_name = app.engine.world_mut().regions[reg_idx]->name;
-        if (font_measure_str(lord_name, (u8 *)app.assets.font_2) < 48) {
-            font_draw_clipped(app, 
-                build_menu_fit_text(line_buf,
+        if (FontRenderer::measure_str(lord_name, (u8 *)app.assets.font_2) < 48) {
+            app.renderer.font().draw_clipped(build_menu_fit_text(line_buf,
                                AssetStore::sprintf(tmp1, "Loyal to %s", lord_name),
                                app.assets.font_2, 86, 3),
                 app.assets.font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                build_menu_fit_text(line_buf,
+            app.renderer.font().draw_clipped(build_menu_fit_text(line_buf,
                                AssetStore::sprintf(tmp1, "L. to %s", lord_name),
                                app.assets.font_2, 86, 3),
                 app.assets.font_2, 222, 0xE0);
@@ -341,15 +338,13 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     app.hud.text_x = 135;
     if (def->char_class != -1) {
         if (unit_card_has_rank_letter(card)) {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%d%s lv rn %c, ",
+            app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "%d%s lv rn %c, ",
                                    (int)unit_card_capped_level(card),
                                    kingdom_ordinal_suffix(unit_card_capped_level(card)),
                                    (int)unit_card_rank_letter(card)),
                 app.assets.font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%d%s level, ",
+            app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "%d%s level, ",
                                    (int)unit_card_capped_level(card),
                                    kingdom_ordinal_suffix(unit_card_capped_level(card))),
                 app.assets.font_2, 222, 0xE0);
@@ -357,11 +352,10 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     }
 
     if (def->char_class != -1 && u->region_idx != 0xFFU) {
-        font_draw_clipped(app, 
-            kAlignNames[app.engine.world_mut().regions[u->region_idx]->alignment],
+        app.renderer.font().draw_clipped(kAlignNames[app.engine.world_mut().regions[u->region_idx]->alignment],
             app.assets.font_2, 222, 0xE0);
     } else {
-        font_draw_clipped(app, kAlignNames[def->alignment], app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped(kAlignNames[def->alignment], app.assets.font_2, 222, 0xE0);
     }
 
     /* Experience points (player) or XP value (monster) */
@@ -369,34 +363,30 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     app.hud.text_x = 135;
     if (def->char_class != -1 && def->side == 0) {
         u8 cls_idx = (u8)def->char_class;
-        font_draw_clipped(app, "Experience points", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Experience points", app.assets.font_2, 222, 0xE0);
         app.hud.text_y = 0x36;
         app.hud.text_x = 135;
         if (kXpTables[cls_idx][u->level] != 0UL) {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%s/%s",
+            app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "%s/%s",
                                    unit_card_fmt_xp(tmp1, (i32)u->xp),
                                    unit_card_fmt_xp(tmp2, (i32)kXpTables[cls_idx][u->level])),
                 app.assets.font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%s",
+            app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "%s",
                                    kingdom_fmt_commas(tmp1, u->xp)),
                 app.assets.font_2, 222, 0xE0);
         }
     }
 
     if (def->side != 0) {
-        font_draw_clipped(app, 
-            AssetStore::sprintf(line_buf, "XP value %lu", (unsigned long)combat_get_monster_xp(u)),
+        app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "XP value %lu", (unsigned long)combat_get_monster_xp(u)),
             app.assets.font_2, 222, 0xE0);
     }
 
     /* Hit Points */
     app.hud.text_y = 0x40;
     app.hud.text_x = 135;
-    font_draw_clipped(app, 
-        AssetStore::sprintf(line_buf, "Hit Points %d/%d",
+    app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "Hit Points %d/%d",
                            (int)e->cur_hp, (int)e->max_hp),
         app.assets.font_2, 222, 0xE0);
 
@@ -406,17 +396,14 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     if (kUnitDefs[def->unit_id].weapon != NULL) {
         bonus = ent_get_weapon_bonus(card);
         if (bonus == 0) {
-            font_draw_clipped(app, 
-                unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card),
+            app.renderer.font().draw_clipped(unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card),
                 app.assets.font_2, 222, 0xE0);
         } else if (bonus < 0) {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "damaged %s",
+            app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "damaged %s",
                                    unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
                 app.assets.font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "+%d %s", (int)bonus,
+            app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "+%d %s", (int)bonus,
                                    unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
                 app.assets.font_2, 222, 0xE0);
         }
@@ -432,16 +419,14 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     } else {
         bonus = 0;
     }
-    font_draw_clipped(app, 
-        AssetStore::sprintf(line_buf, "Armor class %d", (int)unit_card_calc_ac(app, u)),
+    app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "Armor class %d", (int)unit_card_calc_ac(app, u)),
         app.assets.font_2, 222, 0xE0);
 
     /* Armor description */
     if (def->side == 0) {
         app.hud.text_y = 0x5E;
         app.hud.text_x = 135;
-        font_draw_clipped(app, 
-            unit_card_format_armor(tmp2, def->unit_id, def->base_ac, bonus),
+        app.renderer.font().draw_clipped(unit_card_format_armor(tmp2, def->unit_id, def->base_ac, bonus),
             app.assets.font_2, 222, 0xE0);
     }
 
@@ -449,7 +434,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     if ((u->status_flags & to_raw(UnitStatus::Mirror)) != 0) {
         app.hud.text_y = 0x68;
         app.hud.text_x = 135;
-        font_draw_clipped(app, "Mirror", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Mirror", app.assets.font_2, 222, 0xE0);
     }
 
     app.plat.video.present();
@@ -716,7 +701,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
         return;
     }
 
-    sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
     app.plat.video.present();
     app.hud.force_exit_card = 0;
     orders_flush_cur_tile(app.engine);
@@ -908,11 +893,11 @@ void unit_card_close(GameApp &app)
     rect.fb = buf;
 
     gfx_fill_rect(rect.x1, rect.y1, rect.x2, rect.y2, 0, buf);
-    sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &rect, 0);
-    sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &rect, 16, 0);
+    app.renderer.blitter().blit_clipped(app.assets.backdrop_sprite, 0, 0, &rect, 0);
+    app.renderer.blitter().blit(app.assets.hud_overlay_sprite, 0, 0, &rect, 16, 0);
 
     pal_res = app.assets.load(app.assets.pal_entry);
-    season_unpack_palette(app, pal_res, pal);
+    app.renderer.palette().unpack_season_palette(pal_res, pal);
 
     gfx_fill_rect(rect.x1, rect.y1, rect.x2, rect.y2, 0, app.screen_fb());
     app.plat.video.set_palette(pal);
@@ -954,12 +939,12 @@ void unit_card_msg(GameApp &app, const char *msg)
 
     app.hud.msg_active = 1;
     app.hud.vga_fb = app.screen_fb();
-    sprite_blit(app, app.assets.talkwin_parts[0], 0, 0, &rect, 16, 0);
+    app.renderer.blitter().blit(app.assets.talkwin_parts[0], 0, 0, &rect, 16, 0);
 
     app.hud.text_x = 0x13;
     app.hud.text_y = (u16)rect.y1;
     for (;;) {
-        len = font_draw_line(app, msg, app.assets.font, 0xD7, 0xED);
+        len = app.renderer.font().draw_line(msg, app.assets.font, 0xD7, 0xED);
         if ((size_t)len >= strlen(msg)) {
             app.plat.video.present();
             app.assets.flush_temp_strings();

@@ -588,6 +588,94 @@ static void test_game_app_teardown_on_game_exit()
     assert(caught_driver);
 }
 
+static void test_scoped_asset_ptr(HostVideo &video, HostFileSystem &fs)
+{
+    static_assert(!std::is_copy_constructible_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be non-copy-constructible");
+    static_assert(!std::is_copy_assignable_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be non-copy-assignable");
+    static_assert(std::is_move_constructible_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be move-constructible");
+    static_assert(std::is_move_assignable_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be move-assignable");
+
+    TestFatalHandler fatal;
+    AssetStore assets(video, fs, fatal);
+
+    /* 1. Allocate via AssetStore::alloc(), index via operator[], free on scope exit */
+    {
+        auto buf = ScopedAssetPtr<u8>::alloc(assets, 64U);
+        assert(static_cast<bool>(buf));
+        assert(buf.get() != nullptr);
+        for (size_t i = 0; i < 64U; i++) {
+            buf[i] = static_cast<u8>(i ^ 0xA5U);
+        }
+        assert(buf[0] == 0xA5U && buf[63] == (63U ^ 0xA5U));
+        u8 *grown = buf.realloc(128U);
+        assert(grown != nullptr && grown == buf.get());
+        assert(buf[0] == 0xA5U && buf[63] == (63U ^ 0xA5U));
+    }
+
+    /* 2. .reset() frees and nulls */
+    {
+        ScopedAssetPtr<u8> buf(assets, static_cast<u8 *>(assets.alloc(32U)));
+        assert(buf.get() != nullptr);
+        buf[0] = 0x77U;
+        buf.reset();
+        assert(!static_cast<bool>(buf));
+        assert(buf.get() == nullptr);
+        /* Idempotent second reset */
+        buf.reset();
+        assert(buf.get() == nullptr);
+    }
+
+    /* 3. .release() suppresses free and returns raw pointer */
+    {
+        u8 *raw = nullptr;
+        {
+            auto buf = ScopedAssetPtr<u8>::alloc(assets, 48U);
+            buf[0] = 0x5AU;
+            buf[47] = 0x3CU;
+            raw = buf.release();
+            assert(!static_cast<bool>(buf));
+            assert(buf.get() == nullptr);
+        }
+        /* Must still be valid after ScopedAssetPtr exited scope */
+        assert(raw != nullptr && raw[0] == 0x5AU && raw[47] == 0x3CU);
+        assets.free(raw);
+    }
+
+    /* 4. Move construction & move assignment (freeing prior buffer cleanly) */
+    {
+        auto a = ScopedAssetPtr<u8>::alloc(assets, 40U);
+        a[0] = 0x11U;
+        u8 *orig_a = a.get();
+
+        ScopedAssetPtr<u8> b(std::move(a));
+        assert(a.get() == nullptr);
+        assert(b.get() == orig_a && b[0] == 0x11U);
+
+        auto c = ScopedAssetPtr<u8>::alloc(assets, 80U);
+        c[0] = 0x22U;
+        c = std::move(b); /* Frees c's prior 80-byte buffer with 0 leaks */
+        assert(b.get() == nullptr);
+        assert(c.get() == orig_a && c[0] == 0x11U);
+    }
+
+    /* 5. Exception unwind (throw GameExit{1}) frees cleanly with 0 ASan leaks */
+    bool caught = false;
+    try {
+        auto guard1 = ScopedAssetPtr<u8>::alloc(assets, 128U);
+        auto guard2 = ScopedAssetPtr<char>::alloc(assets, 64U);
+        guard1[0] = 0xEEU;
+        guard2[0] = 'X';
+        throw GameExit{ 1 };
+    } catch (const GameExit &e) {
+        caught = (e.err_code == 1);
+    }
+    assert(caught);
+}
+
 int main(void)
 {
     HostVideo video;
@@ -604,6 +692,7 @@ int main(void)
     test_alloc_realloc_free_and_fmt(video, assets, rng);
     test_raii_destruction_order(video, fs);
     test_game_app_teardown_on_game_exit();
+    test_scoped_asset_ptr(video, fs);
     printf("PASS\n");
     return 0;
 }

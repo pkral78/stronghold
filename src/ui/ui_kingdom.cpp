@@ -118,12 +118,12 @@ void kingdom_enter_card_mode(GameApp &app)
     app.hud.bottom_bar_mode = 0xFF;
     app.hud.card_mode = 1;
     pal_src = app.assets.load(app.assets.dialog_btns[6]);
-    season_unpack_palette(app, pal_src, pal);
+    app.renderer.palette().unpack_season_palette(pal_src, pal);
     gfx_fill_rect(12, 7, 222, 150, 0xEC, app.screen_fb());
     app.plat.video.set_palette(pal);
-    sprite_blit(app, app.assets.talkwin_bg, 0, 0, &app.hud.screen_rect, 16, 0);
-    sprite_blit(app, app.assets.talkwin_parts[2], 0, 0, &app.hud.screen_rect, 16, 0);
-    sprite_blit(app, app.assets.talkwin_parts[1], 0, 0, &app.hud.screen_rect, 16, 0);
+    app.renderer.blitter().blit(app.assets.talkwin_bg, 0, 0, &app.hud.screen_rect, 16, 0);
+    app.renderer.blitter().blit(app.assets.talkwin_parts[2], 0, 0, &app.hud.screen_rect, 16, 0);
+    app.renderer.blitter().blit(app.assets.talkwin_parts[1], 0, 0, &app.hud.screen_rect, 16, 0);
     app.plat.video.present();
 }
 
@@ -140,7 +140,7 @@ void kingdom_clear_input_area(GameApp &app)
     clip.x2 = 222;
     clip.y2 = 150;
     clip.fb = app.screen_fb();
-    sprite_blit(app, app.assets.talkwin_bg, 0, 0, &clip, 16, 0);
+    app.renderer.blitter().blit(app.assets.talkwin_bg, 0, 0, &clip, 16, 0);
     app.plat.video.present();
 }
 
@@ -234,9 +234,9 @@ const char *lord_get_title(void *reg)
  * ------------------------------------------------------------------------- */
 void kingdom_draw_rjust(GameApp &app, const char *str, i16 right_x)
 {
-    i16 w = font_measure_str(str, app.assets.font_2);
+    i16 w = FontRenderer::measure_str(str, app.assets.font_2);
     app.hud.text_x = (u16)(right_x - w);
-    font_draw_clipped(app, str, app.assets.font_2, 222, 0x50);
+    app.renderer.font().draw_clipped(str, app.assets.font_2, 222, 0x50);
 }
 
 /* -------------------------------------------------------------------------
@@ -245,9 +245,9 @@ void kingdom_draw_rjust(GameApp &app, const char *str, i16 right_x)
  * ------------------------------------------------------------------------- */
 void kingdom_draw_rjust_col(GameApp &app, const char *str, i16 right_x, u8 color)
 {
-    i16 w = font_measure_str(str, app.assets.font_2);
+    i16 w = FontRenderer::measure_str(str, app.assets.font_2);
     app.hud.text_x = (u16)(right_x - w);
-    font_draw_clipped(app, str, app.assets.font_2, 222, color);
+    app.renderer.font().draw_clipped(str, app.assets.font_2, 222, color);
 }
 
 /* -------------------------------------------------------------------------
@@ -271,7 +271,7 @@ void lord_draw_sheet(GameApp &app, void *reg)
         for (i = 0; i < 6; i++) {
             app.hud.text_x = 0x15;
             app.hud.text_y = (u16)y;
-            font_draw_clipped(app, s_stat_names[i], app.assets.font_2, 222, 0xE0);
+            app.renderer.font().draw_clipped(s_stat_names[i], app.assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)r->abilities[i]), 0x33);
             y += 10;
         }
@@ -280,21 +280,20 @@ void lord_draw_sheet(GameApp &app, void *reg)
     app.hud.text_y = 0x0C;
     if ((flags & to_raw(SheetFlag::Name)) != 0) {
         app.hud.text_x = 0x15;
-        title_w = font_measure_str(lord_get_title(r), app.assets.font_2);
-        font_draw_clipped(app, 
-            AssetStore::sprintf(buf2, "%s%s, ",
+        title_w = FontRenderer::measure_str(lord_get_title(r), app.assets.font_2);
+        app.renderer.font().draw_clipped(AssetStore::sprintf(buf2, "%s%s, ",
                                lord_get_title(r),
                                build_menu_fit_text(buf1, r->name, app.assets.font_2, (i16)(125 - title_w), 3)),
             app.assets.font_2, 222, 0x50);
     }
 
     if ((flags & to_raw(SheetFlag::Align)) != 0) {
-        font_draw_clipped(app, app.assets.fmt_temp("%s ", s_align_names[r->alignment]),
+        app.renderer.font().draw_clipped(app.assets.fmt_temp("%s ", s_align_names[r->alignment]),
                            app.assets.font_2, 222, 0x50);
     }
 
     if ((flags & to_raw(SheetFlag::Class)) != 0) {
-        font_draw_clipped(app, app.assets.fmt_temp("%s", kClassNames[(u8)r->char_class]),
+        app.renderer.font().draw_clipped(app.assets.fmt_temp("%s", kClassNames[(u8)r->char_class]),
                            app.assets.font_2, 222, 0x50);
     }
 
@@ -303,26 +302,26 @@ void lord_draw_sheet(GameApp &app, void *reg)
         i16 trade_amt;
 
         app.hud.text_x = 0x37;
-        font_draw_clipped(app, "Population", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Population", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)(i16)r->population), 0x7D);
 
         app.hud.text_x = 0x82;
         app.engine.economy().init_region_ai(r->self_idx);
-        font_draw_clipped(app, "Food prod.", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Food prod.", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)r->food_prod), 0xDC);
 
         app.hud.text_y = (u16)(app.hud.text_y + 10U);
         app.hud.text_x = 0x82;
-        font_draw_clipped(app, "Food stored", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Food stored", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)r->food_stored), 0xDC);
 
         app.hud.text_y = (u16)(app.hud.text_y + 10U);
         app.hud.text_x = 0x37;
-        font_draw_clipped(app, "Housing", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Housing", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)(i16)r->housing), 0x7D);
 
         app.hud.text_x = 0x82;
-        font_draw_clipped(app, "Food storage", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Food storage", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, r->granary_cap), 0xDC);
 
         app.hud.text_y = (u16)(app.hud.text_y + 15U);
@@ -330,40 +329,40 @@ void lord_draw_sheet(GameApp &app, void *reg)
             app.hud.text_x = 0x37;
             trade_amt = r->last_trade;
             if (trade_amt < 0) {
-                font_draw_clipped(app, "Food sold", app.assets.font_2, 222, 0xE0);
+                app.renderer.font().draw_clipped("Food sold", app.assets.font_2, 222, 0xE0);
                 kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)(i32)(-(int)trade_amt)), 0x7D);
             } else {
-                font_draw_clipped(app, "Food bought", app.assets.font_2, 222, 0xE0);
+                app.renderer.font().draw_clipped("Food bought", app.assets.font_2, 222, 0xE0);
                 kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)(i32)trade_amt), 0x7D);
             }
             app.hud.text_x = 0x82;
-            font_draw_clipped(app, "Max. trade", app.assets.font_2, 222, 0xE0);
+            app.renderer.font().draw_clipped("Max. trade", app.assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)(i32)r->max_trade), 0xDC);
         }
 
         app.hud.text_y = (u16)(app.hud.text_y + 15U);
         app.hud.text_x = 0x37;
-        font_draw_clipped(app, "Income", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Income", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf1, (u32)(i32)r->income), 0xDC);
 
         app.hud.text_y = (u16)(app.hud.text_y + 10U);
         app.hud.text_x = 0x37;
-        font_draw_clipped(app, "Gold", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Gold", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf1, (u32)r->gold), 0xDC);
 
         app.hud.text_y = (u16)(app.hud.text_y + 10U);
         app.hud.text_x = 0x37;
-        font_draw_clipped(app, "Vault storage", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Vault storage", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf1, r->vault_cap), 0xDC);
 
         app.hud.text_y = (u16)(app.hud.text_y + 10U);
         app.hud.text_x = 0x37;
-        font_draw_clipped(app, "Fund Access", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Fund Access", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, build_menu_get_region_fund(app, r->self_idx)), 0xDC);
 
         app.hud.text_y = (u16)(app.hud.text_y + 10U);
         app.hud.text_x = 0x37;
-        font_draw_clipped(app, "Common fund", app.assets.font_2, 222, 0xE0);
+        app.renderer.font().draw_clipped("Common fund", app.assets.font_2, 222, 0xE0);
         kingdom_draw_rjust(app, kingdom_fmt_commas(buf2, (u32)COMMON_FUND), 0xDC);
 
         preg = app.engine.kingdom().find_player_region();
@@ -374,13 +373,13 @@ void lord_draw_sheet(GameApp &app, void *reg)
 
             app.hud.text_y = (u16)(app.hud.text_y + 10U);
             app.hud.text_x = 0x11;
-            font_draw_clipped(app, "Current", app.assets.font_2, 222, 0xE0);
+            app.renderer.font().draw_clipped("Current", app.assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)app.engine.kingdom().get_popularity()), 0x7D);
             kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)app.engine.world_mut().player_bldg_count), 0xDC);
 
             app.hud.text_y = (u16)(app.hud.text_y + 10U);
             app.hud.text_x = 0x11;
-            font_draw_clipped(app, "to promote", app.assets.font_2, 222, 0xE0);
+            app.renderer.font().draw_clipped("to promote", app.assets.font_2, 222, 0xE0);
             kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d%%", (int)app.engine.seasons().needed_popularity()), 0x7D);
             kingdom_draw_rjust(app, AssetStore::sprintf(buf1, "%d", (int)app.engine.seasons().needed_buildings()), 0xDC);
         }
@@ -759,7 +758,7 @@ void kingdom_overview(GameApp &app)
     Region *reg;
     u16 choice;
 
-    sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
+    app.renderer.blitter().blit_rle(app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
     orders_flush_cur_tile(app.engine);
     hud_clear_card_bg(app);
     app.stop_audio();
@@ -1234,17 +1233,16 @@ void kingdom_show_property(GameApp &app, u8 reg_idx)
             if (app.hud.card_mode == 0) {
                 kingdom_enter_card_mode(app);
             } else {
-                sprite_blit(app, app.assets.talkwin_bg, 0, 0, &app.hud.screen_rect, 16, 0);
+                app.renderer.blitter().blit(app.assets.talkwin_bg, 0, 0, &app.hud.screen_rect, 16, 0);
             }
 
             app.hud.text_y = 0x0C;
             app.hud.text_x = 0x11;
             if (reg_idx == 0xFF) {
-                font_draw_clipped(app, "All property.", app.assets.font_2, 222, 0x50);
+                app.renderer.font().draw_clipped("All property.", app.assets.font_2, 222, 0x50);
             } else {
                 reg = app.engine.world_mut().regions[reg_idx].get();
-                font_draw_clipped(app, 
-                    AssetStore::sprintf(hdr_buf, "Buildings belonging to %s%s",
+                app.renderer.font().draw_clipped(AssetStore::sprintf(hdr_buf, "Buildings belonging to %s%s",
                                        lord_get_title(reg),
                                        build_menu_fit_text(num_buf, reg->name, app.assets.font_2, 105, 3)),
                     app.assets.font_2, 222, 0x50);
@@ -1252,7 +1250,7 @@ void kingdom_show_property(GameApp &app, u8 reg_idx)
 
             app.hud.text_y = (u16)(app.hud.text_y + 12U);
             app.hud.text_x = 0x11;
-            font_draw_clipped(app, "Buildings", app.assets.font_2, 222, 0xE0);
+            app.renderer.font().draw_clipped("Buildings", app.assets.font_2, 222, 0xE0);
             kingdom_draw_rjust_col(app, "Total",   100, 0xE0);
             kingdom_draw_rjust_col(app, "Level 1", 140, 0xE0);
             kingdom_draw_rjust_col(app, "Level 2", 180, 0xE0);
@@ -1266,7 +1264,7 @@ void kingdom_show_property(GameApp &app, u8 reg_idx)
             for (i = 0; i < 13; i++) {
                 if (base + i < 30) {
                     app.hud.text_x = 0x11;
-                    font_draw_clipped(app, s_prop_groups[base + i].label, app.assets.font_2, 222, 0xE0);
+                    app.renderer.font().draw_clipped(s_prop_groups[base + i].label, app.assets.font_2, 222, 0xE0);
                     total = kingdom_count_bldg_group(app, (char)reg_idx,
                                                    s_prop_groups[base + i].group_id,
                                                    &c1, &c2, &c3, &btot, &b1, &b2, &b3);
@@ -1439,11 +1437,10 @@ void kingdom_show_census(GameApp &app, u8 reg_idx)
             app.hud.text_y = 0x0C;
             app.hud.text_x = 0x11;
             if (reg_idx == 0xFF) {
-                font_draw_clipped(app, "Total population.", app.assets.font_2, 222, 0x50);
+                app.renderer.font().draw_clipped("Total population.", app.assets.font_2, 222, 0x50);
             } else {
                 reg = app.engine.world_mut().regions[reg_idx].get();
-                font_draw_clipped(app, 
-                    AssetStore::sprintf(line_buf, "%s population, loyal to %s%s",
+                app.renderer.font().draw_clipped(AssetStore::sprintf(line_buf, "%s population, loyal to %s%s",
                                        kClassNames[(u8)reg->char_class],
                                        lord_get_title(reg),
                                        build_menu_fit_text(fit_buf, reg->name, app.assets.font_2, 75, 3)),
@@ -1451,12 +1448,12 @@ void kingdom_show_census(GameApp &app, u8 reg_idx)
             }
 
             app.hud.text_y = (u16)(app.hud.text_y + 12U);
-            w = font_measure_str("UNITS", app.assets.font_2);
+            w = FontRenderer::measure_str("UNITS", app.assets.font_2);
             app.hud.text_x = (u16)(0x89 - w);
-            font_draw_clipped(app, "UNITS", app.assets.font_2, 222, 0xE0);
-            w = font_measure_str("POPULATION", app.assets.font_2);
+            app.renderer.font().draw_clipped("UNITS", app.assets.font_2, 222, 0xE0);
+            w = FontRenderer::measure_str("POPULATION", app.assets.font_2);
             app.hud.text_x = (u16)(0xD4 - w);
-            font_draw_clipped(app, "POPULATION", app.assets.font_2, 222, 0xE0);
+            app.renderer.font().draw_clipped("POPULATION", app.assets.font_2, 222, 0xE0);
             app.hud.text_y = (u16)(app.hud.text_y + 12U);
 
             for (i = 0; i < (int)nbands; i++) {
@@ -1467,19 +1464,19 @@ void kingdom_show_census(GameApp &app, u8 reg_idx)
                     u8 cls = (u8)app.engine.world_mut().regions[reg_idx]->char_class;
                     band_lbl = s_demi_bands[cls - 4][i - 5];
                 }
-                font_draw_clipped(app, band_lbl, app.assets.font_2, 319, 0xE0);
+                app.renderer.font().draw_clipped(band_lbl, app.assets.font_2, 319, 0xE0);
 
                 kingdom_count_units_band(app, (char)reg_idx, s_band_min[i], s_band_max[i],
                                        &u_cnt, &pop_cnt);
                 AssetStore::sprintf(line_buf, "%d", (int)u_cnt);
-                w = font_measure_str(line_buf, app.assets.font_2);
+                w = FontRenderer::measure_str(line_buf, app.assets.font_2);
                 app.hud.text_x = (u16)(0x89 - w);
-                font_draw_clipped(app, line_buf, app.assets.font_2, 222, 0x50);
+                app.renderer.font().draw_clipped(line_buf, app.assets.font_2, 222, 0x50);
 
                 AssetStore::sprintf(line_buf, "%d", (int)pop_cnt);
-                w = font_measure_str(line_buf, app.assets.font_2);
+                w = FontRenderer::measure_str(line_buf, app.assets.font_2);
                 app.hud.text_x = (u16)(0xD4 - w);
-                font_draw_clipped(app, line_buf, app.assets.font_2, 222, 0x50);
+                app.renderer.font().draw_clipped(line_buf, app.assets.font_2, 222, 0x50);
 
                 app.hud.text_y = (u16)(app.hud.text_y + 12U);
             }

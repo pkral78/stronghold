@@ -242,7 +242,7 @@ void ClassicGameEvents::on_world_loaded()
     }
     u8 pal[768];
     void *pal_res = app_->assets.load(app_->assets.pal_entry);
-    season_unpack_palette(*app_, pal_res, pal);
+    app_->renderer.palette().unpack_season_palette(pal_res, pal);
     if (app_->engine.config().suppress_msgs == 0U) {
         app_->plat.video.set_palette(pal);
     }
@@ -253,14 +253,8 @@ void ClassicGameEvents::on_session_reset()
     if (app_ == nullptr) {
         return;
     }
-    if (app_->hud.view_save_top != nullptr) {
-        app_->assets.free(app_->hud.view_save_top);
-        app_->hud.view_save_top = nullptr;
-    }
-    if (app_->hud.view_save_bot != nullptr) {
-        app_->assets.free(app_->hud.view_save_bot);
-        app_->hud.view_save_bot = nullptr;
-    }
+    app_->hud.view_save_top.reset();
+    app_->hud.view_save_bot.reset();
     app_->assets.flush_temp_strings();
     if (app_->hud.sparkle_save_buf != nullptr) {
         app_->assets.free(app_->hud.sparkle_save_buf);
@@ -292,7 +286,7 @@ void ClassicGameEvents::on_season_will_change(u8 /*old_season*/)
     }
     u8 pal[768];
     void *raw_pal = app_->assets.load(app_->assets.pal_entry);
-    season_unpack_palette(*app_, raw_pal, pal);
+    app_->renderer.palette().unpack_season_palette(raw_pal, pal);
     fade_out_palette(*app_, pal);
     app_->cursor.hide(&app_->hud.screen_rect);
 }
@@ -319,7 +313,7 @@ void ClassicGameEvents::on_season_changed(u8 new_season, bool is_summer)
     }
 
     void *raw_pal = app_->assets.load(app_->assets.pal_entry);
-    season_unpack_palette(*app_, raw_pal, pal);
+    app_->renderer.palette().unpack_season_palette(raw_pal, pal);
     fade_in_palette(*app_, pal);
 }
 

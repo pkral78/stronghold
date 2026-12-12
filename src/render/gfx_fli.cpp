@@ -4,6 +4,7 @@
 #include <string.h>
 
 namespace stronghold {
+inline namespace gfx {
 
 #define FB_W 320
 
@@ -173,4 +174,5 @@ void fli_decode_frame_chunks(IVideo &video, u8 *dst_fb, u16 chunk_count, const u
     video.present();
 }
 
+} // namespace gfx
 } // namespace stronghold

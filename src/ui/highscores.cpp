@@ -78,14 +78,14 @@ void highscores_show(GameApp &app)
     app.hud.vga_fb = app.screen_fb();
     app.hud.text_x = 0x16;
     app.hud.text_y = 0x0B;
-    font_draw_line(app, "Great Achievements", app.assets.font, 0xDE, 7);
+    app.renderer.font().draw_line("Great Achievements", app.assets.font, 0xDE, 7);
 
     app.hud.text_x = 0x16;
     app.hud.text_y = 0x1A;
-    font_draw_line(app, "Name", app.assets.font, 0xDE, 7);
+    app.renderer.font().draw_line("Name", app.assets.font, 0xDE, 7);
 
     app.hud.text_x = 0xAE;
-    font_draw_line(app, "Enemies", app.assets.font, 0xDE, 7);
+    app.renderer.font().draw_line("Enemies", app.assets.font, 0xDE, 7);
 
     for (i = 0; i < 6; i++) {
         app.hud.text_x = 0x16;
@@ -97,13 +97,13 @@ void highscores_show(GameApp &app)
                 name_buf[k++] = *p++;
             }
             name_buf[k] = '\0';
-            font_draw_line(app, name_buf, app.assets.font, 0xDE, 8);
+            app.renderer.font().draw_line(name_buf, app.assets.font, 0xDE, 8);
 
             app.hud.text_x = 0xC2;
             if (*p == '@') {
                 p++;
             }
-            font_draw_line(app, p, app.assets.font, 0xDE, 8);
+            app.renderer.font().draw_line(p, app.assets.font, 0xDE, 8);
         }
     }
     app.plat.video.present();
