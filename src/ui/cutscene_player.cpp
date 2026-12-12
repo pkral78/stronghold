@@ -17,7 +17,7 @@ void cutscene_draw_banner_line(GameApp &app, const char *text, const char *short
 {
     app.hud.msg_active = 1U;
     app.hud.vga_fb = app.screen_fb();
-    if (!app.config.suppress_msgs) {
+    if (!app.engine.config_mut().suppress_msgs) {
         app.hud.text_x = 0U;
         app.hud.text_y = static_cast<u16>(static_cast<u16>(line) * 11U + 152U);
         i16 w = font_measure_str(text, static_cast<u8 *>(app.assets.font));
@@ -146,7 +146,7 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
     void *off_raw = app.assets.alloc(0xFA0FUL);
     view_rect.fb = static_cast<u8 *>(off_raw);
 
-    if (!app.config.suppress_msgs) {
+    if (!app.engine.config_mut().suppress_msgs) {
         fade_game_palette(app, 0);
     }
     app.cursor.busy = 1U;
@@ -297,7 +297,7 @@ u8 cutscene_show_promotion(GameApp &app, i16 scene_arg, const char *lord_name, c
     app.stop_audio();
     app.audio.set_midi_loop_track(-1);
     app_draw_backdrop(app);
-    if (!app.config.suppress_msgs) {
+    if (!app.engine.config_mut().suppress_msgs) {
         fade_game_palette(app, 1);
     }
     menu_redraw_world(app);

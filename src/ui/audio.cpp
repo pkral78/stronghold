@@ -1,7 +1,6 @@
 /*
  * audio.cpp: AudioEngine class backed by IAudio & AssetStore.
  */
-#include <cstdlib>
 #include <cstring>
 
 #include "audio.hpp"
@@ -124,7 +123,7 @@ void AudioEngine::poll(bool suppress_msgs)
                 return;
             }
             snd_id = static_cast<u8>(0x76U + rand_range(4U));
-            if (std::rand() <= (RAND_MAX / 2)) {
+            if (audio_rng_.range(2U) == 0U) {
                 ambient_delay_ = 0U;
             } else {
                 ambient_delay_ = static_cast<u16>(0x80U + rand_range(0x48U));

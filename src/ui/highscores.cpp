@@ -15,7 +15,7 @@ void highscores_load(GameApp &app, char **list)
     int fd;
     i16 i;
 
-    std::snprintf(path, sizeof(path), "%shigh.txt", app.config.sav_dir.data());
+    std::snprintf(path, sizeof(path), "%shigh.txt", app.engine.config_mut().sav_dir.data());
     fd = app.plat.fs.open_read(path);
     if (fd < 0) {
         for (i = 0; i < 6; i++) {
@@ -36,7 +36,7 @@ void highscores_save(GameApp &app, char **list)
     int fd;
     i16 i;
 
-    std::snprintf(path, sizeof(path), "%shigh.txt", app.config.sav_dir.data());
+    std::snprintf(path, sizeof(path), "%shigh.txt", app.engine.config_mut().sav_dir.data());
     fd = app.plat.fs.open_write(path);
     if (fd >= 0) {
         for (i = 0; i < 6; i++) {
@@ -144,7 +144,7 @@ u8 highscores_compare(GameApp &app, u8 *a, u8 *b)
             enemies = (u16)(enemies * 10U + (u16)(*b - '0'));
         }
     }
-    if (enemies > app.world.enemies_defeated) {
+    if (enemies > app.engine.world_mut().enemies_defeated) {
         return 1;
     }
     return 0;
@@ -159,7 +159,7 @@ void highscores_record(GameApp &app)
     u8 reg_idx;
     i16 pos;
 
-    if (app.world.victory_recorded != 0) {
+    if (app.engine.world_mut().victory_recorded != 0) {
         return;
     }
     reg_idx = kingdom_find_player_region(app.engine);
@@ -178,10 +178,10 @@ void highscores_record(GameApp &app)
         entry_buf,
         sizeof(entry_buf),
         "%c%s%s@%d",
-        (int)(app.world.regions[reg_idx]->castle_rank + 0x2F),
-        lord_get_title(app.world.regions[reg_idx].get()),
-        app.world.regions[reg_idx]->name,
-        (int)app.world.enemies_defeated
+        (int)(app.engine.world_mut().regions[reg_idx]->castle_rank + 0x2F),
+        lord_get_title(app.engine.world_mut().regions[reg_idx].get()),
+        app.engine.world_mut().regions[reg_idx]->name,
+        (int)app.engine.world_mut().enemies_defeated
     );
 
     pos = 5;
@@ -195,7 +195,7 @@ void highscores_record(GameApp &app)
 
     highscores_save(app, list);
     highscores_free(app, list);
-    app.world.victory_recorded = 1;
+    app.engine.world_mut().victory_recorded = 1;
 }
 
 } // namespace stronghold

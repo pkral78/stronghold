@@ -19,7 +19,7 @@ void hud_draw_party_btn(GameApp &app, i16 party, u8 *fb)
     u16 px;
     i16 y;
 
-    if (party < 5 && app.world.party_exists[party] != -1) {
+    if (party < 5 && app.engine.world_mut().party_exists[party] != -1) {
         px = (u16)(((u16)orders_get_priority_px(app.engine, (u8)party) * 23U) / 81U);
         y = (i16)(party * 13 + 0x91);
         if (px != 0) {
@@ -44,7 +44,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
             hud_clear_sparkle(app);
         }
         max_lvl = orders_get_max_priority(app.engine, app.hud.active_party);
-        if (build_tile_region_owner(app.engine, app.world.map_seed_y, app.world.map_seed_x) < 0) {
+        if (build_tile_region_owner(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x) < 0) {
             max_lvl = 0;
         }
         if (level < 0) {
@@ -52,7 +52,7 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
         } else if ((u16)level > max_lvl) {
             level = (i16)max_lvl;
         }
-        app.world.cur_stance.priority[app.hud.active_party] = (u8)level;
+        app.engine.world_mut().cur_stance.priority[app.hud.active_party] = (u8)level;
 
         px = (u16)orders_get_priority_px(app.engine, app.hud.active_party);
         if (px != 0) {
@@ -73,8 +73,8 @@ void hud_set_priority(GameApp &app, i16 level, u8 *fb)
  */
 i16 hud_mini_tri_x(GameApp &app, i16 party)
 {
-    i16 sy = (i16)(((i16)app.world.cur_stance.stance_y[party] * 18) / 57);
-    i16 sx = (i16)(((i16)app.world.cur_stance.stance_x[party] * 18) / 57);
+    i16 sy = (i16)(((i16)app.engine.world_mut().cur_stance.stance_y[party] * 18) / 57);
+    i16 sx = (i16)(((i16)app.engine.world_mut().cur_stance.stance_x[party] * 18) / 57);
 
     if (sx >= 9 && sx - 8 > sy) {
         sx--;
@@ -89,7 +89,7 @@ i16 hud_mini_tri_x(GameApp &app, i16 party)
  */
 i16 hud_mini_tri_y(GameApp &app, i16 party)
 {
-    return (i16)(HudState::kPartyBarY[party] + ((i16)app.world.cur_stance.stance_y[party] * 18) / 57);
+    return (i16)(HudState::kPartyBarY[party] + ((i16)app.engine.world_mut().cur_stance.stance_y[party] * 18) / 57);
 }
 
 /*
@@ -97,8 +97,8 @@ i16 hud_mini_tri_y(GameApp &app, i16 party)
  */
 void hud_calc_sparkle_pos(GameApp &app)
 {
-    app.battle.sel_ent_x = (i16)((i16)app.battle.sel_slot * 0x34 + 0x26);
-    app.battle.sel_ent_y = (i16)((i16)app.hud.terrain_y[app.battle.sel_ent_x - 12] - 15);
+    app.engine.battle_mut().sel_ent_x = (i16)((i16)app.engine.battle_mut().sel_slot * 0x34 + 0x26);
+    app.engine.battle_mut().sel_ent_y = (i16)((i16)app.hud.terrain_y[app.engine.battle_mut().sel_ent_x - 12] - 15);
 }
 
 /*
@@ -114,7 +114,7 @@ u16 hud_x_to_pan(i16 x)
  */
 void hud_redraw_view(GameApp &app)
 {
-    if (app.config.suppress_msgs) {
+    if (app.engine.config_mut().suppress_msgs) {
         return;
     }
 
@@ -130,46 +130,46 @@ void hud_redraw_view(GameApp &app)
     if (app.hud.party_mode == 1) {
         if (app.hud.active_party == 5) {
             switch (app.hud.compass_dir) {
-                case 0: app.battle.sel_ent_x = 0x108; app.battle.sel_ent_y = 0x46; break;
-                case 2: app.battle.sel_ent_x = 0x10C; app.battle.sel_ent_y = 0x49; break;
-                case 4: app.battle.sel_ent_x = 0x108; app.battle.sel_ent_y = 0x4D; break;
-                case 6: app.battle.sel_ent_x = 0x103; app.battle.sel_ent_y = 0x49; break;
+                case 0: app.engine.battle_mut().sel_ent_x = 0x108; app.engine.battle_mut().sel_ent_y = 0x46; break;
+                case 2: app.engine.battle_mut().sel_ent_x = 0x10C; app.engine.battle_mut().sel_ent_y = 0x49; break;
+                case 4: app.engine.battle_mut().sel_ent_x = 0x108; app.engine.battle_mut().sel_ent_y = 0x4D; break;
+                case 6: app.engine.battle_mut().sel_ent_x = 0x103; app.engine.battle_mut().sel_ent_y = 0x49; break;
             }
         } else if (app.hud.active_party <= 4) {
-            app.battle.sel_ent_x = (i16)((i16)app.world.cur_stance.stance_x[app.hud.active_party] + 0xED);
-            app.battle.sel_ent_y = (i16)((i16)app.world.cur_stance.stance_y[app.hud.active_party] + 0x3B - 5);
+            app.engine.battle_mut().sel_ent_x = (i16)((i16)app.engine.world_mut().cur_stance.stance_x[app.hud.active_party] + 0xED);
+            app.engine.battle_mut().sel_ent_y = (i16)((i16)app.engine.world_mut().cur_stance.stance_y[app.hud.active_party] + 0x3B - 5);
         }
     } else if (app.hud.party_mode == 2) {
         if (app.hud.active_party == 5) {
-            app.battle.sel_ent_x = 0x128;
-            app.battle.sel_ent_y = 0x73;
+            app.engine.battle_mut().sel_ent_x = 0x128;
+            app.engine.battle_mut().sel_ent_y = 0x73;
         } else {
-            app.battle.sel_ent_x = (i16)((i16)orders_get_priority_px(app.engine, app.hud.active_party) + 0xE4);
-            app.battle.sel_ent_y = 0x68;
+            app.engine.battle_mut().sel_ent_x = (i16)((i16)orders_get_priority_px(app.engine, app.hud.active_party) + 0xE4);
+            app.engine.battle_mut().sel_ent_y = 0x68;
         }
     } else {
         if (app.hud.active_party == 5) {
-            app.battle.sel_ent_x = 0x128;
-            app.battle.sel_ent_y = 0x73;
+            app.engine.battle_mut().sel_ent_x = 0x128;
+            app.engine.battle_mut().sel_ent_y = 0x73;
         } else if (app.hud.active_party <= 4) {
-            app.battle.sel_ent_x = (i16)(hud_mini_tri_x(app, (i16)app.hud.active_party) - 6);
-            app.battle.sel_ent_y = (i16)(hud_mini_tri_y(app, (i16)app.hud.active_party) - 5);
+            app.engine.battle_mut().sel_ent_x = (i16)(hud_mini_tri_x(app, (i16)app.hud.active_party) - 6);
+            app.engine.battle_mut().sel_ent_y = (i16)(hud_mini_tri_y(app, (i16)app.hud.active_party) - 5);
         }
     }
 
     if (!app.hud.sparkle_suppress) {
         app.hud.sparkle_save_buf = sprite_capture_rle(app, 
             app.screen_fb(),
-            app.battle.sel_ent_x, app.battle.sel_ent_y,
-            (i16)(app.battle.sel_ent_x + 13), (i16)(app.battle.sel_ent_y + 9));
+            app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
+            (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
         sprite_blit_rle(app, app.assets.star_sparkle[0],
-                       (u16)((i32)app.battle.sel_ent_y * 320 + app.battle.sel_ent_x), app.screen_fb());
-        app.plat.video.present_rect(app.battle.sel_ent_x, app.battle.sel_ent_y,
-                                (i16)(app.battle.sel_ent_x + 13), (i16)(app.battle.sel_ent_y + 9));
+                       (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
+        app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
+                                (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
     }
 
     if (!app.cursor.drag) {
-        app.play_sfx(0, 1, hud_x_to_pan(app.battle.sel_ent_x));
+        app.play_sfx(0, 1, hud_x_to_pan(app.engine.battle_mut().sel_ent_x));
     }
 }
 
@@ -188,18 +188,18 @@ void hud_tick_anim(GameApp &app)
         if (app.hud.sparkle_tick > 2) {
             app.hud.sparkle_tick = 0;
             if (app.hud.sparkle_frame != 0 && app.hud.sparkle_frame < 5) {
-                rect.x1 = app.battle.sel_ent_x;
-                rect.y1 = app.battle.sel_ent_y;
-                rect.x2 = (i16)(app.battle.sel_ent_x + rd_i16_le((const u8 *)app.hud.sparkle_save_buf + 5) - 1);
-                rect.y2 = (i16)(app.battle.sel_ent_y + rd_i16_le((const u8 *)app.hud.sparkle_save_buf + 7) - 1);
+                rect.x1 = app.engine.battle_mut().sel_ent_x;
+                rect.y1 = app.engine.battle_mut().sel_ent_y;
+                rect.x2 = (i16)(app.engine.battle_mut().sel_ent_x + rd_i16_le((const u8 *)app.hud.sparkle_save_buf + 5) - 1);
+                rect.y2 = (i16)(app.engine.battle_mut().sel_ent_y + rd_i16_le((const u8 *)app.hud.sparkle_save_buf + 7) - 1);
                 rect.fb = app.screen_fb();
 
                 app.cursor.hide(&rect);
                 sprite_blit_rle(app, app.hud.sparkle_save_buf,
-                               (u16)((i32)app.battle.sel_ent_y * 320 + app.battle.sel_ent_x), app.screen_fb());
+                               (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
                 if (app.hud.sparkle_frame < 4) {
                     sprite_blit_rle(app, app.assets.star_sparkle[app.hud.sparkle_frame],
-                                   (u16)((i32)app.battle.sel_ent_y * 320 + app.battle.sel_ent_x), app.screen_fb());
+                                   (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
                 }
                 app.cursor.show(&rect);
                 app.hud.sparkle_frame++;
@@ -216,9 +216,9 @@ void hud_clear_sparkle(GameApp &app)
     if (app.hud.sparkle_frame != 0 && app.hud.sparkle_save_buf != NULL) {
         app.hud.sparkle_frame = 0;
         sprite_blit_rle(app, app.hud.sparkle_save_buf,
-                       (u16)((i32)app.battle.sel_ent_y * 320 + app.battle.sel_ent_x), app.screen_fb());
-        app.plat.video.present_rect(app.battle.sel_ent_x, app.battle.sel_ent_y,
-                                (i16)(app.battle.sel_ent_x + 13), (i16)(app.battle.sel_ent_y + 9));
+                       (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x), app.screen_fb());
+        app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
+                                (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
         app.assets.free(app.hud.sparkle_save_buf);
         app.hud.sparkle_save_buf = NULL;
     }
@@ -236,16 +236,16 @@ void hud_step_build_queue(GameApp &app)
     u16 i;
     BuildQueueEntry *q;
 
-    if (sim_elapsed_ticks(app.engine, app.world.build_last_tick) < 2UL) {
+    if (sim_elapsed_ticks(app.engine, app.engine.world_mut().build_last_tick) < 2UL) {
         return;
     }
 
-    app.world.build_last_tick = app.plat.input.ticks();
+    app.engine.world_mut().build_last_tick = app.plat.input.ticks();
     need_minimap = 0;
     need_sprites = 0;
 
-    for (i = 0; i < app.world.build_queue_count; i++) {
-        q = &app.world.build_queue[i];
+    for (i = 0; i < app.engine.world_mut().build_queue_count; i++) {
+        q = &app.engine.world_mut().build_queue[i];
         q->timer++;
         if (q->timer > 20000U) {
             q->timer = 20;
@@ -278,12 +278,12 @@ void hud_step_build_queue(GameApp &app)
                 q->timer = 0;
             }
         } else if (q->state == 2 && q->timer > 9U) {
-            if (i + 1U < app.world.build_queue_count) {
-                memmove(&app.world.build_queue[i], &app.world.build_queue[i + 1U],
-                        (size_t)(app.world.build_queue_count - i - 1U) * sizeof(BuildQueueEntry));
+            if (i + 1U < app.engine.world_mut().build_queue_count) {
+                memmove(&app.engine.world_mut().build_queue[i], &app.engine.world_mut().build_queue[i + 1U],
+                        (size_t)(app.engine.world_mut().build_queue_count - i - 1U) * sizeof(BuildQueueEntry));
                 i--;
             }
-            app.world.build_queue_count--;
+            app.engine.world_mut().build_queue_count--;
             need_sprites = 1;
         }
     }
@@ -304,42 +304,42 @@ void hud_step_anim_tick(GameApp &app)
     app.cursor.enabled = 1;
     app.hud.in_tick_anim = 1;
 
-    app.config.sub_err = 1;
-    if (app.config.debug_flag) {
+    app.engine.config_mut().sub_err = 1;
+    if (app.engine.config_mut().debug_flag) {
         printf("%d \r", 1);
     }
     hud_tick_anim(app);
 
-    app.config.sub_err = 2;
-    if (app.config.debug_flag) {
+    app.engine.config_mut().sub_err = 2;
+    if (app.engine.config_mut().debug_flag) {
         printf("%d \r", 2);
     }
     ent_step_all(app);
 
-    if (app.world.pass_time_flag ||
-        ((!app.world.paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) &&
-         sim_elapsed_ticks(app.engine, app.world.sim_last_tick) > 90UL)) {
+    if (app.engine.world_mut().pass_time_flag ||
+        ((!app.engine.world_mut().paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) &&
+         sim_elapsed_ticks(app.engine, app.engine.world_mut().sim_last_tick) > 90UL)) {
         app.engine.step_simulation();
     }
 
-    if (!app.config.hud_dirty) {
-        app.config.sub_err = 4;
-        if (app.config.debug_flag) {
+    if (!app.engine.config_mut().hud_dirty) {
+        app.engine.config_mut().sub_err = 4;
+        if (app.engine.config_mut().debug_flag) {
             printf("%d \r", 4);
         }
         render2d_tick_fx(app);
 
-        app.config.sub_err = 6;
-        if (app.config.debug_flag) {
+        app.engine.config_mut().sub_err = 6;
+        if (app.engine.config_mut().debug_flag) {
             printf("%d \r", 6);
         }
         hud_step_build_queue(app);
 
-        app.config.sub_err = 8;
-        if (app.config.debug_flag) {
+        app.engine.config_mut().sub_err = 8;
+        if (app.engine.config_mut().debug_flag) {
             printf("%d \r", 8);
         }
-        if ((u8)app.world.events_dirty) {
+        if ((u8)app.engine.world_mut().events_dirty) {
             battle_offscreen_tick_events(app.engine);
         }
     }
@@ -381,36 +381,36 @@ u16 input_wait_debug_key(GameApp &app)
         audio.set_sfx_enabled(static_cast<u8>(!audio.sfx_enabled()));
     } else if (app.hud.anim_enabled) {
         if (k == Key::AltQ) {
-            enemy_debug_spawn(app.engine, app.world.map_seed_y, app.world.map_seed_x);
-        } else if (k == Key::AltR && !app.world.promo_reentry) {
-            app.world.promo_reentry = 1;
+            enemy_debug_spawn(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
+        } else if (k == Key::AltR && !app.engine.world_mut().promo_reentry) {
+            app.engine.world_mut().promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
             cutscene_show_promotion(app, 0, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
                                  "Archduchess", 0);
             app.cursor.hide(&app.hud.screen_rect);
-            app.world.promo_reentry = 0;
+            app.engine.world_mut().promo_reentry = 0;
         } else if (k == Key::AltY) {
             combat_debug_petrify(app);
-        } else if (k == Key::AltP && !app.world.promo_reentry) {
-            app.world.promo_reentry = 1;
+        } else if (k == Key::AltP && !app.engine.world_mut().promo_reentry) {
+            app.engine.world_mut().promo_reentry = 1;
             app.cursor.show(&app.hud.screen_rect);
             victory_promote_castle(app.engine, (u8)app.engine.rand_range(2));
             app.cursor.hide(&app.hud.screen_rect);
-            app.world.promo_reentry = 0;
+            app.engine.world_mut().promo_reentry = 0;
         } else if (k == Key::AltS) {
-            app.world.force_season_flag = 1;
+            app.engine.world_mut().force_season_flag = 1;
         } else if (k == Key::AltD) {
-            app.config.debug_flag = (u8)!app.config.debug_flag;
+            app.engine.config_mut().debug_flag = (u8)!app.engine.config_mut().debug_flag;
         } else if (k == Key::AltF) {
             combat_debug_add_gold(app, 10);
         } else if (k == Key::AltG) {
-            app.config.debug_kill_player = 1;
+            app.engine.config_mut().debug_kill_player = 1;
         } else if (k == Key::AltH) {
-            msg_show_vga(app, AssetStore::sprintf(buf, "The seed is %lx.", (unsigned long)app.world.world_seed));
+            msg_show_vga(app, AssetStore::sprintf(buf, "The seed is %lx.", (unsigned long)app.engine.world_mut().world_seed));
         } else if (k == Key::AltJ) {
             inspector_debug_expand_all(app);
         } else if (k == Key::AltK) {
-            app.config.debug_kill_enemy = 1;
+            app.engine.config_mut().debug_kill_enemy = 1;
         } else if (k == Key::AltL) {
             app.hud.debug_level_up++;
             msg_show_vga(app, 
@@ -455,7 +455,7 @@ i16 input_poll_event(GameApp &app)
         if (now != last_tick) {
             last_tick = now;
             hud_step_anim_tick(app);
-            if (app.config.hud_dirty) {
+            if (app.engine.config_mut().hud_dirty) {
                 app.cursor.hide(&app.hud.screen_rect);
                 hud_reset_idle_fx(app);
                 return 0;
@@ -463,8 +463,8 @@ i16 input_poll_event(GameApp &app)
         }
 
         if (app.plat.input.kbhit()) {
-            app.config.sub_err = 0x3B;
-            if (app.config.debug_flag) {
+            app.engine.config_mut().sub_err = 0x3B;
+            if (app.engine.config_mut().debug_flag) {
                 printf("%d \r", 0x3B);
             }
             app.cursor.hide(&app.hud.screen_rect);
@@ -473,8 +473,8 @@ i16 input_poll_event(GameApp &app)
             while (app.plat.input.kbhit()) {
                 key = input_wait_debug_key(app);
             }
-            app.config.sub_err = 0x35;
-            if (app.config.debug_flag) {
+            app.engine.config_mut().sub_err = 0x35;
+            if (app.engine.config_mut().debug_flag) {
                 printf("%d \r", 0x35);
             }
             return (i16)key;
@@ -495,8 +495,8 @@ i16 input_poll_event(GameApp &app)
             app.cursor.hide(&app.hud.screen_rect);
             app.cursor.pixel = app.screen_fb()[(i32)app.cursor.view_y * 320 + (i32)app.cursor.view_x];
             hud_reset_idle_fx(app);
-            app.config.sub_err = 0x36;
-            if (app.config.debug_flag) {
+            app.engine.config_mut().sub_err = 0x36;
+            if (app.engine.config_mut().debug_flag) {
                 printf("%d \r", 0x36);
             }
             return -1;
@@ -514,7 +514,7 @@ void hud_update_party_slot(GameApp &app, i16 party)
     i16 tx;
     i16 ty;
 
-    if (app.world.party_exists[party] != -1) {
+    if (app.engine.world_mut().party_exists[party] != -1) {
         base_y = HudState::kPartyBarY[party];
         sprite_blit_rle(app, app.assets.mini_tri_bg, (u16)((i32)base_y * 320 + 0x124), app.hud.vga_fb);
         tx = (i16)(hud_mini_tri_x(app, party) + 2);
@@ -544,15 +544,15 @@ void hud_set_stance(GameApp &app, i16 x, i16 y)
     if (y > 0x1C) y = 0x1C;
 
     if (x >= 0x1D && x - 0x1C > y) {
-        x = (i16)app.world.cur_stance.stance_x[app.hud.active_party];
-        y = (i16)app.world.cur_stance.stance_y[app.hud.active_party];
+        x = (i16)app.engine.world_mut().cur_stance.stance_x[app.hud.active_party];
+        y = (i16)app.engine.world_mut().cur_stance.stance_y[app.hud.active_party];
     } else if (x < 0x1C && y < 0x1C - x) {
-        x = (i16)app.world.cur_stance.stance_x[app.hud.active_party];
-        y = (i16)app.world.cur_stance.stance_y[app.hud.active_party];
+        x = (i16)app.engine.world_mut().cur_stance.stance_x[app.hud.active_party];
+        y = (i16)app.engine.world_mut().cur_stance.stance_y[app.hud.active_party];
     }
 
-    app.world.cur_stance.stance_x[app.hud.active_party] = (i8)x;
-    app.world.cur_stance.stance_y[app.hud.active_party] = (i8)y;
+    app.engine.world_mut().cur_stance.stance_x[app.hud.active_party] = (i8)x;
+    app.engine.world_mut().cur_stance.stance_y[app.hud.active_party] = (i8)y;
 
     gfx_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0xF3, 0x57, app.hud.pal_hdr[0], app.hud.vga_fb);
     gfx_fill_tri_fast(0x10F, 0x3B, (i16)(x + 0xF3), (i16)(y + 0x3B), 0x12B, 0x57, app.hud.pal_hdr[1], app.hud.vga_fb);
@@ -577,7 +577,7 @@ void hud_redraw_panel(GameApp &app)
     char name_buf[44];
     u8 *buf;
 
-    if (app.config.suppress_msgs) {
+    if (app.engine.config_mut().suppress_msgs) {
         return;
     }
 
@@ -591,7 +591,7 @@ void hud_redraw_panel(GameApp &app)
         app.hud.text_x = 0xEA;
         app.hud.text_y = 0x62;
         font_draw_line(app, "Movement", app.assets.font, 0x13F, 0x0E);
-    } else if (app.hud.active_party <= 4 && app.world.party_exists[app.hud.active_party] != -1) {
+    } else if (app.hud.active_party <= 4 && app.engine.world_mut().party_exists[app.hud.active_party] != -1) {
         sprite_blit_rle(app, app.assets.panel_bgs[1], 0x482AU, app.hud.vga_fb);
 
         app.hud.text_x = 0xE6;
@@ -610,13 +610,13 @@ void hud_redraw_panel(GameApp &app)
         app.hud.text_y = 0x62;
         font_draw_line(app, 
             build_menu_fit_text(name_buf,
-                           app.world.regions[(u8)app.world.party_exists[app.hud.active_party]]->name,
+                           app.engine.world_mut().regions[(u8)app.engine.world_mut().party_exists[app.hud.active_party]]->name,
                            app.assets.font, 0x54, 3),
             app.assets.font, 0x13F, 0x0E);
 
-        hud_set_stance(app, (i16)app.world.cur_stance.stance_x[app.hud.active_party],
-                         (i16)app.world.cur_stance.stance_y[app.hud.active_party]);
-        hud_set_priority(app, (i16)app.world.cur_stance.priority[app.hud.active_party], app.hud.vga_fb);
+        hud_set_stance(app, (i16)app.engine.world_mut().cur_stance.stance_x[app.hud.active_party],
+                         (i16)app.engine.world_mut().cur_stance.stance_y[app.hud.active_party]);
+        hud_set_priority(app, (i16)app.engine.world_mut().cur_stance.priority[app.hud.active_party], app.hud.vga_fb);
     }
 
     gfx_blit_rect(0xE6, 0x39, 0x13A, 0x71, app.hud.vga_fb, app.screen_fb());
@@ -644,19 +644,19 @@ void stronghold_update_nav_nodes(GameApp &app)
     Region *reg;
 
     app.hud.overview_unlocked = 0;
-    if (!app.config.suppress_nav_msg && !app.config.suppress_msgs) {
+    if (!app.engine.config_mut().suppress_nav_msg && !app.engine.config_mut().suppress_msgs) {
         memset(counts, 0, sizeof(counts));
-        for (i = 0; i < (i16)app.world.region_count; i++) {
-            reg = app.world.regions[i].get();
+        for (i = 0; i < (i16)app.engine.world_mut().region_count; i++) {
+            reg = app.engine.world_mut().regions[i].get();
             if (reg->is_active != 0) {
                 counts[reg->side]++;
-                if (reg->castle_x == app.world.map_seed_y &&
-                    reg->castle_y == app.world.map_seed_x) {
+                if (reg->castle_x == app.engine.world_mut().map_seed_y &&
+                    reg->castle_y == app.engine.world_mut().map_seed_x) {
                     if (!hud_can_toggle_view(app.engine)) {
                         return;
                     }
                     name = reg->name;
-                    if (!app.config.suppress_msgs) {
+                    if (!app.engine.config_mut().suppress_msgs) {
                         msg_show_vga(app, app.assets.fmt_temp("View %s.", name));
                     }
                     stronghold_draw_action_btn(app);
@@ -665,8 +665,8 @@ void stronghold_update_nav_nodes(GameApp &app)
             }
         }
 
-        if (app.world.pending_place_reg != 0) {
-            name = app.world.regions[app.world.pending_place_reg - 1]->name;
+        if (app.engine.world_mut().pending_place_reg != 0) {
+            name = app.engine.world_mut().regions[app.engine.world_mut().pending_place_reg - 1]->name;
             if (stronghold_can_place(app.engine)) {
                 msg_show_vga(app, app.assets.fmt_temp("Place %s.", name));
             } else {
@@ -677,9 +677,9 @@ void stronghold_update_nav_nodes(GameApp &app)
             return;
         }
 
-        if (app.world.player_party_count < app.world.max_party_members) {
-            if (!app.config.suppress_msgs) {
-                if (app.world.player_party_count == 0) {
+        if (app.engine.world_mut().player_party_count < app.engine.world_mut().max_party_members) {
+            if (!app.engine.config_mut().suppress_msgs) {
+                if (app.engine.world_mut().player_party_count == 0) {
                     msg_show_vga(app, "Create baron or baroness.");
                 } else {
                     msg_show_vga(app, "Create party member.");
@@ -690,7 +690,7 @@ void stronghold_update_nav_nodes(GameApp &app)
             return;
         }
     } else {
-        app.config.suppress_nav_msg = 0;
+        app.engine.config_mut().suppress_nav_msg = 0;
     }
 
     stronghold_draw_msg_frame(app);
@@ -711,7 +711,7 @@ void hud_clear_card_bg(GameApp &app)
     }
     app.hud.view_save_bot = NULL;
 
-    app.config.capitalize_buf[0] = '\0';
+    app.engine.config_mut().capitalize_buf[0] = '\0';
 
     app.assets.flush_temp_strings();
     app.engine.flush_temp_strings();
@@ -758,8 +758,8 @@ void input_handle_click(GameApp &app)
     i16 row;
     i16 rem;
 
-    app.config.sub_err = 0x36;
-    if (app.config.debug_flag) {
+    app.engine.config_mut().sub_err = 0x36;
+    if (app.engine.config_mut().debug_flag) {
         printf("%d \r", 0x36);
     }
 
@@ -853,7 +853,7 @@ void input_handle_click(GameApp &app)
             ((x <= 0x12E && 0x12E - x <= rem) ||
              (x > 0x12E && x - 0x12E <= rem))) {
             row = (i16)((y - 0x86) / 13);
-            if (row < 5 && app.world.party_exists[row] != -1) {
+            if (row < 5 && app.engine.world_mut().party_exists[row] != -1) {
                 if (app.hud.active_party != (u8)row) {
                     app.hud.active_party = (u8)row;
                     app.hud.party_mode = 1;
@@ -875,7 +875,7 @@ void input_handle_click(GameApp &app)
         }
         if (rem == 11) {
             row = (i16)((y - 0x86) / 13);
-            if (app.world.party_exists[row] == -1) {
+            if (app.engine.world_mut().party_exists[row] == -1) {
                 return;
             }
             app.hud.active_party = (u8)row;
@@ -891,8 +891,8 @@ void input_handle_click(GameApp &app)
     if (x >= 0xEA && x <= 0x123 && y >= 0x86 && y <= 199) {
         row = (i16)((y - 0x86) / 13);
         rem = (i16)((y - 0x86) % 13);
-        if (rem <= 8 && row < 5 && app.world.party_exists[row] != -1) {
-            kingdom_click_lord_row(app, (u8)app.world.party_exists[row]);
+        if (rem <= 8 && row < 5 && app.engine.world_mut().party_exists[row] != -1) {
+            kingdom_click_lord_row(app, (u8)app.engine.world_mut().party_exists[row]);
             return;
         }
     }

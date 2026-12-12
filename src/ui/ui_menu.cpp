@@ -38,7 +38,7 @@ void menu_clear_bar(GameApp &app)
 void menu_update_pause_btn(GameApp &app)
 {
     app.hud.vga_fb = app.screen_fb();
-    if (!app.world.paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) {
+    if (!app.engine.world_mut().paused || (unit_battle_active(app.engine) && !app.hud.map_overlay_mode)) {
         sprite_blit(app, app.assets.dialog_btns[0], 0xEB, 0x74, &app.hud.screen_rect, 16, 0);
         app.hud.text_x = 0xF0;
         app.hud.text_y = 0x76;
@@ -63,7 +63,7 @@ void menu_toggle_view_btn(GameApp &app)
 /* Draws the 2D/3D view toggle button (disabled, 3D, or 2D). */
 void menu_draw_view_btn(GameApp &app)
 {
-    if (!hud_can_toggle_view(app.engine) || app.config.suppress_msgs) {
+    if (!hud_can_toggle_view(app.engine) || app.engine.config_mut().suppress_msgs) {
         sprite_blit(app, app.assets.hud_buttons[1], 0xDF, 8, &app.hud.screen_rect, 16, 0);
     } else if (!app.hud.map_overlay_mode) {
         sprite_blit(app, app.assets.hud_buttons[3], 0xDF, 8, &app.hud.screen_rect, 16, 0);
@@ -84,15 +84,15 @@ void menu_redraw_world(GameApp &app)
 
     stronghold_draw_msg_frame(app);
     sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
-    if (!app.config.suppress_msgs) {
+    if (!app.engine.config_mut().suppress_msgs) {
         sprite_blit_rle(app, app.assets.panel_bgs[0], 0x8FA4U, app.screen_fb());
         sprite_blit_rle(app, app.assets.hud_buttons[6], 0xE249U, app.screen_fb());
         app.hud.vga_fb = app.screen_fb();
         for (i = 0; i < 5; i++) {
-            if (app.world.party_exists[i] != -1) {
+            if (app.engine.world_mut().party_exists[i] != -1) {
                 app.hud.text_x = 0xEA;
                 app.hud.text_y = (u16)(i * 13 + 0x87);
-                cls = (u8)app.world.regions[(u8)app.world.party_exists[i]]->char_class;
+                cls = (u8)app.engine.world_mut().regions[(u8)app.engine.world_mut().party_exists[i]]->char_class;
                 if (cls == 0xFFU) {
                     cls_ch = 'F';
                 } else {
@@ -104,7 +104,7 @@ void menu_redraw_world(GameApp &app)
                         "%s-%c",
                         build_menu_fit_text(
                             fit_buf,
-                            app.world.regions[(u8)app.world.party_exists[i]]->name,
+                            app.engine.world_mut().regions[(u8)app.engine.world_mut().party_exists[i]]->name,
                             app.assets.font,
                             0x2A,
                             3
@@ -128,8 +128,8 @@ void menu_redraw_world(GameApp &app)
 void menu_toggle_pause(GameApp &app)
 {
     if (!unit_battle_active(app.engine) || app.hud.map_overlay_mode) {
-        app.world.paused = (u8)(!app.world.paused);
-        if (app.world.paused) {
+        app.engine.world_mut().paused = (u8)(!app.engine.world_mut().paused);
+        if (app.engine.world_mut().paused) {
             msg_show(app, 
                 "Pause. Select 'Resume' to enable game events. Press SPACE for a single game event.",
                 app.screen_fb()
@@ -143,7 +143,7 @@ void menu_toggle_pause(GameApp &app)
         menu_update_pause_btn(app);
     } else {
         msg_show(app, "Sorry, you may not pause during a battle.", app.screen_fb());
-        app.world.paused = 0;
+        app.engine.world_mut().paused = 0;
     }
 }
 
@@ -211,7 +211,7 @@ void menu_draw_gold_box(GameApp &app, u8 reg_idx)
     app.hud.text_y = 0x9C;
     font_draw_line(app, "Gold", app.assets.font, 0x13F, 0xED);
 
-    gold = (u32)app.world.regions[reg_idx]->gold;
+    gold = (u32)app.engine.world_mut().regions[reg_idx]->gold;
     kingdom_fmt_commas(buf, gold);
     app.hud.text_x = (u16)(0x10EU - ((u16)font_measure_str(buf, (u8 *)app.assets.font) >> 1));
     app.hud.text_y = 0xA7;
@@ -323,14 +323,14 @@ void menu_draw_sparkle(GameApp &app)
     app.hud.sparkle_frame = 1;
 
     if (app.hud.active_party == 0) {
-        app.battle.sel_ent_x = 3;
-        app.battle.sel_ent_y = 0xB0;
+        app.engine.battle_mut().sel_ent_x = 3;
+        app.engine.battle_mut().sel_ent_y = 0xB0;
     } else if (app.hud.active_party < 0x7FU || !app.hud.unit_card_hotkeys) {
-        app.battle.sel_ent_x = 0xE7;
-        app.battle.sel_ent_y = (i16)((u16)app.hud.active_party * 14U + 0x2BU);
+        app.engine.battle_mut().sel_ent_x = 0xE7;
+        app.engine.battle_mut().sel_ent_y = (i16)((u16)app.hud.active_party * 14U + 0x2BU);
     } else {
-        app.battle.sel_ent_x = (i16)(((i16)app.hud.active_party - 0xFC) * 0x44 + 10);
-        app.battle.sel_ent_y = 0xB0;
+        app.engine.battle_mut().sel_ent_x = (i16)(((i16)app.hud.active_party - 0xFC) * 0x44 + 10);
+        app.engine.battle_mut().sel_ent_y = 0xB0;
     }
 
     if (app.hud.sparkle_save_buf != nullptr) {
@@ -339,19 +339,19 @@ void menu_draw_sparkle(GameApp &app)
     }
     app.hud.sparkle_save_buf = sprite_capture_rle(app, 
         app.screen_fb(),
-        app.battle.sel_ent_x,
-        app.battle.sel_ent_y,
-        (i16)(app.battle.sel_ent_x + 13),
-        (i16)(app.battle.sel_ent_y + 9)
+        app.engine.battle_mut().sel_ent_x,
+        app.engine.battle_mut().sel_ent_y,
+        (i16)(app.engine.battle_mut().sel_ent_x + 13),
+        (i16)(app.engine.battle_mut().sel_ent_y + 9)
     );
     sprite_blit_rle(app, 
         app.assets.star_sparkle[0],
-        (u16)(app.battle.sel_ent_x + app.battle.sel_ent_y * 320),
+        (u16)(app.engine.battle_mut().sel_ent_x + app.engine.battle_mut().sel_ent_y * 320),
         app.screen_fb()
     );
     app.plat.video.present();
     if (!app.cursor.drag) {
-        app.play_sfx(0, 1, hud_x_to_pan(app.battle.sel_ent_x));
+        app.play_sfx(0, 1, hud_x_to_pan(app.engine.battle_mut().sel_ent_x));
     }
 }
 

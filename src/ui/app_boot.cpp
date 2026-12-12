@@ -32,7 +32,7 @@ int ascii_stricmp(const char *a, const char *b)
 /* Copy path into EngineConfig::tmp_path_buf, replace filename component with fname */
 char *app_replace_fname(GameApp &app, char *path, const char *fname)
 {
-    char *buf = app.config.tmp_path_buf.data();
+    char *buf = app.engine.config_mut().tmp_path_buf.data();
 
     std::strcpy(buf, path);
     i16 len = static_cast<i16>(std::strlen(buf));
@@ -76,14 +76,14 @@ void app_cleanup(char *path)
 /* Record launch CWD and build strong.sav\ path */
 void app_setup_dirs(GameApp &app)
 {
-    if (app.plat.fs.getcwd(app.config.sav_path.data(), static_cast<u32>(app.config.sav_path.size())) &&
-        std::strlen(app.config.sav_path.data()) + 13U < app.config.sav_dir.size()) {
-        std::strcpy(app.config.sav_dir.data(), app.config.sav_path.data());
-        app_add_slash(app.config.sav_dir.data());
-        std::strcat(app.config.sav_dir.data(), "strong.sav\\");
+    if (app.plat.fs.getcwd(app.engine.config_mut().sav_path.data(), static_cast<u32>(app.engine.config_mut().sav_path.size())) &&
+        std::strlen(app.engine.config_mut().sav_path.data()) + 13U < app.engine.config_mut().sav_dir.size()) {
+        std::strcpy(app.engine.config_mut().sav_dir.data(), app.engine.config_mut().sav_path.data());
+        app_add_slash(app.engine.config_mut().sav_dir.data());
+        std::strcat(app.engine.config_mut().sav_dir.data(), "strong.sav\\");
     } else {
-        app.config.sav_path[0] = '\0';
-        std::strcpy(app.config.sav_dir.data(), "strong.sav\\");
+        app.engine.config_mut().sav_path[0] = '\0';
+        std::strcpy(app.engine.config_mut().sav_dir.data(), "strong.sav\\");
     }
 }
 
@@ -119,10 +119,10 @@ void app_load_config(GameApp &app)
         }
     };
 
-    ScopedCfgFd cfg_fd{ app.plat.fs, app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.config.sav_dir.data())) };
+    ScopedCfgFd cfg_fd{ app.plat.fs, app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data())) };
     if (cfg_fd.fd < 0) {
-        std::strcpy(app.config.sav_dir.data(), "strong.sav\\");
-        cfg_fd.fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.config.sav_dir.data()));
+        std::strcpy(app.engine.config_mut().sav_dir.data(), "strong.sav\\");
+        cfg_fd.fd = app.plat.fs.open_read(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data()));
     }
     if (cfg_fd.fd < 0) {
         app.fatal_error(0x80);
@@ -173,7 +173,7 @@ void app_load_config(GameApp &app)
     cfg_fd.close();
 
     if (rewrite != 0) {
-        int fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%sgame.cfg", app.config.sav_dir.data()));
+        int fd = app.plat.fs.open_write(AssetStore::sprintf(path, "%sgame.cfg", app.engine.config_mut().sav_dir.data()));
         if (fd < 0) {
             app.fatal_error(0x83);
         }
@@ -195,7 +195,7 @@ void app_load_config(GameApp &app)
 /* Allocate core world/map/unit tables and build projection tables */
 void world_alloc(GameApp &app)
 {
-    app.world.alloc();
+    app.engine.world_mut().alloc();
     world_build_proj_tables(app);
     app.hud.bottom_bar_mode = 0xFF;
 }
@@ -203,8 +203,8 @@ void world_alloc(GameApp &app)
 /* Free per-session dynamic allocations and temp string ring */
 void world_free_temp_buffers(GameApp &app)
 {
-    app.world.reset_session();
-    app.config.capitalize_buf[0] = '\0';
+    app.engine.world_mut().reset_session();
+    app.engine.config_mut().capitalize_buf[0] = '\0';
     app.engine.flush_temp_strings();
     app.events.on_session_reset();
 }
@@ -212,7 +212,7 @@ void world_free_temp_buffers(GameApp &app)
 /* Runtime bootstrap of VGA palette, 3 bitmap fonts & 4 mouse cursors */
 void assets_init_gfx(GameApp &app)
 {
-    assets_init_fonts_and_pal(app.assets, app.hud, app.plat.video, app.world, app.config);
+    assets_init_fonts_and_pal(app.assets, app.hud, app.plat.video, app.engine.world_mut(), app.engine.config_mut());
 
     u8 *fb_buf = static_cast<u8 *>(app.assets.alloc(0xFA0FUL));
     for (i16 i = 0; i < 4; i++) {
@@ -231,7 +231,7 @@ void app_init(GameApp &app)
     cfg_detect_env(app);
     app_setup_dirs(app);
     app_load_config(app);
-    app.rng.seed(app.plat.input.ticks());
+    app.engine.rng().seed(app.plat.input.ticks());
     (void)app.assets.alloc(0xFA0FUL);
 
     if (std::strcmp(app.hud.argv1, "debug") == 0) {
@@ -331,7 +331,7 @@ void app_check_manual(GameApp &app)
         app_normalize_answer(input.ptr);
 
         if (app.hud.dialog_cancelled != 0) {
-            if (app.world.game_in_progress != 0) {
+            if (app.engine.world_mut().game_in_progress != 0) {
                 save_write_slot(app.engine, 0);
             }
             app.fatal_error(0);
@@ -344,7 +344,7 @@ void app_check_manual(GameApp &app)
         }
     }
 
-    if (app.world.game_in_progress != 0) {
+    if (app.engine.world_mut().game_in_progress != 0) {
         save_write_slot(app.engine, 0);
     }
     app.fatal_error(0);

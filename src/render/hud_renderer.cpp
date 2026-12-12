@@ -41,6 +41,10 @@ void HudRenderer::draw_power_bar_chrome()
 
 u16 HudRenderer::compute_power_bar_height(u32 friendly_power, u32 enemy_power) const
 {
+    if (friendly_power == 0U && enemy_power == 0U) {
+        return 0U;
+    }
+
     u16 h1;
     if (friendly_power == 0U && enemy_power != 0U) {
         h1 = 0U;
@@ -93,25 +97,30 @@ void HudRenderer::draw_msg_frame()
     }
 }
 
-void HudRenderer::draw_debug_grids() const
+void HudRenderer::draw_debug_grids(const BattleScene &battle, const EngineConfig &config, IVideo &video)
 {
-    if (config_.debug_flag == 0U) {
+    if (config.debug_flag == 0U) {
         return;
     }
-    u8 *fb = video_.screen_fb();
+    u8 *fb = video.screen_fb();
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
             fb[0xED80U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle_.ent_grid_gnd[r][c] + 0x40U);
+                static_cast<u8>(battle.ent_grid_gnd[r][c] + 0x40U);
         }
     }
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
             fb[0xEDF3U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle_.ent_grid_air[r][c] + 0x40U);
+                static_cast<u8>(battle.ent_grid_air[r][c] + 0x40U);
         }
     }
-    video_.present();
+    video.present();
+}
+
+void HudRenderer::draw_debug_grids() const
+{
+    draw_debug_grids(battle_, config_, video_);
 }
 
 void HudRenderer::draw_msg_box(const char *msg, u8 *fb)

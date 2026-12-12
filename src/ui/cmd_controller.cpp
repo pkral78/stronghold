@@ -1,5 +1,5 @@
 /*
- * visibility_cmd.cpp: Interactive 2D region command mode (pure visibility
+ * cmd_controller.cpp: Interactive 2D region command mode (pure visibility
  *                     & batch unit commands live in src/core/unit_commands.cpp).
  */
 #include <string.h>
@@ -161,11 +161,11 @@ void cmd_command_region(GameApp &app, u8 party)
     }
 
     app.cursor.show(&app.hud.screen_rect);
-    reg_idx = (u8)app.world.party_exists[party];
+    reg_idx = (u8)app.engine.world_mut().party_exists[party];
     if (reg_idx == 0xFFU) {
         return;
     }
-    cls = app.world.regions[reg_idx]->char_class;
+    cls = app.engine.world_mut().regions[reg_idx]->char_class;
     if (cls == -1) {
         return;
     }
@@ -175,7 +175,7 @@ void cmd_command_region(GameApp &app, u8 party)
             msg_buf,
             "Define region to command %s loyal to %s.",
             kClassPlural[cls],
-            app.world.regions[reg_idx]->name
+            app.engine.world_mut().regions[reg_idx]->name
         )
     );
 
@@ -196,8 +196,8 @@ void cmd_command_region(GameApp &app, u8 party)
 
     prev_mx = mx;
     prev_my = my;
-    kx = (i16)((app.world.map_seed_y - app.hud.view_2d_x) * 2 + 7);
-    ky = (i16)((app.world.map_seed_x - app.hud.view_2d_y) * 3 + 8);
+    kx = (i16)((app.engine.world_mut().map_seed_y - app.hud.view_2d_x) * 2 + 7);
+    ky = (i16)((app.engine.world_mut().map_seed_x - app.hud.view_2d_y) * 3 + 8);
     x1 = kx;
     y1 = ky;
     prev_kx = -1;
@@ -283,8 +283,8 @@ void cmd_command_region(GameApp &app, u8 party)
                 if (ty2 < ty1) { tmp = ty2; ty2 = ty1; ty1 = tmp; }
 
                 found = 0;
-                for (i = 0; i < app.world.unit_count; i++) {
-                    u = &app.world.units[i];
+                for (i = 0; i < app.engine.world_mut().unit_count; i++) {
+                    u = &app.engine.world_mut().units[i];
                     if (u->region_idx == reg_idx &&
                         u->x >= tx1 && u->x <= tx2 &&
                         u->y >= ty1 && u->y <= ty2) {
@@ -300,7 +300,7 @@ void cmd_command_region(GameApp &app, u8 party)
                         (int)found,
                         kClassUnitNames[cls],
                         combat_plural_s(found),
-                        build_menu_fit_text(fit_buf, app.world.regions[reg_idx]->name, app.assets.font, 0x43, 3)
+                        build_menu_fit_text(fit_buf, app.engine.world_mut().regions[reg_idx]->name, app.assets.font, 0x43, 3)
                     ),
                     app.screen_fb()
                 );
@@ -336,8 +336,8 @@ void cmd_command_region(GameApp &app, u8 party)
 
             memset(dirty_parties, 0, sizeof(dirty_parties));
             found = 0;
-            for (i = 0; i < app.world.unit_count; i++) {
-                u = &app.world.units[i];
+            for (i = 0; i < app.engine.world_mut().unit_count; i++) {
+                u = &app.engine.world_mut().units[i];
                 if (u->region_idx == reg_idx &&
                     u->x >= tx1 && u->x <= tx2 &&
                     u->y >= ty1 && u->y <= ty2) {
@@ -391,7 +391,7 @@ void cmd_command_region(GameApp &app, u8 party)
                     )
                 );
             }
-            wait_ticks(app, (u32)app.config.msg_delay * 2UL + 36UL);
+            wait_ticks(app, (u32)app.engine.config_mut().msg_delay * 2UL + 36UL);
             goto cleanup;
         }
     }

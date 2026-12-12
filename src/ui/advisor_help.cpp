@@ -38,7 +38,7 @@ const char *advisor_lord_title(GameApp &app)
     u8 reg_idx;
 
     reg_idx = kingdom_find_player_region(app.engine);
-    if (reg_idx == 0xFFU || app.world.regions[reg_idx]->gender == 0) {
+    if (reg_idx == 0xFFU || app.engine.world_mut().regions[reg_idx]->gender == 0) {
         return "lord";
     }
     return "lady";
@@ -83,23 +83,23 @@ void advisor_speak_neighborhood(GameApp &app, u8 reg_idx)
     i16 food;
     i32 gold;
 
-    if (reg_idx == 0xFFU || app.world.regions[reg_idx]->side != 0) {
+    if (reg_idx == 0xFFU || app.engine.world_mut().regions[reg_idx]->side != 0) {
         return;
     }
 
-    map_x = offscreen_tile_to_map_x(app.world.map_seed_y);
+    map_x = offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y);
     for (pass = 0; pass < 4U; pass++) {
         for (dx = -2; dx < 2; dx++) {
-            if (build_find_at(app.engine, (i16)(map_x + dx), app.world.map_seed_x) == -1) {
-                obj = advisor_find_tile_bldg(app, (i16)(map_x + dx), app.world.map_seed_x);
-                td = &app.world.tile_defs[obj];
+            if (build_find_at(app.engine, (i16)(map_x + dx), app.engine.world_mut().map_seed_x) == -1) {
+                obj = advisor_find_tile_bldg(app, (i16)(map_x + dx), app.engine.world_mut().map_seed_x);
+                td = &app.engine.world_mut().tile_defs[obj];
                 bldg_id = td->bldg_id;
                 owner = td->region_idx;
 
                 if (pass == 0 &&
                     obj > 0xF7U &&
-                    owner < app.world.region_count &&
-                    app.world.regions[owner]->side == 0 &&
+                    owner < app.engine.world_mut().region_count &&
+                    app.engine.world_mut().regions[owner]->side == 0 &&
                     td->condition < 8) {
                     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) == 0) {
                         fmt = advisor_load_text(app, 8);
@@ -124,7 +124,7 @@ void advisor_speak_neighborhood(GameApp &app, u8 reg_idx)
                     app.assets.free(fmt);
                     return;
                 }
-                if (pass == 3 && build_menu_is_clear_land(app.engine, (i16)(map_x + dx), app.world.map_seed_x)) {
+                if (pass == 3 && build_menu_is_clear_land(app.engine, (i16)(map_x + dx), app.engine.world_mut().map_seed_x)) {
                     fmt = advisor_load_text(app, 12);
                     unit_card_msg(app, AssetStore::sprintf(msg, fmt, advisor_lord_title(app)));
                     app.assets.free(fmt);
@@ -134,7 +134,7 @@ void advisor_speak_neighborhood(GameApp &app, u8 reg_idx)
         }
     }
 
-    reg = app.world.regions[reg_idx].get();
+    reg = app.engine.world_mut().regions[reg_idx].get();
     pop = reg->population;
     housing = reg->food_prod;
 

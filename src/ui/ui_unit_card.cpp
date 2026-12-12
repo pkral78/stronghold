@@ -87,7 +87,7 @@ void unit_card_draw_portrait(GameApp &app, const void *unit_def, u8 slot, u8 *pa
         memcpy(pal_out + 0x1E0, sub_pal + 0x1E0, 0x90);
     }
 
-    if (!app.config.suppress_msgs) {
+    if (!app.engine.config_mut().suppress_msgs) {
         app.plat.video.set_palette(pal_out);
     }
 
@@ -240,14 +240,14 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     if (pal == NULL) {
         pal = local_pal;
     }
-    if (!app.config.suppress_msgs) {
+    if (!app.engine.config_mut().suppress_msgs) {
         unit_card_draw_bg(app);
     }
 
     u = e->unit;
     def = e->unit_def;
 
-    if (app.config.debug_flag) {
+    if (app.engine.config_mut().debug_flag) {
         printf("Exp %ld \r", (long)(i32)u->xp);
     }
 
@@ -270,7 +270,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     font_draw_clipped(app, ent_format_unit_title(card, line_buf), app.assets.font_2, 222, 0xE0);
 
     /* Ready / Home / Unassigned checkboxes (player units or debug mode) */
-    if (!app.config.suppress_msgs && (def->side == 0 || app.config.debug_flag)) {
+    if (!app.engine.config_mut().suppress_msgs && (def->side == 0 || app.engine.config_mut().debug_flag)) {
         app.hud.text_y = 0xB5;
         app.hud.text_x = 0x13;
         if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
@@ -320,7 +320,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     app.hud.text_x = 135;
     reg_idx = u->region_idx;
     if (reg_idx != 0xFFU) {
-        lord_name = app.world.regions[reg_idx]->name;
+        lord_name = app.engine.world_mut().regions[reg_idx]->name;
         if (font_measure_str(lord_name, (u8 *)app.assets.font_2) < 48) {
             font_draw_clipped(app, 
                 build_menu_fit_text(line_buf,
@@ -358,7 +358,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
 
     if (def->char_class != -1 && u->region_idx != 0xFFU) {
         font_draw_clipped(app, 
-            kAlignNames[app.world.regions[u->region_idx]->alignment],
+            kAlignNames[app.engine.world_mut().regions[u->region_idx]->alignment],
             app.assets.font_2, 222, 0xE0);
     } else {
         font_draw_clipped(app, kAlignNames[def->alignment], app.assets.font_2, 222, 0xE0);
@@ -453,7 +453,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     }
 
     app.plat.video.present();
-    if (app.config.suppress_msgs) {
+    if (app.engine.config_mut().suppress_msgs) {
         fade_in_palette(app, pal);
     }
 }
@@ -461,7 +461,7 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
 /* Format the ready-state suffix string for entity ent_idx into dst. */
 char *unit_card_format_ready_status(GameApp &app, u8 ent_idx, char *dst)
 {
-    DisplayEntity *e = &app.battle.entities[ent_idx];
+    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
     Unit *u = e->unit;
     const UnitDef *def = e->unit_def;
 
@@ -479,8 +479,8 @@ void unit_card_clear_region_ready(GameApp &app, i8 reg_idx)
     u16 i;
     Unit *u;
 
-    for (i = 0; i < app.world.unit_count; i++) {
-        u = &app.world.units[i];
+    for (i = 0; i < app.engine.world_mut().unit_count; i++) {
+        u = &app.engine.world_mut().units[i];
         if ((i8)u->region_idx == reg_idx) {
             u->order_flags &= (u8)~to_raw(UnitOrder::Rally);
         }
@@ -494,7 +494,7 @@ void unit_card_toggle_ready(GameApp &app, u8 ent_idx)
     char msg_buf[120];
     u8 tmp[6];
     i16 unit_idx;
-    DisplayEntity *e = &app.battle.entities[ent_idx];
+    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
     Unit *u = e->unit;
     const UnitDef *def = e->unit_def;
 
@@ -526,21 +526,21 @@ void unit_card_toggle_ready(GameApp &app, u8 ent_idx)
 /* Return 1 if unit_idx has the Home flag set and is stationed at the current tile. */
 u8 unit_card_is_home(GameApp &app, i16 unit_idx)
 {
-    Unit *u = &app.world.units[(u16)unit_idx];
+    Unit *u = &app.engine.world_mut().units[(u16)unit_idx];
 
     if ((u->order_flags & to_raw(UnitOrder::Home)) == 0) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(app.world.map_seed_y)) {
+    if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
         return 0;
     }
-    if (u->y != app.world.map_seed_x) {
+    if (u->y != app.engine.world_mut().map_seed_x) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->home_x) != offscreen_tile_to_map_x(app.world.map_seed_y)) {
+    if (offscreen_tile_to_map_x(u->home_x) != offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
         return 0;
     }
-    if (u->home_y != app.world.map_seed_x) {
+    if (u->home_y != app.engine.world_mut().map_seed_x) {
         return 0;
     }
     if (u->dest_x != 0) {
@@ -559,19 +559,19 @@ void unit_card_set_home(GameApp &app, u8 ent_idx)
     const UnitDef *def;
     u8 tmp[6];
     i16 unit_idx;
-    DisplayEntity *e = &app.battle.entities[ent_idx];
+    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
     Unit *u;
     i16 wx;
 
     unit_idx = e->unit_idx;
     def = e->unit_def;
-    u = &app.world.units[(u16)unit_idx];
+    u = &app.engine.world_mut().units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(app.engine, app.world.map_seed_y, app.world.map_seed_x);
+    wx = build_wrap_map_x(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
     u->x = wx;
-    u->y = app.world.map_seed_x;
+    u->y = app.engine.world_mut().map_seed_x;
     u->home_x = wx;
-    u->home_y = app.world.map_seed_x;
+    u->home_y = app.engine.world_mut().map_seed_x;
     u->order_flags |= to_raw(UnitOrder::Home);
     u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally));
 
@@ -580,8 +580,8 @@ void unit_card_set_home(GameApp &app, u8 ent_idx)
         AssetStore::sprintf(msg_buf,
                            "%s is now based at (%d, %d). This unit will remain home when attracted.",
                            unit_capitalize_temp(app.engine, def->name),
-                           (int)offscreen_tile_to_map_x(app.world.map_seed_y),
-                           (int)app.world.map_seed_x));
+                           (int)offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y),
+                           (int)app.engine.world_mut().map_seed_x));
     unit_card_draw(app, e, NULL);
 }
 
@@ -592,19 +592,19 @@ void unit_card_clear_home(GameApp &app, u8 ent_idx)
     const UnitDef *def;
     u8 tmp[6];
     i16 unit_idx;
-    DisplayEntity *e = &app.battle.entities[ent_idx];
+    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
     Unit *u;
     i16 wx;
 
     unit_idx = e->unit_idx;
     def = e->unit_def;
-    u = &app.world.units[(u16)unit_idx];
+    u = &app.engine.world_mut().units[(u16)unit_idx];
 
-    wx = build_wrap_map_x(app.engine, app.world.map_seed_y, app.world.map_seed_x);
+    wx = build_wrap_map_x(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
     u->x = wx;
-    u->y = app.world.map_seed_x;
+    u->y = app.engine.world_mut().map_seed_x;
     u->home_x = wx;
-    u->home_y = app.world.map_seed_x;
+    u->home_y = app.engine.world_mut().map_seed_x;
     u->order_flags &= (u8)~to_raw(UnitOrder::Home);
 
     sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
@@ -620,12 +620,12 @@ u8 unit_card_next_entity(GameApp &app, u8 ent_idx)
 {
     u8 best = 0xFF;
     i16 best_uid = 0x7FFF;
-    i16 cur_uid = app.battle.entities[ent_idx].unit_idx;
+    i16 cur_uid = app.engine.battle_mut().entities[ent_idx].unit_idx;
     i16 i;
     i16 uid;
 
-    for (i = 0; i < (i16)app.battle.entity_count; i++) {
-        uid = app.battle.entities[i].unit_idx;
+    for (i = 0; i < (i16)app.engine.battle_mut().entity_count; i++) {
+        uid = app.engine.battle_mut().entities[i].unit_idx;
         if (uid > cur_uid && uid < best_uid) {
             best_uid = uid;
             best = (u8)i;
@@ -639,12 +639,12 @@ u8 unit_card_prev_entity(GameApp &app, u8 ent_idx)
 {
     u8 best = 0xFF;
     i16 best_uid = -1;
-    i16 cur_uid = app.battle.entities[ent_idx].unit_idx;
+    i16 cur_uid = app.engine.battle_mut().entities[ent_idx].unit_idx;
     i16 i;
     i16 uid;
 
-    for (i = 0; i < (i16)app.battle.entity_count; i++) {
-        uid = app.battle.entities[i].unit_idx;
+    for (i = 0; i < (i16)app.engine.battle_mut().entity_count; i++) {
+        uid = app.engine.battle_mut().entities[i].unit_idx;
         if (uid < cur_uid && uid > best_uid) {
             best_uid = uid;
             best = (u8)i;
@@ -656,15 +656,15 @@ u8 unit_card_prev_entity(GameApp &app, u8 ent_idx)
 /* Split the unit stack represented by display entity ent_idx. */
 void unit_card_split_entity(GameApp &app, u8 ent_idx)
 {
-    unit_split(app.engine, app.battle.entities[ent_idx].unit_idx);
+    unit_split(app.engine, app.engine.battle_mut().entities[ent_idx].unit_idx);
 }
 
 /* Enter card view for entity ent_idx, draw card, and start class/monster theme. */
 void unit_card_open(GameApp &app, i16 ent_idx)
 {
-    DisplayEntity *e = &app.battle.entities[ent_idx];
+    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
     i16 unit_idx = e->unit_idx;
-    u8 uid = app.world.units[(u16)unit_idx].unit_type;
+    u8 uid = app.engine.world_mut().units[(u16)unit_idx].unit_type;
     const UnitDef *def = &kUnitDefs[uid];
 
     kingdom_enter_card_mode(app);
@@ -712,7 +712,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
     Unit *u;
     const UnitDef *def;
 
-    if (ent_idx >= app.battle.entity_count) {
+    if (ent_idx >= app.engine.battle_mut().entity_count) {
         return;
     }
 
@@ -728,7 +728,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
 
     do {
         while (app.hud.debug_level_up) {
-            e = &app.battle.entities[ent_idx];
+            e = &app.engine.battle_mut().entities[ent_idx];
             def = e->unit_def;
             u = e->unit;
             cls = (u8)def->char_class;
@@ -742,13 +742,13 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
             app.hud.debug_level_up--;
         }
 
-        e = &app.battle.entities[ent_idx];
+        e = &app.engine.battle_mut().entities[ent_idx];
         unit_idx = e->unit_idx;
         unit_card_open(app, (i16)ent_idx);
 
-        u = &app.world.units[(u16)unit_idx];
-        if (u->home_y == app.world.map_seed_x &&
-            offscreen_tile_to_map_x(u->home_x) == offscreen_tile_to_map_x(app.world.map_seed_y)) {
+        u = &app.engine.world_mut().units[(u16)unit_idx];
+        if (u->home_y == app.engine.world_mut().map_seed_x &&
+            offscreen_tile_to_map_x(u->home_x) == offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
             advisor_speak_neighborhood(app, e->unit->region_idx);
         }
 
@@ -770,7 +770,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
             }
 
             menu_ids[count] = 7;
-            if (app.battle.entities[ent_idx].unit->region_idx != 0xFFU) {
+            if (app.engine.battle_mut().entities[ent_idx].unit->region_idx != 0xFFU) {
                 menu_items[count++] = "Leader";
             } else {
                 menu_items[count++] = NULL;
@@ -782,7 +782,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
             menu_ids[count] = 6;
             menu_items[count++] = "Done";
 
-            if (app.battle.entities[ent_idx].unit_def->side == 0) {
+            if (app.engine.battle_mut().entities[ent_idx].unit_def->side == 0) {
                 app.hud.unit_card_hotkeys = 1;
             }
             choice = menu_run(app, menu_items, count, NULL, 0);
@@ -804,7 +804,7 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
 
             case 1:
             case 0xFC:
-                if ((app.battle.entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) == 0) {
+                if ((app.engine.battle_mut().entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) == 0) {
                     unit_card_toggle_ready(app, ent_idx);
                 }
                 break;
@@ -812,16 +812,16 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
             case 2:
             case 8:
             case 0xFD:
-                if (!unit_card_is_home(app, app.battle.entities[ent_idx].unit_idx)) {
+                if (!unit_card_is_home(app, app.engine.battle_mut().entities[ent_idx].unit_idx)) {
                     unit_card_set_home(app, ent_idx);
                 }
                 break;
 
             case 0xFE:
-                if ((app.battle.entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) != 0) {
+                if ((app.engine.battle_mut().entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) != 0) {
                     unit_card_toggle_ready(app, ent_idx);
                 }
-                if (unit_card_is_home(app, app.battle.entities[ent_idx].unit_idx)) {
+                if (unit_card_is_home(app, app.engine.battle_mut().entities[ent_idx].unit_idx)) {
                     unit_card_clear_home(app, ent_idx);
                 }
                 break;
@@ -842,20 +842,20 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
                 break;
 
             case 7:
-                if (app.battle.entities[ent_idx].unit->region_idx != 0xFFU) {
+                if (app.engine.battle_mut().entities[ent_idx].unit->region_idx != 0xFFU) {
                     app.stop_audio();
                     app.audio.set_midi_loop_track(-1);
-                    kingdom_show_leader(app, app.battle.entities[ent_idx].unit->region_idx);
+                    kingdom_show_leader(app, app.engine.battle_mut().entities[ent_idx].unit->region_idx);
                     if (app.hud.force_exit_card) {
                         done = 1;
                     } else {
-                        e = &app.battle.entities[ent_idx];
+                        e = &app.engine.battle_mut().entities[ent_idx];
                         unit_idx = e->unit_idx;
                         unit_card_open(app, (i16)ent_idx);
-                        u = &app.world.units[(u16)unit_idx];
-                        if (u->home_y == app.world.map_seed_x &&
+                        u = &app.engine.world_mut().units[(u16)unit_idx];
+                        if (u->home_y == app.engine.world_mut().map_seed_x &&
                             offscreen_tile_to_map_x(u->home_x) ==
-                            offscreen_tile_to_map_x(app.world.map_seed_y)) {
+                            offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
                             advisor_speak_neighborhood(app, e->unit->region_idx);
                         }
                     }
@@ -947,7 +947,7 @@ void unit_card_msg(GameApp &app, const char *msg)
         rect.y2 = 0xBE;
     } else {
         rect.y1 = 0x75;
-        rect.y2 = app.config.suppress_msgs ? 0x96 : 0xB2;
+        rect.y2 = app.engine.config_mut().suppress_msgs ? 0x96 : 0xB2;
     }
     rect.x1 = 0x13;
     rect.x2 = 0xD7;

@@ -199,7 +199,6 @@ public:
     u16                  build_queue_count = 0U;
     u32                  build_last_tick   = 0U;
     u8                   last_build_reg    = 0xFFU;
-    u16                  tile_bldg_stage   = 0U;
     u16                  flat_fail_reason  = 0U;
 };
 

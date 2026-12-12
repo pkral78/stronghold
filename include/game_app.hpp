@@ -1,16 +1,20 @@
 #pragma once
 
 /*
- * GameApp: Single root owner of all Stronghold subsystems in strict RAII
- * destruction order:
- *   renderer -> cursor -> engine -> events -> view_query -> audio -> hud -> assets -> (Platform&)
+ * GameApp: Composition root owning all Stronghold subsystems in strict acyclic
+ * RAII construction order:
+ *   plat -> assets -> hud -> audio -> view_query -> events -> engine -> cursor -> renderer -> ui
+ *
+ * Reverse teardown unwinds:
+ *   ui -> renderer -> cursor -> engine -> events -> view_query -> audio -> hud -> assets -> (Platform&)
+ * cleanly on normal return, GameExit, and DriverExit.
  */
 
 #include "platform.hpp"
 #include "asset_store.hpp"
 #include "hud_state.hpp"
 #include "audio.hpp"
-#include "classic_bridge.hpp"
+#include "ui_controller.hpp"
 #include "game_engine.hpp"
 #include "mouse_cursor.hpp"
 #include "renderer.hpp"
@@ -29,10 +33,7 @@ public:
         , engine(p.fs, *this, events, view_query)
         , cursor(p.video, p.input, &audio, &engine.battle(), &hud, this, &engine.config())
         , renderer(p.video, assets, hud, engine)
-        , world(engine.world_mut())
-        , battle(engine.battle_mut())
-        , rng(engine.rng())
-        , config(engine.config_mut())
+        , ui(p, engine, renderer, assets, hud, audio, cursor)
     {
         view_query.bind_world(&engine.world());
         events.bind(this);
@@ -55,16 +56,16 @@ public:
     u8 *screen_fb() const noexcept { return plat.video.screen_fb(); }
     u8 *scratch_fb() const noexcept { return plat.video.scratch_fb(); }
 
-    void poll_audio() { audio.poll(config.suppress_msgs != 0U); }
+    void poll_audio() { audio.poll(engine.config().suppress_msgs != 0U); }
     void stop_audio()
     {
-        if (config.suppress_msgs == 0U) {
+        if (engine.config().suppress_msgs == 0U) {
             audio.stop_all();
         }
     }
     void play_sfx(u8 snd_id, i16 mode = 0, u16 pan = 0x40U)
     {
-        if (config.suppress_msgs == 0U && snd_id != 0xFFU) {
+        if (engine.config().suppress_msgs == 0U && snd_id != 0xFFU) {
             audio.play_sfx(snd_id, mode, pan);
         }
     }
@@ -83,12 +84,7 @@ public:
     GameEngine         engine;
     MouseCursor        cursor;
     GameRenderer       renderer;
-
-    /* Transitional reference aliases to engine-owned state (removed in Task 5) */
-    WorldState        &world;
-    BattleScene       &battle;
-    Rng               &rng;
-    EngineConfig      &config;
+    UiController       ui;
 };
 
 } // namespace stronghold

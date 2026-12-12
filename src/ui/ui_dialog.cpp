@@ -136,11 +136,11 @@ void dialog_draw_sparkle(GameApp &app)
     app.hud.sparkle_frame = 1;
 
     if (app.hud.active_party == 0) {
-        app.battle.sel_ent_x = 3;
-        app.battle.sel_ent_y = 0xB0;
+        app.engine.battle_mut().sel_ent_x = 3;
+        app.engine.battle_mut().sel_ent_y = 0xB0;
     } else {
-        app.battle.sel_ent_x = 0x16;
-        app.battle.sel_ent_y = (i16)((i16)app.hud.active_party * 15 + 11);
+        app.engine.battle_mut().sel_ent_x = 0x16;
+        app.engine.battle_mut().sel_ent_y = (i16)((i16)app.hud.active_party * 15 + 11);
     }
 
     if (app.hud.sparkle_save_buf != nullptr) {
@@ -149,20 +149,20 @@ void dialog_draw_sparkle(GameApp &app)
     }
     app.hud.sparkle_save_buf = sprite_capture_rle(app, 
         app.screen_fb(),
-        app.battle.sel_ent_x,
-        app.battle.sel_ent_y,
-        (i16)(app.battle.sel_ent_x + 13),
-        (i16)(app.battle.sel_ent_y + 9)
+        app.engine.battle_mut().sel_ent_x,
+        app.engine.battle_mut().sel_ent_y,
+        (i16)(app.engine.battle_mut().sel_ent_x + 13),
+        (i16)(app.engine.battle_mut().sel_ent_y + 9)
     );
     sprite_blit_rle(app, 
         app.assets.star_sparkle[0],
-        (u16)((i32)app.battle.sel_ent_y * 320 + app.battle.sel_ent_x),
+        (u16)((i32)app.engine.battle_mut().sel_ent_y * 320 + app.engine.battle_mut().sel_ent_x),
         app.screen_fb()
     );
-    app.plat.video.present_rect(app.battle.sel_ent_x, app.battle.sel_ent_y,
-                            (i16)(app.battle.sel_ent_x + 13), (i16)(app.battle.sel_ent_y + 9));
+    app.plat.video.present_rect(app.engine.battle_mut().sel_ent_x, app.engine.battle_mut().sel_ent_y,
+                            (i16)(app.engine.battle_mut().sel_ent_x + 13), (i16)(app.engine.battle_mut().sel_ent_y + 9));
     if (!app.cursor.drag) {
-        app.play_sfx(0, 1, hud_x_to_pan(app.battle.sel_ent_x));
+        app.play_sfx(0, 1, hud_x_to_pan(app.engine.battle_mut().sel_ent_x));
     }
 }
 
@@ -581,7 +581,7 @@ i16 dialog_load_save_list(GameApp &app, char **list)
     char *line;
 
     count = 0;
-    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir.data()));
+    fd = app.plat.fs.open_read(app.assets.fmt_temp("%ssaves.txt", app.engine.config_mut().sav_dir.data()));
     if (fd >= 0) {
         line = dialog_read_line(app, fd);
         if (line != NULL) {
@@ -608,7 +608,7 @@ void dialog_write_save_list(GameApp &app, const char *const *list, u16 count)
     u16 i;
     char num_buf[20];
 
-    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssaves.txt", app.config.sav_dir.data()));
+    fd = app.plat.fs.open_write(app.assets.fmt_temp("%ssaves.txt", app.engine.config_mut().sav_dir.data()));
     if (fd >= 0) {
         snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)count);
         dialog_write_line(app, fd, num_buf);
@@ -644,29 +644,29 @@ void dialog_change_msg_delay(GameApp &app)
     do {
         msg_reset_timer(app);
         dialog_clear(app);
-        msg_show_vga(app, app.assets.fmt_temp("Message delay is now %d.", (int)app.config.msg_delay));
+        msg_show_vga(app, app.assets.fmt_temp("Message delay is now %d.", (int)app.engine.config_mut().msg_delay));
 
-        items[0] = (app.config.msg_delay != 0) ? "Decrease message delay" : NULL;
-        items[1] = (app.config.msg_delay < 40) ? "Increase message delay" : NULL;
+        items[0] = (app.engine.config_mut().msg_delay != 0) ? "Decrease message delay" : NULL;
+        items[1] = (app.engine.config_mut().msg_delay < 40) ? "Increase message delay" : NULL;
         items[2] = "Test";
         items[3] = "Done";
 
         choice = dialog_run_menu(app, "Change message delay:", items, 4, app.hud.active_party);
         switch (choice) {
         case 1:
-            if (app.config.msg_delay != 0) {
-                app.config.msg_delay--;
+            if (app.engine.config_mut().msg_delay != 0) {
+                app.engine.config_mut().msg_delay--;
             }
             break;
         case 2:
-            if (app.config.msg_delay < 40) {
-                app.config.msg_delay++;
+            if (app.engine.config_mut().msg_delay < 40) {
+                app.engine.config_mut().msg_delay++;
             }
             break;
         case 3:
             msg_reset_timer(app);
             msg_show_vga(app, 
-                app.assets.fmt_temp("This message appears at the message delay of %d.", (int)app.config.msg_delay)
+                app.assets.fmt_temp("This message appears at the message delay of %d.", (int)app.engine.config_mut().msg_delay)
             );
             msg_show_vga(app, "");
             break;
@@ -724,8 +724,8 @@ void dialog_run_system_menu(GameApp &app)
     done = 0;
 
     do {
-        main_items[1] = app.world.game_in_progress ? "Save Game" : NULL;
-        main_items[7] = (!app.config.hud_dirty && app.world.game_in_progress) ? "Begin Play" : NULL;
+        main_items[1] = app.engine.world_mut().game_in_progress ? "Save Game" : NULL;
+        main_items[7] = (!app.engine.config_mut().hud_dirty && app.engine.world_mut().game_in_progress) ? "Begin Play" : NULL;
 
         choice = dialog_run_menu_1(app, "Select an option:", main_items, 8);
         msg_show_vga(app, "");
@@ -734,7 +734,7 @@ void dialog_run_system_menu(GameApp &app)
         case 1: /* New Game */
             dialog_clear(app);
             confirmed = 0;
-            if (app.world.game_in_progress && app.world.game_unsaved) {
+            if (app.engine.world_mut().game_in_progress && app.engine.world_mut().game_unsaved) {
                 if (dialog_run_menu_1(app, "Game not saved: Are you sure?", yes_no, 2) == 1) {
                     confirmed = 1;
                 }
@@ -793,7 +793,7 @@ void dialog_run_system_menu(GameApp &app)
 
                 if (saves.entries[slot - 1] != NULL) {
                     if (save_write_slot(app.engine, slot)) {
-                        app.world.game_unsaved = 0;
+                        app.engine.world_mut().game_unsaved = 0;
                     } else {
                         app.assets.free(saves.entries[slot - 1]);
                         saves.entries[slot - 1] = NULL;
@@ -821,7 +821,7 @@ void dialog_run_system_menu(GameApp &app)
             ui_clear_msg_bar(app);
             if (slot != 0) {
                 confirmed = 0;
-                if (app.world.game_in_progress && app.world.game_unsaved) {
+                if (app.engine.world_mut().game_in_progress && app.engine.world_mut().game_unsaved) {
                     dialog_clear(app);
                     if (dialog_run_menu_1(app, "Game not saved: Are you sure?", yes_no, 2) == 1) {
                         confirmed = 1;
@@ -832,7 +832,7 @@ void dialog_run_system_menu(GameApp &app)
                 dialog_clear(app);
                 if (confirmed) {
                     save_load_slot(app.engine, slot);
-                    app.world.game_unsaved = 0;
+                    app.engine.world_mut().game_unsaved = 0;
                 }
             }
             dialog_clear(app);
@@ -864,7 +864,7 @@ void dialog_run_system_menu(GameApp &app)
 
         case 5: /* Quit Game */
             dialog_clear(app);
-            if (app.world.game_in_progress) {
+            if (app.engine.world_mut().game_in_progress) {
                 save_write_slot(app.engine, 0);
             }
             app.fatal_error(0);
@@ -881,12 +881,12 @@ void dialog_run_system_menu(GameApp &app)
 
         case 0:
         case 8: /* Begin Play / Cancel */
-            if (!app.config.hud_dirty && app.world.game_in_progress) {
+            if (!app.engine.config_mut().hud_dirty && app.engine.world_mut().game_in_progress) {
                 done = 1;
             }
             break;
         }
-    } while (!app.world.game_in_progress || !done);
+    } while (!app.engine.world_mut().game_in_progress || !done);
 
     saves.clear();
     menu_redraw_world(app);
@@ -916,15 +916,15 @@ void dialog_new_world(GameApp &app)
         return;
     }
     if (choice == 7) {
-        app.world.world_seed = app.plat.input.ticks();
+        app.engine.world_mut().world_seed = app.plat.input.ticks();
     } else if (choice == 1) {
         save_load_demo_world(app);
         return;
     } else {
-        app.world.world_seed = world_seeds[choice - 2];
+        app.engine.world_mut().world_seed = world_seeds[choice - 2];
     }
 
-    app.rng.seed(app.world.world_seed);
+    app.engine.rng().seed(app.engine.world_mut().world_seed);
     world_idx = (u8)(choice - 1);
 
     choice = dialog_run_menu_1(app, "Hostility level:", hostility_items, 5);
@@ -970,14 +970,14 @@ void dialog_new_world(GameApp &app)
             msg_show_vga(app, "Too many enemies. 60 enemies maximum.");
             return;
         }
-        app.world.spawn_params[7]  = (u8)low_cnt;
-        app.world.spawn_params[15] = (u8)med_cnt;
-        app.world.spawn_params[23] = (u8)high_cnt;
-        app.world.spawn_params[31] = (u8)wave2_cnt;
+        app.engine.world_mut().spawn_params[7]  = (u8)low_cnt;
+        app.engine.world_mut().spawn_params[15] = (u8)med_cnt;
+        app.engine.world_mut().spawn_params[23] = (u8)high_cnt;
+        app.engine.world_mut().spawn_params[31] = (u8)wave2_cnt;
     }
 
-    app.world.difficulty = choice;
-    app.world.world_id = world_idx;
+    app.engine.world_mut().difficulty = choice;
+    app.engine.world_mut().world_id = world_idx;
     msg_show_vga(app, "Resetting game...");
     world_new_game(app.engine);
     msg_show_vga(app, "New world complete.");

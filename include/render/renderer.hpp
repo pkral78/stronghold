@@ -167,7 +167,6 @@ public:
 private:
     void draw_fx_cmd(const BattleEntityDrawCmd &cmd, AnimTable *unit_tbl,
                      const AnimSpec *base_spr, RectBuf *clip);
-    void draw_debug_grids() const;
 
     const WorldState   &world_;
     const BattleScene  &battle_;
@@ -206,6 +205,8 @@ public:
     void draw_msg_frame();
     void draw_debug_grids() const;
     void draw_msg_box(const char *msg, u8 *fb);
+
+    static void draw_debug_grids(const BattleScene &battle, const EngineConfig &config, IVideo &video);
 
 private:
     const WorldState   &world_;

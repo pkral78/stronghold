@@ -97,14 +97,14 @@ void demo_end(GameApp &app, char mode, u8 *pal)
     }
     app.cursor.hide(&app.hud.screen_rect);
     app_draw_backdrop(app);
-    app.config.suppress_msgs = 0;
+    app.engine.config_mut().suppress_msgs = 0;
     sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
     sprite_blit_rle(app, app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
     sprite_blit_rle(app, app.assets.bottom_bar_sprite, 0xC51DU, app.screen_fb());
     app.plat.video.present();
     app.hud.bottom_bar_mode = 0;
-    app.world.game_in_progress = 0;
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().game_in_progress = 0;
+    app.engine.battle_mut().view_ents_synced = 0;
     world_reset_session(app.engine);
     app.audio.set_midi_loop_track(-1);
     app.audio.set_dig_loop_track(-1);
@@ -120,8 +120,8 @@ void demo_reset_units(GameApp &app)
     u16 i;
     Unit *u;
 
-    for (i = 0; i < app.world.unit_count; i++) {
-        u = &app.world.units[i];
+    for (i = 0; i < app.engine.world_mut().unit_count; i++) {
+        u = &app.engine.world_mut().units[i];
         if ((i8)u->region_idx != -1 && kUnitDefs[u->unit_type].side != 0) {
             u->x = 0;
             u->y = 0;
@@ -191,15 +191,15 @@ void demo_populate_city(GameApp &app, u8 reg_idx)
 
     for (dy = -20; dy <= 10; dy++) {
         for (dx = -20; dx < 3; dx++) {
-            my = (i16)(app.world.map_seed_y + dy);
-            mx = (i16)(app.world.map_seed_x + dx);
+            my = (i16)(app.engine.world_mut().map_seed_y + dy);
+            mx = (i16)(app.engine.world_mut().map_seed_x + dx);
             if (dy > -11 || app.engine.rand_range(3) == 0) {
                 if (mx == 0x24 && offscreen_tile_to_map_x(my) == offscreen_tile_to_map_x(0x48)) {
                     continue;
                 }
-                if ((mx != app.world.map_seed_x || my < app.world.map_seed_y - 1 || my > app.world.map_seed_y + 1) &&
+                if ((mx != app.engine.world_mut().map_seed_x || my < app.engine.world_mut().map_seed_y - 1 || my > app.engine.world_mut().map_seed_y + 1) &&
                     render3d_tile_flat(app.engine, my, mx)) {
-                    app.world.map_objs[(i32)my * 60 + mx] = (u16)bldgs[app.engine.rand_range(14)];
+                    app.engine.world_mut().map_objs[(i32)my * 60 + mx] = (u16)bldgs[app.engine.rand_range(14)];
                     if (app.engine.rand_range(5) == 0) {
                         unit_spawn(app.engine, my, mx, my, mx, units[app.engine.rand_range(8)], 1, reg_idx);
                     }
@@ -219,13 +219,13 @@ void demo_grow_city(GameApp &app)
 
     for (dy = -10; dy <= 10; dy++) {
         for (dx = -20; dx < 3; dx++) {
-            my = (i16)(app.world.map_seed_y + dy);
-            mx = (i16)(app.world.map_seed_x + dx);
+            my = (i16)(app.engine.world_mut().map_seed_y + dy);
+            mx = (i16)(app.engine.world_mut().map_seed_x + dx);
             if (render3d_tile_flat(app.engine, my, mx)) {
-                obj_idx = app.world.map_objs[(i32)my * 60 + mx];
-                bldg_id = app.world.tile_defs[obj_idx].bldg_id;
+                obj_idx = app.engine.world_mut().map_objs[(i32)my * 60 + mx];
+                bldg_id = app.engine.world_mut().tile_defs[obj_idx].bldg_id;
                 if (kBldgDefs[bldg_id].upgrade_delta != 0) {
-                    app.world.map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)kBldgDefs[bldg_id].upgrade_delta);
+                    app.engine.world_mut().map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)kBldgDefs[bldg_id].upgrade_delta);
                 }
             }
         }
@@ -294,26 +294,26 @@ u8 title_run_screen(GameApp &app)
     u8 reg_mindark;
     i16 x, y;
 
-    app.rng.seed(100UL);
+    app.engine.rng().seed(100UL);
     app.hud.party_mode = 0;
-    app.world.difficulty = 0;
-    app.config.suppress_msgs = 1;
+    app.engine.world_mut().difficulty = 0;
+    app.engine.config_mut().suppress_msgs = 1;
     world_new_game(app.engine);
-    app.config.suppress_msgs = 0;
-    app.rng.seed(0xDAUL);
+    app.engine.config_mut().suppress_msgs = 0;
+    app.engine.rng().seed(0xDAUL);
 
-    app.world.spawn_y = 0x58;
-    app.world.spawn_x = 0x24;
+    app.engine.world_mut().spawn_y = 0x58;
+    app.engine.world_mut().spawn_x = 0x24;
     reg_nasher = enemy_create_lord(app.engine, 10, 1, 2, 100);
-    app.world.map_seed_y = app.world.spawn_y;
-    app.world.map_seed_x = app.world.spawn_x;
-    strcpy(app.world.regions[reg_nasher]->name, "Nasher");
+    app.engine.world_mut().map_seed_y = app.engine.world_mut().spawn_y;
+    app.engine.world_mut().map_seed_x = app.engine.world_mut().spawn_x;
+    strcpy(app.engine.world_mut().regions[reg_nasher]->name, "Nasher");
 
     reg_fordor = enemy_create_lord(app.engine, 10, 1, 2, 100);
-    strcpy(app.world.regions[reg_fordor]->name, "Fordor");
+    strcpy(app.engine.world_mut().regions[reg_fordor]->name, "Fordor");
 
     reg_kaunas = enemy_create_lord(app.engine, 10, 1, 2, 100);
-    strcpy(app.world.regions[reg_kaunas]->name, "Kaunas");
+    strcpy(app.engine.world_mut().regions[reg_kaunas]->name, "Kaunas");
 
     demo_populate_city(app, reg_nasher);
 
@@ -325,24 +325,24 @@ u8 title_run_screen(GameApp &app)
     place_bldg(app.engine, 0x49, 0x24, 0x40, 0xFF);
     place_bldg(app.engine, 0x47, 0x23, 0x3E, 0xFF);
     place_bldg(app.engine, 0x46, 0x23, 0x26, 0xFF);
-    place_bldg(app.engine, app.world.map_seed_y, app.world.map_seed_x, 0, 0xFF);
-    place_bldg(app.engine, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 0x8C, 0xFF);
+    place_bldg(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0, 0xFF);
+    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x8C, 0xFF);
 
     enemy_create_lord(app.engine, 4, 1, 1, 100);
     reg_mindark = enemy_create_lord(app.engine, 0x1A, 1, 1, 100);
-    strcpy(app.world.regions[reg_mindark]->name, "Mindark");
+    strcpy(app.engine.world_mut().regions[reg_mindark]->name, "Mindark");
 
     unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 1, 1, 1);
     unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 2, 1, 1);
     unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 2, 1, 1);
     unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 11, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 10, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 8, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 3, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 5), app.world.map_seed_x, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 10, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 5), app.world.map_seed_x, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 1, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 5), app.world.map_seed_x, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 0, 1, 1);
-    app.world.map_seed_y = (i16)(app.world.map_seed_y - 16);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 8, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 3, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 1, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0, 1, 1);
+    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y - 16);
 
     memset(pal, 0, sizeof(pal));
     app.plat.video.set_palette(pal);
@@ -375,7 +375,7 @@ u8 title_run_screen(GameApp &app)
     fade_out_palette(app, pal);
     app.assets.evict_all();
     app.play_music(0x2E, 3);
-    app.config.suppress_msgs = 1;
+    app.engine.config_mut().suppress_msgs = 1;
     app_draw_backdrop(app);
     raw_pal = app.assets.load(app.assets.pal_entry);
     season_unpack_palette(app, raw_pal, pal);
@@ -394,7 +394,7 @@ u8 title_run_screen(GameApp &app)
     fade_out_palette(app, pal);
     app_draw_backdrop(app);
     menu_redraw_world(app);
-    app.battle.view_ents_synced = 0;
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     demo_position_entities(app);
     intro_draw_subtitle(app, "A new land lies before you. Choose carefully", 0);
@@ -407,8 +407,8 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    app.world.map_seed_y = (i16)(app.world.map_seed_y + 4);
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 50) >= 2U) {
@@ -417,8 +417,8 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    app.world.map_seed_y = (i16)(app.world.map_seed_y + 4);
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 50) >= 2U) {
@@ -427,8 +427,8 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    app.world.map_seed_y = (i16)(app.world.map_seed_y + 4);
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     intro_draw_subtitle(app, "Your goal: Create a thriving community.", 0);
     intro_draw_subtitle(app, "Balance building, money, and food production", 1);
@@ -440,8 +440,8 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    app.world.map_seed_y = (i16)(app.world.map_seed_y + 4);
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 75) >= 2U) {
@@ -528,21 +528,21 @@ u8 title_run_screen(GameApp &app)
     app.cursor.hide(&app.hud.screen_rect);
     fade_out_palette(app, pal);
     menu_redraw_world(app);
-    app.world.map_seed_y = 0x68;
-    app.world.map_seed_x = 0x10;
+    app.engine.world_mut().map_seed_y = 0x68;
+    app.engine.world_mut().map_seed_x = 0x10;
     place_bldg(app.engine, 0x68, 0x10, 0, 0xFF);
-    place_bldg(app.engine, (i16)(app.world.map_seed_y - 1), app.world.map_seed_x, 0x86, 0xFF);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 2), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x0D, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 2), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x21, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 2), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x16, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y - 2), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x07, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y + 1), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x01, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y + 1), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x01, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y + 1), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x00, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y + 1), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x00, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y + 1), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x03, 1, 1);
-    unit_spawn(app.engine, (i16)(app.world.map_seed_y + 1), app.world.map_seed_x, app.world.map_seed_y, app.world.map_seed_x, 0x05, 1, 1);
-    app.battle.view_ents_synced = 0;
+    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x86, 0xFF);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x0D, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x21, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x16, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x07, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x03, 1, 1);
+    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x05, 1, 1);
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     intro_draw_subtitle(app, "Force and fury meet magic spells as battles", 0);
     intro_draw_subtitle(app, "play out in the courtyards of mighty castles.", 1);
@@ -555,9 +555,9 @@ u8 title_run_screen(GameApp &app)
     fade_game_palette(app, 0);
     app.cursor.hide(&app.hud.screen_rect);
     demo_reset_units(app);
-    app.world.map_seed_y = 0x58;
-    app.world.map_seed_x = 0x24;
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().map_seed_y = 0x58;
+    app.engine.world_mut().map_seed_x = 0x24;
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     intro_draw_subtitle(app, "Your people will fight bravely and work", 0);
     intro_draw_subtitle(app, "hard. Your city will grow...", 1);
@@ -571,7 +571,7 @@ u8 title_run_screen(GameApp &app)
     app.cursor.hide(&app.hud.screen_rect);
     demo_grow_city(app);
     intro_draw_subtitle(app, "and grow...", 2);
-    app.battle.view_ents_synced = 0;
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 50) >= 2U) {
@@ -582,7 +582,7 @@ u8 title_run_screen(GameApp &app)
     app.cursor.hide(&app.hud.screen_rect);
     demo_grow_city(app);
     intro_draw_subtitle(app, "                     and grow...", 2);
-    app.battle.view_ents_synced = 0;
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     app.cursor.show(&app.hud.screen_rect);
     if (demo_wait_ticks(app, 100) >= 2U) {
@@ -610,17 +610,17 @@ u8 title_run_screen(GameApp &app)
     }
 
     app.cursor.hide(&app.hud.screen_rect);
-    app.world.spawn_y = 0x58;
-    app.world.spawn_x = 0x1E;
+    app.engine.world_mut().spawn_y = 0x58;
+    app.engine.world_mut().spawn_x = 0x1E;
     reg_final = enemy_create_lord(app.engine, 11, 1, 2, 100);
-    app.world.map_seed_y = app.world.spawn_y;
-    app.world.map_seed_x = (i16)(app.world.spawn_x + 2);
+    app.engine.world_mut().map_seed_y = app.engine.world_mut().spawn_y;
+    app.engine.world_mut().map_seed_x = (i16)(app.engine.world_mut().spawn_x + 2);
     demo_populate_city(app, reg_nasher);
-    place_bldg(app.engine, (i16)(app.world.map_seed_y - 1), (i16)(app.world.map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, app.world.map_seed_y,            (i16)(app.world.map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, (i16)(app.world.map_seed_y + 1), (i16)(app.world.map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, (i16)(app.world.map_seed_y - 2), (i16)(app.world.map_seed_x - 2), 0x8B, reg_final);
-    app.battle.view_ents_synced = 0;
+    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
+    place_bldg(app.engine, app.engine.world_mut().map_seed_y,            (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
+    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
+    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), (i16)(app.engine.world_mut().map_seed_x - 2), 0x8B, reg_final);
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     fade_game_palette(app, 1);
     intro_draw_subtitle(app, "If you lead with wisdom and cunning...", 0);
@@ -630,8 +630,8 @@ u8 title_run_screen(GameApp &app)
         return 1;
     }
 
-    app.world.map_seed_x--;
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().map_seed_x--;
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     app.cursor.hide(&app.hud.screen_rect);
     intro_draw_subtitle(app, "If you fight with valor and guile...", 1);
@@ -641,8 +641,8 @@ u8 title_run_screen(GameApp &app)
         return 1;
     }
 
-    app.world.map_seed_x--;
-    app.battle.view_ents_synced = 0;
+    app.engine.world_mut().map_seed_x--;
+    app.engine.battle_mut().view_ents_synced = 0;
     view_rebuild_screen(app, 0);
     app.cursor.hide(&app.hud.screen_rect);
     intro_draw_subtitle(app, "You will truly be master of your...", 2);
@@ -710,7 +710,7 @@ u8 title_run_screen(GameApp &app)
     }
 
     demo_end(app, 0, pal);
-    app.config.suppress_msgs = 0;
+    app.engine.config_mut().suppress_msgs = 0;
     app.audio.set_midi_loop_track(-1);
     app.audio.set_dig_loop_track(-1);
     return 0;
@@ -723,8 +723,8 @@ void demo_position_entities(GameApp &app)
     u8 seen_type2;
 
     seen_type2 = 0;
-    for (i = 0; i < (i16)app.battle.entity_count; i++) {
-        DisplayEntity *ent = &app.battle.entities[i];
+    for (i = 0; i < (i16)app.engine.battle_mut().entity_count; i++) {
+        DisplayEntity *ent = &app.engine.battle_mut().entities[i];
         const UnitDef *desc = ent->unit_def;
         if (desc->unit_id == 2) {
             if (!seen_type2) {

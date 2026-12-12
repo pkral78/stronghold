@@ -84,7 +84,7 @@ u8 wait_sound(GameApp &app, u8 fallback_ticks)
 
 void msg_show(GameApp &app, const char *msg, u8 *fb)
 {
-    if (app.config.suppress_msgs == 0U) {
+    if (app.engine.config_mut().suppress_msgs == 0U) {
         app.hud.msg_start_tick = app.plat.input.ticks();
     }
     app.renderer.hud_renderer().draw_msg_box(msg, fb);
@@ -92,7 +92,7 @@ void msg_show(GameApp &app, const char *msg, u8 *fb)
 
 void msg_show_delayed(GameApp &app, const char *msg, u8 *fb)
 {
-    wait_ticks(app, static_cast<u32>(static_cast<u16>(app.config.msg_delay) << 1));
+    wait_ticks(app, static_cast<u32>(static_cast<u16>(app.engine.config_mut().msg_delay) << 1));
     msg_show(app, msg, fb);
 }
 
@@ -108,7 +108,7 @@ void msg_reset_timer(GameApp &app)
 
 void msg_show_modal(GameApp &app, const char *msg, u8 *fb)
 {
-    wait_ticks(app, static_cast<u32>(static_cast<u16>(app.config.msg_delay) << 1));
+    wait_ticks(app, static_cast<u32>(static_cast<u16>(app.engine.config_mut().msg_delay) << 1));
     app.hud.msg_start_tick = app.plat.input.ticks();
     app.hud.msg_rect.fb = fb;
     const u8 need_hide = static_cast<u8>(app.cursor.busy == 0U);

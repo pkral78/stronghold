@@ -156,27 +156,6 @@ void EntityRenderer::draw_fx_cmd(const BattleEntityDrawCmd &cmd, AnimTable *unit
     sprite_blit(assets_, frame_hdr + 6, cmd.screen_x, sy, clip, 16, static_cast<char>(cmd.fx_flip));
 }
 
-void EntityRenderer::draw_debug_grids() const
-{
-    if (config_.debug_flag == 0U) {
-        return;
-    }
-    u8 *fb = video_.screen_fb();
-    for (i16 r = 0; r < 10; r++) {
-        for (i16 c = 0; c < 105; c++) {
-            fb[0xED80U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle_.ent_grid_gnd[r][c] + 0x40U);
-        }
-    }
-    for (i16 r = 0; r < 10; r++) {
-        for (i16 c = 0; c < 105; c++) {
-            fb[0xEDF3U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle_.ent_grid_air[r][c] + 0x40U);
-        }
-    }
-    video_.present();
-}
-
 void EntityRenderer::capture_view_backdrop()
 {
     if (hud_.view_save_top != nullptr) {
@@ -294,7 +273,7 @@ void EntityRenderer::draw_battle(const BattleFrameSnapshot &snap, Terrain3DRende
     }
 
     terrain.draw_front_walls(&clip);
-    draw_debug_grids();
+    HudRenderer::draw_debug_grids(battle_, config_, video_);
 }
 
 void EntityRenderer::draw_sparkle(const BattleFrameSnapshot &snap)

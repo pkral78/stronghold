@@ -510,6 +510,84 @@ static void test_headless_game_engine_and_contracts(HostVideo &video, HostFileSy
     assert(!store3.is_loaded());
 }
 
+static void test_game_app_teardown_on_game_exit()
+{
+    /* Exercise full GameApp construction + GameExit & custom exception unwinds
+     * verifying acyclic RAII destruction order (ui -> renderer -> cursor ->
+     * engine -> events -> view_query -> audio -> hud -> assets -> Platform&)
+     * with zero leaks under ASan/UBSan. */
+    HostVideo video;
+    HostInput input;
+    HostFileSystem fs;
+    OrderCheckAudio mock_audio;
+    Platform plat{ video, input, fs, mock_audio };
+
+    fs.set_root("original");
+
+    /* 1. Normal GameExit(0) unwind via GameApp::fatal_error(0) */
+    bool caught_normal = false;
+    try {
+        GameApp app(plat);
+        assert(app.events.is_bound());
+        assert(app.view_query.is_bound());
+        assert(&app.ui.engine() == &app.engine);
+        assert(&app.ui.renderer() == &app.renderer);
+        assert(&app.ui.audio() == &app.audio);
+        assert(&app.ui.cursor() == &app.cursor);
+
+        mock_audio.assets = &app.assets;
+        app.hud.init_view_rects(plat.video);
+        app.assets.init_files();
+        assert(app.assets.load_dat_directory() == 3451U);
+        app.audio.init(AudioConfig{ true, true });
+        app.engine.world_mut().alloc();
+        app.renderer.init_noise();
+
+        app.fatal_error(0);
+    } catch (const GameExit &e) {
+        caught_normal = (e.err_code == 0);
+    }
+    assert(caught_normal);
+    assert(mock_audio.shutdown_calls == 1);
+    assert(mock_audio.shutdown_saw_valid_dat);
+
+    /* 2. Fatal GameExit(0x80) unwind via GameApp::fatal_error(0x80) */
+    mock_audio.shutdown_calls = 0;
+    mock_audio.shutdown_saw_valid_dat = false;
+    bool caught_fatal = false;
+    try {
+        auto app = std::make_unique<GameApp>(plat);
+        mock_audio.assets = &app->assets;
+        app->hud.init_view_rects(plat.video);
+        app->assets.init_files();
+        assert(app->assets.load_dat_directory() == 3451U);
+        app->audio.init(AudioConfig{ true, true });
+        app->fatal_error(0x80);
+    } catch (const GameExit &e) {
+        caught_fatal = (e.err_code == 0x80);
+    }
+    assert(caught_fatal);
+    assert(mock_audio.shutdown_calls == 1);
+    assert(mock_audio.shutdown_saw_valid_dat);
+
+    /* 3. Non-GameExit (DriverExit-style) unwind with NullAudio */
+    struct SimulatedDriverExit { int code; };
+    NullAudio null_audio;
+    Platform plat_null{ video, input, fs, null_audio };
+    bool caught_driver = false;
+    try {
+        GameApp app(plat_null);
+        app.hud.init_view_rects(plat_null.video);
+        app.assets.init_files();
+        assert(app.assets.load_dat_directory() == 3451U);
+        app.audio.init(AudioConfig{ true, true });
+        throw SimulatedDriverExit{ 0 };
+    } catch (const SimulatedDriverExit &e) {
+        caught_driver = (e.code == 0);
+    }
+    assert(caught_driver);
+}
+
 int main(void)
 {
     HostVideo video;
@@ -525,6 +603,7 @@ int main(void)
     test_dat_load_and_resources(fs, assets);
     test_alloc_realloc_free_and_fmt(video, assets, rng);
     test_raii_destruction_order(video, fs);
+    test_game_app_teardown_on_game_exit();
     printf("PASS\n");
     return 0;
 }

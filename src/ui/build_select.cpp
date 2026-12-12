@@ -38,8 +38,8 @@ u8 build_select_can_build_type(GameApp &app, u8 bldg_id, u8 reg_idx)
     }
     req &= 0x7FU;
     if ((kBldgDefs[bldg_id].req_rank_or_level & 0x80U) == 0) {
-        for (i = 0; i < app.world.unit_count; i++) {
-            u = &app.world.units[i];
+        for (i = 0; i < app.engine.world_mut().unit_count; i++) {
+            u = &app.engine.world_mut().units[i];
             if (u->region_idx == reg_idx && u->level >= req) {
                 return 1;
             }
@@ -51,20 +51,20 @@ u8 build_select_can_build_type(GameApp &app, u8 bldg_id, u8 reg_idx)
     if (player_reg == 0xFFU) {
         return 0;
     }
-    if (app.world.regions[player_reg]->castle_rank < req) {
+    if (app.engine.world_mut().regions[player_reg]->castle_rank < req) {
         return 0;
     }
     if (kBldgDefs[bldg_id].group_id == 0x12) {
-        guild_cnt = (u8)app.world.outpost_count;
-        for (i = 0; i < app.world.build_queue_count; i++) {
-            if (kBldgDefs[app.world.build_queue[i].bldg_id].group_id == 0x12) {
+        guild_cnt = (u8)app.engine.world_mut().outpost_count;
+        for (i = 0; i < app.engine.world_mut().build_queue_count; i++) {
+            if (kBldgDefs[app.engine.world_mut().build_queue[i].bldg_id].group_id == 0x12) {
                 guild_cnt++;
             }
         }
         if (guild_cnt >= 5) {
             return 0;
         }
-        if (app.world.regions[player_reg]->castle_rank < (u8)(guild_cnt + 4U)) {
+        if (app.engine.world_mut().regions[player_reg]->castle_rank < (u8)(guild_cnt + 4U)) {
             return 0;
         }
         return 1;
@@ -141,7 +141,7 @@ void build_select_run_menu(GameApp &app, u8 reg_idx)
     u8 unit_type;
     u8 bldg_id;
 
-    unit_type = app.world.regions[reg_idx]->unit_type;
+    unit_type = app.engine.world_mut().regions[reg_idx]->unit_type;
     class_bit = (u8)(1U << ((u8)kUnitDefs[unit_type].char_class & 0x1FU));
 
     ids[0] = (i16)build_select_region_class(app.engine, reg_idx);
@@ -163,7 +163,7 @@ void build_select_run_menu(GameApp &app, u8 reg_idx)
 
     build_select_sort_menu(app, ids, labels, count, reg_idx);
 
-    bldg_id = build_select_group_first_bldg(app.world.regions[reg_idx]->ai_build_grp);
+    bldg_id = build_select_group_first_bldg(app.engine.world_mut().regions[reg_idx]->ai_build_grp);
     AssetStore::sprintf(
         prompt,
         "Building is now %s.  Select type of building.",
@@ -172,7 +172,7 @@ void build_select_run_menu(GameApp &app, u8 reg_idx)
 
     sel = menu_run_paged_0(app, labels, count, prompt);
     if (sel != 0) {
-        app.world.regions[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
+        app.engine.world_mut().regions[reg_idx]->ai_build_grp = (u8)ids[sel - 1];
     }
 }
 
