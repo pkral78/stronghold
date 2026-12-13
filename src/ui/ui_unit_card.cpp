@@ -1,33 +1,45 @@
 /*
- * ui_unit_card.c: Unit info / character sheet card & interactive inspection UI.
+ * ui_unit_card.cpp: UnitCardPanel — unit info / character sheet card &
+ *                   interactive inspection UI.
  */
-#include <stdio.h>
-#include <string.h>
-#include "plat_video.hpp"
-#include "strong.hpp"
+#include <cstdio>
+#include <cstring>
+
+#include "unit_card_panel.hpp"
+#include "asset_store.hpp"
+#include "audio.hpp"
+#include "data_tables.hpp"
+#include "game_engine.hpp"
+#include "gfx.hpp"
+#include "hud_state.hpp"
+#include "mouse_cursor.hpp"
+#include "platform.hpp"
+#include "renderer.hpp"
+#include "ui_controller.hpp"
+
 namespace stronghold {
 
 /* Return BECMI demihuman attack rank letter ('A'..'L'), or '0' if none. */
-char unit_card_rank_letter(void *ent)
+char UnitCardPanel::rank_letter(void *ent)
 {
-    DisplayEntity *e = (DisplayEntity *)ent;
+    DisplayEntity *e = static_cast<DisplayEntity *>(ent);
     const UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
     if (def->char_class == 4 && u->level > 11) {
-        return (char)(u->level + '7');
+        return static_cast<char>(u->level + '7');
     } else if (def->char_class == 5 && u->level > 9) {
-        return (char)(u->level + '9');
+        return static_cast<char>(u->level + '9');
     } else if (def->char_class == 6 && u->level > 7) {
-        return (char)(u->level + '9');
+        return static_cast<char>(u->level + '9');
     }
     return '0';
 }
 
 /* Return displayed level capped at demihuman maximum (Elf 12, Dwarf 10, Halfling 8). */
-u8 unit_card_capped_level(void *ent)
+u8 UnitCardPanel::capped_level(void *ent)
 {
-    DisplayEntity *e = (DisplayEntity *)ent;
+    DisplayEntity *e = static_cast<DisplayEntity *>(ent);
     const UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
@@ -42,17 +54,17 @@ u8 unit_card_capped_level(void *ent)
 }
 
 /* Blit the unit-card parchment backdrop and right-side scroll panel. */
-void unit_card_draw_bg(GameApp &app)
+void UnitCardPanel::draw_bg()
 {
-    sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &app.hud.side_panel_rect, 0);
-    sprite_blit_rle(app, app.assets.hud_buttons[0], 0x0ADFU, app.screen_fb());
-    app.plat.video.present();
+    ui_.renderer().blitter().blit_clipped(ui_.assets().backdrop_sprite, 0, 0, &side_panel_rect, 0);
+    ui_.renderer().blitter().blit_rle(ui_.assets().hud_buttons[0], 0x0ADFU, ui_.screen_fb());
+    ui_.plat().video.present();
 }
 
 /* Return 1 if this demihuman unit has an attack rank letter beyond max level. */
-u8 unit_card_has_rank_letter(void *ent)
+u8 UnitCardPanel::has_rank_letter(void *ent)
 {
-    DisplayEntity *e = (DisplayEntity *)ent;
+    DisplayEntity *e = static_cast<DisplayEntity *>(ent);
     const UnitDef *def = e->unit_def;
     Unit *u = e->unit;
 
@@ -67,47 +79,46 @@ u8 unit_card_has_rank_letter(void *ent)
 }
 
 /* Load card base palette + portrait sub-palette and blit the unit portrait. */
-void unit_card_draw_portrait(GameApp &app, const void *unit_def, u8 slot, u8 *pal_out)
+void UnitCardPanel::draw_portrait(const void *unit_def, u8 slot, u8 *pal_out)
 {
-    const UnitDef *def = (const UnitDef *)unit_def;
-    u8 uid = (u8)(def - kUnitDefs);
+    const UnitDef *def = static_cast<const UnitDef *>(unit_def);
+    u8 uid = static_cast<u8>(def - kUnitDefs);
     void *pal_res;
     DatEntry *spr;
     DatEntry *pal_ent;
     u8 *sub_pal;
 
-    pal_res = app.assets.load(app.assets.dialog_btns[6]);
-    season_unpack_palette(app, pal_res, pal_out);
+    pal_res = ui_.assets().load(ui_.assets().dialog_btns[6]);
+    ui_.renderer().palette().unpack_season_palette(pal_res, pal_out);
 
-    spr = app.assets.unit_rt[uid].port_spr[slot];
-    pal_ent = app.assets.unit_rt[uid].port_pal[slot];
-    if (spr != NULL && pal_ent != NULL) {
-        sub_pal = (u8 *)app.assets.load(pal_ent);
-        memcpy(pal_out + 3, sub_pal + 3, 0xED);
-        memcpy(pal_out + 0x1E0, sub_pal + 0x1E0, 0x90);
+    spr = ui_.assets().unit_rt[uid].port_spr[slot];
+    pal_ent = ui_.assets().unit_rt[uid].port_pal[slot];
+    if (spr != nullptr && pal_ent != nullptr) {
+        sub_pal = static_cast<u8 *>(ui_.assets().load(pal_ent));
+        std::memcpy(pal_out + 3, sub_pal + 3, 0xED);
+        std::memcpy(pal_out + 0x1E0, sub_pal + 0x1E0, 0x90);
     }
 
-    if (!app.engine.config_mut().suppress_msgs) {
-        app.plat.video.set_palette(pal_out);
+    if (!ui_.engine().config().suppress_msgs) {
+        ui_.plat().video.set_palette(pal_out);
     }
 
-    if (spr != NULL) {
-        gfx_fill_rect(15, 9, 131, 114, 0xEC, app.screen_fb());
-        sprite_blit(app, spr, 16, 10, &app.hud.screen_rect, 16, 0);
+    if (spr != nullptr) {
+        gfx_fill_rect(15, 9, 131, 114, 0xEC, ui_.screen_fb());
+        ui_.renderer().blitter().blit(spr, 16, 10, &ui_.hud().screen_rect, 16, 0);
     }
-    app.plat.video.present();
+    ui_.plat().video.present();
 }
 
 /* Extract the idx-th comma-separated token from csv into dst. */
-char *unit_card_pick_csv_item(u8 idx, char *dst, const char *csv)
+char *UnitCardPanel::pick_csv_item(u8 idx, char *dst, const char *csv)
 {
     u8 cur_idx = 0;
     u8 found = 0;
     char *out = dst;
-    size_t i;
-    size_t len = strlen(csv);
+    size_t len = std::strlen(csv);
 
-    for (i = 0; i < len; i++) {
+    for (size_t i = 0; i < len; i++) {
         if (csv[i] == ',') {
             cur_idx++;
             if (found) {
@@ -120,7 +131,7 @@ char *unit_card_pick_csv_item(u8 idx, char *dst, const char *csv)
     }
 
     if (!found) {
-        strcpy(dst, csv);
+        std::strcpy(dst, csv);
         return dst;
     }
     *out = '\0';
@@ -128,102 +139,100 @@ char *unit_card_pick_csv_item(u8 idx, char *dst, const char *csv)
 }
 
 /* Format the unit's weapon name into dst. */
-char *unit_card_format_weapon(char *dst, u8 unit_id, i8 bonus,
-                          u8 weapon_idx, void *ent)
+char *UnitCardPanel::format_weapon(char *dst, u8 unit_id, i8 bonus,
+                                   u8 weapon_idx, void *ent)
 {
-    DisplayEntity *e = (DisplayEntity *)ent;
+    DisplayEntity *e = static_cast<DisplayEntity *>(ent);
     const char *wpn = kUnitDefs[unit_id].weapon;
 
-    if (wpn != NULL) {
+    if (wpn != nullptr) {
         if ((e->unit_def->flags3 & UDEF3_SHORT_SWORD_LABEL) != 0) {
-            strcpy(dst, "short sword");
+            std::strcpy(dst, "short sword");
         } else {
-            unit_card_pick_csv_item(weapon_idx, dst, wpn);
+            pick_csv_item(weapon_idx, dst, wpn);
         }
     } else {
         if (bonus == 0) {
-            strcpy(dst, "normal weaponry");
+            std::strcpy(dst, "normal weaponry");
         } else {
-            strcpy(dst, "weaponry");
+            std::strcpy(dst, "weaponry");
         }
     }
     return dst;
 }
 
 /* Format the unit's armor or ring-of-protection description into dst. */
-char *unit_card_format_armor(char *dst, u8 unit_id, i8 base_ac, i8 ac_bonus)
+char *UnitCardPanel::format_armor(char *dst, u8 unit_id, i8 base_ac, i8 ac_bonus)
 {
     if (unit_id == 1) {
         if (ac_bonus == 0) {
-            strcpy(dst, "");
+            std::strcpy(dst, "");
         } else if (ac_bonus > 0) {
-            AssetStore::sprintf(dst, "+%d ring of prot.", (int)ac_bonus);
+            AssetStore::sprintf(dst, "+%d ring of prot.", static_cast<int>(ac_bonus));
         }
         return dst;
     }
 
-    base_ac = (i8)(base_ac - ac_bonus);
+    base_ac = static_cast<i8>(base_ac - ac_bonus);
 
     if (unit_id == 3) {
-        switch ((int)base_ac) {
+        switch (static_cast<int>(base_ac)) {
         case 8:
         case 9:
         case 10:
-            strcpy(dst, "no armor");
+            std::strcpy(dst, "no armor");
             break;
         case 7:
-            strcpy(dst, "leather armor");
+            std::strcpy(dst, "leather armor");
             break;
         case 6:
-            strcpy(dst, "+1 leather armor");
+            std::strcpy(dst, "+1 leather armor");
             break;
         default:
-            strcpy(dst, "+2 leather armor");
+            std::strcpy(dst, "+2 leather armor");
             break;
         }
         return dst;
     }
 
-    switch ((int)base_ac) {
-    case 8:  strcpy(dst, "shield"); break;
-    case 7:  strcpy(dst, "leather armor"); break;
-    case 6:  strcpy(dst, "scale armor"); break;
-    case 5:  strcpy(dst, "chain mail"); break;
-    case 4:  strcpy(dst, "banded armor"); break;
-    case 3:  strcpy(dst, "plate mail"); break;
-    case 2:  strcpy(dst, "plate and shield"); break;
-    case 1:  strcpy(dst, "plate and shield +1"); break;
-    case 0:  strcpy(dst, "suit armor"); break;
-    default: strcpy(dst, "no armor"); break;
+    switch (static_cast<int>(base_ac)) {
+    case 8:  std::strcpy(dst, "shield"); break;
+    case 7:  std::strcpy(dst, "leather armor"); break;
+    case 6:  std::strcpy(dst, "scale armor"); break;
+    case 5:  std::strcpy(dst, "chain mail"); break;
+    case 4:  std::strcpy(dst, "banded armor"); break;
+    case 3:  std::strcpy(dst, "plate mail"); break;
+    case 2:  std::strcpy(dst, "plate and shield"); break;
+    case 1:  std::strcpy(dst, "plate and shield +1"); break;
+    case 0:  std::strcpy(dst, "suit armor"); break;
+    default: std::strcpy(dst, "no armor"); break;
     }
     return dst;
 }
 
 /* Compute a unit's effective Armor Class (base AC - armor bonus - Dex mod). */
-i8 unit_card_calc_ac(GameApp &app, void *unit)
+i8 UnitCardPanel::calc_ac(void *unit)
 {
-    return unit_calc_ac(app.engine, unit);
+    return ui_.engine().units().calc_ac(static_cast<const Unit *>(unit));
 }
 
 /* Format an XP value with commas, abbreviating >= 1,000,000 as "...K". */
-char *unit_card_fmt_xp(char *dst, i32 val)
+char *UnitCardPanel::fmt_xp(char *dst, i32 val)
 {
-    size_t len;
-
     if (val >= 1000000) {
-        kingdom_fmt_commas(dst, (u32)(val / 1000));
-        len = strlen(dst);
+        KingdomScreen::fmt_commas(dst, static_cast<u32>(val / 1000));
+        size_t len = std::strlen(dst);
         dst[len] = 'K';
         dst[len + 1] = '\0';
         return dst;
     }
-    return kingdom_fmt_commas(dst, (u32)val);
+    return KingdomScreen::fmt_commas(dst, static_cast<u32>(val));
 }
 
-/* Render the complete unit/monster character sheet card into g_screen_fb. */
-void unit_card_draw(GameApp &app, void *card, u8 *pal)
+/* Render the complete unit/monster character sheet card into screen_fb. */
+void UnitCardPanel::draw(void *card, u8 *pal)
 {
-    DisplayEntity *e = (DisplayEntity *)card;
+    DisplayEntity *e = static_cast<DisplayEntity *>(card);
     u8 local_pal[768];
     char tmp2[80];
     char tmp1[120];
@@ -236,19 +245,19 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
     u8 reg_idx;
     char *lord_name;
 
-    app.hud.vga_fb = app.screen_fb();
-    if (pal == NULL) {
+    ui_.hud().vga_fb = ui_.screen_fb();
+    if (pal == nullptr) {
         pal = local_pal;
     }
-    if (!app.engine.config_mut().suppress_msgs) {
-        unit_card_draw_bg(app);
+    if (!ui_.engine().config().suppress_msgs) {
+        draw_bg();
     }
 
     u = e->unit;
     def = e->unit_def;
 
-    if (app.engine.config_mut().debug_flag) {
-        printf("Exp %ld \r", (long)(i32)u->xp);
+    if (ui_.engine().config().debug_flag) {
+        std::printf("Exp %ld \r", static_cast<long>(static_cast<i32>(u->xp)));
     }
 
     is_female = 0;
@@ -259,288 +268,269 @@ void unit_card_draw(GameApp &app, void *card, u8 *pal)
         port_slot = 0;
     }
     if (u->level >= 4) {
-        port_slot = (u8)(port_slot + 4U);
+        port_slot = static_cast<u8>(port_slot + 4U);
     }
 
-    unit_card_draw_portrait(app, def, port_slot, pal);
+    draw_portrait(def, port_slot, pal);
 
     /* Unit name / title */
-    app.hud.text_y = 10;
-    app.hud.text_x = 135;
-    font_draw_clipped(app, ent_format_unit_title(card, line_buf), app.assets.font_2, 222, 0xE0);
+    ui_.hud().text_y = 10;
+    ui_.hud().text_x = 135;
+    ui_.renderer().font().draw_clipped(BattleSim::format_unit_title(e, line_buf), ui_.assets().font_2, 222, 0xE0);
 
     /* Ready / Home / Unassigned checkboxes (player units or debug mode) */
-    if (!app.engine.config_mut().suppress_msgs && (def->side == 0 || app.engine.config_mut().debug_flag)) {
-        app.hud.text_y = 0xB5;
-        app.hud.text_x = 0x13;
+    if (!ui_.engine().config().suppress_msgs && (def->side == 0 || ui_.engine().config().debug_flag)) {
+        ui_.hud().text_y = 0xB5;
+        ui_.hud().text_x = 0x13;
         if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
-            sprite_blit(app, app.assets.dialog_btns[3], 0x10, 0xB3, &app.hud.screen_rect, 16, 0);
-            app.hud.text_x = 0x47;
-            font_draw_clipped(app, "\x7f", app.assets.font_3, 222, 0xE0);
-            app.hud.text_x = 0x13;
+            ui_.renderer().blitter().blit(ui_.assets().dialog_btns[3], 0x10, 0xB3, &ui_.hud().screen_rect, 16, 0);
+            ui_.hud().text_x = 0x47;
+            ui_.renderer().font().draw_clipped("\x7f", ui_.assets().font_3, 222, 0xE0);
+            ui_.hud().text_x = 0x13;
         } else {
-            sprite_blit(app, app.assets.dialog_btns[2], 0x10, 0xB3, &app.hud.screen_rect, 16, 0);
+            ui_.renderer().blitter().blit(ui_.assets().dialog_btns[2], 0x10, 0xB3, &ui_.hud().screen_rect, 16, 0);
         }
-        font_draw_clipped(app, "Ready", app.assets.font_3, 222, 0xE0);
+        ui_.renderer().font().draw_clipped("Ready", ui_.assets().font_3, 222, 0xE0);
 
-        app.hud.text_y = 0xB5;
-        app.hud.text_x = 0x57;
-        if (unit_card_is_home(app, e->unit_idx)) {
-            sprite_blit(app, app.assets.dialog_btns[3], 0x54, 0xB3, &app.hud.screen_rect, 16, 0);
-            app.hud.text_x = 0x8B;
-            font_draw_clipped(app, "\x7f", app.assets.font_3, 222, 0xE0);
-            app.hud.text_x = 0x57;
+        ui_.hud().text_y = 0xB5;
+        ui_.hud().text_x = 0x57;
+        if (is_home(e->unit_idx)) {
+            ui_.renderer().blitter().blit(ui_.assets().dialog_btns[3], 0x54, 0xB3, &ui_.hud().screen_rect, 16, 0);
+            ui_.hud().text_x = 0x8B;
+            ui_.renderer().font().draw_clipped("\x7f", ui_.assets().font_3, 222, 0xE0);
+            ui_.hud().text_x = 0x57;
         } else {
-            sprite_blit(app, app.assets.dialog_btns[2], 0x54, 0xB3, &app.hud.screen_rect, 16, 0);
+            ui_.renderer().blitter().blit(ui_.assets().dialog_btns[2], 0x54, 0xB3, &ui_.hud().screen_rect, 16, 0);
         }
-        font_draw_clipped(app, "Home", app.assets.font_4, 222, 0xE0);
+        ui_.renderer().font().draw_clipped("Home", ui_.assets().font_4, 222, 0xE0);
 
-        app.hud.text_y = 0xB5;
-        app.hud.text_x = 0x9B;
-        if (!unit_card_is_home(app, e->unit_idx) && (u->order_flags & to_raw(UnitOrder::Ready)) == 0) {
-            sprite_blit(app, app.assets.dialog_btns[3], 0x98, 0xB3, &app.hud.screen_rect, 16, 0);
-            app.hud.text_x = 0xCF;
-            font_draw_clipped(app, "\x7f", app.assets.font_3, 222, 0xE0);
-            app.hud.text_x = 0x9B;
+        ui_.hud().text_y = 0xB5;
+        ui_.hud().text_x = 0x9B;
+        if (!is_home(e->unit_idx) && (u->order_flags & to_raw(UnitOrder::Ready)) == 0) {
+            ui_.renderer().blitter().blit(ui_.assets().dialog_btns[3], 0x98, 0xB3, &ui_.hud().screen_rect, 16, 0);
+            ui_.hud().text_x = 0xCF;
+            ui_.renderer().font().draw_clipped("\x7f", ui_.assets().font_3, 222, 0xE0);
+            ui_.hud().text_x = 0x9B;
         } else {
-            sprite_blit(app, app.assets.dialog_btns[2], 0x98, 0xB3, &app.hud.screen_rect, 16, 0);
+            ui_.renderer().blitter().blit(ui_.assets().dialog_btns[2], 0x98, 0xB3, &ui_.hud().screen_rect, 16, 0);
         }
-        font_draw_clipped(app, "Unassigned", app.assets.font_4, 222, 0xE0);
+        ui_.renderer().font().draw_clipped("Unassigned", ui_.assets().font_4, 222, 0xE0);
     }
 
     /* Unit count */
-    app.hud.text_y = 0x11;
-    app.hud.text_x = 135;
-    font_draw_clipped(app, 
-        AssetStore::sprintf(line_buf, "Unit of %d", (int)u->count),
-        app.assets.font_2, 222, 0xE0);
+    ui_.hud().text_y = 0x11;
+    ui_.hud().text_x = 135;
+    ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "Unit of %d", static_cast<int>(u->count)),
+        ui_.assets().font_2, 222, 0xE0);
 
     /* Loyalty */
-    app.hud.text_y = 0x1B;
-    app.hud.text_x = 135;
+    ui_.hud().text_y = 0x1B;
+    ui_.hud().text_x = 135;
     reg_idx = u->region_idx;
     if (reg_idx != 0xFFU) {
-        lord_name = app.engine.world_mut().regions[reg_idx]->name;
-        if (font_measure_str(lord_name, (u8 *)app.assets.font_2) < 48) {
-            font_draw_clipped(app, 
-                build_menu_fit_text(line_buf,
+        lord_name = ui_.engine().world_mut().regions[reg_idx]->name;
+        if (FontRenderer::measure_str(lord_name, static_cast<u8 *>(ui_.assets().font_2)) < 48) {
+            ui_.renderer().font().draw_clipped(BuildMenu::fit_text(line_buf,
                                AssetStore::sprintf(tmp1, "Loyal to %s", lord_name),
-                               app.assets.font_2, 86, 3),
-                app.assets.font_2, 222, 0xE0);
+                               ui_.assets().font_2, 86, 3),
+                ui_.assets().font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                build_menu_fit_text(line_buf,
+            ui_.renderer().font().draw_clipped(BuildMenu::fit_text(line_buf,
                                AssetStore::sprintf(tmp1, "L. to %s", lord_name),
-                               app.assets.font_2, 86, 3),
-                app.assets.font_2, 222, 0xE0);
+                               ui_.assets().font_2, 86, 3),
+                ui_.assets().font_2, 222, 0xE0);
         }
     }
 
     /* Level + Alignment */
-    app.hud.text_y = 0x25;
-    app.hud.text_x = 135;
+    ui_.hud().text_y = 0x25;
+    ui_.hud().text_x = 135;
     if (def->char_class != -1) {
-        if (unit_card_has_rank_letter(card)) {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%d%s lv rn %c, ",
-                                   (int)unit_card_capped_level(card),
-                                   kingdom_ordinal_suffix(unit_card_capped_level(card)),
-                                   (int)unit_card_rank_letter(card)),
-                app.assets.font_2, 222, 0xE0);
+        if (has_rank_letter(card)) {
+            ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "%d%s lv rn %c, ",
+                                   static_cast<int>(capped_level(card)),
+                                   KingdomScreen::ordinal_suffix(capped_level(card)),
+                                   static_cast<int>(rank_letter(card))),
+                ui_.assets().font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%d%s level, ",
-                                   (int)unit_card_capped_level(card),
-                                   kingdom_ordinal_suffix(unit_card_capped_level(card))),
-                app.assets.font_2, 222, 0xE0);
+            ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "%d%s level, ",
+                                   static_cast<int>(capped_level(card)),
+                                   KingdomScreen::ordinal_suffix(capped_level(card))),
+                ui_.assets().font_2, 222, 0xE0);
         }
     }
 
     if (def->char_class != -1 && u->region_idx != 0xFFU) {
-        font_draw_clipped(app, 
-            kAlignNames[app.engine.world_mut().regions[u->region_idx]->alignment],
-            app.assets.font_2, 222, 0xE0);
+        ui_.renderer().font().draw_clipped(kAlignNames[ui_.engine().world().regions[u->region_idx]->alignment],
+            ui_.assets().font_2, 222, 0xE0);
     } else {
-        font_draw_clipped(app, kAlignNames[def->alignment], app.assets.font_2, 222, 0xE0);
+        ui_.renderer().font().draw_clipped(kAlignNames[def->alignment], ui_.assets().font_2, 222, 0xE0);
     }
 
     /* Experience points (player) or XP value (monster) */
-    app.hud.text_y = 0x2F;
-    app.hud.text_x = 135;
+    ui_.hud().text_y = 0x2F;
+    ui_.hud().text_x = 135;
     if (def->char_class != -1 && def->side == 0) {
-        u8 cls_idx = (u8)def->char_class;
-        font_draw_clipped(app, "Experience points", app.assets.font_2, 222, 0xE0);
-        app.hud.text_y = 0x36;
-        app.hud.text_x = 135;
+        u8 cls_idx = static_cast<u8>(def->char_class);
+        ui_.renderer().font().draw_clipped("Experience points", ui_.assets().font_2, 222, 0xE0);
+        ui_.hud().text_y = 0x36;
+        ui_.hud().text_x = 135;
         if (kXpTables[cls_idx][u->level] != 0UL) {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%s/%s",
-                                   unit_card_fmt_xp(tmp1, (i32)u->xp),
-                                   unit_card_fmt_xp(tmp2, (i32)kXpTables[cls_idx][u->level])),
-                app.assets.font_2, 222, 0xE0);
+            ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "%s/%s",
+                                   fmt_xp(tmp1, static_cast<i32>(u->xp)),
+                                   fmt_xp(tmp2, static_cast<i32>(kXpTables[cls_idx][u->level]))),
+                ui_.assets().font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "%s",
-                                   kingdom_fmt_commas(tmp1, u->xp)),
-                app.assets.font_2, 222, 0xE0);
+            ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "%s",
+                                   KingdomScreen::fmt_commas(tmp1, u->xp)),
+                ui_.assets().font_2, 222, 0xE0);
         }
     }
 
     if (def->side != 0) {
-        font_draw_clipped(app, 
-            AssetStore::sprintf(line_buf, "XP value %lu", (unsigned long)combat_get_monster_xp(u)),
-            app.assets.font_2, 222, 0xE0);
+        ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "XP value %lu",
+                                           static_cast<unsigned long>(BattleSim::get_monster_xp(u))),
+            ui_.assets().font_2, 222, 0xE0);
     }
 
     /* Hit Points */
-    app.hud.text_y = 0x40;
-    app.hud.text_x = 135;
-    font_draw_clipped(app, 
-        AssetStore::sprintf(line_buf, "Hit Points %d/%d",
-                           (int)e->cur_hp, (int)e->max_hp),
-        app.assets.font_2, 222, 0xE0);
+    ui_.hud().text_y = 0x40;
+    ui_.hud().text_x = 135;
+    ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "Hit Points %d/%d",
+                           static_cast<int>(e->cur_hp), static_cast<int>(e->max_hp)),
+        ui_.assets().font_2, 222, 0xE0);
 
     /* Weapon */
-    app.hud.text_y = 0x4A;
-    app.hud.text_x = 135;
-    if (kUnitDefs[def->unit_id].weapon != NULL) {
-        bonus = ent_get_weapon_bonus(card);
+    ui_.hud().text_y = 0x4A;
+    ui_.hud().text_x = 135;
+    if (kUnitDefs[def->unit_id].weapon != nullptr) {
+        bonus = BattleSim::get_weapon_bonus(e);
         if (bonus == 0) {
-            font_draw_clipped(app, 
-                unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card),
-                app.assets.font_2, 222, 0xE0);
+            ui_.renderer().font().draw_clipped(format_weapon(tmp2, def->unit_id, bonus, is_female, card),
+                ui_.assets().font_2, 222, 0xE0);
         } else if (bonus < 0) {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "damaged %s",
-                                   unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
-                app.assets.font_2, 222, 0xE0);
+            ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "damaged %s",
+                                   format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
+                ui_.assets().font_2, 222, 0xE0);
         } else {
-            font_draw_clipped(app, 
-                AssetStore::sprintf(line_buf, "+%d %s", (int)bonus,
-                                   unit_card_format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
-                app.assets.font_2, 222, 0xE0);
+            ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "+%d %s", static_cast<int>(bonus),
+                                   format_weapon(tmp2, def->unit_id, bonus, is_female, card)),
+                ui_.assets().font_2, 222, 0xE0);
         }
     } else {
         bonus = 0;
     }
 
     /* Armor Class */
-    app.hud.text_y = 0x54;
-    app.hud.text_x = 135;
+    ui_.hud().text_y = 0x54;
+    ui_.hud().text_x = 135;
     if (def->side == 0) {
-        bonus = ent_get_armor_bonus(card);
+        bonus = BattleSim::get_armor_bonus(e);
     } else {
         bonus = 0;
     }
-    font_draw_clipped(app, 
-        AssetStore::sprintf(line_buf, "Armor class %d", (int)unit_card_calc_ac(app, u)),
-        app.assets.font_2, 222, 0xE0);
+    ui_.renderer().font().draw_clipped(AssetStore::sprintf(line_buf, "Armor class %d", static_cast<int>(calc_ac(u))),
+        ui_.assets().font_2, 222, 0xE0);
 
     /* Armor description */
     if (def->side == 0) {
-        app.hud.text_y = 0x5E;
-        app.hud.text_x = 135;
-        font_draw_clipped(app, 
-            unit_card_format_armor(tmp2, def->unit_id, def->base_ac, bonus),
-            app.assets.font_2, 222, 0xE0);
+        ui_.hud().text_y = 0x5E;
+        ui_.hud().text_x = 135;
+        ui_.renderer().font().draw_clipped(format_armor(tmp2, def->unit_id, def->base_ac, bonus),
+            ui_.assets().font_2, 222, 0xE0);
     }
 
     /* Mirror Image status */
     if ((u->status_flags & to_raw(UnitStatus::Mirror)) != 0) {
-        app.hud.text_y = 0x68;
-        app.hud.text_x = 135;
-        font_draw_clipped(app, "Mirror", app.assets.font_2, 222, 0xE0);
+        ui_.hud().text_y = 0x68;
+        ui_.hud().text_x = 135;
+        ui_.renderer().font().draw_clipped("Mirror", ui_.assets().font_2, 222, 0xE0);
     }
 
-    app.plat.video.present();
-    if (app.engine.config_mut().suppress_msgs) {
-        fade_in_palette(app, pal);
+    ui_.plat().video.present();
+    if (ui_.engine().config().suppress_msgs) {
+        ui_.cutscenes().fade_in_palette(pal);
     }
 }
 
 /* Format the ready-state suffix string for entity ent_idx into dst. */
-char *unit_card_format_ready_status(GameApp &app, u8 ent_idx, char *dst)
+char *UnitCardPanel::format_ready_status(u8 ent_idx, char *dst)
 {
-    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
+    DisplayEntity *e = &ui_.engine().battle_mut().entities[ent_idx];
     Unit *u = e->unit;
     const UnitDef *def = e->unit_def;
 
     if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
         return AssetStore::sprintf(dst, "  %s is ready.",
-                                  unit_capitalize_temp(app.engine, def->name));
+                                   ui_.engine().units().capitalize_temp(def->name));
     }
     return AssetStore::sprintf(dst, "  %s is not readied.",
-                              unit_capitalize_temp(app.engine, def->name));
+                               ui_.engine().units().capitalize_temp(def->name));
 }
 
 /* Clear the primary-ready flag (bit 2) on all units belonging to reg_idx. */
-void unit_card_clear_region_ready(GameApp &app, i8 reg_idx)
+void UnitCardPanel::clear_region_ready(i8 reg_idx)
 {
-    u16 i;
-    Unit *u;
-
-    for (i = 0; i < app.engine.world_mut().unit_count; i++) {
-        u = &app.engine.world_mut().units[i];
-        if ((i8)u->region_idx == reg_idx) {
-            u->order_flags &= (u8)~to_raw(UnitOrder::Rally);
+    WorldState &world = ui_.engine().world_mut();
+    for (u16 i = 0; i < world.unit_count; i++) {
+        Unit *u = &world.units[i];
+        if (static_cast<i8>(u->region_idx) == reg_idx) {
+            u->order_flags &= static_cast<u8>(~to_raw(UnitOrder::Rally));
         }
     }
 }
 
 /* Toggle the Ready flag on entity ent_idx and update the card message. */
-void unit_card_toggle_ready(GameApp &app, u8 ent_idx)
+void UnitCardPanel::toggle_ready(u8 ent_idx)
 {
     char status_buf[80];
     char msg_buf[120];
     u8 tmp[6];
-    i16 unit_idx;
-    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
+    DisplayEntity *e = &ui_.engine().battle_mut().entities[ent_idx];
     Unit *u = e->unit;
     const UnitDef *def = e->unit_def;
 
     u->order_flags ^= to_raw(UnitOrder::Ready);
     if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
-        unit_card_clear_region_ready(app, (i8)u->region_idx);
+        clear_region_ready(static_cast<i8>(u->region_idx));
         u->order_flags |= to_raw(UnitOrder::Rally);
-        unit_idx = e->unit_idx;
-        sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
+        ui_.engine().orders().update_unit_order(e->unit_idx, 0, 0, tmp);
     } else {
-        u->order_flags &= (u8)~to_raw(UnitOrder::Rally);
+        u->order_flags &= static_cast<u8>(~to_raw(UnitOrder::Rally));
     }
-    u->order_flags &= (u8)~to_raw(UnitOrder::Home);
+    u->order_flags &= static_cast<u8>(~to_raw(UnitOrder::Home));
 
-    unit_card_draw(app, e, NULL);
+    draw(e, nullptr);
 
     if ((u->order_flags & to_raw(UnitOrder::Ready)) != 0) {
-        unit_card_msg(app, 
-            AssetStore::sprintf(msg_buf,
-                               "Ready characters are the first to come when attracted.%s",
-                               unit_card_format_ready_status(app, ent_idx, status_buf)));
+        msg(AssetStore::sprintf(msg_buf,
+                                "Ready characters are the first to come when attracted.%s",
+                                format_ready_status(ent_idx, status_buf)));
     } else {
-        unit_card_msg(app, 
-            AssetStore::sprintf(msg_buf, "%s is no longer ready.",
-                               unit_capitalize_temp(app.engine, def->name)));
+        msg(AssetStore::sprintf(msg_buf, "%s is no longer ready.",
+                                ui_.engine().units().capitalize_temp(def->name)));
     }
 }
 
 /* Return 1 if unit_idx has the Home flag set and is stationed at the current tile. */
-u8 unit_card_is_home(GameApp &app, i16 unit_idx)
+u8 UnitCardPanel::is_home(i16 unit_idx)
 {
-    Unit *u = &app.engine.world_mut().units[(u16)unit_idx];
+    const WorldState &world = ui_.engine().world();
+    const Unit *u = &world.units[static_cast<u16>(unit_idx)];
 
     if ((u->order_flags & to_raw(UnitOrder::Home)) == 0) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->x) != offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
+    if (BattleSim::tile_to_map_x(u->x) != BattleSim::tile_to_map_x(world.map_seed_y)) {
         return 0;
     }
-    if (u->y != app.engine.world_mut().map_seed_x) {
+    if (u->y != world.map_seed_x) {
         return 0;
     }
-    if (offscreen_tile_to_map_x(u->home_x) != offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
+    if (BattleSim::tile_to_map_x(u->home_x) != BattleSim::tile_to_map_x(world.map_seed_y)) {
         return 0;
     }
-    if (u->home_y != app.engine.world_mut().map_seed_x) {
+    if (u->home_y != world.map_seed_x) {
         return 0;
     }
     if (u->dest_x != 0) {
@@ -553,124 +543,112 @@ u8 unit_card_is_home(GameApp &app, i16 unit_idx)
 }
 
 /* Anchor entity ent_idx as Home at the current map tile. */
-void unit_card_set_home(GameApp &app, u8 ent_idx)
+void UnitCardPanel::set_home(u8 ent_idx)
 {
     char msg_buf[200];
-    const UnitDef *def;
     u8 tmp[6];
-    i16 unit_idx;
-    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
-    Unit *u;
-    i16 wx;
+    WorldState &world = ui_.engine().world_mut();
+    DisplayEntity *e = &ui_.engine().battle_mut().entities[ent_idx];
+    i16 unit_idx = e->unit_idx;
+    const UnitDef *def = e->unit_def;
+    Unit *u = &world.units[static_cast<u16>(unit_idx)];
 
-    unit_idx = e->unit_idx;
-    def = e->unit_def;
-    u = &app.engine.world_mut().units[(u16)unit_idx];
-
-    wx = build_wrap_map_x(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
+    i16 wx = ui_.engine().construction().wrap_map_x(world.map_seed_y, world.map_seed_x);
     u->x = wx;
-    u->y = app.engine.world_mut().map_seed_x;
+    u->y = world.map_seed_x;
     u->home_x = wx;
-    u->home_y = app.engine.world_mut().map_seed_x;
+    u->home_y = world.map_seed_x;
     u->order_flags |= to_raw(UnitOrder::Home);
-    u->order_flags &= (u8)~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally));
+    u->order_flags &= static_cast<u8>(~(to_raw(UnitOrder::Ready) | to_raw(UnitOrder::Rally)));
 
-    sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
-    unit_card_msg(app, 
-        AssetStore::sprintf(msg_buf,
-                           "%s is now based at (%d, %d). This unit will remain home when attracted.",
-                           unit_capitalize_temp(app.engine, def->name),
-                           (int)offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y),
-                           (int)app.engine.world_mut().map_seed_x));
-    unit_card_draw(app, e, NULL);
+    ui_.engine().orders().update_unit_order(unit_idx, 0, 0, tmp);
+    msg(AssetStore::sprintf(msg_buf,
+                            "%s is now based at (%d, %d). This unit will remain home when attracted.",
+                            ui_.engine().units().capitalize_temp(def->name),
+                            static_cast<int>(BattleSim::tile_to_map_x(world.map_seed_y)),
+                            static_cast<int>(world.map_seed_x)));
+    draw(e, nullptr);
 }
 
 /* Clear the Home anchor on entity ent_idx. */
-void unit_card_clear_home(GameApp &app, u8 ent_idx)
+void UnitCardPanel::clear_home(u8 ent_idx)
 {
     char msg_buf[200];
-    const UnitDef *def;
     u8 tmp[6];
-    i16 unit_idx;
-    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
-    Unit *u;
-    i16 wx;
+    WorldState &world = ui_.engine().world_mut();
+    DisplayEntity *e = &ui_.engine().battle_mut().entities[ent_idx];
+    i16 unit_idx = e->unit_idx;
+    const UnitDef *def = e->unit_def;
+    Unit *u = &world.units[static_cast<u16>(unit_idx)];
 
-    unit_idx = e->unit_idx;
-    def = e->unit_def;
-    u = &app.engine.world_mut().units[(u16)unit_idx];
-
-    wx = build_wrap_map_x(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x);
+    i16 wx = ui_.engine().construction().wrap_map_x(world.map_seed_y, world.map_seed_x);
     u->x = wx;
-    u->y = app.engine.world_mut().map_seed_x;
+    u->y = world.map_seed_x;
     u->home_x = wx;
-    u->home_y = app.engine.world_mut().map_seed_x;
-    u->order_flags &= (u8)~to_raw(UnitOrder::Home);
+    u->home_y = world.map_seed_x;
+    u->order_flags &= static_cast<u8>(~to_raw(UnitOrder::Home));
 
-    sim_update_unit_order(app.engine, unit_idx, 0, 0, tmp);
-    unit_card_msg(app, 
-        AssetStore::sprintf(msg_buf,
-                           "%s can now be called away from home.",
-                           unit_capitalize_temp(app.engine, def->name)));
-    unit_card_draw(app, e, NULL);
+    ui_.engine().orders().update_unit_order(unit_idx, 0, 0, tmp);
+    msg(AssetStore::sprintf(msg_buf,
+                            "%s can now be called away from home.",
+                            ui_.engine().units().capitalize_temp(def->name)));
+    draw(e, nullptr);
 }
 
 /* Find the display entity with the next higher unit_idx, or 0xFF if none. */
-u8 unit_card_next_entity(GameApp &app, u8 ent_idx)
+u8 UnitCardPanel::next_entity(u8 ent_idx)
 {
+    const BattleScene &battle = ui_.engine().battle();
     u8 best = 0xFF;
     i16 best_uid = 0x7FFF;
-    i16 cur_uid = app.engine.battle_mut().entities[ent_idx].unit_idx;
-    i16 i;
-    i16 uid;
+    i16 cur_uid = battle.entities[ent_idx].unit_idx;
 
-    for (i = 0; i < (i16)app.engine.battle_mut().entity_count; i++) {
-        uid = app.engine.battle_mut().entities[i].unit_idx;
+    for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
+        i16 uid = battle.entities[i].unit_idx;
         if (uid > cur_uid && uid < best_uid) {
             best_uid = uid;
-            best = (u8)i;
+            best = static_cast<u8>(i);
         }
     }
     return best;
 }
 
 /* Find the display entity with the next lower unit_idx, or 0xFF if none. */
-u8 unit_card_prev_entity(GameApp &app, u8 ent_idx)
+u8 UnitCardPanel::prev_entity(u8 ent_idx)
 {
+    const BattleScene &battle = ui_.engine().battle();
     u8 best = 0xFF;
     i16 best_uid = -1;
-    i16 cur_uid = app.engine.battle_mut().entities[ent_idx].unit_idx;
-    i16 i;
-    i16 uid;
+    i16 cur_uid = battle.entities[ent_idx].unit_idx;
 
-    for (i = 0; i < (i16)app.engine.battle_mut().entity_count; i++) {
-        uid = app.engine.battle_mut().entities[i].unit_idx;
+    for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
+        i16 uid = battle.entities[i].unit_idx;
         if (uid < cur_uid && uid > best_uid) {
             best_uid = uid;
-            best = (u8)i;
+            best = static_cast<u8>(i);
         }
     }
     return best;
 }
 
 /* Split the unit stack represented by display entity ent_idx. */
-void unit_card_split_entity(GameApp &app, u8 ent_idx)
+void UnitCardPanel::split_entity(u8 ent_idx)
 {
-    unit_split(app.engine, app.engine.battle_mut().entities[ent_idx].unit_idx);
+    ui_.engine().units().split(ui_.engine().battle().entities[ent_idx].unit_idx);
 }
 
 /* Enter card view for entity ent_idx, draw card, and start class/monster theme. */
-void unit_card_open(GameApp &app, i16 ent_idx)
+void UnitCardPanel::open(i16 ent_idx)
 {
-    DisplayEntity *e = &app.engine.battle_mut().entities[ent_idx];
+    DisplayEntity *e = &ui_.engine().battle_mut().entities[ent_idx];
     i16 unit_idx = e->unit_idx;
-    u8 uid = app.engine.world_mut().units[(u16)unit_idx].unit_type;
+    u8 uid = ui_.engine().world().units[static_cast<u16>(unit_idx)].unit_type;
     const UnitDef *def = &kUnitDefs[uid];
 
-    kingdom_enter_card_mode(app);
-    app.hud.card_mode = 2;
-    unit_card_draw(app, e, NULL);
-    unit_card_msg(app, "");
+    ui_.kingdom().enter_card_mode();
+    card_mode = 2;
+    draw(e, nullptr);
+    msg("");
 
     i8 midi_track = 0x29;
     if (def->side == 0) {
@@ -690,15 +668,15 @@ void unit_card_open(GameApp &app, i16 ent_idx)
     } else if ((def->flags3 & UDEF3_STR_DMG_BONUS) != 0) {
         midi_track = 0x59;
     }
-    app.audio.set_midi_loop_track(midi_track);
+    ui_.audio().set_midi_loop_track(midi_track);
 
-    if (!app.audio.any_playing()) {
-        app.play_music((u8)midi_track, 0);
+    if (!ui_.audio().any_playing()) {
+        ui_.play_music(static_cast<u8>(midi_track), 0);
     }
 }
 
 /* Interactive character-sheet inspection loop for display entity ent_idx. */
-void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
+void UnitCardPanel::inspect_entity(u8 ent_idx)
 {
     const char *menu_items[10];
     u8 menu_ids[10];
@@ -712,68 +690,68 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
     Unit *u;
     const UnitDef *def;
 
-    if (ent_idx >= app.engine.battle_mut().entity_count) {
+    if (ent_idx >= ui_.engine().battle().entity_count) {
         return;
     }
 
-    sprite_blit_rle(app, app.assets.msg_box_sprite, 0xC31DU, app.screen_fb());
-    app.plat.video.present();
-    app.hud.force_exit_card = 0;
-    orders_flush_cur_tile(app.engine);
-    hud_clear_card_bg(app);
-    app.stop_audio();
-    app.hud.saved_active_party = app.hud.active_party;
-    app.hud.saved_party_mode = app.hud.party_mode;
-    app.audio.set_midi_loop_track(-1);
+    ui_.renderer().blitter().blit_rle(ui_.assets().msg_box_sprite, 0xC31DU, ui_.screen_fb());
+    ui_.plat().video.present();
+    force_exit_card = 0;
+    ui_.engine().orders().flush_cur_tile();
+    ui_.hud_input().clear_card_bg();
+    ui_.stop_audio();
+    ui_.hud_input().saved_active_party = ui_.hud_input().active_party;
+    ui_.hud_input().saved_party_mode = ui_.hud_input().party_mode;
+    ui_.audio().set_midi_loop_track(-1);
 
     do {
-        while (app.hud.debug_level_up) {
-            e = &app.engine.battle_mut().entities[ent_idx];
+        while (debug_level_up) {
+            e = &ui_.engine().battle_mut().entities[ent_idx];
             def = e->unit_def;
             u = e->unit;
-            cls = (u8)def->char_class;
+            cls = static_cast<u8>(def->char_class);
             if (cls == 0xFFU) {
                 cls = 0;
             }
             if (kXpTables[cls][u->level] != 0UL) {
                 u->xp = kXpTables[cls][u->level];
-                combat_level_up_unit(app.engine, u);
+                ui_.engine().battle_sim().level_up_unit(u);
             }
-            app.hud.debug_level_up--;
+            debug_level_up--;
         }
 
-        e = &app.engine.battle_mut().entities[ent_idx];
+        e = &ui_.engine().battle_mut().entities[ent_idx];
         unit_idx = e->unit_idx;
-        unit_card_open(app, (i16)ent_idx);
+        open(static_cast<i16>(ent_idx));
 
-        u = &app.engine.world_mut().units[(u16)unit_idx];
-        if (u->home_y == app.engine.world_mut().map_seed_x &&
-            offscreen_tile_to_map_x(u->home_x) == offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
-            advisor_speak_neighborhood(app, e->unit->region_idx);
+        u = &ui_.engine().world_mut().units[static_cast<u16>(unit_idx)];
+        if (u->home_y == ui_.engine().world().map_seed_x &&
+            BattleSim::tile_to_map_x(u->home_x) == BattleSim::tile_to_map_x(ui_.engine().world().map_seed_y)) {
+            ui_.advisor().speak_neighborhood(e->unit->region_idx);
         }
 
         do {
             count = 0;
 
             menu_ids[count] = 4;
-            if (unit_card_prev_entity(app, ent_idx) != 0xFFU) {
+            if (prev_entity(ent_idx) != 0xFFU) {
                 menu_items[count++] = "Previous";
             } else {
-                menu_items[count++] = NULL;
+                menu_items[count++] = nullptr;
             }
 
             menu_ids[count] = 5;
-            if (unit_card_next_entity(app, ent_idx) != 0xFFU) {
+            if (next_entity(ent_idx) != 0xFFU) {
                 menu_items[count++] = "Next";
             } else {
-                menu_items[count++] = NULL;
+                menu_items[count++] = nullptr;
             }
 
             menu_ids[count] = 7;
-            if (app.engine.battle_mut().entities[ent_idx].unit->region_idx != 0xFFU) {
+            if (ui_.engine().battle().entities[ent_idx].unit->region_idx != 0xFFU) {
                 menu_items[count++] = "Leader";
             } else {
-                menu_items[count++] = NULL;
+                menu_items[count++] = nullptr;
             }
 
             menu_ids[count] = 9;
@@ -782,11 +760,11 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
             menu_ids[count] = 6;
             menu_items[count++] = "Done";
 
-            if (app.engine.battle_mut().entities[ent_idx].unit_def->side == 0) {
-                app.hud.unit_card_hotkeys = 1;
+            if (ui_.engine().battle().entities[ent_idx].unit_def->side == 0) {
+                unit_card_hotkeys = 1;
             }
-            choice = menu_run(app, menu_items, count, NULL, 0);
-            app.hud.unit_card_hotkeys = 0;
+            choice = ui_.menu().run(menu_items, count, nullptr, 0);
+            unit_card_hotkeys = 0;
 
             if (choice > 0 && choice < 10U) {
                 choice = menu_ids[choice - 1];
@@ -804,170 +782,165 @@ void unit_card_inspect_entity(GameApp &app, u8 ent_idx)
 
             case 1:
             case 0xFC:
-                if ((app.engine.battle_mut().entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) == 0) {
-                    unit_card_toggle_ready(app, ent_idx);
+                if ((ui_.engine().battle().entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) == 0) {
+                    toggle_ready(ent_idx);
                 }
                 break;
 
             case 2:
             case 8:
             case 0xFD:
-                if (!unit_card_is_home(app, app.engine.battle_mut().entities[ent_idx].unit_idx)) {
-                    unit_card_set_home(app, ent_idx);
+                if (!is_home(ui_.engine().battle().entities[ent_idx].unit_idx)) {
+                    set_home(ent_idx);
                 }
                 break;
 
             case 0xFE:
-                if ((app.engine.battle_mut().entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) != 0) {
-                    unit_card_toggle_ready(app, ent_idx);
+                if ((ui_.engine().battle().entities[ent_idx].unit->order_flags & to_raw(UnitOrder::Ready)) != 0) {
+                    toggle_ready(ent_idx);
                 }
-                if (unit_card_is_home(app, app.engine.battle_mut().entities[ent_idx].unit_idx)) {
-                    unit_card_clear_home(app, ent_idx);
+                if (is_home(ui_.engine().battle().entities[ent_idx].unit_idx)) {
+                    clear_home(ent_idx);
                 }
                 break;
 
             case 3:
-                unit_card_split_entity(app, ent_idx);
+                split_entity(ent_idx);
                 redraw = 1;
                 break;
 
             case 4:
-                ent_idx = unit_card_prev_entity(app, ent_idx);
+                ent_idx = prev_entity(ent_idx);
                 redraw = 1;
                 break;
 
             case 5:
-                ent_idx = unit_card_next_entity(app, ent_idx);
+                ent_idx = next_entity(ent_idx);
                 redraw = 1;
                 break;
 
             case 7:
-                if (app.engine.battle_mut().entities[ent_idx].unit->region_idx != 0xFFU) {
-                    app.stop_audio();
-                    app.audio.set_midi_loop_track(-1);
-                    kingdom_show_leader(app, app.engine.battle_mut().entities[ent_idx].unit->region_idx);
-                    if (app.hud.force_exit_card) {
+                if (ui_.engine().battle().entities[ent_idx].unit->region_idx != 0xFFU) {
+                    ui_.stop_audio();
+                    ui_.audio().set_midi_loop_track(-1);
+                    ui_.kingdom().show_leader(ui_.engine().battle().entities[ent_idx].unit->region_idx);
+                    if (force_exit_card) {
                         done = 1;
                     } else {
-                        e = &app.engine.battle_mut().entities[ent_idx];
+                        e = &ui_.engine().battle_mut().entities[ent_idx];
                         unit_idx = e->unit_idx;
-                        unit_card_open(app, (i16)ent_idx);
-                        u = &app.engine.world_mut().units[(u16)unit_idx];
-                        if (u->home_y == app.engine.world_mut().map_seed_x &&
-                            offscreen_tile_to_map_x(u->home_x) ==
-                            offscreen_tile_to_map_x(app.engine.world_mut().map_seed_y)) {
-                            advisor_speak_neighborhood(app, e->unit->region_idx);
+                        open(static_cast<i16>(ent_idx));
+                        u = &ui_.engine().world_mut().units[static_cast<u16>(unit_idx)];
+                        if (u->home_y == ui_.engine().world().map_seed_x &&
+                            BattleSim::tile_to_map_x(u->home_x) ==
+                            BattleSim::tile_to_map_x(ui_.engine().world().map_seed_y)) {
+                            ui_.advisor().speak_neighborhood(e->unit->region_idx);
                         }
                     }
                 }
                 break;
 
             case 9:
-                help_run_menu(app);
+                ui_.advisor().run_menu();
                 redraw = 1;
                 break;
             }
         } while (!done && !redraw);
     } while (!done);
 
-    if (!app.hud.force_exit_card) {
-        unit_card_close(app);
-        view_redraw_all(app);
+    if (!force_exit_card) {
+        close();
+        ui_.view_input().redraw_all();
     }
 }
 
 /* Hit-test screen coordinates (x, y) against display entities and open card. */
-u8 unit_card_click_entity(GameApp &app, i16 x, i16 y)
+u8 UnitCardPanel::click_entity(i16 x, i16 y)
 {
-    i16 hit = app.cursor.hit_entity(x, y);
+    i16 hit = ui_.cursor().hit_entity(x, y);
 
     if (hit == -1) {
         return 0;
     }
-    unit_card_inspect_entity(app, (u8)hit);
+    inspect_entity(static_cast<u8>(hit));
     return 1;
 }
 
 /* Restore main game viewport, HUD, palette, and party panels after closing card. */
-void unit_card_close(GameApp &app)
+void UnitCardPanel::close()
 {
     u8 pal[768];
     void *pal_res;
     RectBuf rect;
-    u8 *buf;
-    i16 i;
 
-    app.cursor.busy = 1;
-    buf = (u8 *)app.assets.alloc(0xFA0FUL);
-    app.hud.vga_fb = buf;
+    ui_.cursor().busy = 1;
+    auto buf = ScopedAssetPtr<u8>::alloc(ui_.assets(), 0xFA0FUL);
+    ui_.hud().vga_fb = buf.get();
 
     rect.y1 = 7;
     rect.y2 = 194;
     rect.x1 = 8;
     rect.x2 = 226;
-    rect.fb = buf;
+    rect.fb = buf.get();
 
-    gfx_fill_rect(rect.x1, rect.y1, rect.x2, rect.y2, 0, buf);
-    sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &rect, 0);
-    sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &rect, 16, 0);
+    gfx_fill_rect(rect.x1, rect.y1, rect.x2, rect.y2, 0, buf.get());
+    ui_.renderer().blitter().blit_clipped(ui_.assets().backdrop_sprite, 0, 0, &rect, 0);
+    ui_.renderer().blitter().blit(ui_.assets().hud_overlay_sprite, 0, 0, &rect, 16, 0);
 
-    pal_res = app.assets.load(app.assets.pal_entry);
-    season_unpack_palette(app, pal_res, pal);
+    pal_res = ui_.assets().load(ui_.assets().pal_entry);
+    ui_.renderer().palette().unpack_season_palette(pal_res, pal);
 
-    gfx_fill_rect(rect.x1, rect.y1, rect.x2, rect.y2, 0, app.screen_fb());
-    app.plat.video.set_palette(pal);
-    render3d_copy_rect(app, &rect);
+    gfx_fill_rect(rect.x1, rect.y1, rect.x2, rect.y2, 0, ui_.screen_fb());
+    ui_.plat().video.set_palette(pal);
+    ui_.renderer().terrain3d().copy_rect(&rect);
 
-    app.hud.vga_fb = app.screen_fb();
-    menu_redraw_world(app);
+    ui_.hud().vga_fb = ui_.screen_fb();
+    ui_.menu().redraw_world();
 
-    for (i = 0; i <= 4; i++) {
-        hud_update_party_slot(app, i);
-        hud_draw_party_btn(app, i, app.screen_fb());
+    for (i16 i = 0; i <= 4; i++) {
+        ui_.hud_input().update_party_slot(i);
+        ui_.hud_input().draw_party_btn(i, ui_.screen_fb());
     }
 
-    app.hud.bottom_bar_mode = 0xFF;
-    sim_refresh_bottom_bar(app);
-    app.plat.video.present();
-    app.assets.free(buf);
-    app.stop_audio();
-    app.audio.set_midi_loop_track(-1);
-    app.hud.card_mode = 0;
+    ui_.hud().bottom_bar_mode = 0xFF;
+    ui_.view_input().refresh_bottom_bar();
+    ui_.plat().video.present();
+    buf.reset();
+    ui_.stop_audio();
+    ui_.audio().set_midi_loop_track(-1);
+    card_mode = 0;
 }
 
 /* Display a word-wrapped message inside the unit card's lower message area. */
-void unit_card_msg(GameApp &app, const char *msg)
+void UnitCardPanel::msg(const char *msg_text)
 {
-    RectBuf rect;
-    u16 len;
-
-    rect = app.hud.screen_rect;
-    if (app.hud.card_mode == 1) {
+    RectBuf rect = ui_.hud().screen_rect;
+    if (card_mode == 1) {
         rect.y1 = 0x9C;
         rect.y2 = 0xBE;
     } else {
         rect.y1 = 0x75;
-        rect.y2 = app.engine.config_mut().suppress_msgs ? 0x96 : 0xB2;
+        rect.y2 = ui_.engine().config().suppress_msgs ? 0x96 : 0xB2;
     }
     rect.x1 = 0x13;
     rect.x2 = 0xD7;
 
-    app.hud.msg_active = 1;
-    app.hud.vga_fb = app.screen_fb();
-    sprite_blit(app, app.assets.talkwin_parts[0], 0, 0, &rect, 16, 0);
+    ui_.hud().msg_active = 1;
+    ui_.hud().vga_fb = ui_.screen_fb();
+    ui_.renderer().blitter().blit(ui_.assets().talkwin_parts[0], 0, 0, &rect, 16, 0);
 
-    app.hud.text_x = 0x13;
-    app.hud.text_y = (u16)rect.y1;
+    ui_.hud().text_x = 0x13;
+    ui_.hud().text_y = static_cast<u16>(rect.y1);
     for (;;) {
-        len = font_draw_line(app, msg, app.assets.font, 0xD7, 0xED);
-        if ((size_t)len >= strlen(msg)) {
-            app.plat.video.present();
-            app.assets.flush_temp_strings();
+        u16 len = ui_.renderer().font().draw_line(msg_text, ui_.assets().font, 0xD7, 0xED);
+        if (static_cast<size_t>(len) >= std::strlen(msg_text)) {
+            ui_.plat().video.present();
+            ui_.assets().flush_temp_strings();
             return;
         }
-        msg += len;
-        app.hud.text_y = (u16)(app.hud.text_y + 11U);
-        app.hud.text_x = 0x13;
+        msg_text += len;
+        ui_.hud().text_y = static_cast<u16>(ui_.hud().text_y + 11U);
+        ui_.hud().text_x = 0x13;
     }
 }
 

@@ -21,7 +21,7 @@
 #include "hud_state.hpp"
 #include "data_tables.hpp"
 #include "gfx.hpp"
-#include "strong.hpp"
+#include "game_app.hpp"
 
 using namespace stronghold;
 
@@ -143,8 +143,6 @@ static void test_struct_layouts_and_subsystems(HostVideo &video, AssetStore &ass
     assert(hud.view_rect.fb == video.screen_fb());
     assert(hud.screen_rect.fb == video.screen_fb());
     assert(hud.mini_rect.fb == video.screen_fb());
-    assert(hud.msg_rect.fb == video.screen_fb());
-    assert(hud.side_panel_rect.fb == video.screen_fb());
 
     assert(assets.unit_rt.size() == 42U);
     assert(battle.entities.size() == 24U);
@@ -536,12 +534,27 @@ static void test_game_app_teardown_on_game_exit()
         assert(&app.ui.cursor() == &app.cursor);
 
         mock_audio.assets = &app.assets;
-        app.hud.init_view_rects(plat.video);
+        app.ui.init_view_rects();
+        assert(app.ui.msg_wait().msg_rect.fb == plat.video.screen_fb());
+        assert(app.ui.unit_card().side_panel_rect.fb == plat.video.screen_fb());
         app.assets.init_files();
         assert(app.assets.load_dat_directory() == 3451U);
         app.audio.init(AudioConfig{ true, true });
         app.engine.world_mut().alloc();
         app.renderer.init_noise();
+        /* Verify HudState ScopedAssetPtr buffers + FliPlayer::fli_buf_ +
+         * DialogSystem::sparkle_save_buf_ destroy cleanly before AssetStore
+         * on GameExit unwind (0 leaks / 0 double-frees). */
+        app.hud.view_save_top.reset(static_cast<u8 *>(app.assets.alloc(64U)));
+        app.hud.view_save_bot.reset(static_cast<u8 *>(app.assets.alloc(64U)));
+        app.hud.remap_lut.reset(static_cast<u8 *>(app.assets.alloc(256U)));
+        assert(app.hud.view_save_top.get() != nullptr);
+        assert(app.hud.view_save_bot.get() != nullptr);
+        assert(app.hud.remap_lut.get() != nullptr);
+        app.ui.fli().alloc_buf(64U);
+        assert(app.ui.fli().buf() != nullptr);
+        app.ui.dialogs().set_sparkle_save_buf(static_cast<u8 *>(app.assets.alloc(64U)));
+        assert(app.ui.dialogs().sparkle_save_buf() != nullptr);
 
         app.fatal_error(0);
     } catch (const GameExit &e) {
@@ -586,6 +599,135 @@ static void test_game_app_teardown_on_game_exit()
         caught_driver = (e.code == 0);
     }
     assert(caught_driver);
+
+    /* 4. Unbound ClassicGameEvents calls must be safe no-ops */
+    ClassicGameEvents unbound_events;
+    assert(!unbound_events.is_bound());
+    unbound_events.on_message(MsgTarget::Screen, "unbound");
+    unbound_events.on_wait_ticks(1U);
+    unbound_events.on_wait_sound(1U);
+    unbound_events.on_sfx(0U, 105);
+    unbound_events.on_music_track(0U);
+    unbound_events.on_ambient_track(0U);
+    unbound_events.on_audio_purge();
+    unbound_events.on_audio_stop();
+    unbound_events.on_hud_dirty(0xFFU);
+    unbound_events.on_party_slider_dirty(0U);
+    unbound_events.on_world_loaded();
+    unbound_events.on_session_reset();
+    unbound_events.on_unit_card_close();
+    unbound_events.on_spell_impact_delay(1U);
+    unbound_events.on_season_will_change(0U);
+    unbound_events.on_season_changed(1U, false);
+    unbound_events.on_promotion(0U, "Lord", "Baron", 0U);
+    unbound_events.on_stronghold_fallen(4U, "Orc", 1U, false);
+    unbound_events.on_campaign_victory("Lord", "Emperor");
+    unbound_events.on_campaign_defeat("Lord");
+    unbound_events.on_all_enemies_defeated(false);
+}
+
+static void test_scoped_asset_ptr(HostVideo &video, HostFileSystem &fs)
+{
+    static_assert(!std::is_copy_constructible_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be non-copy-constructible");
+    static_assert(!std::is_copy_assignable_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be non-copy-assignable");
+    static_assert(std::is_move_constructible_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be move-constructible");
+    static_assert(std::is_move_assignable_v<ScopedAssetPtr<u8>>,
+                  "ScopedAssetPtr must be move-assignable");
+
+    TestFatalHandler fatal;
+    AssetStore assets(video, fs, fatal);
+
+    /* 1. Allocate via AssetStore::alloc(), index via operator[], free on scope exit */
+    {
+        auto buf = ScopedAssetPtr<u8>::alloc(assets, 64U);
+        assert(static_cast<bool>(buf));
+        assert(buf.get() != nullptr);
+        for (size_t i = 0; i < 64U; i++) {
+            buf[i] = static_cast<u8>(i ^ 0xA5U);
+        }
+        assert(buf[0] == 0xA5U && buf[63] == (63U ^ 0xA5U));
+        u8 *grown = buf.realloc(128U);
+        assert(grown != nullptr && grown == buf.get());
+        assert(buf[0] == 0xA5U && buf[63] == (63U ^ 0xA5U));
+    }
+
+    /* 2. .reset() frees and nulls */
+    {
+        ScopedAssetPtr<u8> buf(assets, static_cast<u8 *>(assets.alloc(32U)));
+        assert(buf.get() != nullptr);
+        buf[0] = 0x77U;
+        buf.reset();
+        assert(!static_cast<bool>(buf));
+        assert(buf.get() == nullptr);
+        /* Idempotent second reset */
+        buf.reset();
+        assert(buf.get() == nullptr);
+    }
+
+    /* 3. .release() suppresses free and returns raw pointer */
+    {
+        u8 *raw = nullptr;
+        {
+            auto buf = ScopedAssetPtr<u8>::alloc(assets, 48U);
+            buf[0] = 0x5AU;
+            buf[47] = 0x3CU;
+            raw = buf.release();
+            assert(!static_cast<bool>(buf));
+            assert(buf.get() == nullptr);
+        }
+        /* Must still be valid after ScopedAssetPtr exited scope */
+        assert(raw != nullptr && raw[0] == 0x5AU && raw[47] == 0x3CU);
+        assets.free(raw);
+    }
+
+    /* 4. Move construction & move assignment (freeing prior buffer cleanly) */
+    {
+        auto a = ScopedAssetPtr<u8>::alloc(assets, 40U);
+        a[0] = 0x11U;
+        u8 *orig_a = a.get();
+
+        ScopedAssetPtr<u8> b(std::move(a));
+        assert(a.get() == nullptr);
+        assert(b.get() == orig_a && b[0] == 0x11U);
+
+        auto c = ScopedAssetPtr<u8>::alloc(assets, 80U);
+        c[0] = 0x22U;
+        c = std::move(b); /* Frees c's prior 80-byte buffer with 0 leaks */
+        assert(b.get() == nullptr);
+        assert(c.get() == orig_a && c[0] == 0x11U);
+
+        /* Self-move-assignment must leave buffer intact and valid */
+        ScopedAssetPtr<u8> *alias = &c;
+        c = std::move(*alias);
+        assert(c.get() == orig_a && c[0] == 0x11U);
+    }
+
+    /* 5. Throwing realloc(0U) (GameExit{0x13}) unwinds and frees original buffer cleanly */
+    bool caught_realloc = false;
+    try {
+        auto buf = ScopedAssetPtr<u8>::alloc(assets, 64U);
+        buf[0] = 0xABU;
+        (void)buf.realloc(0U);
+    } catch (const GameExit &e) {
+        caught_realloc = (e.err_code == 0x13);
+    }
+    assert(caught_realloc);
+
+    /* 6. Exception unwind (throw GameExit{1}) frees cleanly with 0 ASan leaks */
+    bool caught = false;
+    try {
+        auto guard1 = ScopedAssetPtr<u8>::alloc(assets, 128U);
+        auto guard2 = ScopedAssetPtr<char>::alloc(assets, 64U);
+        guard1[0] = 0xEEU;
+        guard2[0] = 'X';
+        throw GameExit{ 1 };
+    } catch (const GameExit &e) {
+        caught = (e.err_code == 1);
+    }
+    assert(caught);
 }
 
 int main(void)
@@ -604,6 +746,7 @@ int main(void)
     test_alloc_realloc_free_and_fmt(video, assets, rng);
     test_raii_destruction_order(video, fs);
     test_game_app_teardown_on_game_exit();
+    test_scoped_asset_ptr(video, fs);
     printf("PASS\n");
     return 0;
 }

@@ -1,25 +1,35 @@
 /*
- * title_demo.c: Intro movie, interactive self-playing demo, character/monster
- *               showcase & credits sequence.
+ * title_demo.cpp: TitleDemo — intro movie, interactive self-playing demo,
+ *                 character/monster showcase & credits sequence.
  */
-#include <stdio.h>
-#include <string.h>
-#include "plat_input.hpp"
-#include "plat_video.hpp"
-#include "strong.hpp"
+#include <cstdio>
+#include <cstring>
+
+#include "title_demo.hpp"
+#include "asset_store.hpp"
+#include "audio.hpp"
+#include "data_tables.hpp"
+#include "game_engine.hpp"
+#include "gfx.hpp"
+#include "hud_state.hpp"
+#include "mouse_cursor.hpp"
+#include "platform.hpp"
+#include "renderer.hpp"
+#include "ui_controller.hpp"
+
 namespace stronghold {
 
 /* Wait for ticks to elapse; return 2 on ESC/right-click, 1 on Enter/click, 0 on timeout */
-u8 demo_wait_abort(GameApp &app, u32 ticks)
+u8 TitleDemo::wait_abort(u32 ticks)
 {
     u32 start_tick;
     u16 key;
 
-    start_tick = app.plat.input.ticks();
-    app.cursor.busy = 1;
+    start_tick = ui_.plat().input.ticks();
+    ui_.cursor().busy = 1;
     for (;;) {
-        if (app.plat.input.kbhit()) {
-            key = input_wait_debug_key(app);
+        if (ui_.plat().input.kbhit()) {
+            key = ui_.hud_input().wait_debug_key();
             if (to_key(key) == Key::Esc) {
                 return 2;
             }
@@ -27,102 +37,100 @@ u8 demo_wait_abort(GameApp &app, u32 ticks)
                 return 1;
             }
         }
-        if (app.cursor.read_buttons() != 0 || app.cursor.wait_aborted != 0) {
-            if (app.cursor.wait_aborted == 0) {
+        if (ui_.cursor().read_buttons() != 0 || ui_.cursor().wait_aborted != 0) {
+            if (ui_.cursor().wait_aborted == 0) {
                 return 1;
             }
             return 2;
         }
-        if (sim_elapsed_ticks(app.engine, start_tick) >= ticks) {
+        if (ui_.engine().orders().elapsed_ticks(start_tick) >= ticks) {
             return 0;
         }
-        app.plat.input.idle();
+        ui_.plat().input.idle();
     }
 }
 
 /* Animated demo wait loop; steps map animations while polling for abort */
-u8 demo_wait_ticks(GameApp &app, u8 ticks)
+u8 TitleDemo::wait_ticks(u8 ticks)
 {
     u8 hid;
     u8 key;
 
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    app.cursor.wait_aborted = 0;
-    if (app.cursor.busy != 0) {
-        app.cursor.show(&app.hud.screen_rect);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    ui_.cursor().wait_aborted = 0;
+    if (ui_.cursor().busy != 0) {
+        ui_.cursor().show(&ui_.hud().screen_rect);
         hid = 1;
     } else {
         hid = 0;
     }
 
-    while (input_check(app) != 0) {
-        app.plat.input.idle();
+    while (ui_.hud_input().check_input() != 0) {
+        ui_.plat().input.idle();
     }
 
     for (;;) {
-        u32 now = app.plat.input.ticks();
-        if (now != app.hud.last_anim_tick) {
-            app.hud.last_anim_tick = now;
-            hud_step_anim_tick(app);
+        u32 now = ui_.plat().input.ticks();
+        if (now != ui_.hud_input().last_anim_tick) {
+            ui_.hud_input().last_anim_tick = now;
+            ui_.hud_input().step_anim_tick();
         }
-        key = input_check(app);
+        key = ui_.hud_input().check_input();
         if (key != 0) {
             break;
         }
-        if (sim_elapsed_ticks(app.engine, app.hud.msg_start_tick) >= (u32)ticks) {
+        if (ui_.engine().orders().elapsed_ticks(ui_.msg_wait().msg_start_tick) >= static_cast<u32>(ticks)) {
             break;
         }
-        app.plat.input.idle();
+        ui_.plat().input.idle();
     }
 
     if (hid) {
-        app.cursor.hide(&app.hud.screen_rect);
+        ui_.cursor().hide(&ui_.hud().screen_rect);
     }
     return key;
 }
 
 /* Tear down demo state, restore main menu backdrop & stop music */
-void demo_end(GameApp &app, char mode, u8 *pal)
+void TitleDemo::end_demo(char mode, u8 *pal)
 {
     if (mode != 0 && mode != 3) {
-        intro_draw_subtitle(app, "Demo cancelled.", 0);
-        wait_ticks(app, 9UL);
+        draw_subtitle("Demo cancelled.", 0);
+        ui_.msg_wait().wait_ticks(9UL);
     }
     if (mode != 2) {
-        if (pal == NULL) {
-            fade_game_palette(app, 0);
+        if (pal == nullptr) {
+            ui_.cutscenes().fade_game_palette(0);
         } else {
-            fade_out_palette(app, pal);
+            ui_.cutscenes().fade_out_palette(pal);
         }
     }
-    app.cursor.hide(&app.hud.screen_rect);
-    app_draw_backdrop(app);
-    app.engine.config_mut().suppress_msgs = 0;
-    sprite_blit(app, app.assets.hud_overlay_sprite, 0, 0, &app.hud.screen_rect, 16, 0);
-    sprite_blit_rle(app, app.assets.hud_frame_sprite, 0x09AFU, app.screen_fb());
-    sprite_blit_rle(app, app.assets.bottom_bar_sprite, 0xC51DU, app.screen_fb());
-    app.plat.video.present();
-    app.hud.bottom_bar_mode = 0;
-    app.engine.world_mut().game_in_progress = 0;
-    app.engine.battle_mut().view_ents_synced = 0;
-    world_reset_session(app.engine);
-    app.audio.set_midi_loop_track(-1);
-    app.audio.set_dig_loop_track(-1);
-    app.stop_audio();
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.renderer().hud().draw_backdrop();
+    ui_.engine().config_mut().suppress_msgs = 0;
+    ui_.renderer().blitter().blit(ui_.assets().hud_overlay_sprite, 0, 0, &ui_.hud().screen_rect, 16, 0);
+    ui_.renderer().blitter().blit_rle(ui_.assets().hud_frame_sprite, 0x09AFU, ui_.screen_fb());
+    ui_.renderer().blitter().blit_rle(ui_.assets().bottom_bar_sprite, 0xC51DU, ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.hud().bottom_bar_mode = 0;
+    ui_.engine().world_mut().game_in_progress = 0;
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.engine().world_gen().reset_session();
+    ui_.audio().set_midi_loop_track(-1);
+    ui_.audio().set_dig_loop_track(-1);
+    ui_.stop_audio();
     if (mode != 0) {
-        fade_game_palette(app, 1);
+        ui_.cutscenes().fade_game_palette(1);
     }
 }
 
 /* Clear animation coordinates of active non-hero demo units */
-void demo_reset_units(GameApp &app)
+void TitleDemo::reset_units()
 {
-    u16 i;
-    Unit *u;
-
-    for (i = 0; i < app.engine.world_mut().unit_count; i++) {
-        u = &app.engine.world_mut().units[i];
-        if ((i8)u->region_idx != -1 && kUnitDefs[u->unit_type].side != 0) {
+    WorldState &world = ui_.engine().world_mut();
+    for (u16 i = 0; i < world.unit_count; i++) {
+        Unit *u = &world.units[i];
+        if (static_cast<i8>(u->region_idx) != -1 && kUnitDefs[u->unit_type].side != 0) {
             u->x = 0;
             u->y = 0;
         }
@@ -130,7 +138,7 @@ void demo_reset_units(GameApp &app)
 }
 
 /* Populate temporary unit & card structs and display D&D character/monster card */
-void demo_show_unit_card(GameApp &app, u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 level)
+void TitleDemo::show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8 level)
 {
     Unit unit_rec;
     DisplayEntity card;
@@ -139,12 +147,12 @@ void demo_show_unit_card(GameApp &app, u8 unit_id, u8 reg_idx, u8 is_female, u8 
     u8 cls;
     u32 xp;
 
-    hud_clear_card_bg(app);
-    clip = app.hud.screen_rect;
+    ui_.hud_input().clear_card_bg();
+    clip = ui_.hud().screen_rect;
     clip.y2 = 150;
-    sprite_blit(app, app.assets.talkwin_bg, 0, 0, &clip, 16, 0);
-    memset(&card, 0, sizeof(card));
-    memset(&unit_rec, 0, sizeof(unit_rec));
+    ui_.renderer().blitter().blit(ui_.assets().talkwin_bg, 0, 0, &clip, 16, 0);
+    std::memset(&card, 0, sizeof(card));
+    std::memset(&unit_rec, 0, sizeof(unit_rec));
 
     card.unit_def       = &kUnitDefs[unit_id];
     card.unit           = &unit_rec;
@@ -160,15 +168,15 @@ void demo_show_unit_card(GameApp &app, u8 unit_id, u8 reg_idx, u8 is_female, u8 
 
     if (level != 0) {
         lvl = level;
-        card.cur_hp = (u8)(card.cur_hp + (u8)(level * 3U));
+        card.cur_hp = static_cast<u8>(card.cur_hp + static_cast<u8>(level * 3U));
     } else {
         lvl = kUnitDefs[unit_id].base_level;
     }
     unit_rec.level = lvl;
     card.max_hp = card.cur_hp;
 
-    cls = (u8)kUnitDefs[unit_id].char_class;
-    if ((i8)cls == -1) {
+    cls = static_cast<u8>(kUnitDefs[unit_id].char_class);
+    if (static_cast<i8>(cls) == -1) {
         xp = kXpTables[0][lvl - 1];
     } else {
         xp = kXpTables[cls][lvl - 1];
@@ -178,30 +186,31 @@ void demo_show_unit_card(GameApp &app, u8 unit_id, u8 reg_idx, u8 is_female, u8 
     }
     unit_rec.xp = xp;
 
-    unit_card_draw(app, &card, pal);
+    ui_.unit_card().draw(&card, pal);
 }
 
 /* Scatter random demo city buildings and wandering townsfolk around seed */
-void demo_populate_city(GameApp &app, u8 reg_idx)
+void TitleDemo::populate_city(u8 reg_idx)
 {
-    static const u8 bldgs[14] = { 7, 40, 37, 52, 53, 1, 2, 3, 46, 47, 48, 28, 31, 113 };
-    static const u8 units[8]  = { 0,  1,  2,  3,  5, 8, 10, 11 };
+    static constexpr u8 bldgs[14] = { 7, 40, 37, 52, 53, 1, 2, 3, 46, 47, 48, 28, 31, 113 };
+    static constexpr u8 units[8]  = { 0,  1,  2,  3,  5, 8, 10, 11 };
+    WorldState &world = ui_.engine().world_mut();
     i16 dx, dy;
     i16 mx, my;
 
     for (dy = -20; dy <= 10; dy++) {
         for (dx = -20; dx < 3; dx++) {
-            my = (i16)(app.engine.world_mut().map_seed_y + dy);
-            mx = (i16)(app.engine.world_mut().map_seed_x + dx);
-            if (dy > -11 || app.engine.rand_range(3) == 0) {
-                if (mx == 0x24 && offscreen_tile_to_map_x(my) == offscreen_tile_to_map_x(0x48)) {
+            my = static_cast<i16>(world.map_seed_y + dy);
+            mx = static_cast<i16>(world.map_seed_x + dx);
+            if (dy > -11 || ui_.engine().rand_range(3) == 0) {
+                if (mx == 0x24 && BattleSim::tile_to_map_x(my) == BattleSim::tile_to_map_x(0x48)) {
                     continue;
                 }
-                if ((mx != app.engine.world_mut().map_seed_x || my < app.engine.world_mut().map_seed_y - 1 || my > app.engine.world_mut().map_seed_y + 1) &&
-                    render3d_tile_flat(app.engine, my, mx)) {
-                    app.engine.world_mut().map_objs[(i32)my * 60 + mx] = (u16)bldgs[app.engine.rand_range(14)];
-                    if (app.engine.rand_range(5) == 0) {
-                        unit_spawn(app.engine, my, mx, my, mx, units[app.engine.rand_range(8)], 1, reg_idx);
+                if ((mx != world.map_seed_x || my < world.map_seed_y - 1 || my > world.map_seed_y + 1) &&
+                    world.map.is_flat(my, mx, &world.flat_fail_reason)) {
+                    world.map.set_obj(my, mx, static_cast<u16>(bldgs[ui_.engine().rand_range(14)]));
+                    if (ui_.engine().rand_range(5) == 0) {
+                        ui_.engine().units().spawn(my, mx, my, mx, units[ui_.engine().rand_range(8)], 1, reg_idx);
                     }
                 }
             }
@@ -210,8 +219,9 @@ void demo_populate_city(GameApp &app, u8 reg_idx)
 }
 
 /* Upgrade all upgradeable buildings in the demo city area by one tier */
-void demo_grow_city(GameApp &app)
+void TitleDemo::grow_city()
 {
+    WorldState &world = ui_.engine().world_mut();
     i16 dy, dx;
     i16 my, mx;
     u16 obj_idx;
@@ -219,13 +229,13 @@ void demo_grow_city(GameApp &app)
 
     for (dy = -10; dy <= 10; dy++) {
         for (dx = -20; dx < 3; dx++) {
-            my = (i16)(app.engine.world_mut().map_seed_y + dy);
-            mx = (i16)(app.engine.world_mut().map_seed_x + dx);
-            if (render3d_tile_flat(app.engine, my, mx)) {
-                obj_idx = app.engine.world_mut().map_objs[(i32)my * 60 + mx];
-                bldg_id = app.engine.world_mut().tile_defs[obj_idx].bldg_id;
+            my = static_cast<i16>(world.map_seed_y + dy);
+            mx = static_cast<i16>(world.map_seed_x + dx);
+            if (world.map.is_flat(my, mx, &world.flat_fail_reason)) {
+                obj_idx = world.map.obj(my, mx);
+                bldg_id = world.tile_defs[obj_idx].bldg_id;
                 if (kBldgDefs[bldg_id].upgrade_delta != 0) {
-                    app.engine.world_mut().map_objs[(i32)my * 60 + mx] = (u16)((u16)bldg_id + (u16)kBldgDefs[bldg_id].upgrade_delta);
+                    world.map.set_obj(my, mx, static_cast<u16>(static_cast<u16>(bldg_id) + static_cast<u16>(kBldgDefs[bldg_id].upgrade_delta)));
                 }
             }
         }
@@ -233,58 +243,59 @@ void demo_grow_city(GameApp &app)
 }
 
 /* Shift intro palette indices 0x50..0x9F up by +0x60 in palette and screen FB */
-void intro_remap_palette(GameApp &app, u8 *pal)
+void TitleDemo::remap_palette(u8 *pal)
 {
     u32 i;
     u8 c;
 
-    memmove(pal + 0x210, pal + 0xF0, 0xF0);
+    std::memmove(pal + 0x210, pal + 0xF0, 0xF0);
     for (i = 0; i < 0xFA00U; i++) {
-        c = app.screen_fb()[i];
+        c = ui_.screen_fb()[i];
         if (c >= 0x50U && c <= 0x9FU) {
-            app.screen_fb()[i] = (u8)(c + 0x60U);
+            ui_.screen_fb()[i] = static_cast<u8>(c + 0x60U);
         }
     }
-    app.plat.video.present();
+    ui_.plat().video.present();
 }
 
 /* Render a subtitle line into the bottom bar (line 0 clears bar with backdrop) */
-void intro_draw_subtitle(GameApp &app, const char *text, u8 line)
+void TitleDemo::draw_subtitle(const char *text, u8 line)
 {
-    RectBuf bar_rect = { 0, 152, 319, 199, app.screen_fb() };
+    RectBuf bar_rect = { 0, 152, 319, 199, ui_.screen_fb() };
     void *font;
 
     if (line == 0) {
-        sprite_blit_clipped(app, app.assets.backdrop_sprite, 0, 0, &bar_rect, 0);
+        ui_.renderer().blitter().blit_clipped(ui_.assets().backdrop_sprite, 0, 0, &bar_rect, 0);
     }
-    app.hud.text_y = (u16)((u16)line * 13U + 158U);
-    app.hud.text_x = 11;
-    font = app.assets.load(app.assets.intro_assets[0]);
-    app.hud.vga_fb = app.screen_fb();
-    font_draw_clipped(app, text, font, 319, 0xE0);
-    app.plat.video.present();
-    app.hud.msg_start_tick = app.plat.input.ticks();
+    ui_.hud().text_y = static_cast<u16>(static_cast<u16>(line) * 13U + 158U);
+    ui_.hud().text_x = 11;
+    font = ui_.assets().load(ui_.assets().intro_assets[0]);
+    ui_.hud().vga_fb = ui_.screen_fb();
+    ui_.renderer().font().draw_clipped(text, font, 319, 0xE0);
+    ui_.plat().video.present();
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
 }
 
 /* Render a subtitle line using alternate font mode 1 */
-void intro_draw_subtitle_alt(GameApp &app, const char *text, u8 line)
+void TitleDemo::draw_subtitle_alt(const char *text, u8 line)
 {
     void *font;
 
-    app.hud.font_mode = 1;
-    app.hud.text_y = (u16)((u16)line * 13U + 156U);
-    app.hud.text_x = 11;
-    font = app.assets.load(app.assets.intro_assets[0]);
-    app.hud.vga_fb = app.screen_fb();
-    font_draw_clipped(app, text, font, 319, 0xE0);
-    app.plat.video.present();
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    app.hud.font_mode = 0;
+    ui_.hud().font_mode = 1;
+    ui_.hud().text_y = static_cast<u16>(static_cast<u16>(line) * 13U + 156U);
+    ui_.hud().text_x = 11;
+    font = ui_.assets().load(ui_.assets().intro_assets[0]);
+    ui_.hud().vga_fb = ui_.screen_fb();
+    ui_.renderer().font().draw_clipped(text, font, 319, 0xE0);
+    ui_.plat().video.present();
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    ui_.hud().font_mode = 0;
 }
 
 /* Run full Stronghold intro movie, self-playing demo showcase & credits */
-u8 title_run_screen(GameApp &app)
+u8 TitleDemo::run_screen()
 {
+    WorldState &world = ui_.engine().world_mut();
     u8 pal[768];
     void *raw_pal;
     u8 reg_final;
@@ -294,437 +305,436 @@ u8 title_run_screen(GameApp &app)
     u8 reg_mindark;
     i16 x, y;
 
-    app.engine.rng().seed(100UL);
-    app.hud.party_mode = 0;
-    app.engine.world_mut().difficulty = 0;
-    app.engine.config_mut().suppress_msgs = 1;
-    world_new_game(app.engine);
-    app.engine.config_mut().suppress_msgs = 0;
-    app.engine.rng().seed(0xDAUL);
+    ui_.engine().rng().seed(100UL);
+    ui_.hud_input().party_mode = 0;
+    world.difficulty = 0;
+    ui_.engine().config_mut().suppress_msgs = 1;
+    ui_.engine().world_gen().new_game();
+    ui_.engine().config_mut().suppress_msgs = 0;
+    ui_.engine().rng().seed(0xDAUL);
 
-    app.engine.world_mut().spawn_y = 0x58;
-    app.engine.world_mut().spawn_x = 0x24;
-    reg_nasher = enemy_create_lord(app.engine, 10, 1, 2, 100);
-    app.engine.world_mut().map_seed_y = app.engine.world_mut().spawn_y;
-    app.engine.world_mut().map_seed_x = app.engine.world_mut().spawn_x;
-    strcpy(app.engine.world_mut().regions[reg_nasher]->name, "Nasher");
+    world.spawn_y = 0x58;
+    world.spawn_x = 0x24;
+    reg_nasher = ui_.engine().ai().create_enemy_lord(10, 1, 2, 100);
+    world.map_seed_y = world.spawn_y;
+    world.map_seed_x = world.spawn_x;
+    std::strcpy(world.regions[reg_nasher]->name, "Nasher");
 
-    reg_fordor = enemy_create_lord(app.engine, 10, 1, 2, 100);
-    strcpy(app.engine.world_mut().regions[reg_fordor]->name, "Fordor");
+    reg_fordor = ui_.engine().ai().create_enemy_lord(10, 1, 2, 100);
+    std::strcpy(world.regions[reg_fordor]->name, "Fordor");
 
-    reg_kaunas = enemy_create_lord(app.engine, 10, 1, 2, 100);
-    strcpy(app.engine.world_mut().regions[reg_kaunas]->name, "Kaunas");
+    reg_kaunas = ui_.engine().ai().create_enemy_lord(10, 1, 2, 100);
+    std::strcpy(world.regions[reg_kaunas]->name, "Kaunas");
 
-    demo_populate_city(app, reg_nasher);
+    populate_city(reg_nasher);
 
     for (y = -2; y < 3; y++) {
         for (x = -1; x < 1; x++) {
-            place_bldg(app.engine, (i16)(y + 0x48), (i16)(x + 0x24), 0, 0xFF);
+            ui_.engine().construction().place_bldg(static_cast<i16>(y + 0x48), static_cast<i16>(x + 0x24), 0, 0xFF);
         }
     }
-    place_bldg(app.engine, 0x49, 0x24, 0x40, 0xFF);
-    place_bldg(app.engine, 0x47, 0x23, 0x3E, 0xFF);
-    place_bldg(app.engine, 0x46, 0x23, 0x26, 0xFF);
-    place_bldg(app.engine, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0, 0xFF);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x8C, 0xFF);
+    ui_.engine().construction().place_bldg(0x49, 0x24, 0x40, 0xFF);
+    ui_.engine().construction().place_bldg(0x47, 0x23, 0x3E, 0xFF);
+    ui_.engine().construction().place_bldg(0x46, 0x23, 0x26, 0xFF);
+    ui_.engine().construction().place_bldg(world.map_seed_y, world.map_seed_x, 0, 0xFF);
+    ui_.engine().construction().place_bldg(static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 0x8C, 0xFF);
 
-    enemy_create_lord(app.engine, 4, 1, 1, 100);
-    reg_mindark = enemy_create_lord(app.engine, 0x1A, 1, 1, 100);
-    strcpy(app.engine.world_mut().regions[reg_mindark]->name, "Mindark");
+    ui_.engine().ai().create_enemy_lord(4, 1, 1, 100);
+    reg_mindark = ui_.engine().ai().create_enemy_lord(0x1A, 1, 1, 100);
+    std::strcpy(world.regions[reg_mindark]->name, "Mindark");
 
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 1, 1, 1);
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 2, 1, 1);
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 2, 1, 1);
-    unit_spawn(app.engine, 0x48, 0x24, 0x48, 0x24, 11, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 8, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 3, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 10, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 1, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 5), app.engine.world_mut().map_seed_x, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0, 1, 1);
-    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y - 16);
+    ui_.engine().units().spawn(0x48, 0x24, 0x48, 0x24, 1, 1, 1);
+    ui_.engine().units().spawn(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
+    ui_.engine().units().spawn(0x48, 0x24, 0x48, 0x24, 2, 1, 1);
+    ui_.engine().units().spawn(0x48, 0x24, 0x48, 0x24, 11, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 10, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 8, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 3, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 5), world.map_seed_x, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 10, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 5), world.map_seed_x, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 1, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 5), world.map_seed_x, static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 0, 1, 1);
+    world.map_seed_y = static_cast<i16>(world.map_seed_y - 16);
 
-    memset(pal, 0, sizeof(pal));
-    app.plat.video.set_palette(pal);
-    gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    app.plat.video.present();
-    app.assets.evict_all();
-    app.play_music(0x89, 0);
+    std::memset(pal, 0, sizeof(pal));
+    ui_.plat().video.set_palette(pal);
+    gfx_fill_rect(0, 0, 319, 199, 0, ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.assets().evict_all();
+    ui_.play_music(0x89, 0);
 
-    if (video_fli_play(app, app.assets.intro_assets[1], pal, 2) >= 2U) {
-        demo_end(app, 3, pal);
+    if (ui_.fli().play(ui_.assets().intro_assets[1], pal, 2) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
-    if (demo_wait_abort(app, 0x48UL) >= 2U) {
-        demo_end(app, 3, pal);
-        return 1;
-    }
-
-    fade_out_palette(app, pal);
-    raw_pal = app.assets.load(app.assets.title_screens[0]);
-    memcpy(pal, raw_pal, sizeof(pal));
-    gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.ssi_logo, 0, app.screen_fb());
-    app.plat.video.present();
-    fade_in_palette(app, pal);
-    if (demo_wait_abort(app, 0x48UL) >= 2U) {
-        demo_end(app, 3, pal);
+    if (wait_abort(0x48UL) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
 
-    fade_out_palette(app, pal);
-    app.assets.evict_all();
-    app.play_music(0x2E, 3);
-    app.engine.config_mut().suppress_msgs = 1;
-    app_draw_backdrop(app);
-    raw_pal = app.assets.load(app.assets.pal_entry);
-    season_unpack_palette(app, raw_pal, pal);
-    intro_remap_palette(app, pal);
-    gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    app.plat.video.present();
-    if (video_fli_play_intro(app, 0x184, pal) >= 2U) {
-        demo_end(app, 3, pal);
-        return 1;
-    }
-    if (demo_wait_abort(app, 0x10UL) >= 2U) {
-        demo_end(app, 3, pal);
+    ui_.cutscenes().fade_out_palette(pal);
+    raw_pal = ui_.assets().load(ui_.assets().title_screens[0]);
+    std::memcpy(pal, raw_pal, sizeof(pal));
+    gfx_fill_rect(0, 0, 319, 199, 0, ui_.screen_fb());
+    ui_.renderer().blitter().blit_rle(ui_.assets().ssi_logo, 0, ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.cutscenes().fade_in_palette(pal);
+    if (wait_abort(0x48UL) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
 
-    fade_out_palette(app, pal);
-    app_draw_backdrop(app);
-    menu_redraw_world(app);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    demo_position_entities(app);
-    intro_draw_subtitle(app, "A new land lies before you. Choose carefully", 0);
-    intro_draw_subtitle(app, "where you settle.", 1);
-    fade_game_palette(app, 1);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 50) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cutscenes().fade_out_palette(pal);
+    ui_.assets().evict_all();
+    ui_.play_music(0x2E, 3);
+    ui_.engine().config_mut().suppress_msgs = 1;
+    ui_.renderer().hud().draw_backdrop();
+    raw_pal = ui_.assets().load(ui_.assets().pal_entry);
+    ui_.renderer().palette().unpack_season_palette(raw_pal, pal);
+    remap_palette(pal);
+    gfx_fill_rect(0, 0, 319, 199, 0, ui_.screen_fb());
+    ui_.plat().video.present();
+    if (ui_.fli().play_intro(0x184, pal) >= 2U) {
+        end_demo(3, pal);
+        return 1;
+    }
+    if (wait_abort(0x10UL) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 50) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cutscenes().fade_out_palette(pal);
+    ui_.renderer().hud().draw_backdrop();
+    ui_.menu().redraw_world();
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    position_entities();
+    draw_subtitle("A new land lies before you. Choose carefully", 0);
+    draw_subtitle("where you settle.", 1);
+    ui_.cutscenes().fade_game_palette(1);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(50) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 50) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    world.map_seed_y = static_cast<i16>(world.map_seed_y + 4);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(50) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    intro_draw_subtitle(app, "Your goal: Create a thriving community.", 0);
-    intro_draw_subtitle(app, "Balance building, money, and food production", 1);
-    intro_draw_subtitle(app, "to keep your people happy.", 2);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 50) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    world.map_seed_y = static_cast<i16>(world.map_seed_y + 4);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(50) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    app.engine.world_mut().map_seed_y = (i16)(app.engine.world_mut().map_seed_y + 4);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 75) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    world.map_seed_y = static_cast<i16>(world.map_seed_y + 4);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    draw_subtitle("Your goal: Create a thriving community.", 0);
+    draw_subtitle("Balance building, money, and food production", 1);
+    draw_subtitle("to keep your people happy.", 2);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(50) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_game_palette(app, 0);
-    intro_draw_subtitle(app, "Your world will be filled with a full range", 0);
-    intro_draw_subtitle(app, "of official D&D@ game characters.", 1);
-    demo_show_unit_card(app, 0, reg_nasher, 0, pal, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    app.cursor.enabled = 0;
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 60UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    world.map_seed_y = static_cast<i16>(world.map_seed_y + 4);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(75) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    demo_show_unit_card(app, 3, reg_fordor, 1, pal, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_game_palette(0);
+    draw_subtitle("Your world will be filled with a full range", 0);
+    draw_subtitle("of official D&D@ game characters.", 1);
+    show_unit_card(0, reg_nasher, 0, pal, 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.cursor().enabled = 0;
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(60UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    demo_show_unit_card(app, 8, reg_kaunas, 1, pal, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    show_unit_card(3, reg_fordor, 1, pal, 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(50UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    demo_show_unit_card(app, 1, reg_kaunas, 0, pal, 12);
-    app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    show_unit_card(8, reg_kaunas, 1, pal, 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(50UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    intro_draw_subtitle(app, "You are not alone in this pristine land.", 0);
-    intro_draw_subtitle(app, "Official D&D@ game monsters will fight to", 1);
-    intro_draw_subtitle(app, "destroy your city.", 2);
-    demo_show_unit_card(app, 0x15, reg_mindark, 1, pal, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    show_unit_card(1, reg_kaunas, 0, pal, 12);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(50UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    demo_show_unit_card(app, 0x24, reg_mindark, 1, pal, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    draw_subtitle("You are not alone in this pristine land.", 0);
+    draw_subtitle("Official D&D@ game monsters will fight to", 1);
+    draw_subtitle("destroy your city.", 2);
+    show_unit_card(0x15, reg_mindark, 1, pal, 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(50UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    demo_show_unit_card(app, 0x0E, reg_mindark, 1, pal, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 50UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    show_unit_card(0x24, reg_mindark, 1, pal, 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(50UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    menu_redraw_world(app);
-    app.engine.world_mut().map_seed_y = 0x68;
-    app.engine.world_mut().map_seed_x = 0x10;
-    place_bldg(app.engine, 0x68, 0x10, 0, 0xFF);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), app.engine.world_mut().map_seed_x, 0x86, 0xFF);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x0D, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x21, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x16, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x07, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x01, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x00, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x03, 1, 1);
-    unit_spawn(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), app.engine.world_mut().map_seed_x, app.engine.world_mut().map_seed_y, app.engine.world_mut().map_seed_x, 0x05, 1, 1);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    intro_draw_subtitle(app, "Force and fury meet magic spells as battles", 0);
-    intro_draw_subtitle(app, "play out in the courtyards of mighty castles.", 1);
-    fade_game_palette(app, 1);
-    if (demo_wait_ticks(app, 160) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    show_unit_card(0x0E, reg_mindark, 1, pal, 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(50UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    fade_game_palette(app, 0);
-    app.cursor.hide(&app.hud.screen_rect);
-    demo_reset_units(app);
-    app.engine.world_mut().map_seed_y = 0x58;
-    app.engine.world_mut().map_seed_x = 0x24;
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    intro_draw_subtitle(app, "Your people will fight bravely and work", 0);
-    intro_draw_subtitle(app, "hard. Your city will grow...", 1);
-    fade_game_palette(app, 1);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 50) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    ui_.menu().redraw_world();
+    world.map_seed_y = 0x68;
+    world.map_seed_x = 0x10;
+    ui_.engine().construction().place_bldg(0x68, 0x10, 0, 0xFF);
+    ui_.engine().construction().place_bldg(static_cast<i16>(world.map_seed_y - 1), world.map_seed_x, 0x86, 0xFF);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 2), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x0D, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 2), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x21, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 2), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x16, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y - 2), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x07, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y + 1), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x01, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y + 1), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x01, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y + 1), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x00, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y + 1), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x00, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y + 1), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x03, 1, 1);
+    ui_.engine().units().spawn(static_cast<i16>(world.map_seed_y + 1), world.map_seed_x, world.map_seed_y, world.map_seed_x, 0x05, 1, 1);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    draw_subtitle("Force and fury meet magic spells as battles", 0);
+    draw_subtitle("play out in the courtyards of mighty castles.", 1);
+    ui_.cutscenes().fade_game_palette(1);
+    if (wait_ticks(160) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    demo_grow_city(app);
-    intro_draw_subtitle(app, "and grow...", 2);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 50) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cutscenes().fade_game_palette(0);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    reset_units();
+    world.map_seed_y = 0x58;
+    world.map_seed_x = 0x24;
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    draw_subtitle("Your people will fight bravely and work", 0);
+    draw_subtitle("hard. Your city will grow...", 1);
+    ui_.cutscenes().fade_game_palette(1);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(50) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    demo_grow_city(app);
-    intro_draw_subtitle(app, "                     and grow...", 2);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 100) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    grow_city();
+    draw_subtitle("and grow...", 2);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(50) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_game_palette(app, 0);
-    intro_draw_subtitle(app, "But beware the evil Mindark, whose", 0);
-    intro_draw_subtitle(app, "hordes destroyed your homeland long ago.", 1);
-    demo_show_unit_card(app, 0x29, reg_mindark, 1, pal, 0);
-    app.cursor.show(&app.hud.screen_rect);
-    app.cursor.enabled = 0;
-    if (wait_ticks(app, 120UL) >= 2U) {
-        demo_end(app, 1, pal);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    grow_city();
+    draw_subtitle("                     and grow...", 2);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(100) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_out_palette(app, pal);
-    if (cutscene_show_promotion(app, 4, "", "", 2) >= 2U) {
-        demo_end(app, 2, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_game_palette(0);
+    draw_subtitle("But beware the evil Mindark, whose", 0);
+    draw_subtitle("hordes destroyed your homeland long ago.", 1);
+    show_unit_card(0x29, reg_mindark, 1, pal, 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    ui_.cursor().enabled = 0;
+    if (ui_.msg_wait().wait_ticks(120UL) >= 2U) {
+        end_demo(1, pal);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    app.engine.world_mut().spawn_y = 0x58;
-    app.engine.world_mut().spawn_x = 0x1E;
-    reg_final = enemy_create_lord(app.engine, 11, 1, 2, 100);
-    app.engine.world_mut().map_seed_y = app.engine.world_mut().spawn_y;
-    app.engine.world_mut().map_seed_x = (i16)(app.engine.world_mut().spawn_x + 2);
-    demo_populate_city(app, reg_nasher);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, app.engine.world_mut().map_seed_y,            (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y + 1), (i16)(app.engine.world_mut().map_seed_x - 2), 0, reg_final);
-    place_bldg(app.engine, (i16)(app.engine.world_mut().map_seed_y - 2), (i16)(app.engine.world_mut().map_seed_x - 2), 0x8B, reg_final);
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    fade_game_palette(app, 1);
-    intro_draw_subtitle(app, "If you lead with wisdom and cunning...", 0);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 60) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_out_palette(pal);
+    if (ui_.cutscenes().show_promotion(4, "", "", 2) >= 2U) {
+        end_demo(2, nullptr);
         return 1;
     }
 
-    app.engine.world_mut().map_seed_x--;
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    app.cursor.hide(&app.hud.screen_rect);
-    intro_draw_subtitle(app, "If you fight with valor and guile...", 1);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 60) >= 2U) {
-        demo_end(app, 1, NULL);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    world.spawn_y = 0x58;
+    world.spawn_x = 0x1E;
+    reg_final = ui_.engine().ai().create_enemy_lord(11, 1, 2, 100);
+    world.map_seed_y = world.spawn_y;
+    world.map_seed_x = static_cast<i16>(world.spawn_x + 2);
+    populate_city(reg_nasher);
+    ui_.engine().construction().place_bldg(static_cast<i16>(world.map_seed_y - 1), static_cast<i16>(world.map_seed_x - 2), 0, reg_final);
+    ui_.engine().construction().place_bldg(world.map_seed_y,                       static_cast<i16>(world.map_seed_x - 2), 0, reg_final);
+    ui_.engine().construction().place_bldg(static_cast<i16>(world.map_seed_y + 1), static_cast<i16>(world.map_seed_x - 2), 0, reg_final);
+    ui_.engine().construction().place_bldg(static_cast<i16>(world.map_seed_y - 2), static_cast<i16>(world.map_seed_x - 2), 0x8B, reg_final);
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cutscenes().fade_game_palette(1);
+    draw_subtitle("If you lead with wisdom and cunning...", 0);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(60) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.engine.world_mut().map_seed_x--;
-    app.engine.battle_mut().view_ents_synced = 0;
-    view_rebuild_screen(app, 0);
-    app.cursor.hide(&app.hud.screen_rect);
-    intro_draw_subtitle(app, "You will truly be master of your...", 2);
-    app.cursor.show(&app.hud.screen_rect);
-    if (demo_wait_ticks(app, 60) >= 2U) {
-        demo_end(app, 1, NULL);
+    world.map_seed_x--;
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    draw_subtitle("If you fight with valor and guile...", 1);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(60) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
 
-    app.cursor.hide(&app.hud.screen_rect);
-    fade_game_palette(app, 0);
-    gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    app.plat.video.present();
-    world_free_temp_buffers(app);
-    if (video_fli_play(app, app.assets.intro_assets[2], pal, 4) >= 2U) {
-        demo_end(app, 3, pal);
+    world.map_seed_x--;
+    ui_.engine().battle_mut().view_ents_synced = 0;
+    ui_.view_input().rebuild_screen(0);
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    draw_subtitle("You will truly be master of your...", 2);
+    ui_.cursor().show(&ui_.hud().screen_rect);
+    if (wait_ticks(60) >= 2U) {
+        end_demo(1, nullptr);
         return 1;
     }
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (demo_wait_abort(app, 0x30UL) >= 2U) {
-        demo_end(app, 3, pal);
+
+    ui_.cursor().hide(&ui_.hud().screen_rect);
+    ui_.cutscenes().fade_game_palette(0);
+    gfx_fill_rect(0, 0, 319, 199, 0, ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.boot().free_temp_buffers();
+    if (ui_.fli().play(ui_.assets().intro_assets[2], pal, 4) >= 2U) {
+        end_demo(3, pal);
+        return 1;
+    }
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (wait_abort(0x30UL) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
 
     /* Credits screen 1 (cred01.lbm) */
-    fade_out_palette(app, pal);
-    raw_pal = app.assets.load(app.assets.scene_sprites[28]);
-    memcpy(pal, raw_pal, sizeof(pal));
-    gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.title_screens[2], 0, app.screen_fb());
-    app.plat.video.present();
-    fade_in_palette(app, pal);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 180UL) >= 2U) {
-        demo_end(app, 3, pal);
+    ui_.cutscenes().fade_out_palette(pal);
+    raw_pal = ui_.assets().load(ui_.assets().scene_sprites[28]);
+    std::memcpy(pal, raw_pal, sizeof(pal));
+    gfx_fill_rect(0, 0, 319, 199, 0, ui_.screen_fb());
+    ui_.renderer().blitter().blit_rle(ui_.assets().title_screens[2], 0, ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.cutscenes().fade_in_palette(pal);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(180UL) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
 
     /* Credits screen 2 (cred02.lbm) */
-    fade_out_palette(app, pal);
-    raw_pal = app.assets.load(app.assets.scene_sprites[29]);
-    memcpy(pal, raw_pal, sizeof(pal));
-    gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.title_screens[3], 0, app.screen_fb());
-    app.plat.video.present();
-    fade_in_palette(app, pal);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 180UL) >= 2U) {
-        demo_end(app, 3, pal);
+    ui_.cutscenes().fade_out_palette(pal);
+    raw_pal = ui_.assets().load(ui_.assets().scene_sprites[29]);
+    std::memcpy(pal, raw_pal, sizeof(pal));
+    gfx_fill_rect(0, 0, 319, 199, 0, ui_.screen_fb());
+    ui_.renderer().blitter().blit_rle(ui_.assets().title_screens[3], 0, ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.cutscenes().fade_in_palette(pal);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(180UL) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
 
     /* Credits screen 3 (cred03.lbm) */
-    fade_out_palette(app, pal);
-    raw_pal = app.assets.load(app.assets.scene_sprites[30]);
-    memcpy(pal, raw_pal, sizeof(pal));
-    gfx_fill_rect(0, 0, 319, 199, 0, app.screen_fb());
-    sprite_blit_rle(app, app.assets.title_screens[4], 0, app.screen_fb());
-    app.plat.video.present();
-    fade_in_palette(app, pal);
-    app.hud.msg_start_tick = app.plat.input.ticks();
-    if (wait_ticks(app, 180UL) >= 2U) {
-        demo_end(app, 3, pal);
+    ui_.cutscenes().fade_out_palette(pal);
+    raw_pal = ui_.assets().load(ui_.assets().scene_sprites[30]);
+    std::memcpy(pal, raw_pal, sizeof(pal));
+    gfx_fill_rect(0, 0, 319, 199, 0, ui_.screen_fb());
+    ui_.renderer().blitter().blit_rle(ui_.assets().title_screens[4], 0, ui_.screen_fb());
+    ui_.plat().video.present();
+    ui_.cutscenes().fade_in_palette(pal);
+    ui_.msg_wait().msg_start_tick = ui_.plat().input.ticks();
+    if (ui_.msg_wait().wait_ticks(180UL) >= 2U) {
+        end_demo(3, pal);
         return 1;
     }
 
-    demo_end(app, 0, pal);
-    app.engine.config_mut().suppress_msgs = 0;
-    app.audio.set_midi_loop_track(-1);
-    app.audio.set_dig_loop_track(-1);
+    end_demo(0, pal);
+    ui_.engine().config_mut().suppress_msgs = 0;
+    ui_.audio().set_midi_loop_track(-1);
+    ui_.audio().set_dig_loop_track(-1);
     return 0;
 }
 
 /* Position initial demo display entities & advance 4 animation frames */
-void demo_position_entities(GameApp &app)
+void TitleDemo::position_entities()
 {
-    i16 i;
-    u8 seen_type2;
+    BattleScene &battle = ui_.engine().battle_mut();
+    u8 seen_type2 = 0;
 
-    seen_type2 = 0;
-    for (i = 0; i < (i16)app.engine.battle_mut().entity_count; i++) {
-        DisplayEntity *ent = &app.engine.battle_mut().entities[i];
+    for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
+        DisplayEntity *ent = &battle.entities[i];
         const UnitDef *desc = ent->unit_def;
         if (desc->unit_id == 2) {
             if (!seen_type2) {
@@ -743,10 +753,10 @@ void demo_position_entities(GameApp &app)
             ent->y = 20;
         }
     }
-    ent_step_all(app);
-    ent_step_all(app);
-    ent_step_all(app);
-    ent_step_all(app);
+    ui_.view_input().ent_step_all();
+    ui_.view_input().ent_step_all();
+    ui_.view_input().ent_step_all();
+    ui_.view_input().ent_step_all();
 }
 
 } // namespace stronghold

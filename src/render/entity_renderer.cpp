@@ -6,16 +6,10 @@
 #include <cstdlib>
 
 #include "data_tables.hpp"
-#include "sim.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 
 namespace stronghold {
-
-void spell_draw_lightning(i16 x1, i16 y1, i16 x2, i16 y2, RectBuf *clip, u8 phase)
-{
-    EntityRenderer::draw_lightning(x1, y1, x2, y2, clip, phase);
-}
 
 u16 EntityRenderer::terrain_y(i16 x) const noexcept
 {
@@ -153,21 +147,15 @@ void EntityRenderer::draw_fx_cmd(const BattleEntityDrawCmd &cmd, AnimTable *unit
         sy = static_cast<i16>(cmd.screen_y - (base_spr->anchor_y >> 1));
     }
 
-    sprite_blit(assets_, frame_hdr + 6, cmd.screen_x, sy, clip, 16, static_cast<char>(cmd.fx_flip));
+    blitter_.blit(frame_hdr + 6, cmd.screen_x, sy, clip, 16, static_cast<char>(cmd.fx_flip));
 }
 
 void EntityRenderer::capture_view_backdrop()
 {
-    if (hud_.view_save_top != nullptr) {
-        assets_.free(hud_.view_save_top);
-        hud_.view_save_top = nullptr;
-    }
-    if (hud_.view_save_bot != nullptr) {
-        assets_.free(hud_.view_save_bot);
-        hud_.view_save_bot = nullptr;
-    }
-    hud_.view_save_top = sprite_capture_rle(assets_, hud_.view_rect.fb, 12, 7, 222, 77);
-    hud_.view_save_bot = sprite_capture_rle(assets_, hud_.view_rect.fb, 12, 78, 222, 150);
+    hud_.view_save_top.reset();
+    hud_.view_save_bot.reset();
+    hud_.view_save_top.reset(assets_, blitter_.capture_rle(hud_.view_rect.fb, 12, 7, 222, 77));
+    hud_.view_save_bot.reset(assets_, blitter_.capture_rle(hud_.view_rect.fb, 12, 78, 222, 150));
     hud_.combat_msg_fb = hud_.view_rect.fb;
 }
 
@@ -176,8 +164,8 @@ void EntityRenderer::draw_battle(const BattleFrameSnapshot &snap, Terrain3DRende
     (void)world_;
     RectBuf clip = { 0x000C, 0x0007, 0x00DE, 0x0096, hud_.combat_msg_fb };
 
-    sprite_blit_rle(assets_, hud_.view_save_top, 0x08CCU, hud_.combat_msg_fb);
-    sprite_blit_rle(assets_, hud_.view_save_bot, 0x618CU, hud_.combat_msg_fb);
+    blitter_.blit_rle(hud_.view_save_top.get(), 0x08CCU, hud_.combat_msg_fb);
+    blitter_.blit_rle(hud_.view_save_bot.get(), 0x618CU, hud_.combat_msg_fb);
 
     terrain.draw_3d_overlays(&clip);
 
@@ -190,36 +178,36 @@ void EntityRenderer::draw_battle(const BattleFrameSnapshot &snap, Terrain3DRende
                                                         static_cast<u8>(cmd.frame_num)));
 
         if ((cmd.status_flags & to_raw(EntStatus::Stoned)) != 0U) {
-            sprite_blit_tinted(assets_, hud_, frame + 6, cmd.screen_x, cmd.screen_y,
-                               &clip, 0x10, static_cast<char>(cmd.facing), 0xFF, 0, 0);
+            blitter_.blit_tinted(frame + 6, cmd.screen_x, cmd.screen_y,
+                                 &clip, 0x10, static_cast<char>(cmd.facing), 0xFF, 0, 0);
         } else if (cmd.state == 0U) {
-            sprite_blit(assets_, frame + 6, cmd.screen_x, cmd.screen_y,
-                        &clip, 0x10, static_cast<char>(cmd.facing));
+            blitter_.blit(frame + 6, cmd.screen_x, cmd.screen_y,
+                          &clip, 0x10, static_cast<char>(cmd.facing));
             if ((cmd.status_flags & (to_raw(EntStatus::Turned) | to_raw(EntStatus::Charmed) | to_raw(EntStatus::Held))) != 0U) {
-                sprite_blit(assets_, assets_.combat_stars[cmd.action_timer & 3U],
-                            cmd.screen_x, static_cast<i16>(cmd.screen_y - spec->anchor_y),
-                            &clip, 0x10, 0);
+                blitter_.blit(assets_.combat_stars[cmd.action_timer & 3U],
+                              cmd.screen_x, static_cast<i16>(cmd.screen_y - spec->anchor_y),
+                              &clip, 0x10, 0);
             }
         } else if (cmd.state == 1U) {
             if ((udef->flags3 & UDEF3_BURROWER) == 0U) {
-                sprite_blit(assets_, frame + 6, cmd.screen_x, cmd.screen_y,
-                            &clip, 0x10, static_cast<char>(cmd.facing));
-                sprite_blit(assets_, assets_.combat_stars[cmd.action_timer & 3U],
-                            cmd.screen_x, static_cast<i16>(cmd.screen_y - spec->anchor_y),
-                            &clip, 0x10, 0);
+                blitter_.blit(frame + 6, cmd.screen_x, cmd.screen_y,
+                              &clip, 0x10, static_cast<char>(cmd.facing));
+                blitter_.blit(assets_.combat_stars[cmd.action_timer & 3U],
+                              cmd.screen_x, static_cast<i16>(cmd.screen_y - spec->anchor_y),
+                              &clip, 0x10, 0);
             } else {
-                sprite_blit(assets_, frame + 6, cmd.screen_x, cmd.screen_y,
-                            &clip, 0x10, static_cast<char>(cmd.facing));
+                blitter_.blit(frame + 6, cmd.screen_x, cmd.screen_y,
+                              &clip, 0x10, static_cast<char>(cmd.facing));
             }
         } else if (cmd.state == 2U) {
             if (cmd.frame_idx == 0x12U) {
-                sprite_blit(assets_, frame + 6, cmd.screen_x, cmd.screen_y,
-                            &clip, 0x10, static_cast<char>(cmd.facing));
+                blitter_.blit(frame + 6, cmd.screen_x, cmd.screen_y,
+                              &clip, 0x10, static_cast<char>(cmd.facing));
             } else {
-                sprite_blit_tinted(assets_, hud_, frame + 6, cmd.screen_x, cmd.screen_y,
-                                   &clip, 0x10, static_cast<char>(cmd.facing),
-                                   1, static_cast<u8>(cmd.action_timer * 25U),
-                                   static_cast<u8>(visual_rng_.range(0x100U)));
+                blitter_.blit_tinted(frame + 6, cmd.screen_x, cmd.screen_y,
+                                     &clip, 0x10, static_cast<char>(cmd.facing),
+                                     1, static_cast<u8>(cmd.action_timer * 25U),
+                                     static_cast<u8>(visual_rng_.range(0x100U)));
             }
         }
 
@@ -232,8 +220,8 @@ void EntityRenderer::draw_battle(const BattleFrameSnapshot &snap, Terrain3DRende
                 const u8 fx_anim = (cmd.spell_id == 0U) ? 6U : kSpells[cmd.spell_id - 1U].fx_anim;
                 AnimTable *fx_tbl = (tbl->specs[fx_anim] == nullptr) ? assets_.fx_anim_table : tbl;
                 u8 *p_fr = static_cast<u8 *>(assets_.get_frame(fx_tbl->frames[fx_anim], cmd.proj_frame));
-                sprite_blit(assets_, p_fr + 6, cmd.proj_x, static_cast<i16>(cmd.proj_y),
-                            &clip, 0x10, static_cast<char>(cmd.proj_facing));
+                blitter_.blit(p_fr + 6, cmd.proj_x, static_cast<i16>(cmd.proj_y),
+                              &clip, 0x10, static_cast<char>(cmd.proj_facing));
             } else {
                 const AnimSpec *sp = (cmd.is_flying == 0U)
                                          ? unit_anim_spec(udef, 3U)
@@ -248,10 +236,10 @@ void EntityRenderer::draw_battle(const BattleFrameSnapshot &snap, Terrain3DRende
                                        static_cast<i16>(cmd.target_screen_y - (cmd.target_anchor_y >> 1)),
                                        &clip, cmd.proj_frame);
                     }
-                    sprite_blit(assets_, assets_.spell_bolts[cmd.proj_frame & 3U],
-                                cmd.target_screen_x,
-                                static_cast<i16>(cmd.target_screen_y - (cmd.target_anchor_y >> 1)),
-                                &clip, 16, 0);
+                    blitter_.blit(assets_.spell_bolts[cmd.proj_frame & 3U],
+                                  cmd.target_screen_x,
+                                  static_cast<i16>(cmd.target_screen_y - (cmd.target_anchor_y >> 1)),
+                                  &clip, 16, 0);
                 } else {
                     const i16 tx = (cmd.beam_flip == 0U)
                                        ? static_cast<i16>(cmd.target_screen_x - 8)
@@ -264,8 +252,8 @@ void EntityRenderer::draw_battle(const BattleFrameSnapshot &snap, Terrain3DRende
                     if (cmd.proj_frame >= 0xF9U) {
                         u8 *fr = static_cast<u8 *>(assets_.get_frame(assets_.fx_anim_table->frames[13],
                                                                      static_cast<u8>(cmd.proj_frame + 7U)));
-                        sprite_blit(assets_, fr + 6, cmd.target_screen_x, cmd.target_screen_y,
-                                    &clip, 16, static_cast<char>(cmd.beam_flip));
+                        blitter_.blit(fr + 6, cmd.target_screen_x, cmd.target_screen_y,
+                                      &clip, 16, static_cast<char>(cmd.beam_flip));
                     }
                 }
             }
@@ -281,9 +269,9 @@ void EntityRenderer::draw_sparkle(const BattleFrameSnapshot &snap)
     if (hud_.sparkle_suppress != 0U && hud_.sparkle_frame != 0U && hud_.sparkle_frame <= 4U) {
         const i16 sx = snap.sparkle_active ? snap.sparkle_x : battle_.sel_ent_x;
         const i16 sy = snap.sparkle_active ? snap.sparkle_y : battle_.sel_ent_y;
-        sprite_blit_rle(assets_, assets_.star_sparkle[hud_.sparkle_frame - 1U],
-                        static_cast<u16>(static_cast<i32>(sy) * 320 + sx),
-                        hud_.combat_msg_fb);
+        blitter_.blit_rle(assets_.star_sparkle[hud_.sparkle_frame - 1U],
+                          static_cast<u16>(static_cast<i32>(sy) * 320 + sx),
+                          hud_.combat_msg_fb);
         hud_.sparkle_frame++;
         if (hud_.sparkle_frame > 4U) {
             hud_.sparkle_frame = 0U;

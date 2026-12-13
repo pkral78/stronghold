@@ -56,7 +56,9 @@ public:
     };
 
     explicit HudState(AssetStore *assets = nullptr) noexcept
-        : assets_(assets)
+        : view_save_top(assets)
+        , view_save_bot(assets)
+        , remap_lut(assets)
     {
     }
 
@@ -72,13 +74,11 @@ public:
 
     void init_view_rects(u8 *screen_fb) noexcept
     {
-        vga_fb             = screen_fb;
-        combat_msg_fb      = screen_fb;
-        view_rect.fb       = screen_fb;
-        screen_rect.fb     = screen_fb;
-        mini_rect.fb       = screen_fb;
-        msg_rect.fb        = screen_fb;
-        side_panel_rect.fb = screen_fb;
+        vga_fb         = screen_fb;
+        combat_msg_fb  = screen_fb;
+        view_rect.fb   = screen_fb;
+        screen_rect.fb = screen_fb;
+        mini_rect.fb   = screen_fb;
     }
 
     void init_view_rects(IVideo &video) noexcept
@@ -86,39 +86,11 @@ public:
         init_view_rects(video.screen_fb());
     }
 
-    AudioConfig audio_config() const noexcept
-    {
-        AudioConfig cfg{};
-        cfg.enable_dig  = (cfg_dig_char != '3' && cfg_dig_char != 'B' && cfg_dig_char != 'b');
-        cfg.enable_midi = (cfg_midi_char != '1' && cfg_midi_char != '3' && cfg_midi_char != '4');
-        return cfg;
-    }
-
     void free_scratch_buffers() noexcept
     {
-        if (assets_ == nullptr) {
-            return;
-        }
-        if (view_save_top != nullptr) {
-            assets_->free(view_save_top);
-            view_save_top = nullptr;
-        }
-        if (view_save_bot != nullptr) {
-            assets_->free(view_save_bot);
-            view_save_bot = nullptr;
-        }
-        if (fli_buf != nullptr) {
-            assets_->free(fli_buf);
-            fli_buf = nullptr;
-        }
-        if (remap_lut != nullptr) {
-            assets_->free(remap_lut);
-            remap_lut = nullptr;
-        }
-        if (sparkle_save_buf != nullptr) {
-            assets_->free(sparkle_save_buf);
-            sparkle_save_buf = nullptr;
-        }
+        view_save_top.reset();
+        view_save_bot.reset();
+        remap_lut.reset();
     }
 
     /* 1. Active framebuffers and clipping rectangles */
@@ -127,14 +99,11 @@ public:
     RectBuf view_rect       = {  12,   7, 222, 150, nullptr };
     RectBuf screen_rect     = {   0,   0, 319, 199, nullptr };
     RectBuf mini_rect       = { 239,   7, 308,  54, nullptr };
-    RectBuf msg_rect        = {  29, 156, 207, 199, nullptr };
-    RectBuf side_panel_rect = { 230,  57, 319, 199, nullptr };
-    void   *view_save_top   = nullptr;
-    void   *view_save_bot   = nullptr;
-    void   *fli_buf         = nullptr;
+    ScopedAssetPtr<u8> view_save_top;
+    ScopedAssetPtr<u8> view_save_bot;
 
     /* Palette cycling & dithering LUT (visual_rng lives on GameRenderer) */
-    u8                  *remap_lut        = nullptr;
+    ScopedAssetPtr<u8>   remap_lut;
     std::array<u8, 8>    pal_hdr{};
     u32                  pal_cycle_tick   = 0U;
     u8                   pal_cycle_toggle = 0U;
@@ -178,27 +147,17 @@ public:
     i8                   pending_dig_track = -1;
 
     /* Camera, view mode & ambient HUD animations */
-    u8    compass_dir       = 0U;
-    u8    view_2d_pref      = 0U;
     u8    map_overlay_mode  = 0U;
     i16   mini_2d_x         = 0;
     i16   mini_2d_y         = 0;
     i16   view_2d_x         = 0;
     i16   view_2d_y         = 0;
-    i16   saved_map_x       = 0;
-    i16   saved_map_y       = 0;
     u8    overview_unlocked = 0U;
-    u8    anim_enabled      = 0U;
     u8    anim_dirty        = 0U;
-    u8    in_tick_anim      = 0U;
-    u32   last_anim_tick    = 0U;
-    u8    sun_anim_suppress = 0U;
     u8    sun_anim_frame    = 0U;
     u32   sun_anim_tick     = 0U;
     u8    sparkle_frame     = 0U;
-    u8    sparkle_tick      = 0U;
     u8    sparkle_suppress  = 0U;
-    void *sparkle_save_buf  = nullptr;
 
     /* Viewport scaffolding animation slots */
     u8                 scaffold_anim_active = 0U;
@@ -206,53 +165,17 @@ public:
     std::array<u8, 4>  view_build_cont{};
     std::array<u8, 4>  slot_frame{};
 
-    /* 2. Dialog / HUD keyboard focus, party UI & modal input */
-    u8                 input_cancelled    = 0U;
-    u8                 active_party       = 0U;
-    u8                 party_mode         = 0U;
-    u8                 saved_party_mode   = 0U;
-    u8                 saved_active_party = 0U;
-    std::array<u8, 12> nav_up{};
-    std::array<u8, 12> nav_down{};
-    std::array<u8, 12> nav_left{};
-    std::array<u8, 12> nav_right{};
-
-    /* 3. GAME.CFG audio selectors */
-    char cfg_irq_char  = 0;
-    char cfg_midi_char = 0;
-    char cfg_dig_char  = 0;
-
-    /* 4. Text rendering, message ticker, dialogs & filters */
+    /* 2. Text rendering, message ticker, dialogs & filters */
     u16   text_x               = 0U;
     u16   text_y               = 0U;
     u8    font_mode            = 0U;
     u8    msg_active           = 0U;
-    u32   msg_start_tick       = 0U;
     u8    bottom_bar_mode      = 0U;
     u8    in_menu              = 0U;
-    u8    dialog_cancelled     = 0U;
-    u8    card_mode            = 0U;
-    u8    force_exit_card      = 0U;
-    u8    unit_card_hotkeys    = 0U;
-    u8    menu_gold_reg        = 0xFFU;
-    u8    menu_allow_map_click = 0U;
-    u8    menu_open_snd        = 0U;
     i8    bldg_filter_type     = -1;
     i8    bldg_filter_reg      = -1;
     i8    unit_filter_mode     = -1;
     i8    unit_filter_reg      = -1;
-
-    /* Copy-protection check state */
-    u8 cp_passed = 0U;
-
-    /* CLI arguments & UI debug flags */
-    const char *argv0 = "";
-    const char *argv1 = "";
-    char orig_cwd[80]{};
-    u8   debug_level_up    = 0U;
-
-private:
-    AssetStore *assets_ = nullptr;
 };
 
 } // namespace stronghold

@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-#include "strong.hpp"
+#include "game_app.hpp"
 #include "platform.hpp"
 #include "host/plat_host.hpp"
 
@@ -273,7 +273,7 @@ public:
              * - Outside hud_step_anim_tick(), advance 1 tick every 8 polls so
              *   bursts of timestamp snapshots (e.g. during view_redraw_all) stay
              *   within a single tick while poll/fade loops advance smoothly. */
-            if (active_app_ != nullptr && active_app_->hud.in_tick_anim != 0) {
+            if (active_app_ != nullptr && active_app_->ui.hud_input().in_tick_anim != 0) {
                 anim_tick_polls_++;
                 if (anim_tick_polls_ <= 16U) {
                     return;

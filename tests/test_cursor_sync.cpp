@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <type_traits>
 
 #include "types.hpp"
 #include "plat_video.hpp"
@@ -10,7 +11,6 @@
 #include "battle_scene.hpp"
 #include "hud_state.hpp"
 #include "gfx.hpp"
-#include "strong.hpp"
 
 using namespace stronghold;
 
@@ -227,6 +227,81 @@ static void test_hit_entity_and_cursor_select(HostVideo &video, HostInput &input
     assert(cursor.select_cursor() == 3U); /* 2D map cursor */
 }
 
+static void test_scoped_cursor_hide(HostVideo &video, HostInput &input)
+{
+    static_assert(!std::is_copy_constructible_v<ScopedCursorHide>,
+                  "ScopedCursorHide must be non-copyable");
+    static_assert(!std::is_copy_assignable_v<ScopedCursorHide>,
+                  "ScopedCursorHide must be non-copyable");
+    static_assert(!std::is_move_constructible_v<ScopedCursorHide>,
+                  "ScopedCursorHide must be non-movable");
+    static_assert(!std::is_move_assignable_v<ScopedCursorHide>,
+                  "ScopedCursorHide must be non-movable");
+
+    HudState hud;
+    MouseCursor cursor(video, input, nullptr, nullptr, &hud);
+    init_cursor_test_env(video, input, hud, cursor);
+
+    /* Position and draw cursor on screen at (120, 86) */
+    cursor.isr_update(241, 86, 0);
+    assert(cursor.drawn == 1U);
+    assert(cursor.busy == 0U);
+    assert(video.screen_fb()[86 * SCREEN_W + 120] == 0xFB);
+
+    /* 1. Normal scope: hides on entry, restores & presents on normal exit */
+    const u32 before_normal = video.present_count();
+    {
+        ScopedCursorHide guard(cursor, hud.screen_rect);
+        assert(cursor.busy == 1U);
+        assert(cursor.drawn == 0U);
+        assert(memcmp(video.screen_fb(), s_expected_bg, kScreenFbSize) == 0);
+    }
+    assert(cursor.busy == 0U);
+    assert(cursor.drawn == 1U);
+    assert(video.screen_fb()[86 * SCREEN_W + 120] == 0xFB);
+    assert(video.present_count() > before_normal);
+
+    /* 2. Nested scope when already busy: no double-hide and no premature show */
+    {
+        ScopedCursorHide outer(cursor, hud.screen_rect);
+        assert(cursor.busy == 1U);
+        assert(cursor.drawn == 0U);
+        const u32 before_inner = video.present_count();
+        {
+            ScopedCursorHide inner(cursor, hud.screen_rect);
+            assert(cursor.busy == 1U);
+            assert(cursor.drawn == 0U);
+        }
+        assert(cursor.busy == 1U);
+        assert(cursor.drawn == 0U);
+        assert(video.present_count() == before_inner);
+        assert(memcmp(video.screen_fb(), s_expected_bg, kScreenFbSize) == 0);
+    }
+    assert(cursor.busy == 0U);
+    assert(cursor.drawn == 1U);
+    assert(video.screen_fb()[86 * SCREEN_W + 120] == 0xFB);
+
+    /* 3. Exception unwind (throw GameExit{1}): restores busy == 0 WITHOUT drawing or calling present() */
+    bool caught = false;
+    u32 before_unwind = 0U;
+    try {
+        ScopedCursorHide guard(cursor, hud.screen_rect);
+        assert(cursor.busy == 1U);
+        assert(cursor.drawn == 0U);
+        assert(memcmp(video.screen_fb(), s_expected_bg, kScreenFbSize) == 0);
+        video.set_mode(0x03);
+        before_unwind = video.present_count();
+        throw GameExit{ 1 };
+    } catch (const GameExit &e) {
+        caught = (e.err_code == 1);
+    }
+    assert(caught);
+    assert(cursor.busy == 0U);
+    assert(cursor.drawn == 0U);
+    assert(video.present_count() == before_unwind);
+    assert(memcmp(video.screen_fb(), s_expected_bg, kScreenFbSize) == 0);
+}
+
 int main(void)
 {
     HostVideo video;
@@ -236,6 +311,7 @@ int main(void)
     test_offscreen_copy_rect_sync(video, input);
     test_poll_mouse_and_bottom_right_clip(video, input);
     test_hit_entity_and_cursor_select(video, input);
+    test_scoped_cursor_hide(video, input);
     printf("PASS: test_cursor_sync\n");
     return 0;
 }

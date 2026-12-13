@@ -4,13 +4,22 @@
  * linked ONLY against libstronghold_core.a + plat_fs_host.o (zero HostVideo,
  * HostInput, AssetStore, HudState, or STRONG.DAT).
  */
+#include <array>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "sim.hpp"
+#include "grid2d.hpp"
+#include "world_map.hpp"
+#include "binary_io.hpp"
+#include "scope_guard.hpp"
+#include "save_serializer.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 #include "plat_fs_host.hpp"
 
 using namespace stronghold;
@@ -101,6 +110,200 @@ std::vector<u8> read_all_bytes(HostFileSystem &fs, const char *path)
     return out;
 }
 
+template <typename T>
+concept CanBinaryRead = requires(BinaryReader &r, T &v) { r.read(v); };
+
+template <typename T>
+concept CanBinaryReadU8As = requires(BinaryReader &r, T &v) { r.read_u8_as(v); };
+
+template <typename T>
+concept CanBinaryWrite = requires(BinaryWriter &w, const T &v) { w.write(v); };
+
+static_assert(CanBinaryRead<u16> && CanBinaryWrite<u16>,
+              "Trivially copyable u16 must satisfy BinaryReader/BinaryWriter");
+static_assert(CanBinaryReadU8As<u16> && !CanBinaryReadU8As<const u16>,
+              "read_u8_as must accept mutable integral and reject const integral");
+static_assert(!CanBinaryRead<std::string> && !CanBinaryWrite<std::string>,
+              "Non-trivially-copyable std::string must be rejected by BinaryReader/BinaryWriter");
+
+template <typename Grid>
+concept HasBitmaskRect = requires(Grid &g) {
+    g.or_rect(0, 0, 1, 1, static_cast<u16>(1U));
+    g.and_rect(0, 0, 1, 1, static_cast<u16>(1U));
+};
+
+static_assert(HasBitmaskRect<HeapGrid2D<u16, 148, 60, GridLayout::RowMajor>>,
+              "RowMajor unsigned HeapGrid2D must support or_rect/and_rect");
+static_assert(!HasBitmaskRect<HeapGrid2D<u16, 148, 60, GridLayout::ColMajor>>,
+              "ColMajor HeapGrid2D must not expose row-major or_rect/and_rect");
+static_assert(!HasBitmaskRect<HeapGrid2D<i8, 148, 60, GridLayout::RowMajor>>,
+              "Signed HeapGrid2D must not expose unsigned or_rect/and_rect");
+
+void test_core_templates()
+{
+    /* 1. HeapGrid2D<u16, 148, 60, RowMajor> */
+    HeapGrid2D<u16, 148, 60, GridLayout::RowMajor> row_grid;
+    assert(!row_grid.allocated());
+    row_grid.allocate();
+    assert(row_grid.allocated());
+    assert(row_grid.size_bytes() == 17760U);
+    assert(row_grid.in_bounds(0, 0));
+    assert(row_grid.in_bounds(147, 59));
+    assert(!row_grid.in_bounds(-1, 0));
+    assert(!row_grid.in_bounds(148, 0));
+    assert(!row_grid.in_bounds(0, 60));
+    assert(row_grid.clamp_x(-5) == 0);
+    assert(row_grid.clamp_x(200) == 147);
+    assert(row_grid.clamp_y(-3) == 0);
+    assert(row_grid.clamp_y(99) == 59);
+
+    row_grid.at(5, 3) = 0x1234U;
+    assert(row_grid.data()[3 * 148 + 5] == 0x1234U);
+    assert(row_grid[3 * 148 + 5] == 0x1234U);
+
+    row_grid.fill(0U);
+    row_grid.or_rect(10, 20, 12, 22, 0x0008U);
+    assert(row_grid.at(10, 20) == 0x0008U);
+    assert(row_grid.at(12, 22) == 0x0008U);
+    assert(row_grid.at(10, 19) == 0x0000U);
+    row_grid.and_rect(10, 20, 11, 21, 0xFFF7U);
+    assert(row_grid.at(10, 20) == 0x0000U);
+    assert(row_grid.at(12, 22) == 0x0008U);
+
+    /* OOB & inverted rect clamping for or_rect / and_rect */
+    row_grid.fill(0U);
+    row_grid.or_rect(20, 20, 10, 25, 0x00FFU);    /* inverted X -> no-op */
+    row_grid.or_rect(10, 25, 20, 20, 0x00FFU);    /* inverted Y -> no-op */
+    row_grid.or_rect(-10, -10, -1, -1, 0x00FFU);  /* fully negative OOB -> no-op */
+    row_grid.or_rect(148, 60, 200, 100, 0x00FFU); /* fully positive OOB -> no-op */
+    assert(row_grid.at(0, 0) == 0U && row_grid.at(147, 59) == 0U && row_grid.at(10, 20) == 0U);
+
+    row_grid.or_rect(-5, -5, 1, 1, 0x000FU);      /* partially OOB top-left -> clamps to (0..1, 0..1) */
+    assert(row_grid.at(0, 0) == 0x000FU);
+    assert(row_grid.at(1, 1) == 0x000FU);
+    assert(row_grid.at(2, 0) == 0x0000U);
+    assert(row_grid.at(0, 2) == 0x0000U);
+
+    row_grid.or_rect(146, 58, 200, 99, 0x00F0U);  /* partially OOB bottom-right -> clamps to (146..147, 58..59) */
+    assert(row_grid.at(146, 58) == 0x00F0U);
+    assert(row_grid.at(147, 59) == 0x00F0U);
+    assert(row_grid.at(145, 58) == 0x0000U);
+
+    row_grid.and_rect(10, 10, 5, 5, 0x0000U);     /* inverted -> no-op */
+    row_grid.and_rect(-3, -3, 0, 0, 0x0000U);     /* clamps to (0, 0) only */
+    assert(row_grid.at(0, 0) == 0x0000U);
+    assert(row_grid.at(1, 1) == 0x000FU);
+    row_grid.and_rect(147, 59, 200, 200, 0x0000U);/* clamps to (147, 59) only */
+    assert(row_grid.at(147, 59) == 0x0000U);
+    assert(row_grid.at(146, 58) == 0x00F0U);
+
+    /* 2. HeapGrid2D<u16, 148, 60, ColMajor> (Review Focus #1) */
+    HeapGrid2D<u16, 148, 60, GridLayout::ColMajor> col_grid;
+    col_grid.allocate();
+    assert(col_grid.size_bytes() == 17760U);
+    col_grid.at(5, 3) = 0xBEEFU;
+    assert(col_grid.data()[5 * 60 + 3] == 0xBEEFU);
+    assert(col_grid[5 * 60 + 3] == 0xBEEFU);
+
+    /* 3. Encapsulated WorldMap (RowMajor elev_/flags_, ColMajor objs_) */
+    WorldMap map;
+    map.allocate();
+    assert(map.allocated());
+    map.set_obj(5, 3, 42U);
+    assert(map.obj(5, 3) == 42U);
+    assert(map.raw_objs_span()[5 * 60 + 3] == 42U);
+
+    map.set_elev(5, 3, 7);
+    assert(map.elev(5, 3) == 7);
+    assert(map.raw_elev_span()[3 * 148 + 5] == 7);
+
+    /* Build a dry flat land patch around (10, 10) */
+    for (i16 y = 9; y <= 12; y++) {
+        for (i16 x = 9; x <= 13; x++) {
+            map.set_elev(x, y, 20);
+            map.set_flags(x, y, 0U);
+        }
+    }
+    assert(map.is_land(10, 10));
+    assert(map.is_flat(10, 10));
+    assert(map.check_flat_area(10, 10, 2));
+    assert(map.tile_slope_class(10, 10) == 2U || map.tile_slope_class(10, 10) == 3U || map.tile_slope_class(10, 10) == 4U);
+
+    /* Mark (10, 10) water and verify queries */
+    map.set_flags(10, 10, 3U);
+    assert(map.water_mask(10, 10) == 3U);
+    assert(map.tile_slope_class(10, 10) == 0U);
+    u16 fail_reason = 0U;
+    assert(!map.is_flat(10, 10, &fail_reason));
+    assert(fail_reason == 1U);
+    /* Adjacent dry tile becomes shoreline (class 1) */
+    assert(map.tile_slope_class(11, 10) == 1U);
+
+    /* 4. FixedGrid2D<u8, 210, 18> */
+    FixedGrid2D<u8, 210, 18> fixed_grid;
+    fixed_grid.fill(0x5AU);
+    assert(fixed_grid.in_bounds(0, 0));
+    assert(fixed_grid.in_bounds(209, 17));
+    assert(!fixed_grid.in_bounds(210, 0));
+    assert(!fixed_grid.in_bounds(0, 18));
+    assert(fixed_grid.at(100, 9) == 0x5AU);
+    fixed_grid.at(12, 4) = 0x77U;
+    assert(fixed_grid.row(4)[12] == 0x77U);
+    assert(fixed_grid.row(4).size() == 210U);
+
+    /* 5. BinaryReader / BinaryWriter */
+    std::array<u8, 64> io_buf{};
+    BinaryWriter writer(io_buf.data(), io_buf.size());
+    assert(writer.valid());
+    const u16 w_val = 0xCAFEU;
+    const u16 w_byte_as_u16 = 0x00ABU;
+    const std::array<u16, 3> w_arr = { 10U, 20U, 30U };
+    assert(writer.write(w_val));
+    assert(writer.write_as_u8(w_byte_as_u16));
+    assert(writer.write_span(std::span<const u16>(w_arr)));
+    assert(writer.bytes_written() == 2U + 1U + 6U);
+
+    BinaryReader reader(io_buf.data(), writer.bytes_written());
+    assert(reader.valid());
+    u16 r_val = 0U;
+    u16 r_byte_as_u16 = 0U;
+    std::array<u16, 3> r_arr{};
+    assert(reader.read(r_val));
+    assert(reader.read_u8_as(r_byte_as_u16));
+    assert(reader.read_span(std::span<u16>(r_arr)));
+    assert(r_val == 0xCAFEU);
+    assert(r_byte_as_u16 == 0x00ABU);
+    assert(r_arr == w_arr);
+    /* Reading past EOF must fail cleanly */
+    u8 extra = 0U;
+    assert(!reader.read(extra));
+
+    /* 6. ScopeExit / make_scope_exit */
+    int cleanup_count = 0;
+    {
+        auto guard = make_scope_exit([&cleanup_count]() noexcept { cleanup_count++; });
+        assert(guard.active());
+    }
+    assert(cleanup_count == 1);
+
+    {
+        auto guard = make_scope_exit([&cleanup_count]() noexcept { cleanup_count++; });
+        guard.release();
+        assert(!guard.active());
+    }
+    assert(cleanup_count == 1);
+
+    bool caught_exc = false;
+    try {
+        auto guard = make_scope_exit([&cleanup_count]() noexcept { cleanup_count += 10; });
+        throw std::runtime_error("unwind test");
+    } catch (const std::runtime_error &) {
+        caught_exc = true;
+    }
+    assert(caught_exc);
+    assert(cleanup_count == 11);
+}
+
 void test_headless_world_gen()
 {
     HostFileSystem fs;
@@ -114,9 +317,7 @@ void test_headless_world_gen()
     eng1.new_game(0x12345678U);
     eng2.new_game(0x12345678U);
 
-    assert(eng1.world().map_objs == eng2.world().map_objs);
-    assert(eng1.world().map_flags == eng2.world().map_flags);
-    assert(eng1.world().map_elev == eng2.world().map_elev);
+    assert(eng1.world().map == eng2.world().map);
     assert(eng1.world().region_count == eng2.world().region_count);
     for (u8 i = 0U; i < eng1.world().region_count; i++) {
         assert((eng1.world().regions[i] == nullptr) == (eng2.world().regions[i] == nullptr));
@@ -128,7 +329,7 @@ void test_headless_world_gen()
     }
     /* Verify non-trivial terrain was generated */
     bool any_elev = false;
-    for (i8 e : eng1.world().map_elev) {
+    for (i8 e : eng1.world().map.raw_elev_span()) {
         if (e > 0) {
             any_elev = true;
             break;
@@ -150,7 +351,7 @@ void test_headless_save_roundtrip()
     GameEngine engine(fs, fatal, events, view);
     int rfd = fs.open_read(src_path);
     assert(rfd >= 0);
-    u8 loaded = save_load_from_fd(engine, rfd);
+    u8 loaded = engine.saves().load_from_fd(rfd);
     fs.close(rfd);
     assert(loaded == 1U);
     assert(events.world_loaded_cnt == 1);
@@ -162,7 +363,7 @@ void test_headless_save_roundtrip()
     (void)fs.remove(dst_path);
     int wfd = fs.open_write(dst_path);
     assert(wfd >= 0);
-    u8 written = save_write_to_fd(engine, wfd);
+    u8 written = engine.saves().write_to_fd(wfd);
     fs.close(wfd);
     assert(written == 1U);
 
@@ -195,7 +396,7 @@ void test_headless_sim_and_events()
     GameEngine engine(fs, fatal, events, view);
     int rfd = fs.open_read(src_path);
     assert(rfd >= 0);
-    assert(save_load_from_fd(engine, rfd) == 1U);
+    assert(engine.saves().load_from_fd(rfd) == 1U);
     fs.close(rfd);
 
     const u16 start_day   = engine.world().game_day;
@@ -257,10 +458,10 @@ void test_headless_battle_wall_collision()
     world.tile_defs[wall_tile_idx].region_idx = 0U;
     world.tile_defs[wall_tile_idx].x = 40;
     world.tile_defs[wall_tile_idx].y = 20;
-    world.map_objs[static_cast<size_t>(40) * 60U + 20U] = wall_tile_idx;
+    world.map.set_obj(40, 20, wall_tile_idx);
 
     /* Spawn a ground fighter unit at the camera tile */
-    Unit *u = unit_spawn(engine, 40, 20, 40, 20, 0U, 5U, 0U);
+    Unit *u = engine.units().spawn(40, 20, 40, 20, 0U, 5U, 0U);
     assert(u != nullptr);
 
     engine.battle_mut().reset();
@@ -272,7 +473,7 @@ void test_headless_battle_wall_collision()
     bool found_wall_blocker = false;
     for (size_t r = 0U; r < BattleScene::kGridRows; r++) {
         for (size_t c = 0U; c < BattleScene::kGridCols; c++) {
-            if (engine.battle().ent_grid_gnd[r][c] == 0xFFU) {
+            if (engine.battle().ent_grid_gnd.at(static_cast<i16>(c), static_cast<i16>(r)) == 0xFFU) {
                 found_wall_blocker = true;
                 break;
             }
@@ -285,7 +486,7 @@ void test_headless_battle_wall_collision()
     /* Wall blockers remain present and BattleFrameSnapshot recorded our active ground entity */
     bool still_has_wall = false;
     for (size_t r = 0U; r < BattleScene::kGridRows; r++) {
-        if (engine.battle().ent_grid_gnd[r][52U] == 0xFFU) {
+        if (engine.battle().ent_grid_gnd.at(52, static_cast<i16>(r)) == 0xFFU) {
             still_has_wall = true;
             break;
         }
@@ -300,6 +501,7 @@ void test_headless_battle_wall_collision()
 
 int main()
 {
+    test_core_templates();
     test_headless_world_gen();
     test_headless_save_roundtrip();
     test_headless_sim_and_events();

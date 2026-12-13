@@ -1,15 +1,17 @@
 /*
- * core_helpers.cpp: Pure domain/rules helpers extracted from UI modules
- *                   (dice/stat rolls, kingdom lookups, building tile/group queries,
- *                   sector coordinate snapping, and view-toggle world check).
+ * kingdom_rules.cpp: Pure domain/rules leaf service (dice/stat rolls, kingdom
+ *                    lookups, building tile/group queries, and view-toggle rule).
  */
-#include "sim.hpp"
+#include "kingdom_rules.hpp"
+
+#include "data_tables.hpp"
+#include "engine_config.hpp"
+#include "rng.hpp"
+#include "world_state.hpp"
 
 namespace stronghold {
 
 namespace {
-
-constexpr i16 kMapW = 148;
 
 /* Building variant lists (length-prefixed byte arrays) */
 constexpr u8 s_grp_inn[]         = { 1, 4 };
@@ -80,42 +82,34 @@ constexpr const u8 *s_bldg_groups[49] = {
 
 } // namespace
 
-/* Snaps tile X coordinate to its 4-tile sector center. */
-i16 offscreen_tile_to_map_x(i16 x)
-{
-    return static_cast<i16>((x + 2) & ~3);
-}
-
 /* Roll `num` dice each with `sides` faces (1..sides). */
-u8 lord_roll_dice(GameEngine &engine, i16 num, i16 sides)
+u8 KingdomRules::roll_dice(i16 num, i16 sides) noexcept
 {
     u8 total = 0;
     u8 n = static_cast<u8>(num);
 
     while (n != 0) {
-        total = static_cast<u8>(total + engine.rand_range(static_cast<i16>(static_cast<u8>(sides))) + 1U);
+        total = static_cast<u8>(total + rng_.range(static_cast<u16>(static_cast<u8>(sides))) + 1U);
         n--;
     }
     return total;
 }
 
 /* Roll 6 ability scores (3d6 + rand(4), clamped to 18) for a lord record. */
-void lord_roll_stats(GameEngine &engine, void *reg)
+void KingdomRules::roll_stats(Region *reg) noexcept
 {
-    Region *r = static_cast<Region *>(reg);
-
     for (u8 i = 0; i < 6; i++) {
-        u8 val = static_cast<u8>(lord_roll_dice(engine, 3, 6) + static_cast<u8>(engine.rand_range(4)));
+        u8 val = static_cast<u8>(roll_dice(3, 6) + static_cast<u8>(rng_.range(4)));
         if (val > 18) {
             val = 18;
         }
-        r->abilities[i] = val;
+        reg->abilities[i] = val;
     }
-    r->sheet_flags |= to_raw(SheetFlag::Stats);
+    reg->sheet_flags |= to_raw(SheetFlag::Stats);
 }
 
 /* Standard D&D Rules Cyclopedia ability modifier table (-3..+3). */
-i8 lord_wisdom_save_mod(u8 stat_val)
+i8 KingdomRules::wisdom_save_mod(u8 stat_val) noexcept
 {
     if (stat_val < 4)  return -3;
     if (stat_val < 6)  return -2;
@@ -127,7 +121,7 @@ i8 lord_wisdom_save_mod(u8 stat_val)
 }
 
 /* Return region index of the primary player stronghold (reg->castle_rank != 0), or 0xFF. */
-u8 kingdom_find_player_region(const WorldState &world)
+u8 KingdomRules::find_player_region(const WorldState &world) noexcept
 {
     for (u8 i = 0; i < world.region_count; i++) {
         if (world.regions[i]->castle_rank != 0) {
@@ -137,15 +131,9 @@ u8 kingdom_find_player_region(const WorldState &world)
     return 0xFF;
 }
 
-u8 kingdom_find_player_region(const GameEngine &engine)
-{
-    return kingdom_find_player_region(engine.world());
-}
-
 /* Average popularity (reg->morale) across all active player regions. */
-u16 kingdom_get_popularity(GameEngine &engine)
+u16 KingdomRules::get_popularity(const WorldState &world) noexcept
 {
-    const WorldState &world = engine.world();
     u16 sum = 0;
     u8 count = 0;
 
@@ -163,74 +151,62 @@ u16 kingdom_get_popularity(GameEngine &engine)
 }
 
 /* Rebuild the 5-slot active-party region mapping table world.party_exists[5]. */
-void kingdom_reset_ui(GameEngine &engine)
+void KingdomRules::reset_party_flags() noexcept
 {
-    WorldState &world = engine.world_mut();
-
     for (int i = 0; i < 5; i++) {
-        world.party_exists[i] = -1;
+        world_.party_exists[i] = -1;
     }
-    for (int i = 0; i < static_cast<int>(world.region_count); i++) {
-        const Region *reg = world.regions[i].get();
+    for (int i = 0; i < static_cast<int>(world_.region_count); i++) {
+        const Region *reg = world_.regions[i].get();
         if (reg->is_active != 0 && static_cast<i8>(reg->party_idx) != -1) {
-            world.party_exists[reg->party_idx] = static_cast<i8>(i);
+            world_.party_exists[reg->party_idx] = static_cast<i8>(i);
         }
     }
 }
 
-u8 build_menu_get_tile_bldg(const WorldState &world, i16 x, i16 y)
+u8 KingdomRules::tile_bldg(const WorldState &world, i16 x, i16 y) noexcept
 {
-    if (x >= 0 && x < kMapW && y >= 0 && y < 60) {
-        return world.tile_defs[world.map_objs[static_cast<int>(x) * 60 + static_cast<int>(y)]].bldg_id;
+    if (world.map.in_bounds(x, y)) {
+        return world.tile_defs[world.map.obj(x, y)].bldg_id;
     }
     return 0;
 }
 
-u8 build_menu_get_tile_bldg(const GameEngine &engine, i16 x, i16 y)
+u16 KingdomRules::tile_obj(const WorldState &world, i16 x, i16 y) noexcept
 {
-    return build_menu_get_tile_bldg(engine.world(), x, y);
+    return world.map.obj(x, y);
 }
 
-u16 build_menu_get_tile_obj(const WorldState &world, i16 x, i16 y)
+u8 KingdomRules::is_clear_land(WorldState &world, i16 x, i16 y) noexcept
 {
-    if (x >= 0 && x < kMapW && y >= 0 && y < 60) {
-        return world.map_objs[static_cast<int>(x) * 60 + static_cast<int>(y)];
-    }
-    return 0;
-}
-
-u16 build_menu_get_tile_obj(const GameEngine &engine, i16 x, i16 y)
-{
-    return build_menu_get_tile_obj(engine.world(), x, y);
-}
-
-u8 build_menu_is_clear_land(GameEngine &engine, i16 x, i16 y)
-{
-    if (!render3d_tile_flat(engine, x, y)) {
+    if (!world.map.is_flat(x, y, &world.flat_fail_reason)) {
         return 0;
     }
-    if (build_find_at(engine, x, y) != -1) {
+    for (u16 i = 0; i < world.build_queue_count; i++) {
+        const BuildQueueEntry &q = world.build_queue[i];
+        if (q.y == y && x >= q.x && x <= q.x + static_cast<i16>(q.width_tiles) - 1) {
+            return 0;
+        }
+    }
+    if (tile_bldg(world, x, y) != 0) {
         return 0;
     }
-    if (build_menu_get_tile_bldg(engine, x, y) != 0) {
+    if (kBldgDefs[tile_bldg(world, static_cast<i16>(x - 1), y)].width_tiles >= 2) {
         return 0;
     }
-    if (kBldgDefs[build_menu_get_tile_bldg(engine, static_cast<i16>(x - 1), y)].width_tiles >= 2) {
+    if (kBldgDefs[tile_bldg(world, static_cast<i16>(x - 2), y)].width_tiles >= 3) {
         return 0;
     }
-    if (kBldgDefs[build_menu_get_tile_bldg(engine, static_cast<i16>(x - 2), y)].width_tiles >= 3) {
-        return 0;
-    }
-    if (kBldgDefs[build_menu_get_tile_bldg(engine, static_cast<i16>(x - 3), y)].width_tiles >= 4) {
+    if (kBldgDefs[tile_bldg(world, static_cast<i16>(x - 3), y)].width_tiles >= 4) {
         return 0;
     }
     return 1;
 }
 
 /* Returns the lord's class index (0..6), or 0 if unassigned (-1). */
-u8 build_select_region_class(GameEngine &engine, u8 reg_idx)
+u8 KingdomRules::region_class(const WorldState &world, u8 reg_idx) noexcept
 {
-    i8 cls = engine.world().regions[reg_idx]->char_class;
+    i8 cls = world.regions[reg_idx]->char_class;
     if (cls == -1) {
         return 0;
     }
@@ -238,24 +214,22 @@ u8 build_select_region_class(GameEngine &engine, u8 reg_idx)
 }
 
 /* Returns the primary building ID for building group `group_id`. */
-u8 build_select_group_first_bldg(u8 group_id)
+u8 KingdomRules::group_first_bldg(u8 group_id) noexcept
 {
     return s_bldg_groups[group_id][1];
 }
 
 /* Returns a randomly selected variant building ID for `group_id`. */
-u8 build_select_group_rand_bldg(GameEngine &engine, u8 group_id)
+u8 KingdomRules::pick_group_bldg(u8 group_id) noexcept
 {
     const u8 *grp = s_bldg_groups[group_id];
-    return grp[1 + static_cast<u8>(engine.rand_range(static_cast<i16>(grp[0])))];
+    return grp[1 + static_cast<u8>(rng_.range(static_cast<u16>(grp[0])))];
 }
 
 /* Return 1 if toggling between isometric view and strategic map is permitted. */
-u8 hud_can_toggle_view(const GameEngine &engine)
+u8 KingdomRules::can_toggle_view(const WorldState &world, const EngineConfig &config) noexcept
 {
-    const WorldState &world = engine.world();
-
-    if (engine.config().debug_flag) {
+    if (config.debug_flag) {
         return 1;
     }
     if (world.player_party_count == 0) {
@@ -265,7 +239,7 @@ u8 hud_can_toggle_view(const GameEngine &engine)
         return 1;
     }
     for (i16 i = 0; i < 3; i++) {
-        if (world.map_flags[static_cast<i32>(world.map_seed_x) * 148 + world.map_seed_y + i - 2] & 8U) {
+        if ((world.map.flags(static_cast<i16>(world.map_seed_y + i - 2), world.map_seed_x) & 8U) != 0U) {
             return 1;
         }
     }

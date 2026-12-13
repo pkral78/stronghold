@@ -2,7 +2,7 @@
  * hud_renderer.cpp: Pure read-only HUD, backdrop, hourglass/sun dial,
  *                   combat power bar, action button, message box & debug grids.
  */
-#include "sim.hpp"
+#include "game_engine.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 
@@ -10,11 +10,11 @@ namespace stronghold {
 
 void HudRenderer::draw_backdrop()
 {
-    sprite_blit_rle(assets_, assets_.backdrop_sprite, 0U, video_.screen_fb());
-    sprite_blit_rle(assets_, assets_.hud_frame_sprite, 0x09AFU, video_.screen_fb());
-    sprite_blit(assets_, assets_.hud_overlay_sprite, 0, 0, &hud_.screen_rect, 16, 0);
+    blitter_.blit_rle(assets_.backdrop_sprite, 0U, video_.screen_fb());
+    blitter_.blit_rle(assets_.hud_frame_sprite, 0x09AFU, video_.screen_fb());
+    blitter_.blit(assets_.hud_overlay_sprite, 0, 0, &hud_.screen_rect, 16, 0);
     if (config_.suppress_msgs == 0U) {
-        sprite_blit_rle(assets_, assets_.bottom_bar_sprite, 0xC51DU, video_.screen_fb());
+        blitter_.blit_rle(assets_.bottom_bar_sprite, 0xC51DU, video_.screen_fb());
         hud_.bottom_bar_mode = 0U;
     }
     video_.present();
@@ -29,14 +29,14 @@ void HudRenderer::draw_sun_dial(Map2DRenderer &map2d, u32 current_ticks)
     if (idx > 14U) {
         idx = 14U;
     }
-    sprite_blit_rle(assets_, assets_.hourglass_frames[(idx * 12U) / 15U], 0xC510U, video_.screen_fb());
+    blitter_.blit_rle(assets_.hourglass_frames[(idx * 12U) / 15U], 0xC510U, video_.screen_fb());
     map2d.step_sun_anim(current_ticks);
 }
 
 void HudRenderer::draw_power_bar_chrome()
 {
-    sprite_blit_rle(assets_, assets_.powerbar_bg, 0xC510U, video_.screen_fb());
-    sprite_blit_rle(assets_, assets_.bottom_bar_sprite, 0xC51DU, video_.screen_fb());
+    blitter_.blit_rle(assets_.powerbar_bg, 0xC510U, video_.screen_fb());
+    blitter_.blit_rle(assets_.bottom_bar_sprite, 0xC51DU, video_.screen_fb());
 }
 
 u16 HudRenderer::compute_power_bar_height(u32 friendly_power, u32 enemy_power) const
@@ -57,7 +57,7 @@ u16 HudRenderer::compute_power_bar_height(u32 friendly_power, u32 enemy_power) c
     if (battle_.view_ents_synced != 0U) {
         u32 friendly_hp = 0U;
         u32 enemy_hp = 0U;
-        sim_sum_ent_hp(engine_, &friendly_hp, &enemy_hp);
+        engine_.orders().sum_ent_hp(&friendly_hp, &enemy_hp);
         if (friendly_hp != 0U || enemy_hp != 0U) {
             u16 h2;
             if (friendly_hp == 0U && enemy_hp != 0U) {
@@ -86,14 +86,14 @@ void HudRenderer::draw_power_bar_fill(u16 h1)
 
 void HudRenderer::draw_action_btn()
 {
-    sprite_blit_rle(assets_, assets_.hud_buttons[7], 0xC306U, video_.screen_fb());
+    blitter_.blit_rle(assets_.hud_buttons[7], 0xC306U, video_.screen_fb());
     hud_.overview_unlocked = 1U;
 }
 
 void HudRenderer::draw_msg_frame()
 {
     if (!config_.suppress_msgs) {
-        sprite_blit_rle(assets_, assets_.msg_frame_icon, 0xC306U, video_.screen_fb());
+        blitter_.blit_rle(assets_.msg_frame_icon, 0xC306U, video_.screen_fb());
     }
 }
 
@@ -106,13 +106,13 @@ void HudRenderer::draw_debug_grids(const BattleScene &battle, const EngineConfig
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
             fb[0xED80U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle.ent_grid_gnd[r][c] + 0x40U);
+                static_cast<u8>(battle.ent_grid_gnd.at(c, r) + 0x40U);
         }
     }
     for (i16 r = 0; r < 10; r++) {
         for (i16 c = 0; c < 105; c++) {
             fb[0xEDF3U + static_cast<u32>(r) * 320U + static_cast<u32>(c)] =
-                static_cast<u8>(battle.ent_grid_air[r][c] + 0x40U);
+                static_cast<u8>(battle.ent_grid_air.at(c, r) + 0x40U);
         }
     }
     video.present();
@@ -125,7 +125,7 @@ void HudRenderer::draw_debug_grids() const
 
 void HudRenderer::draw_msg_box(const char *msg, u8 *fb)
 {
-    msg_render_box(assets_, hud_, video_, config_, msg, fb);
+    font_.msg_show(config_, msg, fb);
 }
 
 } // namespace stronghold

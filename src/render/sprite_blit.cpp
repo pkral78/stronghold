@@ -1,14 +1,16 @@
 /*
- * sprite_blit.cpp: Pure RLE sprite compressor/blitter, isometric perspective
- *                  scaling, dithering & building animation frame helpers.
+ * sprite_blit.cpp: SpriteBlitter — RLE sprite compressor/blitter, isometric
+ *                  perspective scaling, dithering & building animation frames.
  */
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 #include "endian.hpp"
-#include "sim.hpp"
+#include "world_map.hpp"
+#include "data_tables.hpp"
 #include "gfx.hpp"
+#include "sprite_blitter.hpp"
 
 namespace stronghold {
 
@@ -52,12 +54,12 @@ void blit_slanted_row(u8 *vga, i16 y, i16 x, const u8 *row_buf,
 
 } // namespace
 
-u8 *sprite_compress_rect(AssetStore &assets, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
+u8 *SpriteBlitter::compress_rect(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, u16 hdr_len)
 {
     const i16 w = static_cast<i16>(x2 - x1 + 1);
     const i16 h = static_cast<i16>(y2 - y1 + 1);
     const u16 max_rle = static_cast<u16>((w + (static_cast<u16>(w) >> 7) + 2) * h);
-    u8 *base = static_cast<u8 *>(assets.alloc(static_cast<u32>(max_rle) + hdr_len - 1U));
+    u8 *base = static_cast<u8 *>(assets_.alloc(static_cast<u32>(max_rle) + hdr_len - 1U));
     u8 *hdr = base + hdr_len - 10;
     u8 *src_p = src + static_cast<i32>(y1) * 320 + static_cast<i32>(x1);
     u8 *dst_p = base + hdr_len - 1;
@@ -72,32 +74,32 @@ u8 *sprite_compress_rect(AssetStore &assets, u8 *src, i16 x1, i16 y1, i16 x2, i1
 
     const u16 rle_len = static_cast<u16>(dst_p - (base + hdr_len - 1));
     if (rle_len > max_rle) {
-        assets.fatal_error(5);
+        assets_.fatal_error(5);
     }
     wr_u16_le(hdr + 3, 0U);
     wr_u16_le(hdr + 1, rle_len);
     wr_i16_le(hdr + 5, w);
     wr_i16_le(hdr + 7, h);
     hdr[0] = 1U;
-    base = static_cast<u8 *>(assets.realloc(base, static_cast<u32>(rle_len) + hdr_len - 1U));
+    base = static_cast<u8 *>(assets_.realloc(base, static_cast<u32>(rle_len) + hdr_len - 1U));
     return base;
 }
 
-u8 *sprite_capture_rle(AssetStore &assets, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2)
+u8 *SpriteBlitter::capture_rle(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2)
 {
-    return sprite_compress_rect(assets, src, x1, y1, x2, y2, 10U);
+    return compress_rect(src, x1, y1, x2, y2, 10U);
 }
 
-u8 *sprite_capture_anchored(AssetStore &assets, u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 ay)
+u8 *SpriteBlitter::capture_anchored(u8 *src, i16 x1, i16 y1, i16 x2, i16 y2, i16 ax, i16 ay)
 {
-    u8 *p = sprite_compress_rect(assets, src, x1, y1, x2, y2, 15U);
+    u8 *p = compress_rect(src, x1, y1, x2, y2, 15U);
     wr_i16_le(p + 1, ax);
     wr_i16_le(p + 3, ay);
     p[0] = 2U;
     return p;
 }
 
-void sprite_blit_rle(AssetStore &assets, void *sprite, u16 dst_off, u8 *dst_fb)
+void SpriteBlitter::blit_rle(void *sprite, u16 dst_off, u8 *dst_fb)
 {
     u8 *s = static_cast<u8 *>(sprite);
     u32 off = dst_off;
@@ -106,10 +108,10 @@ void sprite_blit_rle(AssetStore &assets, void *sprite, u16 dst_off, u8 *dst_fb)
         return;
     }
     if (s[0] == 0U) {
-        s = static_cast<u8 *>(assets.load(reinterpret_cast<DatEntry *>(s)));
+        s = static_cast<u8 *>(assets_.load(reinterpret_cast<DatEntry *>(s)));
     }
     if (s[0] != 1U) {
-        assets.fatal_error(0x1A);
+        assets_.fatal_error(0x1A);
     }
     const u8 *rle = s + 9;
     const i16 w = rd_i16_le(s + 5);
@@ -122,13 +124,13 @@ void sprite_blit_rle(AssetStore &assets, void *sprite, u16 dst_off, u8 *dst_fb)
     }
 }
 
-void sprite_blit_rle_dir(AssetStore &assets, void *sprite, u16 dst_off, u8 *dst_fb, char flip)
+void SpriteBlitter::blit_rle_dir(void *sprite, u16 dst_off, u8 *dst_fb, char flip)
 {
     u8 *s = static_cast<u8 *>(sprite);
     u32 off = dst_off;
 
     if (flip == 0) {
-        sprite_blit_rle(assets, s, dst_off, dst_fb);
+        blit_rle(s, dst_off, dst_fb);
     } else if (s != nullptr) {
         const u8 *rle = s + 9;
         const i16 w = rd_i16_le(s + 5);
@@ -140,7 +142,7 @@ void sprite_blit_rle_dir(AssetStore &assets, void *sprite, u16 dst_off, u8 *dst_
     }
 }
 
-void sprite_blit_clipped(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
+void SpriteBlitter::blit_clipped(void *sprite, i16 x, i16 y, RectBuf *clip, char flip)
 {
     u8 *s = static_cast<u8 *>(sprite);
     u8 row_buf[320];
@@ -149,10 +151,10 @@ void sprite_blit_clipped(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf
         return;
     }
     if (s[0] == 0U) {
-        s = static_cast<u8 *>(assets.load(reinterpret_cast<DatEntry *>(s)));
+        s = static_cast<u8 *>(assets_.load(reinterpret_cast<DatEntry *>(s)));
     }
     if (s[0] != 1U) {
-        assets.fatal_error(0x1A);
+        assets_.fatal_error(0x1A);
     }
     const i16 cx1 = clip->x1;
     const i16 cy1 = clip->y1;
@@ -162,7 +164,7 @@ void sprite_blit_clipped(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf
     const i16 h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
-        sprite_blit_rle_dir(assets, s, static_cast<u16>(static_cast<i32>(y) * 320 + static_cast<i32>(x)), clip->fb, flip);
+        blit_rle_dir(s, static_cast<u16>(static_cast<i32>(y) * 320 + static_cast<i32>(x)), clip->fb, flip);
         return;
     }
 
@@ -198,7 +200,7 @@ void sprite_blit_clipped(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf
     }
 }
 
-void sprite_blit_opaque(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf *clip)
+void SpriteBlitter::blit_opaque(void *sprite, i16 x, i16 y, RectBuf *clip)
 {
     u8 *s = static_cast<u8 *>(sprite);
     u8 row_buf[320];
@@ -207,10 +209,10 @@ void sprite_blit_opaque(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf 
         return;
     }
     if (s[0] == 0U) {
-        s = static_cast<u8 *>(assets.load(reinterpret_cast<DatEntry *>(s)));
+        s = static_cast<u8 *>(assets_.load(reinterpret_cast<DatEntry *>(s)));
     }
     if (s[0] != 1U) {
-        assets.fatal_error(0x1A);
+        assets_.fatal_error(0x1A);
     }
     const i16 cx1 = clip->x1;
     const i16 cy1 = clip->y1;
@@ -220,7 +222,7 @@ void sprite_blit_opaque(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf 
     const i16 h = rd_i16_le(s + 7);
 
     if (x >= cx1 && y >= cy1 && x + w - 1 <= cx2 && y + h - 1 <= cy2) {
-        sprite_blit_rle_dir(assets, s, static_cast<u16>(static_cast<i32>(y) * 320 + static_cast<i32>(x)), clip->fb, 0);
+        blit_rle_dir(s, static_cast<u16>(static_cast<i32>(y) * 320 + static_cast<i32>(x)), clip->fb, 0);
         return;
     }
 
@@ -255,7 +257,7 @@ void sprite_blit_opaque(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf 
     }
 }
 
-void sprite_blit_scaled(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
+void SpriteBlitter::blit_scaled(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
 {
     u8 *s = static_cast<u8 *>(sprite);
     u8 row_buf[320];
@@ -264,13 +266,13 @@ void sprite_blit_scaled(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf 
         return;
     }
     if (s[0] == 0U) {
-        s = static_cast<u8 *>(assets.load(reinterpret_cast<DatEntry *>(s)));
+        s = static_cast<u8 *>(assets_.load(reinterpret_cast<DatEntry *>(s)));
     }
     if (s[0] != 1U) {
-        assets.fatal_error(0x1A);
+        assets_.fatal_error(0x1A);
     }
     if (scale >= 16U) {
-        sprite_blit_clipped(assets, s, x, y, clip, flip);
+        blit_clipped(s, x, y, clip, flip);
         return;
     }
     const i16 cx1 = clip->x1;
@@ -312,11 +314,11 @@ void sprite_blit_scaled(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf 
     }
 }
 
-void sprite_dissolve_row(Rng &visual_rng, u8 *row, i16 count, u8 color, u8 thresh)
+void SpriteBlitter::dissolve_row(u8 *row, i16 count, u8 color, u8 thresh)
 {
     while (count != 0) {
         if (*row != 0U) {
-            if (static_cast<u8>(visual_rng.range(256U)) > thresh) {
+            if (static_cast<u8>(visual_rng_.range(256U)) > thresh) {
                 *row = 0U;
             } else {
                 *row = color;
@@ -327,17 +329,17 @@ void sprite_dissolve_row(Rng &visual_rng, u8 *row, i16 count, u8 color, u8 thres
     }
 }
 
-void sprite_remap_row(const HudState &hud, u8 *row, i16 count)
+void SpriteBlitter::remap_row(u8 *row, i16 count) const
 {
     while (count != 0) {
-        *row = hud.remap_lut[*row];
+        *row = hud_.remap_lut[*row];
         row++;
         count--;
     }
 }
 
-void sprite_blit_tinted(AssetStore &assets, const HudState &hud, void *sprite, i16 x, i16 y, RectBuf *clip,
-                        u8 scale, char flip, u8 color, u8 thresh, u8 seed)
+void SpriteBlitter::blit_tinted(void *sprite, i16 x, i16 y, RectBuf *clip,
+                                u8 scale, char flip, u8 color, u8 thresh, u8 seed)
 {
     u8 *s = static_cast<u8 *>(sprite);
     u8 row_buf[320];
@@ -346,10 +348,10 @@ void sprite_blit_tinted(AssetStore &assets, const HudState &hud, void *sprite, i
         return;
     }
     if (s[0] == 0U) {
-        s = static_cast<u8 *>(assets.load(reinterpret_cast<DatEntry *>(s)));
+        s = static_cast<u8 *>(assets_.load(reinterpret_cast<DatEntry *>(s)));
     }
     if (s[0] != 2U) {
-        assets.fatal_error(0x1A);
+        assets_.fatal_error(0x1A);
     }
     const i16 cx1 = clip->x1;
     const i16 cy1 = clip->y1;
@@ -395,7 +397,7 @@ void sprite_blit_tinted(AssetStore &assets, const HudState &hud, void *sprite, i
             rle += n;
             if (HudState::kScaleMasks[scale] & bit) {
                 if (cur_y >= cy1) {
-                    sprite_remap_row(hud, row_buf + src_skip, static_cast<i16>(w - src_skip));
+                    remap_row(row_buf + src_skip, static_cast<i16>(w - src_skip));
                     gfx_blit_scaled_row(dst_fb + dst_off, row_buf, static_cast<i16>(src_skip), static_cast<i16>(w), draw_w, HudState::kScaleMasks[scale]);
                 }
                 dst_off += 320;
@@ -409,7 +411,7 @@ void sprite_blit_tinted(AssetStore &assets, const HudState &hud, void *sprite, i
             rle += n;
             if (HudState::kScaleMasks[scale] & bit) {
                 if (cur_y >= cy1) {
-                    gfx_dither_row(row_buf + src_skip, static_cast<i16>(w - src_skip), static_cast<i16>(color), static_cast<i16>(thresh), hud.noise_lut.data(), static_cast<i16>(seed));
+                    gfx_dither_row(row_buf + src_skip, static_cast<i16>(w - src_skip), static_cast<i16>(color), static_cast<i16>(thresh), hud_.noise_lut.data(), static_cast<i16>(seed));
                     gfx_blit_scaled_row(dst_fb + dst_off, row_buf, static_cast<i16>(src_skip), static_cast<i16>(w), draw_w, HudState::kScaleMasks[scale]);
                 }
                 dst_off += 320;
@@ -420,7 +422,7 @@ void sprite_blit_tinted(AssetStore &assets, const HudState &hud, void *sprite, i
     }
 }
 
-void sprite_blit(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
+void SpriteBlitter::blit(void *sprite, i16 x, i16 y, RectBuf *clip, u8 scale, char flip)
 {
     u8 *s = static_cast<u8 *>(sprite);
 
@@ -428,13 +430,13 @@ void sprite_blit(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf *clip, 
         return;
     }
     if (s[0] == 0U) {
-        s = static_cast<u8 *>(assets.load(reinterpret_cast<DatEntry *>(s)));
+        s = static_cast<u8 *>(assets_.load(reinterpret_cast<DatEntry *>(s)));
     }
     if (s[0] == 1U) {
         if (scale == 16U) {
-            sprite_blit_clipped(assets, s, x, y, clip, flip);
+            blit_clipped(s, x, y, clip, flip);
         } else {
-            sprite_blit_scaled(assets, s, x, y, clip, scale, flip);
+            blit_scaled(s, x, y, clip, scale, flip);
         }
     } else if (s[0] == 2U) {
         const i16 ax = rd_i16_le(s + 1);
@@ -442,21 +444,21 @@ void sprite_blit(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf *clip, 
         const i16 w = rd_i16_le(s + 10);
         if (flip == 0) {
             if (scale == 16U) {
-                sprite_blit_clipped(assets, s + 5, static_cast<i16>(x - ax), static_cast<i16>(y - ay), clip, 0);
+                blit_clipped(s + 5, static_cast<i16>(x - ax), static_cast<i16>(y - ay), clip, 0);
             } else {
-                sprite_blit_scaled(assets, s + 5,
-                                   static_cast<i16>(x - ((static_cast<i32>(scale) * static_cast<i32>(ax)) >> 4)),
-                                   static_cast<i16>(y - ((static_cast<i32>(scale) * static_cast<i32>(ay)) >> 4)),
-                                   clip, scale, 0);
+                blit_scaled(s + 5,
+                            static_cast<i16>(x - ((static_cast<i32>(scale) * static_cast<i32>(ax)) >> 4)),
+                            static_cast<i16>(y - ((static_cast<i32>(scale) * static_cast<i32>(ay)) >> 4)),
+                            clip, scale, 0);
             }
         } else {
             if (scale == 16U) {
-                sprite_blit_clipped(assets, s + 5, static_cast<i16>(x + ax - (w - 1)), static_cast<i16>(y - ay), clip, flip);
+                blit_clipped(s + 5, static_cast<i16>(x + ax - (w - 1)), static_cast<i16>(y - ay), clip, flip);
             } else {
-                sprite_blit_scaled(assets, s + 5,
-                                   static_cast<i16>(x - ((static_cast<i32>(scale) * static_cast<i32>(w - 1 - ax)) >> 4)),
-                                   static_cast<i16>(y - ((static_cast<i32>(scale) * static_cast<i32>(ay)) >> 4)),
-                                   clip, scale, flip);
+                blit_scaled(s + 5,
+                            static_cast<i16>(x - ((static_cast<i32>(scale) * static_cast<i32>(w - 1 - ax)) >> 4)),
+                            static_cast<i16>(y - ((static_cast<i32>(scale) * static_cast<i32>(ay)) >> 4)),
+                            clip, scale, flip);
             }
         }
     } else {
@@ -464,7 +466,7 @@ void sprite_blit(AssetStore &assets, void *sprite, i16 x, i16 y, RectBuf *clip, 
     }
 }
 
-void sprite_blit_column(AssetStore &assets, void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
+void SpriteBlitter::blit_column(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2, RectBuf *clip)
 {
     if (y2 < y1) {
         const i16 tmp_i = y1; y1 = y2; y2 = tmp_i;
@@ -483,7 +485,7 @@ void sprite_blit_column(AssetStore &assets, void *sprite, i16 x, i16 y1, u8 s1, 
     i16 err = static_cast<i16>(std::abs(steps) >> 1);
     u16 cur_s = s1;
     for (; y1 <= y2; y1 = static_cast<i16>(y1 + 2)) {
-        sprite_blit_scaled(assets, sprite, x, y1, clip, static_cast<u8>(cur_s), 0);
+        blit_scaled(sprite, x, y1, clip, static_cast<u8>(cur_s), 0);
         cur_s = static_cast<u16>(static_cast<i16>(cur_s) + q);
         err = static_cast<i16>(err + rem);
         if (err >= std::abs(steps)) {
@@ -493,8 +495,8 @@ void sprite_blit_column(AssetStore &assets, void *sprite, i16 x, i16 y1, u8 s1, 
     }
 }
 
-void sprite_blit_slanted(AssetStore &assets, void *sprite, i16 x1, i16 y1, u8 s1,
-                         i16 x2, i16 y2, u8 s2, RectBuf *clip, char flip)
+void SpriteBlitter::blit_slanted(void *sprite, i16 x1, i16 y1, u8 s1,
+                                 i16 x2, i16 y2, u8 s2, RectBuf *clip, char flip)
 {
     u8 *s = static_cast<u8 *>(sprite);
     u8 row_buf[320];
@@ -508,10 +510,10 @@ void sprite_blit_slanted(AssetStore &assets, void *sprite, i16 x1, i16 y1, u8 s1
         return;
     }
     if (s[0] == 0U) {
-        s = static_cast<u8 *>(assets.load(reinterpret_cast<DatEntry *>(s)));
+        s = static_cast<u8 *>(assets_.load(reinterpret_cast<DatEntry *>(s)));
     }
     if (s[0] != 1U) {
-        assets.fatal_error(0x1A);
+        assets_.fatal_error(0x1A);
     }
     const i16 cx1 = clip->x1;
     const i16 cy1 = clip->y1;
@@ -560,16 +562,16 @@ void sprite_blit_slanted(AssetStore &assets, void *sprite, i16 x1, i16 y1, u8 s1
     }
 }
 
-void sprite_init_noise(HudState &hud, Rng &visual_rng, const WorldState &world)
+void SpriteBlitter::init_noise(const WorldState &world)
 {
-    visual_rng.seed(static_cast<u32>(static_cast<i32>(world.map_seed_x) + static_cast<i32>(world.map_seed_y) * 256));
+    visual_rng_.seed(static_cast<u32>(static_cast<i32>(world.map_seed_x) + static_cast<i32>(world.map_seed_y) * 256));
     for (i16 i = 0; i < 256; i++) {
-        hud.noise_lut[static_cast<size_t>(i)] = static_cast<u8>(visual_rng.range(256U));
+        hud_.noise_lut[static_cast<size_t>(i)] = static_cast<u8>(visual_rng_.range(256U));
     }
 }
 
-void sprite_blit_foliage_line(AssetStore &assets, const HudState &hud, void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
-                              i16 x2, i16 y2, u8 s2, RectBuf *clip, u8 ratio)
+void SpriteBlitter::blit_foliage_line(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
+                                      i16 x2, i16 y2, u8 s2, RectBuf *clip, u8 ratio)
 {
     y1 = static_cast<i16>(y1 + ((static_cast<i32>(s1) * 56) >> 4));
     y2 = static_cast<i16>(y2 + ((static_cast<i32>(s2) * 56) >> 4));
@@ -599,10 +601,10 @@ void sprite_blit_foliage_line(AssetStore &assets, const HudState &hud, void *spr
 
     for (i16 y = y1; y <= y2; y = static_cast<i16>(y + 4)) {
         noise_i &= 0xFFU;
-        if ((hud.noise_lut[noise_i++] & 7U) < ratio) {
-            sprite_blit_scaled(assets, spr1, static_cast<i16>(x1 - 7), static_cast<i16>(y - 2), clip, static_cast<u8>(cur_s), 0);
+        if ((hud_.noise_lut[noise_i++] & 7U) < ratio) {
+            blit_scaled(spr1, static_cast<i16>(x1 - 7), static_cast<i16>(y - 2), clip, static_cast<u8>(cur_s), 0);
         } else {
-            sprite_blit_scaled(assets, spr2, static_cast<i16>(x1 - 7), static_cast<i16>(y - 2), clip, static_cast<u8>(cur_s), 0);
+            blit_scaled(spr2, static_cast<i16>(x1 - 7), static_cast<i16>(y - 2), clip, static_cast<u8>(cur_s), 0);
         }
         cur_s = static_cast<u16>(static_cast<i16>(cur_s) + sq);
         serr = static_cast<i16>(serr + srem);
@@ -619,21 +621,21 @@ void sprite_blit_foliage_line(AssetStore &assets, const HudState &hud, void *spr
     }
 }
 
-void sprite_anim_init(AssetStore &assets)
+void SpriteBlitter::anim_init()
 {
-    assets.init_bldg_anim_frames();
+    assets_.init_bldg_anim_frames();
 }
 
-void sprite_anim_draw(AssetStore &assets, HudState &hud, i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
+void SpriteBlitter::anim_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip)
 {
-    u8 frame = hud.slot_frame[static_cast<size_t>(slot + 2)];
+    u8 frame = hud_.slot_frame[static_cast<size_t>(slot + 2)];
     if (frame >= AssetStore::kBldgAnimFrameCounts[anim_type - 1U]) {
         frame = 0U;
     }
-    sprite_blit(assets, assets.bldg_anim_frames[anim_type - 1U][frame], x, y, clip, 16, 0);
+    blit(assets_.bldg_anim_frames[anim_type - 1U][frame], x, y, clip, 16, 0);
     frame++;
-    hud.slot_frame[static_cast<size_t>(slot + 2)] = frame;
-    hud.anim_dirty = 1U;
+    hud_.slot_frame[static_cast<size_t>(slot + 2)] = frame;
+    hud_.anim_dirty = 1U;
 }
 
 } // namespace stronghold

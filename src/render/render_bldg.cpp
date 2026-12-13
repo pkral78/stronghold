@@ -5,20 +5,10 @@
 #include <cstring>
 
 #include "data_tables.hpp"
-#include "sim.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 
 namespace stronghold {
-
-namespace {
-
-inline u16 map_flags_at(const WorldState &world, i16 x, i16 y) noexcept
-{
-    return world.map_flags[static_cast<i32>(y) * 148 + static_cast<i32>(x)];
-}
-
-} // namespace
 
 i16 Terrain3DRenderer::build_bldg_base_elev(i16 rel_col, i16 bldg_id) const noexcept
 {
@@ -95,14 +85,14 @@ void Terrain3DRenderer::draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *cl
             } else {
                 spr = assets_.csite_wide[14];
             }
-            sprite_blit(assets_, spr, bx, ny, clip, 0x10, 0);
+            blitter_.blit(spr, bx, ny, clip, 0x10, 0);
         } else if (state >= 2U) {
             if (timer < 9U) {
                 spr = assets_.csite_wide[timer + 14U];
             } else {
                 spr = assets_.csite_wide[23];
             }
-            sprite_blit(assets_, spr, bx, ny, clip, 0x10, 0);
+            blitter_.blit(spr, bx, ny, clip, 0x10, 0);
         } else {
             if (floor_idx == 0 && ((timer - static_cast<u16>(bx)) & 0x3FU) < 0x20U) {
                 spr = assets_.csite_crane[(timer - static_cast<u16>(bx)) & 0x3FU];
@@ -110,16 +100,16 @@ void Terrain3DRenderer::draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *cl
                 spr = assets_.csite_wide[14];
             }
             if (floor_idx == 0) {
-                sprite_blit(assets_, assets_.worker_walk[(timer + static_cast<u16>(world_.map_seed_x)) % 14U],
+                blitter_.blit(assets_.worker_walk[(timer + static_cast<u16>(world_.map_seed_x)) % 14U],
                             static_cast<i16>(sx + 0x0E), static_cast<i16>(by + 0x8B), clip, 0x10, 1);
             }
-            sprite_blit(assets_, spr, bx, ny, clip, 0x10, 0);
+            blitter_.blit(spr, bx, ny, clip, 0x10, 0);
 
             u16 idx = static_cast<u16>((timer + static_cast<u16>(floor_idx) + static_cast<u16>(world_.map_seed_x) + static_cast<u16>(bx)) & 0x1FU);
             if (idx < 17U) {
                 const u8 n = hud_.noise_lut[((((static_cast<u16>(timer + static_cast<u16>(floor_idx) + static_cast<u16>(world_.map_seed_x) + static_cast<u16>(bx))) >> 5) +
                                               static_cast<u16>(floor_idx) + static_cast<u16>(world_.map_seed_x)) & 0xFFU)];
-                sprite_blit(assets_, assets_.worker_hammer[idx],
+                blitter_.blit(assets_.worker_hammer[idx],
                             static_cast<i16>(bx + static_cast<i16>((static_cast<u16>(n) * 0x50U) / 0x100U)),
                             static_cast<i16>(by + 0x66), clip, 0x10, 0);
             }
@@ -127,17 +117,17 @@ void Terrain3DRenderer::draw_scaffold_wide(i16 sx, i16 sy, i16 qidx, RectBuf *cl
             if (idx < 7U) {
                 const u8 n = hud_.noise_lut[((((static_cast<u16>(timer + static_cast<u16>(floor_idx) - static_cast<u16>(world_.map_seed_x) - static_cast<u16>(bx))) >> 4) +
                                               static_cast<u16>(floor_idx) - static_cast<u16>(world_.map_seed_x) + 0x0EU) & 0xFFU)];
-                sprite_blit(assets_, assets_.worker_saw[idx],
+                blitter_.blit(assets_.worker_saw[idx],
                             static_cast<i16>(bx + static_cast<i16>((static_cast<u16>(n) * 0x50U) / 0x100U)),
                             static_cast<i16>(by + 0x66), clip, 0x10, 0);
             }
-            sprite_blit(assets_, assets_.worker_climb[(timer + 5U) % 7U], static_cast<i16>(sx + 9),    static_cast<i16>(by + 0x62), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_climb[timer % 7U],        static_cast<i16>(sx + 0x0D), static_cast<i16>(by + 0x62), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_climb[(timer + 2U) % 7U], static_cast<i16>(sx + 0x31), static_cast<i16>(by + 0x62), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_carry[(timer + 3U) & 7U], static_cast<i16>(sx + 0x45), static_cast<i16>(by + 0x62), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_carry[timer & 7U],        static_cast<i16>(sx + 0x3B), static_cast<i16>(by + 0x62), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x27), static_cast<i16>(by + 0x62), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x3F), static_cast<i16>(by + 0x62), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_climb[(timer + 5U) % 7U], static_cast<i16>(sx + 9),    static_cast<i16>(by + 0x62), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_climb[timer % 7U],        static_cast<i16>(sx + 0x0D), static_cast<i16>(by + 0x62), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_climb[(timer + 2U) % 7U], static_cast<i16>(sx + 0x31), static_cast<i16>(by + 0x62), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_carry[(timer + 3U) & 7U], static_cast<i16>(sx + 0x45), static_cast<i16>(by + 0x62), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_carry[timer & 7U],        static_cast<i16>(sx + 0x3B), static_cast<i16>(by + 0x62), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x27), static_cast<i16>(by + 0x62), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x3F), static_cast<i16>(by + 0x62), clip, 0x10, 0);
         }
         by = ny;
     }
@@ -175,26 +165,26 @@ void Terrain3DRenderer::draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
             } else {
                 spr = assets_.csite_small[12];
             }
-            sprite_blit(assets_, spr, bx, ny, clip, 0x10, 0);
+            blitter_.blit(spr, bx, ny, clip, 0x10, 0);
         } else if (state >= 2U) {
             if (timer < 10U) {
                 spr = assets_.csite_small[timer + 12U];
             } else {
                 spr = assets_.csite_small[22];
             }
-            sprite_blit(assets_, spr, bx, ny, clip, 0x10, 0);
+            blitter_.blit(spr, bx, ny, clip, 0x10, 0);
         } else {
             if (floor_idx == 0) {
-                sprite_blit(assets_, assets_.worker_walk[(timer + static_cast<u16>(world_.map_seed_x)) % 14U],
+                blitter_.blit(assets_.worker_walk[(timer + static_cast<u16>(world_.map_seed_x)) % 14U],
                             static_cast<i16>(sx + 0x0E), static_cast<i16>(by + 0x22), clip, 0x10, 1);
             }
-            sprite_blit(assets_, assets_.csite_small[12], bx, ny, clip, 0x10, 0);
+            blitter_.blit(assets_.csite_small[12], bx, ny, clip, 0x10, 0);
 
             u16 idx = static_cast<u16>((timer + static_cast<u16>(floor_idx) + static_cast<u16>(world_.map_seed_x) + static_cast<u16>(bx)) & 0x1FU);
             if (idx < 17U) {
                 const u8 n = hud_.noise_lut[((((static_cast<u16>(timer + static_cast<u16>(floor_idx) + static_cast<u16>(world_.map_seed_x) + static_cast<u16>(bx))) >> 5) +
                                               static_cast<u16>(floor_idx) + static_cast<u16>(world_.map_seed_x)) & 0xFFU)];
-                sprite_blit(assets_, assets_.worker_hammer[idx],
+                blitter_.blit(assets_.worker_hammer[idx],
                             static_cast<i16>(bx + static_cast<i16>((static_cast<u16>(n) * 0x25U) >> 8) + 3),
                             static_cast<i16>(by + 0x10), clip, 0x10, 0);
             }
@@ -202,17 +192,17 @@ void Terrain3DRenderer::draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
             if (idx < 7U) {
                 const u8 n = hud_.noise_lut[((((static_cast<u16>(timer + static_cast<u16>(floor_idx) - static_cast<u16>(world_.map_seed_x) - static_cast<u16>(bx))) >> 4) +
                                               static_cast<u16>(floor_idx) - static_cast<u16>(world_.map_seed_x) + 0x0EU) & 0xFFU)];
-                sprite_blit(assets_, assets_.worker_saw[idx],
+                blitter_.blit(assets_.worker_saw[idx],
                             static_cast<i16>(bx + static_cast<i16>((static_cast<u16>(n) * 0x25U) >> 8) + 3),
                             static_cast<i16>(by + 0x10), clip, 0x10, 0);
             }
-            sprite_blit(assets_, assets_.worker_climb[(timer + 5U) % 7U], static_cast<i16>(sx + 4),    static_cast<i16>(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_climb[timer % 7U],        static_cast<i16>(sx + 6),    static_cast<i16>(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_climb[(timer + 2U) % 7U], static_cast<i16>(sx + 0x18), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_carry[(timer + 3U) & 7U], static_cast<i16>(sx + 0x22), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_carry[timer & 7U],        static_cast<i16>(sx + 0x1D), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x13), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
-            sprite_blit(assets_, assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x1F), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_climb[(timer + 5U) % 7U], static_cast<i16>(sx + 4),    static_cast<i16>(by + 0x0D), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_climb[timer % 7U],        static_cast<i16>(sx + 6),    static_cast<i16>(by + 0x0D), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_climb[(timer + 2U) % 7U], static_cast<i16>(sx + 0x18), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_carry[(timer + 3U) & 7U], static_cast<i16>(sx + 0x22), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_carry[timer & 7U],        static_cast<i16>(sx + 0x1D), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x13), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
+            blitter_.blit(assets_.worker_dig[timer % 5U],          static_cast<i16>(sx + 0x1F), static_cast<i16>(by + 0x0D), clip, 0x10, 0);
         }
         by = ny;
     }
@@ -221,9 +211,9 @@ void Terrain3DRenderer::draw_scaffold(i16 sx, i16 sy, i16 qidx, RectBuf *clip)
 i8 Terrain3DRenderer::refresh_build_sprites()
 {
     u16 mask = 0U;
-    const i16 sx = offscreen_tile_to_map_x(world_.map_seed_y);
+    const i16 sx = BattleSim::tile_to_map_x(world_.map_seed_y);
     for (i16 i = 0; i < 4; i++) {
-        mask |= (map_flags_at(world_, static_cast<i16>(sx + i - 2), world_.map_seed_x) & 0x3000U);
+        mask |= (world_.map.flags(static_cast<i16>(sx + i - 2), world_.map_seed_x) & 0x3000U);
     }
 
     hud_.scaffold_anim_active = 0U;
@@ -259,8 +249,8 @@ i8 Terrain3DRenderer::refresh_build_sprites()
             i16 total_w = 0;
 
             for (i16 i = -2; i <= 1; i++) {
-                const u16 obj = build_menu_get_tile_obj(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
-                const u8 bldg_id = build_menu_get_tile_bldg(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
+                const u16 obj = KingdomRules::tile_obj(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
+                const u8 bldg_id = KingdomRules::tile_bldg(world_, static_cast<i16>(world_.map_seed_y + i), world_.map_seed_x);
                 const u8 owner = world_.tile_defs[obj].region_idx;
                 if (obj >= 0xF8U && owner != 0xFFU &&
                     world_.regions[owner]->side == 0U &&
@@ -295,7 +285,7 @@ i8 Terrain3DRenderer::refresh_build_sprites()
             }
 
             if (dig_track == -1) {
-                switch (terrain_tile_slope_class(world_, world_.map_seed_y, static_cast<i16>(world_.map_seed_x + 1))) {
+                switch (world_.map.tile_slope_class(world_.map_seed_y, static_cast<i16>(world_.map_seed_x + 1))) {
                 case 0:
                     dig_track = static_cast<i8>(0x80);
                     break;
@@ -330,8 +320,8 @@ void Terrain3DRenderer::draw_3d_overlays(RectBuf *clip)
             const i16 bldg_id = static_cast<i16>(rel_bldg(col, 0));
             if (assets_.bldg_anim_flags[bldg_id][hud_.proj_sq_side[i]] != 0U) {
                 const i16 elev = build_bldg_base_elev(col, bldg_id);
-                sprite_anim_draw(assets_, hud_, col, assets_.bldg_anim_flags[bldg_id][hud_.proj_sq_side[i]],
-                                 hud_.proj_sq_x1[i], static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[0]) - elev), clip);
+                blitter_.anim_draw(col, assets_.bldg_anim_flags[bldg_id][hud_.proj_sq_side[i]],
+                                   hud_.proj_sq_x1[i], static_cast<i16>(static_cast<i16>(HudState::kProjYTbl[0]) - elev), clip);
                 drew = 1U;
             }
             if (hud_.view_build_slots[static_cast<size_t>(col + 2)] != -1) {

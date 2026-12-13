@@ -1,27 +1,28 @@
 /*
- * unit_anims.cpp: Unit & spell FX sprite-sheet animation table slicing,
- *                 packing, and STRONG.DAT loading into AssetStore.
+ * unit_anims.cpp: AssetPacker unit & spell FX sprite-sheet animation table
+ *                 slicing, packing, and STRONG.DAT loading into AssetStore.
  */
 #include <cstring>
 
 #include "data_tables.hpp"
 #include "endian.hpp"
 #include "gfx.hpp"
+#include "asset_packer.hpp"
 
 namespace stronghold {
 
 /* Slice animation sprite frames from LBM pixels according to AnimSpec array */
-AnimTable *unit_slice_anim_table(AssetStore &assets, u8 *pixels, const AnimSpec *specs, u16 count)
+AnimTable *AssetPacker::slice_anim_table(u8 *pixels, const AnimSpec *specs, u16 count)
 {
     AnimTable *tbl;
     u16 mark_x2 = 0U;
     u16 mark_x1 = 0U;
 
-    if (assets.anim_table_count < 0x4FU) {
-        tbl = &assets.anim_tables[assets.anim_table_count];
-        assets.anim_table_count++;
+    if (assets_.anim_table_count < 0x4FU) {
+        tbl = &assets_.anim_tables[assets_.anim_table_count];
+        assets_.anim_table_count++;
     } else {
-        assets.fatal_error(0x36);
+        assets_.fatal_error(0x36);
     }
 
     std::memset(tbl, 0, sizeof(AnimTable));
@@ -40,17 +41,17 @@ AnimTable *unit_slice_anim_table(AssetStore &assets, u8 *pixels, const AnimSpec 
         u16 y2 = sp->src_y2;
         const i16 height = static_cast<i16>(static_cast<i16>(y2) - y1);
         if (height < 0) {
-            assets.fatal_error(0x33);
+            assets_.fatal_error(0x33);
         }
 
         u8 *first_step_ptr = nullptr;
         for (u16 frame_i = 0U; frame_i < static_cast<u16>(sp->num_frames); frame_i++) {
-            u8 *frame_buf = sprite_compress_rect(assets, pixels, static_cast<i16>(x1), y1, x2, static_cast<i16>(y2), 0x15U);
+            u8 *frame_buf = blitter_.compress_rect(pixels, static_cast<i16>(x1), y1, x2, static_cast<i16>(y2), 0x15U);
             frame_buf[6] = 2U;
             wr_u16_le(frame_buf + 7, sp->anchor_x);
             wr_u16_le(frame_buf + 9, static_cast<u16>(sp->anchor_y));
 
-            PackFrameNode *node = static_cast<PackFrameNode *>(assets.alloc(static_cast<u32>(sizeof(PackFrameNode))));
+            PackFrameNode *node = static_cast<PackFrameNode *>(assets_.alloc(static_cast<u32>(sizeof(PackFrameNode))));
             node->buf = frame_buf;
             node->next = nullptr;
             *link_ptr = node;
@@ -65,7 +66,7 @@ AnimTable *unit_slice_anim_table(AssetStore &assets, u8 *pixels, const AnimSpec 
                     u16 scan_x = x1;
                     while (found < 2U) {
                         if (static_cast<u32>(scan_x) > static_cast<u32>(static_cast<u16>(x2)) + row_off) {
-                            assets.fatal_error(9);
+                            assets_.fatal_error(9);
                         }
                         if (pixels[row_off + scan_x] == 0xFEU) {
                             if (found == 0U) {
@@ -82,7 +83,7 @@ AnimTable *unit_slice_anim_table(AssetStore &assets, u8 *pixels, const AnimSpec 
                     u16 scan_x = x1;
                     while (pixels[row_off + scan_x] != 0xFEU) {
                         if (static_cast<u32>(scan_x) > static_cast<u32>(static_cast<u16>(x2)) + row_off) {
-                            assets.fatal_error(9);
+                            assets_.fatal_error(9);
                         }
                         scan_x++;
                     }
@@ -115,52 +116,52 @@ AnimTable *unit_slice_anim_table(AssetStore &assets, u8 *pixels, const AnimSpec 
 }
 
 /* Load or pack one AnimTable from LBM resource or STRONG.DAT */
-AnimTable *unit_load_anim_table(AssetStore &assets, i16 lbm_id, const AnimSpec *specs, u8 count, char pack_mode, u8 debug_flag)
+AnimTable *AssetPacker::load_anim_table(i16 lbm_id, const AnimSpec *specs, u8 count, char pack_mode)
 {
     if (!pack_mode) {
-        return packer_build_anim_table(assets, specs, count);
+        return build_anim_table(specs, count);
     }
-    LbmImage *lbm = lbm_load(assets, lbm_id, 0, 0, debug_flag);
+    LbmImage *lbm = load_lbm(lbm_id, 0, 0);
     gfx_replace_color(lbm->pixels, 0xFFU, 0U);
-    AnimTable *tbl = unit_slice_anim_table(assets, lbm->pixels, specs, static_cast<u16>(count));
-    assets.free(lbm->alloc);
-    assets.free(lbm);
-    unit_pack_anim_table(assets, tbl, specs, static_cast<i16>(count), debug_flag);
+    AnimTable *tbl = slice_anim_table(lbm->pixels, specs, static_cast<u16>(count));
+    assets_.free(lbm->alloc);
+    assets_.free(lbm);
+    pack_anim_table(tbl, specs, static_cast<i16>(count));
     return tbl;
 }
 
 /* Allocate 79-slot AnimTable pool sized natively for 32-bit DOS or 64-bit host */
-void unit_alloc_anim_tables(AssetStore &assets)
+void AssetPacker::alloc_anim_tables()
 {
-    assets.alloc_anim_tables();
+    assets_.alloc_anim_tables();
 }
 
 /* Pack or bind spell FX animations & all 42 unit animation/portrait tables */
-void unit_load_anims(AssetStore &assets, char pack_mode, u8 debug_flag)
+void AssetPacker::load_unit_anims(char pack_mode)
 {
-    assets.anim_table_count = 0U;
-    assets.fx_anim_table = unit_load_anim_table(assets, 0x25, kFxAnims, 9U, pack_mode, debug_flag);
+    assets_.anim_table_count = 0U;
+    assets_.fx_anim_table = load_anim_table(0x25, kFxAnims, 9U, pack_mode);
 
     for (i16 i = 0; i < 42; i++) {
         const UnitDef *def = &kUnitDefs[i];
-        UnitRuntime *rt = &assets.unit_rt[static_cast<size_t>(i)];
+        UnitRuntime *rt = &assets_.unit_rt[static_cast<size_t>(i)];
         std::memset(rt, 0, sizeof(*rt));
 
         i16 lbm_id = def->anim_lbm_base[0];
-        rt->anim_base[0] = unit_load_anim_table(assets, lbm_id, def->anims, def->anim_count, pack_mode, debug_flag);
+        rt->anim_base[0] = load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
 
         lbm_id = def->anim_lbm_base[1];
         if (lbm_id == 0) {
             rt->anim_base[1] = rt->anim_base[0];
         } else {
-            rt->anim_base[1] = unit_load_anim_table(assets, lbm_id, def->anims, def->anim_count, pack_mode, debug_flag);
+            rt->anim_base[1] = load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
         }
 
         lbm_id = def->anim_lbm_base[2];
         if (lbm_id == 0) {
             rt->anim_base[2] = rt->anim_base[1];
         } else {
-            rt->anim_base[2] = unit_load_anim_table(assets, lbm_id, def->anims, def->anim_count, pack_mode, debug_flag);
+            rt->anim_base[2] = load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
         }
 
         for (i16 j = 0; j < 3; j++) {
@@ -168,7 +169,7 @@ void unit_load_anims(AssetStore &assets, char pack_mode, u8 debug_flag)
             if (lbm_id == 0) {
                 rt->anim_var[j] = rt->anim_base[j];
             } else {
-                rt->anim_var[j] = unit_load_anim_table(assets, lbm_id, def->anims, def->anim_count, pack_mode, debug_flag);
+                rt->anim_var[j] = load_anim_table(lbm_id, def->anims, def->anim_count, pack_mode);
             }
         }
 
@@ -176,14 +177,14 @@ void unit_load_anims(AssetStore &assets, char pack_mode, u8 debug_flag)
             lbm_id = def->port_lbm_ids[j];
             if (lbm_id != 0) {
                 if (!pack_mode) {
-                    rt->port_spr[j] = manifest_next_dat_entry(assets);
-                    rt->port_pal[j] = manifest_next_dat_entry(assets);
+                    rt->port_spr[j] = next_dat_entry();
+                    rt->port_pal[j] = next_dat_entry();
                 } else {
-                    LbmImage *lbm = lbm_load(assets, lbm_id, 0, 0, debug_flag);
-                    packer_remap_lbm_palette(lbm);
-                    rt->port_spr[j] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 0, 0x72, 0x67, 0, 0), debug_flag);
-                    rt->port_pal[j] = packer_write_dat_blob(assets, lbm->palette, 0x300UL);
-                    packer_free_lbm(assets, lbm);
+                    LbmImage *lbm = load_lbm(lbm_id, 0, 0);
+                    remap_lbm_palette(lbm);
+                    rt->port_spr[j] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 0, 0x72, 0x67, 0, 0));
+                    rt->port_pal[j] = write_dat_blob(lbm->palette, 0x300UL);
+                    free_lbm(lbm);
                 }
             }
         }
@@ -207,7 +208,7 @@ void unit_load_anims(AssetStore &assets, char pack_mode, u8 debug_flag)
 }
 
 /* Pack all linked animation frame chains in an AnimTable into STRONG.DAT */
-void unit_pack_anim_table(AssetStore &assets, AnimTable *tbl, const AnimSpec *specs, i16 count, u8 debug_flag)
+void AssetPacker::pack_anim_table(AnimTable *tbl, const AnimSpec *specs, i16 count)
 {
     for (i16 i = 0; i < count; i++) {
         const u8 slot = specs[i].slot;
@@ -219,11 +220,11 @@ void unit_pack_anim_table(AssetStore &assets, AnimTable *tbl, const AnimSpec *sp
                 PackFrameNode *next = cur->next;
                 wr_u32_le(cur->buf + 1, 0UL);
                 if (first != 0U) {
-                    tbl->frames[slot] = packer_pack_typed(assets, cur->buf, debug_flag);
+                    tbl->frames[slot] = pack_typed(cur->buf);
                 } else {
-                    (void)packer_pack_typed(assets, cur->buf, debug_flag);
+                    (void)pack_typed(cur->buf);
                 }
-                assets.free(cur);
+                assets_.free(cur);
                 first = 0U;
                 cur = next;
             }

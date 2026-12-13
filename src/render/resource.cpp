@@ -11,6 +11,7 @@
 #include "asset_store.hpp"
 #include "data_tables.hpp"
 #include "endian.hpp"
+#include "scope_guard.hpp"
 
 namespace stronghold {
 
@@ -28,17 +29,6 @@ u32 range_avail_bytes(const void *ptr, const u8 *buf, u32 buf_size)
     }
     return 0U;
 }
-
-struct ScopedFsFd {
-    IFileSystem &fs;
-    int          fd;
-    ~ScopedFsFd()
-    {
-        if (fd >= 0) {
-            fs.close(fd);
-        }
-    }
-};
 
 } // namespace
 
@@ -235,11 +225,17 @@ void AssetStore::init_files()
     file_pos.fill(0U);
     file_aux.fill(0U);
 
-    ScopedFsFd scoped_fd{ fs_, fs_.open_read(kFileNames[0]) };
-    if (scoped_fd.fd < 0) {
+    int fd = fs_.open_read(kFileNames[0]);
+    auto close_fd = make_scope_exit([this, &fd]() noexcept {
+        if (fd >= 0) {
+            fs_.close(fd);
+            fd = -1;
+        }
+    });
+    if (fd < 0) {
         trigger_fatal(0x47);
     }
-    i32 fsize = fs_.size(scoped_fd.fd);
+    i32 fsize = fs_.size(fd);
     if (fsize <= 0) {
         trigger_fatal(0x47);
     }
@@ -248,14 +244,15 @@ void AssetStore::init_files()
 
     u32 total = 0U;
     while (total < static_cast<u32>(fsize)) {
-        i32 got = fs_.read(scoped_fd.fd, dat_image_.data() + total, static_cast<u32>(fsize) - total);
+        i32 got = fs_.read(fd, dat_image_.data() + total, static_cast<u32>(fsize) - total);
         if (got <= 0) {
             break;
         }
         total += static_cast<u32>(got);
     }
-    fs_.close(scoped_fd.fd);
-    scoped_fd.fd = -1;
+    fs_.close(fd);
+    fd = -1;
+    close_fd.release();
 
     if (total != static_cast<u32>(fsize)) {
         dat_image_.clear();

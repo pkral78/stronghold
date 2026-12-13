@@ -6,7 +6,7 @@
 #include "plat_video.hpp"
 #include "host/plat_host.hpp"
 #include "rng.hpp"
-#include "core/sim.hpp"
+#include "world_map.hpp"
 #include "gfx.hpp"
 
 using namespace stronghold;
@@ -118,7 +118,6 @@ static void test_rle_roundtrip(HostVideo &video)
     u8 dither_row[6] = { 0, 10, 20, 30, 0, 40 };
     u8 noise[256];
     u8 fb[64000];
-    u16 flags[148 * 60];
     u8 pal_in[6] = { 11, 22, 33, 44, 55, 66 };
     u8 pal_out[768];
     i16 i;
@@ -225,14 +224,17 @@ static void test_rle_roundtrip(HostVideo &video)
     assert(fb[191 * 320 + 20] == 0x44 && fb[191 * 320 + 21] == 0x33);
     assert(fb[192 * 320 + 20] == 0x44 && fb[192 * 320 + 21] == 0x44);
 
-    memset(flags, 0, sizeof(flags));
-    gfx_map_flags_or_rect(flags, 10, 20, 12, 22, 0x0008U);
-    assert(flags[20 * 148 + 10] == 0x0008U);
-    assert(flags[22 * 148 + 12] == 0x0008U);
-    assert(flags[19 * 148 + 10] == 0x0000U);
-    gfx_map_flags_and_rect(flags, 10, 20, 11, 21, 0xFFF7U);
-    assert(flags[20 * 148 + 10] == 0x0000U);
-    assert(flags[22 * 148 + 12] == 0x0008U);
+    {
+        WorldMap wmap;
+        wmap.allocate();
+        wmap.or_flags_rect(10, 20, 12, 22, 0x0008U);
+        assert(wmap.flags(10, 20) == 0x0008U);
+        assert(wmap.flags(12, 22) == 0x0008U);
+        assert(wmap.flags(10, 19) == 0x0000U);
+        wmap.and_flags_rect(10, 20, 11, 21, 0xFFF7U);
+        assert(wmap.flags(10, 20) == 0x0000U);
+        assert(wmap.flags(12, 22) == 0x0008U);
+    }
 
     /* Palette range forwarding */
     memset(pal_out, 0, sizeof(pal_out));

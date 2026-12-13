@@ -4,64 +4,22 @@
 #include <cstdio>
 #include <cstring>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
-namespace {
-
-inline u16 &map_flags_at(WorldState &world, int x, int y)
+u16 EconomySim::halve_for_dwarf(u8 reg_idx, u16 val) const
 {
-    return world.map_flags[y * 148 + x];
-}
-
-inline i8 &map_elev_at(WorldState &world, int x, int y)
-{
-    return world.map_elev[y * 148 + x];
-}
-
-inline u16 &map_obj_at(WorldState &world, int x, int y)
-{
-    return world.map_objs[x * 60 + y];
-}
-
-u8 econ_tile_flat_dry(GameEngine &engine, int x, int y)
-{
-    WorldState &world = engine.world_mut();
-    int e0, e1, mn, mx;
-
-    if (x < 0 || y < 0 || x + 1 > 0x93 || y + 1 > 0x3B) {
-        world.flat_fail_reason = 2;
-        return 0;
-    }
-    if ((map_flags_at(world, x, y) & 3U) != 0 || (map_flags_at(world, x, y + 1) & 3U) != 0) {
-        world.flat_fail_reason = 1;
-        return 0;
-    }
-    e0 = static_cast<int>(map_elev_at(world, x, y + 1));
-    e1 = static_cast<int>(map_elev_at(world, x + 1, y + 1));
-    mn = e0;
-    mx = e0;
-    if (e1 < mn) mn = e1;
-    if (e1 > mx) mx = e1;
-    if (mx - mn < 9) {
-        world.flat_fail_reason = 3;
-        return 1;
-    }
-    return 0;
-}
-
-u16 econ_halve_for_dwarf(GameEngine &engine, u8 reg_idx, u16 val)
-{
-    if (engine.world().regions[reg_idx]->char_class == 4) {
+    if (engine_.world().regions[reg_idx]->char_class == 4) {
         val >>= 1;
     }
     return val;
 }
 
-i16 econ_scale_farm(GameEngine &engine, u8 reg_idx, i16 val)
+i16 EconomySim::scale_farm(u8 reg_idx, i16 val) const
 {
-    const Region *reg = engine.world().regions[reg_idx].get();
+    const Region *reg = engine_.world().regions[reg_idx].get();
     u16 bonus = reg->fund_share;
 
     if (bonus >= 10U) {
@@ -75,9 +33,9 @@ i16 econ_scale_farm(GameEngine &engine, u8 reg_idx, i16 val)
     return val;
 }
 
-u8 econ_calc_unit_cap(GameEngine &engine, u8 reg_idx)
+u8 EconomySim::calc_unit_cap(u8 reg_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Region *reg = world.regions[reg_idx].get();
     u8 cap;
 
@@ -97,9 +55,9 @@ u8 econ_calc_unit_cap(GameEngine &engine, u8 reg_idx)
     return cap;
 }
 
-u8 econ_try_recruit(GameEngine &engine, int unit_idx)
+u8 EconomySim::try_recruit(int unit_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Unit *u = &world.units[unit_idx];
     u8 reg_idx = u->region_idx;
 
@@ -124,9 +82,9 @@ u8 econ_try_recruit(GameEngine &engine, int unit_idx)
     return 0;
 }
 
-void econ_demolish_obj(GameEngine &engine, int obj_idx, u8 *dirty_out, u8 reg_idx)
+void EconomySim::demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     const TileDef *td = &world.tile_defs[obj_idx];
     i16 ox = td->x;
     i16 oy = td->y;
@@ -140,22 +98,22 @@ void econ_demolish_obj(GameEngine &engine, int obj_idx, u8 *dirty_out, u8 reg_id
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) != 0) {
         return;
     }
-    if (region_reveal_tile(engine, static_cast<u8>(ox), static_cast<u8>(oy))) {
+    if (reveal_tile(static_cast<u8>(ox), static_cast<u8>(oy))) {
         *dirty_out = 1;
     }
-    build_queue(engine, 0, ox, oy, dirty_out, reg_idx);
+    engine_.construction().queue_build(0, ox, oy, dirty_out, reg_idx);
     if (kBldgDefs[bldg_id].width_tiles > 1) {
-        build_queue(engine, 0, static_cast<i16>(ox + 1), oy, dirty_out, reg_idx);
+        engine_.construction().queue_build(0, static_cast<i16>(ox + 1), oy, dirty_out, reg_idx);
         if (kBldgDefs[bldg_id].width_tiles > 3) {
-            build_queue(engine, 0, static_cast<i16>(ox + 2), oy, dirty_out, reg_idx);
-            build_queue(engine, 0, static_cast<i16>(ox + 3), oy, dirty_out, reg_idx);
+            engine_.construction().queue_build(0, static_cast<i16>(ox + 2), oy, dirty_out, reg_idx);
+            engine_.construction().queue_build(0, static_cast<i16>(ox + 3), oy, dirty_out, reg_idx);
         }
     }
 }
 
-u32 econ_base_train_xp(GameEngine &engine, Unit *u)
+u32 EconomySim::base_train_xp(const Unit *u) const
 {
-    const Region *reg = engine.world().regions[u->region_idx].get();
+    const Region *reg = engine_.world().regions[u->region_idx].get();
     u16 lvl = static_cast<u16>(static_cast<u16>(reg->train_speed) + 1U);
 
     if (static_cast<u16>(u->level) < lvl) {
@@ -174,37 +132,37 @@ u32 econ_base_train_xp(GameEngine &engine, Unit *u)
     return kXpTables[cls][lvl] / 30U;
 }
 
-void econ_try_equip_weapon(GameEngine &engine, int unit_idx)
+void EconomySim::try_equip_weapon(int unit_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Unit *u = &world.units[unit_idx];
     u8 reg_idx = u->region_idx;
 
     if (reg_idx == 0xFF) {
         return;
     }
-    i8 cur = ent_get_unit_weapon_bonus(u);
+    i8 cur = BattleSim::get_unit_weapon_bonus(u);
     Region *reg = world.regions[reg_idx].get();
     for (i8 tier = 0; tier < 3; tier++) {
         i16 pool = reg->weap_avail[tier];
         if (pool != 0 && cur < tier) {
             reg->weap_avail[tier] = static_cast<i16>(pool - 1);
-            u->equip_packed = static_cast<u8>(u->equip_packed - (u->equip_packed % 6) + static_cast<u8>(econ_wrap_mod6(tier)));
+            u->equip_packed = static_cast<u8>(u->equip_packed - (u->equip_packed % 6) + static_cast<u8>(wrap_mod6(tier)));
             return;
         }
     }
 }
 
-void econ_try_equip_armor(GameEngine &engine, int unit_idx)
+void EconomySim::try_equip_armor(int unit_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Unit *u = &world.units[unit_idx];
     u8 reg_idx = u->region_idx;
 
     if (reg_idx == 0xFF) {
         return;
     }
-    i8 cur = ent_get_ac_bonus(u);
+    i8 cur = BattleSim::get_ac_bonus(u);
     Region *reg = world.regions[reg_idx].get();
     for (i8 tier = 0; tier < 4; tier++) {
         i16 pool = reg->arm_avail[tier];
@@ -219,15 +177,15 @@ void econ_try_equip_armor(GameEngine &engine, int unit_idx)
             if (kUnitDefs[uid].char_class == 1 && best > 2) {
                 best = 2;
             }
-            u->equip_packed = static_cast<u8>(u->equip_packed + static_cast<u8>(econ_wrap_mod6(static_cast<i8>(best + 1))) * 6);
+            u->equip_packed = static_cast<u8>(u->equip_packed + static_cast<u8>(wrap_mod6(static_cast<i8>(best + 1))) * 6);
             return;
         }
     }
 }
 
-void econ_try_equip_shield(GameEngine &engine, int unit_idx)
+void EconomySim::try_equip_shield(int unit_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Unit *u = &world.units[unit_idx];
     u8 reg_idx = u->region_idx;
 
@@ -240,7 +198,7 @@ void econ_try_equip_shield(GameEngine &engine, int unit_idx)
     }
 }
 
-u32 econ_scale_xp(u32 xp, int bonus_pct)
+u32 EconomySim::scale_xp(u32 xp, int bonus_pct) noexcept
 {
     if (bonus_pct != 0) {
         xp = (xp * static_cast<u32>(bonus_pct + 100)) / 100U;
@@ -248,28 +206,28 @@ u32 econ_scale_xp(u32 xp, int bonus_pct)
     return xp;
 }
 
-u8 econ_tile_in_close_view(GameEngine &engine, u8 x, u8 y)
+u8 EconomySim::tile_in_close_view(u8 x, u8 y) const
 {
-    return engine.view().is_tile_in_view(static_cast<i16>(x), static_cast<i16>(y), 2U) ? 1U : 0U;
+    return engine_.view().is_tile_in_view(static_cast<i16>(x), static_cast<i16>(y), 2U) ? 1U : 0U;
 }
 
-u8 econ_can_build_tile(GameEngine &engine, int x, int y)
+u8 EconomySim::can_build_tile(int x, int y)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
 
-    if (!econ_tile_flat_dry(engine, x, y)) {
+    if (!world.map.is_flat(static_cast<i16>(x), static_cast<i16>(y), &world.flat_fail_reason)) {
         return 0;
     }
-    u8 b = world.tile_defs[map_obj_at(world, x, y)].bldg_id;
+    u8 b = world.tile_defs[world.map.obj(static_cast<i16>(x), static_cast<i16>(y))].bldg_id;
     if (b != 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::BuildOver)) == 0) {
         return 0;
     }
     if (x < 4) {
         return 0;
     }
-    if (kBldgDefs[world.tile_defs[map_obj_at(world, x - 1, y)].bldg_id].width_tiles >= 2) return 0;
-    if (kBldgDefs[world.tile_defs[map_obj_at(world, x - 2, y)].bldg_id].width_tiles >= 3) return 0;
-    if (kBldgDefs[world.tile_defs[map_obj_at(world, x - 3, y)].bldg_id].width_tiles >= 4) return 0;
+    if (kBldgDefs[world.tile_defs[world.map.obj(static_cast<i16>(x - 1), static_cast<i16>(y))].bldg_id].width_tiles >= 2) return 0;
+    if (kBldgDefs[world.tile_defs[world.map.obj(static_cast<i16>(x - 2), static_cast<i16>(y))].bldg_id].width_tiles >= 3) return 0;
+    if (kBldgDefs[world.tile_defs[world.map.obj(static_cast<i16>(x - 3), static_cast<i16>(y))].bldg_id].width_tiles >= 4) return 0;
 
     for (u16 i = 0; i < world.build_queue_count; i++) {
         if (world.build_queue[i].y == y &&
@@ -281,26 +239,26 @@ u8 econ_can_build_tile(GameEngine &engine, int x, int y)
     return 1;
 }
 
-u8 econ_tile_owned_safe(GameEngine &engine, int x, int y, u8 reg_idx, u16 mask)
+u8 EconomySim::tile_owned_safe(int x, int y, u8 reg_idx, u16 mask) const
 {
-    WorldState &world = engine.world_mut();
-    if (world.tile_defs[map_obj_at(world, x, y)].region_idx != reg_idx) {
+    const WorldState &world = engine_.world();
+    if (world.tile_defs[world.map.obj(static_cast<i16>(x), static_cast<i16>(y))].region_idx != reg_idx) {
         return 0;
     }
-    int sx = static_cast<int>(offscreen_tile_to_map_x(static_cast<i16>(x)));
+    int sx = static_cast<int>(BattleSim::tile_to_map_x(static_cast<i16>(x)));
     u16 m = 0;
     for (int k = -2; k < 2; k++) {
-        m |= map_flags_at(world, sx + k, y);
+        m |= world.map.flags(static_cast<i16>(sx + k), static_cast<i16>(y));
     }
     return ((m & mask) == 0) ? 1 : 0;
 }
 
-u16 econ_find_monster_upgrade(GameEngine &engine, int x, int y)
+u16 EconomySim::find_monster_upgrade(int x, int y) const
 {
-    WorldState &world = engine.world_mut();
-    u16 obj = map_obj_at(world, x, y);
+    const WorldState &world = engine_.world();
+    u16 obj = world.map.obj(static_cast<i16>(x), static_cast<i16>(y));
 
-    if (obj >= 0xF8U || build_find_at(engine, static_cast<i16>(x), static_cast<i16>(y)) != -1) {
+    if (obj >= 0xF8U || engine_.construction().find_at(static_cast<i16>(x), static_cast<i16>(y)) != -1) {
         return 0;
     }
     u8 b = world.tile_defs[obj].bldg_id;
@@ -310,14 +268,14 @@ u16 econ_find_monster_upgrade(GameEngine &engine, int x, int y)
     return static_cast<u16>(b);
 }
 
-u16 econ_find_forest_upgrade(GameEngine &engine, int x, int y, u8 reg_idx)
+u16 EconomySim::find_forest_upgrade(int x, int y, u8 reg_idx) const
 {
-    WorldState &world = engine.world_mut();
+    const WorldState &world = engine_.world();
     if ((world.regions[reg_idx]->flags & to_raw(RegionFlag::AutoExpand)) != 0) {
         return 0;
     }
-    u16 obj = map_obj_at(world, x, y);
-    if (obj >= 0xF8U || build_find_at(engine, static_cast<i16>(x), static_cast<i16>(y)) != -1) {
+    u16 obj = world.map.obj(static_cast<i16>(x), static_cast<i16>(y));
+    if (obj >= 0xF8U || engine_.construction().find_at(static_cast<i16>(x), static_cast<i16>(y)) != -1) {
         return 0;
     }
     u8 b = world.tile_defs[obj].bldg_id;
@@ -333,18 +291,18 @@ u16 econ_find_forest_upgrade(GameEngine &engine, int x, int y, u8 reg_idx)
     return static_cast<u16>(b);
 }
 
-u8 econ_tile_flat_safe(GameEngine &engine, int x, int y, u16 mask)
+u8 EconomySim::tile_flat_safe(int x, int y, u16 mask)
 {
-    WorldState &world = engine.world_mut();
-    if (!econ_tile_flat_dry(engine, x, y)) {
+    WorldState &world = engine_.world_mut();
+    if (!world.map.is_flat(static_cast<i16>(x), static_cast<i16>(y), &world.flat_fail_reason)) {
         return 0;
     }
-    return ((map_flags_at(world, x, y) & mask) == 0) ? 1 : 0;
+    return ((world.map.flags(static_cast<i16>(x), static_cast<i16>(y)) & mask) == 0) ? 1 : 0;
 }
 
-u8 econ_dry_line_between(GameEngine &engine, u8 is_monster, int x1, int y1, int x2, int y2)
+u8 EconomySim::dry_line_between(u8 is_monster, int x1, int y1, int x2, int y2) const
 {
-    WorldState &world = engine.world_mut();
+    const WorldState &world = engine_.world();
     u8 toggle = 0;
 
     if (is_monster != 0) {
@@ -359,10 +317,10 @@ u8 econ_dry_line_between(GameEngine &engine, u8 is_monster, int x1, int y1, int 
     for (;;) {
         int step_x = sx;
         int step_y = sy;
-        if (sx != 0 && (map_flags_at(world, x1 + sx, y1) & 3U) != 0) {
+        if (sx != 0 && world.map.water_mask(static_cast<i16>(x1 + sx), static_cast<i16>(y1)) != 0U) {
             step_x = 0;
         }
-        if (sy != 0 && (map_flags_at(world, x1, y1 + sy) & 3U) != 0) {
+        if (sy != 0 && world.map.water_mask(static_cast<i16>(x1), static_cast<i16>(y1 + sy)) != 0U) {
             step_y = 0;
         }
         if (step_x == 0 && step_y == 0) {
@@ -385,16 +343,16 @@ u8 econ_dry_line_between(GameEngine &engine, u8 is_monster, int x1, int y1, int 
     }
 }
 
-u8 econ_find_active_build(GameEngine &engine, int *px, int *py, u8 reg_idx, u16 mask)
+u8 EconomySim::find_active_build(int *px, int *py, u8 reg_idx, u16 mask) const
 {
-    WorldState &world = engine.world_mut();
+    const WorldState &world = engine_.world();
     for (u16 i = 0; i < world.build_queue_count; i++) {
         if (world.build_queue[i].region_idx == reg_idx) {
-            int sx = static_cast<int>(offscreen_tile_to_map_x(world.build_queue[i].x));
+            int sx = static_cast<int>(BattleSim::tile_to_map_x(world.build_queue[i].x));
             int sy = static_cast<int>(world.build_queue[i].y);
             u16 m = 0;
             for (int k = -2; k < 2; k++) {
-                m |= map_flags_at(world, sx + k, sy);
+                m |= world.map.flags(static_cast<i16>(sx + k), static_cast<i16>(sy));
             }
             if ((m & mask) == 0) {
                 *px = sx;
@@ -406,18 +364,18 @@ u8 econ_find_active_build(GameEngine &engine, int *px, int *py, u8 reg_idx, u16 
     return 0;
 }
 
-u8 econ_pick_expand_tile(GameEngine &engine, int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold)
+u8 EconomySim::pick_expand_tile(int *px, int *py, u8 reg_idx, u8 mode, u8 low_gold)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     int ox = *px;
     int oy = *py;
     u8 is_monster = world.regions[reg_idx]->side;
     u16 side_mask = static_cast<u16>(0x1000U << is_monster);
 
-    if (econ_tile_owned_safe(engine, ox, oy, reg_idx, side_mask)) {
+    if (tile_owned_safe(ox, oy, reg_idx, side_mask)) {
         return 0;
     }
-    if (econ_find_active_build(engine, px, py, reg_idx, side_mask)) {
+    if (find_active_build(px, py, reg_idx, side_mask)) {
         return 0;
     }
 
@@ -429,34 +387,34 @@ u8 econ_pick_expand_tile(GameEngine &engine, int *px, int *py, u8 reg_idx, u8 mo
                     if (sx < 0) (*px)--;
                     *py = oy + static_cast<int>(sy) * r;
                     if (*px > 3 && *px < 0x90 && *py != 0 && *py < 0x3B) {
-                        if (econ_tile_owned_safe(engine, *px, *py, reg_idx, side_mask)) return 0;
-                        if (is_monster != 0 && econ_find_monster_upgrade(engine, *px, *py) != 0) return 1;
+                        if (tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
+                        if (is_monster != 0 && find_monster_upgrade(*px, *py) != 0) return 1;
                         if (mode == 3 &&
-                            econ_tile_flat_safe(engine, *px, *py, side_mask) &&
-                            econ_dry_line_between(engine, is_monster, ox, oy, *px, *py)) return 0;
+                            tile_flat_safe(*px, *py, side_mask) &&
+                            dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
                         if ((mode & 1) == 0 && low_gold == 0 &&
-                            econ_can_build_tile(engine, *px, *py) &&
-                            econ_dry_line_between(engine, is_monster, ox, oy, *px, *py)) return 1;
+                            can_build_tile(*px, *py) &&
+                            dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                         if ((mode & 2) == 0 &&
-                            econ_find_forest_upgrade(engine, *px, *py, reg_idx) != 0 &&
-                            econ_dry_line_between(engine, is_monster, ox, oy, *px, *py)) return 1;
+                            find_forest_upgrade(*px, *py, reg_idx) != 0 &&
+                            dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                     }
 
                     *px = ox + static_cast<int>(sx) * r;
                     if (sx < 0) (*px)--;
                     *py = oy + static_cast<int>(sy) * d;
                     if (*px > 3 && *px < 0x90 && *py != 0 && *py < 0x3B) {
-                        if (econ_tile_owned_safe(engine, *px, *py, reg_idx, side_mask)) return 0;
-                        if (is_monster != 0 && econ_find_monster_upgrade(engine, *px, *py) != 0) return 1;
+                        if (tile_owned_safe(*px, *py, reg_idx, side_mask)) return 0;
+                        if (is_monster != 0 && find_monster_upgrade(*px, *py) != 0) return 1;
                         if ((mode & 3) == 3 &&
-                            econ_tile_flat_safe(engine, *px, *py, side_mask) &&
-                            econ_dry_line_between(engine, is_monster, ox, oy, *px, *py)) return 0;
+                            tile_flat_safe(*px, *py, side_mask) &&
+                            dry_line_between(is_monster, ox, oy, *px, *py)) return 0;
                         if ((mode & 1) == 0 && low_gold == 0 &&
-                            econ_can_build_tile(engine, *px, *py) &&
-                            econ_dry_line_between(engine, is_monster, ox, oy, *px, *py)) return 1;
+                            can_build_tile(*px, *py) &&
+                            dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                         if ((mode & 2) == 0 &&
-                            econ_find_forest_upgrade(engine, *px, *py, reg_idx) != 0 &&
-                            econ_dry_line_between(engine, is_monster, ox, oy, *px, *py)) return 1;
+                            find_forest_upgrade(*px, *py, reg_idx) != 0 &&
+                            dry_line_between(is_monster, ox, oy, *px, *py)) return 1;
                     }
                 }
             }
@@ -471,9 +429,9 @@ u8 econ_pick_expand_tile(GameEngine &engine, int *px, int *py, u8 reg_idx, u8 mo
     return 0;
 }
 
-u16 econ_pick_ai_bldg(GameEngine &engine, u8 reg_idx, int x, int y)
+u16 EconomySim::pick_ai_bldg(u8 reg_idx, int x, int y)
 {
-    const Region *reg = engine.world().regions[reg_idx].get();
+    const Region *reg = engine_.world().regions[reg_idx].get();
     u16 b;
 
     if ((reg->flags & to_raw(RegionFlag::AutoBuild)) != 0 && (reg->flags & to_raw(RegionFlag::AutoExpand)) != 0) {
@@ -481,7 +439,7 @@ u16 econ_pick_ai_bldg(GameEngine &engine, u8 reg_idx, int x, int y)
     }
 
     if (reg->side == 0) {
-        b = econ_find_forest_upgrade(engine, x, y, reg_idx);
+        b = find_forest_upgrade(x, y, reg_idx);
         if ((kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) != 0) {
             return b;
         }
@@ -494,44 +452,44 @@ u16 econ_pick_ai_bldg(GameEngine &engine, u8 reg_idx, int x, int y)
         if (reg->food_prod < static_cast<u16>((reg->population * 3U) >> 2)) {
             return 0;
         }
-        b = static_cast<u16>(build_select_group_rand_bldg(engine, build_select_region_class(engine, reg_idx)));
+        b = static_cast<u16>(engine_.kingdom().pick_group_bldg(engine_.kingdom().region_class(reg_idx)));
         if (reg->gold < static_cast<i32>(kBldgDefs[b].cost)) {
             return 0;
         }
         return b;
     }
 
-    b = econ_find_monster_upgrade(engine, x, y);
+    b = find_monster_upgrade(x, y);
     if ((kBldgDefs[b].flags & to_raw(BldgFlag::Rock)) != 0) {
-        if (engine.rand_range(0x14) == 0) return 0x72;
-        if (engine.rand_range(4) == 0) return 0x71;
+        if (engine_.rand_range(0x14) == 0) return 0x72;
+        if (engine_.rand_range(4) == 0) return 0x71;
         return 0x70;
     }
-    if (engine.rand_range(2) == 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) != 0) {
+    if (engine_.rand_range(2) == 0 && (kBldgDefs[b].flags & to_raw(BldgFlag::Tree)) != 0) {
         if (kBldgDefs[b].tier == 0) {
             b = static_cast<u16>(b + 6U);
         }
         return b;
     }
-    if (engine.rand_range(8) == 0 ||
-        (engine.rand_range(3) == 0 && reg->food_prod < reg->population)) {
-        return static_cast<u16>(engine.rand_range(3) + 1U);
+    if (engine_.rand_range(8) == 0 ||
+        (engine_.rand_range(3) == 0 && reg->food_prod < reg->population)) {
+        return static_cast<u16>(engine_.rand_range(3) + 1U);
     }
-    if (engine.rand_range(0x0C) == 0) {
-        b = static_cast<u16>(engine.rand_range(3) + 0x2BU);
+    if (engine_.rand_range(0x0C) == 0) {
+        b = static_cast<u16>(engine_.rand_range(3) + 0x2BU);
         if (reg->gold >= static_cast<i32>(kBldgDefs[b].cost)) {
             return b;
         }
     }
-    if (engine.rand_range(0x0C) == 0) {
-        b = static_cast<u16>(engine.rand_range(3) + 0xECU);
+    if (engine_.rand_range(0x0C) == 0) {
+        b = static_cast<u16>(engine_.rand_range(3) + 0xECU);
         if (reg->gold >= static_cast<i32>(kBldgDefs[b].cost)) {
             return b;
         }
     }
     {
         u8 base = kUnitDefs[reg->unit_type].lair_bldg_base;
-        b = static_cast<u16>(static_cast<u16>(base) + engine.rand_range(3));
+        b = static_cast<u16>(static_cast<u16>(base) + engine_.rand_range(3));
         if (reg->gold < static_cast<i32>(kBldgDefs[b].cost)) {
             return static_cast<u16>(base);
         }
@@ -539,20 +497,18 @@ u16 econ_pick_ai_bldg(GameEngine &engine, u8 reg_idx, int x, int y)
     }
 }
 
-} // namespace
-
-const char *region_get_class_name(GameEngine &engine, u8 reg_idx)
+const char *EconomySim::region_class_name(u8 reg_idx) const
 {
-    u8 cls = static_cast<u8>(engine.world().regions[reg_idx]->char_class);
+    u8 cls = static_cast<u8>(engine_.world().regions[reg_idx]->char_class);
     if (cls < 7) {
         return kClassSingular[cls];
     }
     return "monster";
 }
 
-i16 econ_calc_bldg_food(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y)
+i16 EconomySim::calc_bldg_food(u8 bldg_id, u8 reg_idx, i16 x, i16 y) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     u16 val;
 
     if (kBldgDefs[bldg_id].group_id == 0x16) {
@@ -563,9 +519,9 @@ i16 econ_calc_bldg_food(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y
     }
 
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0) {
-        val = econ_halve_for_dwarf(engine, reg_idx, static_cast<u16>(kBldgDefs[bldg_id].food_or_trade));
+        val = halve_for_dwarf(reg_idx, static_cast<u16>(kBldgDefs[bldg_id].food_or_trade));
     } else if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) != 0) {
-        val = static_cast<u16>(econ_scale_farm(engine, reg_idx, static_cast<i16>(kBldgDefs[bldg_id].food_or_trade)));
+        val = static_cast<u16>(scale_farm(reg_idx, static_cast<i16>(kBldgDefs[bldg_id].food_or_trade)));
     } else {
         val = static_cast<u16>(kBldgDefs[bldg_id].food_or_trade);
     }
@@ -588,7 +544,7 @@ i16 econ_calc_bldg_food(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y
     }
 
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) != 0) {
-        switch (render3d_tile_slope_class(engine, x, y)) {
+        switch (engine_.world().map.tile_slope_class(x, y)) {
         case 1:
             val = static_cast<u16>(val << 1);
             break;
@@ -612,9 +568,9 @@ i16 econ_calc_bldg_food(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y
     return static_cast<i16>(val);
 }
 
-i16 econ_calc_bldg_income(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16 y)
+i16 EconomySim::calc_bldg_income(u8 bldg_id, u8 reg_idx, i16 x, i16 y) const
 {
-    const WorldState &world = engine.world();
+    const WorldState &world = engine_.world();
     (void)x;
     (void)y;
 
@@ -635,10 +591,10 @@ i16 econ_calc_bldg_income(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16
         return val;
     }
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Tree)) != 0) {
-        return static_cast<i16>(econ_halve_for_dwarf(engine, reg_idx, static_cast<u16>(val)));
+        return static_cast<i16>(halve_for_dwarf(reg_idx, static_cast<u16>(val)));
     }
     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Farm)) != 0) {
-        val = econ_scale_farm(engine, reg_idx, val);
+        val = scale_farm(reg_idx, val);
         if (world.cur_season == 1) {
             val = static_cast<i16>(val + (val / 4));
         } else if (world.cur_season == 2) {
@@ -650,9 +606,9 @@ i16 econ_calc_bldg_income(GameEngine &engine, u8 bldg_id, u8 reg_idx, i16 x, i16
 }
 
 /* Recomputes all regional economic, storage, training, equipment, and morale totals. */
-void region_init_ai(GameEngine &engine, u8 reg_idx)
+void EconomySim::init_region_ai(u8 reg_idx)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     u16 pop = 0;
     u16 food_prod = 10;
     i16 income = 0;
@@ -715,17 +671,17 @@ void region_init_ai(GameEngine &engine, u8 reg_idx)
             continue;
         }
         u8 bldg_id = td->bldg_id;
-        int sx = static_cast<int>(offscreen_tile_to_map_x(td->x));
+        int sx = static_cast<int>(BattleSim::tile_to_map_x(td->x));
         int sy = static_cast<int>(td->y);
 
         u16 mask_here = 0;
         for (u8 k = 0; k < 4; k++) {
-            mask_here |= (map_flags_at(world, sx + static_cast<int>(k) - 2, sy) & 0x3000U);
+            mask_here |= (world.map.flags(static_cast<i16>(sx + static_cast<int>(k) - 2), static_cast<i16>(sy)) & 0x3000U);
         }
         u16 mask_south = 0;
         if ((kBldgDefs[bldg_id].wall_flags & 3) == 1) {
             for (u8 k = 0; k < 4; k++) {
-                mask_south |= (map_flags_at(world, sx + static_cast<int>(k) - 2, sy + 1) & 0x3000U);
+                mask_south |= (world.map.flags(static_cast<i16>(sx + static_cast<int>(k) - 2), static_cast<i16>(sy + 1)) & 0x3000U);
             }
         }
         if ((mask_here & side_mask) == 0 && (mask_south & side_mask) == 0) {
@@ -808,8 +764,8 @@ void region_init_ai(GameEngine &engine, u8 reg_idx)
 
         housing = static_cast<u16>(housing + static_cast<u16>(kBldgDefs[bldg_id].housing));
         if (obj >= 0xF8U) {
-            food_prod = static_cast<u16>(food_prod + static_cast<u16>(econ_calc_bldg_food(engine, bldg_id, reg_idx, td->x, td->y)));
-            income = static_cast<i16>(income + econ_calc_bldg_income(engine, bldg_id, reg_idx, td->x, td->y));
+            food_prod = static_cast<u16>(food_prod + static_cast<u16>(calc_bldg_food(bldg_id, reg_idx, td->x, td->y)));
+            income = static_cast<i16>(income + calc_bldg_income(bldg_id, reg_idx, td->x, td->y));
         }
 
         if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Training)) != 0 &&
@@ -887,11 +843,11 @@ void region_init_ai(GameEngine &engine, u8 reg_idx)
     reg->fund_share = farm_bonus;
     reg->train_speed = (max_train <= 0xFFU) ? static_cast<u8>(max_train) : 0xFF;
 
-    reg->morale = region_calc_morale(engine, reg_idx);
-    econ_calc_unit_cap(engine, reg_idx);
+    reg->morale = calc_morale(reg_idx);
+    calc_unit_cap(reg_idx);
 }
 
-i8 econ_wrap_mod6(i8 val)
+i8 EconomySim::wrap_mod6(i8 val) noexcept
 {
     if (val < 0) {
         val = static_cast<i8>(val + 6);
@@ -899,10 +855,10 @@ i8 econ_wrap_mod6(i8 val)
     return val;
 }
 
-void econ_tick(GameEngine &engine)
+void EconomySim::tick()
 {
-    WorldState &world = engine.world_mut();
-    EngineConfig &cfg = engine.config_mut();
+    WorldState &world = engine_.world_mut();
+    EngineConfig &cfg = engine_.config_mut();
     u8 any_starved = 0;
     u8 redraw_mini = 0;
     u16 i, j, deficit, draw_amt, trade_amt, tax;
@@ -925,7 +881,7 @@ void econ_tick(GameEngine &engine)
 
     for (i = 0; i < static_cast<u16>(world.region_count); i++) {
         if (world.regions[i]->is_active != 0) {
-            region_init_ai(engine, static_cast<u8>(i));
+            init_region_ai(static_cast<u8>(i));
         }
     }
 
@@ -941,16 +897,16 @@ void econ_tick(GameEngine &engine)
             owner = td->region_idx;
             max_roll = (owner == 0xFF || world.regions[owner]->side == 0) ? 150 : 1500;
             if (td->condition != 0) {
-                if (static_cast<int>(engine.rand_range(static_cast<i16>(max_roll))) <
+                if (static_cast<int>(engine_.rand_range(static_cast<i16>(max_roll))) <
                     static_cast<int>(100 - kBldgDefs[td->bldg_id].durability)) {
                     bldg_id = td->bldg_id;
                     td->condition--;
                     if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 &&
                         (td->condition == 0 || (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Market)) != 0)) {
-                        econ_demolish_obj(engine, static_cast<int>(j), &redraw_mini, td->region_idx);
+                        demolish_obj(static_cast<int>(j), &redraw_mini, td->region_idx);
                     } else if ((kBldgHasVariant[bldg_id] ||
                                 kBldgDefs[bldg_id].wall_flags == 0x10) &&
-                               econ_tile_in_close_view(engine, static_cast<u8>(td->x), static_cast<u8>(td->y))) {
+                               tile_in_close_view(static_cast<u8>(td->x), static_cast<u8>(td->y))) {
                         redraw_mini = 1;
                     }
                 }
@@ -981,16 +937,16 @@ void econ_tick(GameEngine &engine)
                 if (td->region_idx == static_cast<u8>(i) && kBldgDefs[bldg_id].income < 0) {
                     if (reg->gold + static_cast<i32>(kBldgDefs[bldg_id].income) < 0) {
                         if (is_enemy == 0 && td->condition != 0) {
-                            if (static_cast<u8>(engine.rand_range(100)) >= kBldgDefs[bldg_id].durability) {
+                            if (static_cast<u8>(engine_.rand_range(100)) >= kBldgDefs[bldg_id].durability) {
                                 if (td->condition != 0) {
                                     td->condition--;
                                 }
                                 if ((kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Stronghold)) == 0 &&
                                     (td->condition == 0 || (kBldgDefs[bldg_id].flags & to_raw(BldgFlag::Market)) != 0)) {
-                                    econ_demolish_obj(engine, static_cast<int>(j), &redraw_mini, static_cast<u8>(i));
+                                    demolish_obj(static_cast<int>(j), &redraw_mini, static_cast<u8>(i));
                                 } else if ((kBldgHasVariant[bldg_id] ||
                                             kBldgDefs[bldg_id].wall_flags == 0x10) &&
-                                           econ_tile_in_close_view(engine, static_cast<u8>(td->x), static_cast<u8>(td->y))) {
+                                           tile_in_close_view(static_cast<u8>(td->x), static_cast<u8>(td->y))) {
                                     redraw_mini = 1;
                                 }
                             }
@@ -1101,7 +1057,7 @@ void econ_tick(GameEngine &engine)
             }
         }
 
-        ai_tick_war_timer(engine, static_cast<i16>(i));
+        engine_.ai().tick_war_timer(static_cast<i16>(i));
 
         /* Refresh available weapon/armor/shield craft pools */
         reg->weap_avail[0] = 0;
@@ -1111,29 +1067,29 @@ void econ_tick(GameEngine &engine)
         reg->arm_avail[1] = 0;
         reg->arm_avail[2] = 0;
 
-        if (static_cast<u8>(engine.rand_range(100)) < reg->masterwork_pct) {
+        if (static_cast<u8>(engine_.rand_range(100)) < reg->masterwork_pct) {
             reg->weap_avail[1] = static_cast<i16>(reg->weap_prod[0]);
         } else {
             reg->weap_avail[0] = static_cast<i16>(reg->weap_prod[0]);
         }
-        if (static_cast<u8>(engine.rand_range(100)) < reg->masterwork_pct) {
+        if (static_cast<u8>(engine_.rand_range(100)) < reg->masterwork_pct) {
             reg->weap_avail[2] = static_cast<i16>(reg->weap_prod[1]);
         } else {
             reg->weap_avail[1] = static_cast<i16>(static_cast<u16>(reg->weap_avail[1]) + reg->weap_prod[1]);
         }
         reg->weap_avail[2] = static_cast<i16>(static_cast<u16>(reg->weap_avail[2]) + reg->weap_prod[2]);
 
-        if (static_cast<u8>(engine.rand_range(100)) < reg->masterwork_pct) {
+        if (static_cast<u8>(engine_.rand_range(100)) < reg->masterwork_pct) {
             reg->arm_avail[1] = static_cast<i16>(reg->arm_prod[0]);
         } else {
             reg->arm_avail[0] = static_cast<i16>(reg->arm_prod[0]);
         }
-        if (static_cast<u8>(engine.rand_range(100)) < reg->masterwork_pct) {
+        if (static_cast<u8>(engine_.rand_range(100)) < reg->masterwork_pct) {
             reg->arm_avail[2] = static_cast<i16>(reg->arm_prod[1]);
         } else {
             reg->arm_avail[1] = static_cast<i16>(static_cast<u16>(reg->arm_avail[1]) + reg->arm_prod[1]);
         }
-        if (static_cast<u8>(engine.rand_range(100)) < reg->masterwork_pct) {
+        if (static_cast<u8>(engine_.rand_range(100)) < reg->masterwork_pct) {
             reg->arm_avail[3] = static_cast<i16>(reg->arm_prod[2]);
         } else {
             reg->arm_avail[2] = static_cast<i16>(static_cast<u16>(reg->arm_avail[2]) + reg->arm_prod[2]);
@@ -1190,16 +1146,16 @@ void econ_tick(GameEngine &engine)
             if (td->mine_timer == 0) {
                 u8 mine_owner = td->region_idx;
                 if (mine_owner != 0xFF && world.regions[mine_owner]->side == 0) {
-                    engine.events().on_music_track(0x51);
-                    engine.events().on_message(
+                    engine_.events().on_music_track(0x51);
+                    engine_.events().on_message(
                         MsgTarget::CombatBar,
-                        engine.fmt_temp("Mine exhausted at (%d, %d).",
-                                        static_cast<int>(offscreen_tile_to_map_x(td->x)),
-                                        static_cast<int>(td->y))
+                        engine_.fmt_temp("Mine exhausted at (%d, %d).",
+                                         static_cast<int>(BattleSim::tile_to_map_x(td->x)),
+                                         static_cast<int>(td->y))
                     );
-                    engine.events().on_wait_ticks(static_cast<u32>(cfg.msg_delay) * 2U + 0x24U);
+                    engine_.events().on_wait_ticks(static_cast<u32>(cfg.msg_delay) * 2U + 0x24U);
                 }
-                econ_demolish_obj(engine, static_cast<int>(j), &redraw_mini, mine_owner);
+                demolish_obj(static_cast<int>(j), &redraw_mini, mine_owner);
             }
         }
     }
@@ -1210,9 +1166,9 @@ void econ_tick(GameEngine &engine)
     }
 
     /* Mark tiles that have custom stance records */
-    gfx_map_flags_and_rect(world.map_flags.data(), 0, 0, 0x93, 0x3B, 0xFFF7U);
+    world.map.and_flags_rect(0, 0, 0x93, 0x3B, 0xFFF7U);
     for (i = 0; i < world.tile_order_count; i++) {
-        map_flags_at(world, world.tile_orders[i].x, world.tile_orders[i].y) |= 8U;
+        world.map.flags_mut(world.tile_orders[i].x, world.tile_orders[i].y) |= 8U;
     }
 
     if (world.econ_unit_cursor >= world.unit_count) {
@@ -1228,7 +1184,7 @@ void econ_tick(GameEngine &engine)
     }
 
     processed = 0;
-    p_reg = kingdom_find_player_region(engine);
+    p_reg = engine_.kingdom().find_player_region();
     if (p_reg == 0xFF || world.has_xp_bldg == 0) {
         xp_bonus = 0;
     } else if (world.regions[p_reg]->castle_rank < 5) {
@@ -1257,13 +1213,13 @@ void econ_tick(GameEngine &engine)
                 party = world.regions[owner]->party_idx;
                 if (party < 5) {
                     sy = static_cast<int>(u->y);
-                    sx = static_cast<int>(offscreen_tile_to_map_x(u->x));
-                    if ((map_flags_at(world, sx, sy) & 8U) == 0) {
+                    sx = static_cast<int>(BattleSim::tile_to_map_x(u->x));
+                    if ((world.map.flags(static_cast<i16>(sx), static_cast<i16>(sy)) & 8U) == 0U) {
                         pct_recruit = 0x22;
                         pct_train = 0x21;
                         pct_build = 0x22;
                     } else {
-                        orders_calc_stance_pcts(orders_find_for_tile(engine, static_cast<i16>(sx), static_cast<i16>(sy)),
+                        OrderSystem::calc_stance_pcts(engine_.orders().find_for_tile(static_cast<i16>(sx), static_cast<i16>(sy)),
                                                 party, &pct_build, &pct_train, &pct_recruit);
                     }
                 } else {
@@ -1271,7 +1227,7 @@ void econ_tick(GameEngine &engine)
                     pct_train = 0x21;
                     pct_build = 0x22;
                 }
-                roll = static_cast<u8>(engine.rand_range(100));
+                roll = static_cast<u8>(engine_.rand_range(100));
                 if (roll < pct_recruit) {
                     do_recruit = 1;
                 } else if (static_cast<u16>(roll) < static_cast<u16>(static_cast<u16>(pct_train) + static_cast<u16>(pct_recruit))) {
@@ -1281,12 +1237,12 @@ void econ_tick(GameEngine &engine)
                 }
             }
 
-            if (do_build && !build_advance_at(engine, u->x, u->y, is_enemy)) {
+            if (do_build && !engine_.construction().advance_at(u->x, u->y, is_enemy)) {
                 if (pct_train == 0 && pct_recruit == 0) {
-                    if (engine.rand_range(2) == 0) do_recruit = 1;
+                    if (engine_.rand_range(2) == 0) do_recruit = 1;
                     else do_train = 1;
                 } else {
-                    if (static_cast<u8>(engine.rand_range(static_cast<i16>(static_cast<int>(pct_train) + static_cast<int>(pct_recruit)))) < pct_recruit) {
+                    if (static_cast<u8>(engine_.rand_range(static_cast<i16>(static_cast<int>(pct_train) + static_cast<int>(pct_recruit)))) < pct_recruit) {
                         do_recruit = 1;
                     } else {
                         do_train = 1;
@@ -1294,7 +1250,7 @@ void econ_tick(GameEngine &engine)
                 }
             }
 
-            if (do_recruit && !econ_try_recruit(engine, static_cast<int>(i))) {
+            if (do_recruit && !try_recruit(static_cast<int>(i))) {
                 do_train = 1;
             }
 
@@ -1302,16 +1258,16 @@ void econ_tick(GameEngine &engine)
                 if (kUnitDefs[uid].char_class != -1 && owner != 0xFF) {
                     reg = world.regions[owner].get();
                     if (reg->side != 0 || u->level < reg->max_train_lvl) {
-                        u32 xp = econ_scale_xp(
-                            unit_apply_prime_req_xp(engine, u, (econ_base_train_xp(engine, u) * 3U) >> 1),
+                        u32 xp = scale_xp(
+                            engine_.units().apply_prime_req_xp(u, (base_train_xp(u) * 3U) >> 1),
                             xp_bonus);
                         u->xp += xp;
-                        combat_level_up_unit(engine, u);
+                        engine_.battle_sim().level_up_unit(u);
                     }
                 }
-                econ_try_equip_weapon(engine, static_cast<int>(i));
-                econ_try_equip_armor(engine, static_cast<int>(i));
-                econ_try_equip_shield(engine, static_cast<int>(i));
+                try_equip_weapon(static_cast<int>(i));
+                try_equip_armor(static_cast<int>(i));
+                try_equip_shield(static_cast<int>(i));
             }
 
             if (owner != 0xFF) {
@@ -1347,7 +1303,7 @@ void econ_tick(GameEngine &engine)
 
     world.econ_unit_cursor = i;
     world.units_dirty = 1;
-    cmd_clear_mode(engine);
+    engine_.orders().clear_mode();
 
     cfg.sub_err = 0x44;
     if (cfg.debug_flag != 0) {
@@ -1359,34 +1315,34 @@ void econ_tick(GameEngine &engine)
             u = &world.units[j];
             if (u->count == 0) {
                 if (kUnitDefs[u->unit_type].side == 0) {
-                    engine.events().on_message(
+                    engine_.events().on_message(
                         MsgTarget::ModalBanner,
-                        engine.fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
-                                        kUnitDefs[u->unit_type].name,
-                                        static_cast<int>(offscreen_tile_to_map_x(u->x)),
-                                        static_cast<int>(u->y)),
+                        engine_.fmt_temp("Intelligence reports %s unit died of starvation. (%d, %d)",
+                                         kUnitDefs[u->unit_type].name,
+                                         static_cast<int>(BattleSim::tile_to_map_x(u->x)),
+                                         static_cast<int>(u->y)),
                         false
                     );
                 }
-                unit_remove(engine, j);
+                engine_.units().remove(j);
             }
         }
     }
 
     if (redraw_mini != 0) {
-        engine.events().on_hud_dirty(kHudDirtyMinimap);
+        engine_.events().on_hud_dirty(kHudDirtyMinimap);
     }
 }
 
-void region_expand_border(GameEngine &engine, u8 reg_idx, u8 *flag_ptr)
+void EconomySim::expand_border(u8 reg_idx, u8 *flag_ptr)
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     Region *reg = world.regions[reg_idx].get();
     u8 out_idx = static_cast<u8>(world.outpost_count);
 
     if (reg->border_bldgs != 0 &&
-        engine.rand_range(100) < (static_cast<u16>(reg->border_bldgs) * 100U) / (static_cast<u16>(reg->border_bldgs) + 1U)) {
-        u8 pick = static_cast<u8>(engine.rand_range(reg->border_bldgs));
+        engine_.rand_range(100) < (static_cast<u16>(reg->border_bldgs) * 100U) / (static_cast<u16>(reg->border_bldgs) + 1U)) {
+        u8 pick = static_cast<u8>(engine_.rand_range(reg->border_bldgs));
         u8 seen = 0;
         for (out_idx = 0; out_idx < static_cast<u8>(world.outpost_count); out_idx++) {
             u16 obj = world.outpost_objs[out_idx];
@@ -1413,12 +1369,12 @@ void region_expand_border(GameEngine &engine, u8 reg_idx, u8 *flag_ptr)
     if ((reg->flags & to_raw(RegionFlag::AutoBuild)) != 0) mode |= 1;
     if ((reg->flags & to_raw(RegionFlag::AutoExpand)) != 0) mode |= 2;
 
-    u8 res = econ_pick_expand_tile(engine, &tx, &ty, reg_idx, mode, low_gold);
+    u8 res = pick_expand_tile(&tx, &ty, reg_idx, mode, low_gold);
     if (res != 0) {
         if (res != 1) {
             return;
         }
-        u16 b = econ_pick_ai_bldg(engine, reg_idx, tx, ty);
+        u16 b = pick_ai_bldg(reg_idx, tx, ty);
         if (b == 0) {
             tx = static_cast<int>(reg->castle_x);
             ty = static_cast<int>(reg->castle_y);
@@ -1430,74 +1386,74 @@ void region_expand_border(GameEngine &engine, u8 reg_idx, u8 *flag_ptr)
                     reg->gold -= static_cast<i32>(kBldgDefs[b].cost);
                 }
             }
-            build_queue(engine, static_cast<u8>(b), static_cast<i16>(tx), static_cast<i16>(ty), flag_ptr, reg_idx);
+            engine_.construction().queue_build(static_cast<u8>(b), static_cast<i16>(tx), static_cast<i16>(ty), flag_ptr, reg_idx);
         }
     }
 
     if (reg->side == 0) {
         if (reg->housing < reg->population) {
-            stronghold_spawn_wave_unit(engine, reg_idx, static_cast<i16>(tx), static_cast<i16>(ty), 1);
+            engine_.construction().spawn_wave_unit(reg_idx, static_cast<i16>(tx), static_cast<i16>(ty), 1);
         } else {
-            stronghold_spawn_wave_unit(engine, reg_idx, static_cast<i16>(tx), static_cast<i16>(ty), 0);
+            engine_.construction().spawn_wave_unit(reg_idx, static_cast<i16>(tx), static_cast<i16>(ty), 0);
         }
     } else {
-        stronghold_spawn_wave_unit(engine, reg_idx, 0, 0, 0);
+        engine_.construction().spawn_wave_unit(reg_idx, 0, 0, 0);
     }
 }
 
-void econ_season_tick(GameEngine &engine)
+void EconomySim::season_tick()
 {
-    WorldState &world = engine.world_mut();
+    WorldState &world = engine_.world_mut();
     u8 redraw_mini = 0;
 
     for (int i = 0; i < static_cast<int>(world.region_count); i++) {
         Region *reg = world.regions[i].get();
         if (reg->is_active != 0 &&
-            static_cast<u8>(engine.rand_range(kUnitDefs[reg->unit_type].spawn_chance)) < reg->abilities[5] &&
+            static_cast<u8>(engine_.rand_range(kUnitDefs[reg->unit_type].spawn_chance)) < reg->abilities[5] &&
             (reg->side != 0 || reg->housing >= reg->population)) {
             if (world.unit_count < 540U) {
-                region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+                expand_border(static_cast<u8>(i), &redraw_mini);
             } else if (reg->side == 0) {
                 if (reg->total_units < 35U) {
-                    region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+                    expand_border(static_cast<u8>(i), &redraw_mini);
                 } else if (reg->total_units < 75U) {
-                    if (engine.rand_range(8) == 0) {
-                        region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+                    if (engine_.rand_range(8) == 0) {
+                        expand_border(static_cast<u8>(i), &redraw_mini);
                     }
-                } else if (engine.rand_range(16) == 0) {
-                    region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+                } else if (engine_.rand_range(16) == 0) {
+                    expand_border(static_cast<u8>(i), &redraw_mini);
                 }
             } else if (static_cast<i16>(reg->home_units) == 0) {
-                region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+                expand_border(static_cast<u8>(i), &redraw_mini);
             } else if (reg->total_units < 25U) {
-                region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+                expand_border(static_cast<u8>(i), &redraw_mini);
             } else if (reg->total_units < 50U) {
-                if (engine.rand_range(8) == 0) {
-                    region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+                if (engine_.rand_range(8) == 0) {
+                    expand_border(static_cast<u8>(i), &redraw_mini);
                 }
-            } else if (engine.rand_range(16) == 0) {
-                region_expand_border(engine, static_cast<u8>(i), &redraw_mini);
+            } else if (engine_.rand_range(16) == 0) {
+                expand_border(static_cast<u8>(i), &redraw_mini);
             }
         }
     }
 
     if (redraw_mini == 0) {
-        engine.events().on_hud_dirty(kHudDirty2DViews);
+        engine_.events().on_hud_dirty(kHudDirty2DViews);
     } else {
-        engine.events().on_hud_dirty(kHudDirtyMinimap);
+        engine_.events().on_hud_dirty(kHudDirtyMinimap);
     }
 }
 
-u8 region_reveal_tile(GameEngine &engine, u8 x, u8 y)
+u8 EconomySim::reveal_tile(u8 x, u8 y) const
 {
-    return engine.view().is_tile_in_view(static_cast<i16>(x), static_cast<i16>(y), 0U) ? 1U : 0U;
+    return engine_.view().is_tile_in_view(static_cast<i16>(x), static_cast<i16>(y), 0U) ? 1U : 0U;
 }
 
 /* Computes region morale (0..100) from housing, jobs, and food
  * ratios relative to population, each capped at 200 and averaged /6. */
-u8 region_calc_morale(GameEngine &engine, u8 reg_idx)
+u8 EconomySim::calc_morale(u8 reg_idx) const
 {
-    const Region *reg = engine.world().regions[reg_idx].get();
+    const Region *reg = engine_.world().regions[reg_idx].get();
     u16 pop = reg->population;
 
     if (pop == 0) {

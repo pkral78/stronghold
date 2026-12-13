@@ -5,10 +5,12 @@
 #include <stdio.h>
 #include "data_tables.hpp"
 #include "gfx.hpp"
+#include "font_renderer.hpp"
+#include "asset_packer.hpp"
 namespace stronghold {
 
 /* 0x0000: Pack or bind the 34 in-game help/report text files */
-void manifest_load_help_texts(AssetStore &assets, char pack_mode)
+void AssetPacker::load_help_texts(char pack_mode)
 {
     u8 i;
     const char *names[34] = {
@@ -22,15 +24,15 @@ void manifest_load_help_texts(AssetStore &assets, char pack_mode)
 
     for (i = 0; i < 34; i++) {
         if (pack_mode) {
-            assets.help_entries[i] = packer_pack_file(assets, names[i], 0);
+            assets_.help_entries[i] = pack_file(names[i], 0);
         } else {
-            assets.help_entries[i] = manifest_next_dat_entry(assets);
+            assets_.help_entries[i] = next_dat_entry();
         }
     }
 }
 
 /* 0x0086: Pack or bind remaining buildings, UI strips, skies, sounds, anims & scenes */
-void manifest_load_assets(AssetStore &assets, HudState &hud, char pack_mode, u8 debug_flag)
+void AssetPacker::load_assets(char pack_mode)
 {
     u8 *p = NULL;
     LbmImage *lbm = NULL;
@@ -39,730 +41,729 @@ void manifest_load_assets(AssetStore &assets, HudState &hud, char pack_mode, u8 
 
     row = 0xda;
     if (pack_mode) {
-        manifest_pack_bldg_col1(assets, row, 0x1fd, 0x1fe, debug_flag);
+        pack_bldg_col1(row, 0x1fd, 0x1fe);
     } else {
-        manifest_load_bldg_col1(assets, row);
+        load_bldg_col1(row);
     }
-    packer_mirror_bldg_3x3(assets, row);
-    packer_mirror_bldg_3x3(assets, row + 3);
-    packer_mirror_bldg_3x3(assets, row + 6);
+    mirror_bldg_3x3(row);
+    mirror_bldg_3x3(row + 3);
+    mirror_bldg_3x3(row + 6);
     row = 0xe3;
     if (pack_mode) {
-        manifest_pack_bldg_col1(assets, row, 0x1ff, 0x200, debug_flag);
+        pack_bldg_col1(row, 0x1ff, 0x200);
     } else {
-        manifest_load_bldg_col1(assets, row);
+        load_bldg_col1(row);
     }
-    packer_mirror_bldg_3x3(assets, row);
-    packer_mirror_bldg_3x3(assets, row + 3);
-    packer_mirror_bldg_3x3(assets, row + 6);
+    mirror_bldg_3x3(row);
+    mirror_bldg_3x3(row + 3);
+    mirror_bldg_3x3(row + 6);
     row = 0xec;
     if (pack_mode) {
-        lbm = packer_load_sprite_lbm(assets, 0x20f);
+        lbm = load_sprite_lbm(0x20f);
     }
     for (i = 0; i < 3; i++) {
         if (pack_mode) {
-            assets.bldg_sprites_a[row + i][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100 * i + 20, 33, 100 * i + 99, 116, 10, 28));
+            assets_.bldg_sprites_a[row + i][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100 * i + 20, 33, 100 * i + 99, 116, 10, 28));
         } else {
-            assets.bldg_sprites_a[row + i][1] = manifest_next_dat_entry(assets);
+            assets_.bldg_sprites_a[row + i][1] = next_dat_entry();
         }
-        assets.bldg_sprites_a[row + i][0] = assets.bldg_sprites_a[row + i][1];
-        assets.bldg_sprites_a[row + i][2] = assets.bldg_sprites_a[row + i][1];
+        assets_.bldg_sprites_a[row + i][0] = assets_.bldg_sprites_a[row + i][1];
+        assets_.bldg_sprites_a[row + i][2] = assets_.bldg_sprites_a[row + i][1];
     }
     if (pack_mode) {
-        packer_free_lbm(assets, lbm);
+        free_lbm(lbm);
     }
     if (pack_mode) {
-        lbm = packer_load_sprite_lbm(assets, 0x210);
+        lbm = load_sprite_lbm(0x210);
     }
     for (i = 0; i < 3; i++) {
         if (pack_mode) {
-            assets.bldg_sprites_b[row + i][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100 * i + 20, 33, 100 * i + 99, 116, 10, 28));
+            assets_.bldg_sprites_b[row + i][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100 * i + 20, 33, 100 * i + 99, 116, 10, 28));
         } else {
-            assets.bldg_sprites_b[row + i][1] = manifest_next_dat_entry(assets);
+            assets_.bldg_sprites_b[row + i][1] = next_dat_entry();
         }
     }
     if (pack_mode) {
-        packer_free_lbm(assets, lbm);
+        free_lbm(lbm);
     }
-    packer_mirror_bldg_3x3(assets, row);
+    mirror_bldg_3x3(row);
     row = 0xef;
     if (pack_mode) {
-        lbm = packer_load_sprite_lbm(assets, 0x211);
-        assets.bldg_sprites_a[row + 8][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 130, 99, 194, 26, -1));
-        assets.bldg_sprites_a[row + 7][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 130, 199, 194, 26, -1));
-        assets.bldg_sprites_a[row + 6][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 130, 299, 194, 26, -1));
-        assets.bldg_sprites_a[row + 5][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 65, 99, 129, 26, -1));
-        assets.bldg_sprites_a[row + 4][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 65, 199, 129, 26, -1));
-        assets.bldg_sprites_a[row + 3][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 65, 299, 129, 26, -1));
-        assets.bldg_sprites_a[row + 2][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 0, 99, 64, 26, -1));
-        assets.bldg_sprites_a[row + 1][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 0, 199, 64, 26, -1));
-        assets.bldg_sprites_a[row][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 0, 299, 64, 26, -1));
-        packer_free_lbm(assets, lbm);
+        lbm = load_sprite_lbm(0x211);
+        assets_.bldg_sprites_a[row + 8][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 130, 99, 194, 26, -1));
+        assets_.bldg_sprites_a[row + 7][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 130, 199, 194, 26, -1));
+        assets_.bldg_sprites_a[row + 6][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 130, 299, 194, 26, -1));
+        assets_.bldg_sprites_a[row + 5][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 65, 99, 129, 26, -1));
+        assets_.bldg_sprites_a[row + 4][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 65, 199, 129, 26, -1));
+        assets_.bldg_sprites_a[row + 3][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 65, 299, 129, 26, -1));
+        assets_.bldg_sprites_a[row + 2][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 0, 99, 64, 26, -1));
+        assets_.bldg_sprites_a[row + 1][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 0, 199, 64, 26, -1));
+        assets_.bldg_sprites_a[row][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 0, 299, 64, 26, -1));
+        free_lbm(lbm);
     } else {
-        assets.bldg_sprites_a[row + 8][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row + 7][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row + 6][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row + 5][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row + 4][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row + 3][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row + 2][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row + 1][1] = manifest_next_dat_entry(assets);
-        assets.bldg_sprites_a[row][1] = manifest_next_dat_entry(assets);
+        assets_.bldg_sprites_a[row + 8][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row + 7][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row + 6][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row + 5][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row + 4][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row + 3][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row + 2][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row + 1][1] = next_dat_entry();
+        assets_.bldg_sprites_a[row][1] = next_dat_entry();
     }
-    packer_mirror_bldg_3x3(assets, row);
-    packer_mirror_bldg_3x3(assets, row + 3);
-    packer_mirror_bldg_3x3(assets, row + 6);
+    mirror_bldg_3x3(row);
+    mirror_bldg_3x3(row + 3);
+    mirror_bldg_3x3(row + 6);
     for (i = 0; i < 3; i++) {
-        assets.bldg_sprites_a[0][i] = NULL;
+        assets_.bldg_sprites_a[0][i] = NULL;
     }
     if (pack_mode) {
-        lbm = packer_load_sprite_lbm(assets, 10);
-        assets.hud_overlay_sprite = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 12, 7, 222, 150, -12, -7));
-        assets.hud_frame_sprite = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 239, 7, 308, 54));
-        packer_free_lbm(assets, lbm);
+        lbm = load_sprite_lbm(10);
+        assets_.hud_overlay_sprite = pack_typed(blitter_.capture_anchored(lbm->pixels, 12, 7, 222, 150, -12, -7));
+        assets_.hud_frame_sprite = pack_typed(blitter_.capture_rle(lbm->pixels, 239, 7, 308, 54));
+        free_lbm(lbm);
     } else {
-        assets.hud_overlay_sprite = manifest_next_dat_entry(assets);
-        assets.hud_frame_sprite = manifest_next_dat_entry(assets);
+        assets_.hud_overlay_sprite = next_dat_entry();
+        assets_.hud_frame_sprite = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = packer_load_sprite_lbm(assets, 14);
-        hud.pal_hdr[0] = lbm->pixels[0x664aU];
-        hud.pal_hdr[1] = lbm->pixels[0x6f21U];
-        hud.pal_hdr[2] = lbm->pixels[0x7416U];
-        hud.pal_hdr[3] = lbm->pixels[0x5ecfU];
-        hud.pal_hdr[4] = lbm->pixels[0x6f1fU];
-        hud.pal_hdr[5] = lbm->pixels[0x664cU];
-        hud.pal_hdr[6] = lbm->pixels[0x933eU];
-        hud.pal_hdr[7] = lbm->pixels[0x936eU];
-        assets.pal_hdr_entry = packer_write_dat_blob(assets, hud.pal_hdr.data(), 8);
-        assets.panel_bgs[1] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 234, 64, 314, 120));
-        assets.tri_corner = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 208, 158, 228, 176));
-        assets.hud_buttons[8] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 179, 180, 198, 196));
-        assets.hud_buttons[7] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 207, 180, 226, 196));
-        assets.hud_buttons[6] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 38, 181, 57, 196));
-        assets.hud_buttons[5] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 9, 181, 24, 196));
-        packer_free_lbm(assets, lbm);
+        lbm = load_sprite_lbm(14);
+        hud_.pal_hdr[0] = lbm->pixels[0x664aU];
+        hud_.pal_hdr[1] = lbm->pixels[0x6f21U];
+        hud_.pal_hdr[2] = lbm->pixels[0x7416U];
+        hud_.pal_hdr[3] = lbm->pixels[0x5ecfU];
+        hud_.pal_hdr[4] = lbm->pixels[0x6f1fU];
+        hud_.pal_hdr[5] = lbm->pixels[0x664cU];
+        hud_.pal_hdr[6] = lbm->pixels[0x933eU];
+        hud_.pal_hdr[7] = lbm->pixels[0x936eU];
+        assets_.pal_hdr_entry = write_dat_blob(hud_.pal_hdr.data(), 8);
+        assets_.panel_bgs[1] = pack_typed(blitter_.capture_rle(lbm->pixels, 234, 64, 314, 120));
+        assets_.tri_corner = pack_typed(blitter_.capture_rle(lbm->pixels, 208, 158, 228, 176));
+        assets_.hud_buttons[8] = pack_typed(blitter_.capture_rle(lbm->pixels, 179, 180, 198, 196));
+        assets_.hud_buttons[7] = pack_typed(blitter_.capture_rle(lbm->pixels, 207, 180, 226, 196));
+        assets_.hud_buttons[6] = pack_typed(blitter_.capture_rle(lbm->pixels, 38, 181, 57, 196));
+        assets_.hud_buttons[5] = pack_typed(blitter_.capture_rle(lbm->pixels, 9, 181, 24, 196));
+        free_lbm(lbm);
     } else {
-        assets.pal_hdr_entry = manifest_next_dat_entry(assets);
-        assets.panel_bgs[1] = manifest_next_dat_entry(assets);
-        assets.tri_corner = manifest_next_dat_entry(assets);
-        assets.hud_buttons[8] = manifest_next_dat_entry(assets);
-        assets.hud_buttons[7] = manifest_next_dat_entry(assets);
-        assets.hud_buttons[6] = manifest_next_dat_entry(assets);
-        assets.hud_buttons[5] = manifest_next_dat_entry(assets);
+        assets_.pal_hdr_entry = next_dat_entry();
+        assets_.panel_bgs[1] = next_dat_entry();
+        assets_.tri_corner = next_dat_entry();
+        assets_.hud_buttons[8] = next_dat_entry();
+        assets_.hud_buttons[7] = next_dat_entry();
+        assets_.hud_buttons[6] = next_dat_entry();
+        assets_.hud_buttons[5] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = packer_load_sprite_lbm(assets, 0x7f);
-        assets.mini_tri_bg = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 245, 116, 267, 128));
-        assets.panel_bgs[0] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 292, 114, 314, 133));
-        assets.bottom_bar_sprite = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 221, 157, 228, 198));
-        packer_free_lbm(assets, lbm);
+        lbm = load_sprite_lbm(0x7f);
+        assets_.mini_tri_bg = pack_typed(blitter_.capture_rle(lbm->pixels, 245, 116, 267, 128));
+        assets_.panel_bgs[0] = pack_typed(blitter_.capture_rle(lbm->pixels, 292, 114, 314, 133));
+        assets_.bottom_bar_sprite = pack_typed(blitter_.capture_rle(lbm->pixels, 221, 157, 228, 198));
+        free_lbm(lbm);
     } else {
-        assets.mini_tri_bg = manifest_next_dat_entry(assets);
-        assets.panel_bgs[0] = manifest_next_dat_entry(assets);
-        assets.bottom_bar_sprite = manifest_next_dat_entry(assets);
+        assets_.mini_tri_bg = next_dat_entry();
+        assets_.panel_bgs[0] = next_dat_entry();
+        assets_.bottom_bar_sprite = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 15, 0, 0);
-        assets.pal_entry = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.panel_bgs[2] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 230, 57, 314, 113));
-        assets.backdrop_sprite = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 199));
-        assets.msg_box_sprite = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 29, 156, 207, 199));
-        assets.hud_buttons[4] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 9, 181, 28, 196));
-        assets.hud_buttons[0] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 223, 8, 237, 50));
-        assets.msg_frame_icon = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 6, 156, 28, 171));
-        assets.powerbar_bg = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 208, 157, 229, 198));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(15, 0, 0);
+        assets_.pal_entry = write_dat_blob(lbm->palette, 0x300);
+        assets_.panel_bgs[2] = pack_typed(blitter_.capture_rle(lbm->pixels, 230, 57, 314, 113));
+        assets_.backdrop_sprite = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 199));
+        assets_.msg_box_sprite = pack_typed(blitter_.capture_rle(lbm->pixels, 29, 156, 207, 199));
+        assets_.hud_buttons[4] = pack_typed(blitter_.capture_rle(lbm->pixels, 9, 181, 28, 196));
+        assets_.hud_buttons[0] = pack_typed(blitter_.capture_rle(lbm->pixels, 223, 8, 237, 50));
+        assets_.msg_frame_icon = pack_typed(blitter_.capture_rle(lbm->pixels, 6, 156, 28, 171));
+        assets_.powerbar_bg = pack_typed(blitter_.capture_rle(lbm->pixels, 208, 157, 229, 198));
+        free_lbm(lbm);
     } else {
-        assets.pal_entry = manifest_next_dat_entry(assets);
-        assets.panel_bgs[2] = manifest_next_dat_entry(assets);
-        assets.backdrop_sprite = manifest_next_dat_entry(assets);
-        assets.msg_box_sprite = manifest_next_dat_entry(assets);
-        assets.hud_buttons[4] = manifest_next_dat_entry(assets);
-        assets.hud_buttons[0] = manifest_next_dat_entry(assets);
-        assets.msg_frame_icon = manifest_next_dat_entry(assets);
-        assets.powerbar_bg = manifest_next_dat_entry(assets);
+        assets_.pal_entry = next_dat_entry();
+        assets_.panel_bgs[2] = next_dat_entry();
+        assets_.backdrop_sprite = next_dat_entry();
+        assets_.msg_box_sprite = next_dat_entry();
+        assets_.hud_buttons[4] = next_dat_entry();
+        assets_.hud_buttons[0] = next_dat_entry();
+        assets_.msg_frame_icon = next_dat_entry();
+        assets_.powerbar_bg = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 12, 0, 0);
+        lbm = load_lbm(12, 0, 0);
         for (i = 0; i < 4; i++) {
-            assets.star_sparkle[i] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 14 * i, 46, 14 * i + 13, 55));
-            assets.combat_stars[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 14 * i, 16, 14 * i + 13, 24, 6, 4));
+            assets_.star_sparkle[i] = pack_typed(blitter_.capture_rle(lbm->pixels, 14 * i, 46, 14 * i + 13, 55));
+            assets_.combat_stars[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 14 * i, 16, 14 * i + 13, 24, 6, 4));
         }
-        packer_free_lbm(assets, lbm);
+        free_lbm(lbm);
     } else {
         for (i = 0; i < 4; i++) {
-            assets.star_sparkle[i] = manifest_next_dat_entry(assets);
-            assets.combat_stars[i] = manifest_next_dat_entry(assets);
+            assets_.star_sparkle[i] = next_dat_entry();
+            assets_.combat_stars[i] = next_dat_entry();
         }
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x5d, 0, 0);
+        lbm = load_lbm(0x5d, 0, 0);
         for (i = 0; i < 6; i++) {
-            assets.csite_small[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 8, 32 * i + 10, 63, 32 * i + 36, 0, 0));
+            assets_.csite_small[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 8, 32 * i + 10, 63, 32 * i + 36, 0, 0));
         }
         for (i = 0; i < 6; i++) {
-            assets.csite_small[i + 6] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 85, 32 * i + 10, 140, 32 * i + 36, 0, 0));
+            assets_.csite_small[i + 6] = pack_typed(blitter_.capture_anchored(lbm->pixels, 85, 32 * i + 10, 140, 32 * i + 36, 0, 0));
         }
         for (i = 0; i < 6; i++) {
-            assets.csite_small[i + 12] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 159, 32 * i + 10, 214, 32 * i + 36, 0, 0));
+            assets_.csite_small[i + 12] = pack_typed(blitter_.capture_anchored(lbm->pixels, 159, 32 * i + 10, 214, 32 * i + 36, 0, 0));
         }
         for (i = 0; i < 5; i++) {
-            assets.csite_small[i + 18] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 229, 32 * i + 10, 284, 32 * i + 36, 0, 0));
+            assets_.csite_small[i + 18] = pack_typed(blitter_.capture_anchored(lbm->pixels, 229, 32 * i + 10, 284, 32 * i + 36, 0, 0));
         }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x5e, 0, 0);
+        free_lbm(lbm);
+        lbm = load_lbm(0x5e, 0, 0);
         for (i = 0; i < 3; i++) {
-            assets.csite_wide[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 61 * i + 17, 104, 61 * i + 73, 0, -60));
-        }
-        for (i = 0; i < 3; i++) {
-            assets.csite_wide[i + 3] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 109, 61 * i + 17, 213, 61 * i + 73, 0, -60));
+            assets_.csite_wide[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 61 * i + 17, 104, 61 * i + 73, 0, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_wide[i + 6] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 215, 61 * i + 17, 319, 61 * i + 73, 0, -60));
-        }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x5f, 0, 0);
-        for (i = 0; i < 3; i++) {
-            assets.csite_wide[i + 9] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 61 * i + 17, 104, 61 * i + 73, 0, -60));
+            assets_.csite_wide[i + 3] = pack_typed(blitter_.capture_anchored(lbm->pixels, 109, 61 * i + 17, 213, 61 * i + 73, 0, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_wide[i + 12] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 109, 61 * i + 17, 213, 61 * i + 73, 0, -60));
+            assets_.csite_wide[i + 6] = pack_typed(blitter_.capture_anchored(lbm->pixels, 215, 61 * i + 17, 319, 61 * i + 73, 0, -60));
         }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x60, 0, 0);
+        free_lbm(lbm);
+        lbm = load_lbm(0x5f, 0, 0);
         for (i = 0; i < 3; i++) {
-            assets.csite_wide[i + 15] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 61 * i + 17, 104, 61 * i + 73, 0, -60));
-        }
-        for (i = 0; i < 3; i++) {
-            assets.csite_wide[i + 18] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 109, 61 * i + 17, 213, 61 * i + 73, 0, -60));
+            assets_.csite_wide[i + 9] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 61 * i + 17, 104, 61 * i + 73, 0, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_wide[i + 21] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 215, 61 * i + 17, 319, 61 * i + 73, 0, -60));
+            assets_.csite_wide[i + 12] = pack_typed(blitter_.capture_anchored(lbm->pixels, 109, 61 * i + 17, 213, 61 * i + 73, 0, -60));
         }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x213, 0, 0);
+        free_lbm(lbm);
+        lbm = load_lbm(0x60, 0, 0);
         for (i = 0; i < 3; i++) {
-            assets.csite_crane[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
-        }
-        for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 3] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
+            assets_.csite_wide[i + 15] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 61 * i + 17, 104, 61 * i + 73, 0, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 6] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 209, 61 * i + 17, 311, 61 * i + 73, -4, -60));
-        }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x214, 0, 0);
-        for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 9] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
+            assets_.csite_wide[i + 18] = pack_typed(blitter_.capture_anchored(lbm->pixels, 109, 61 * i + 17, 213, 61 * i + 73, 0, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 12] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
+            assets_.csite_wide[i + 21] = pack_typed(blitter_.capture_anchored(lbm->pixels, 215, 61 * i + 17, 319, 61 * i + 73, 0, -60));
+        }
+        free_lbm(lbm);
+        lbm = load_lbm(0x213, 0, 0);
+        for (i = 0; i < 3; i++) {
+            assets_.csite_crane[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 15] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 209, 61 * i + 17, 311, 61 * i + 73, -4, -60));
-        }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x215, 0, 0);
-        for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 18] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
+            assets_.csite_crane[i + 3] = pack_typed(blitter_.capture_anchored(lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 21] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
+            assets_.csite_crane[i + 6] = pack_typed(blitter_.capture_anchored(lbm->pixels, 209, 61 * i + 17, 311, 61 * i + 73, -4, -60));
+        }
+        free_lbm(lbm);
+        lbm = load_lbm(0x214, 0, 0);
+        for (i = 0; i < 3; i++) {
+            assets_.csite_crane[i + 9] = pack_typed(blitter_.capture_anchored(lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
         }
         for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 24] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 209, 61 * i + 17, 311, 61 * i + 73, -4, -60));
+            assets_.csite_crane[i + 12] = pack_typed(blitter_.capture_anchored(lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
         }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x216, 0, 0);
         for (i = 0; i < 3; i++) {
-            assets.csite_crane[i + 27] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
+            assets_.csite_crane[i + 15] = pack_typed(blitter_.capture_anchored(lbm->pixels, 209, 61 * i + 17, 311, 61 * i + 73, -4, -60));
+        }
+        free_lbm(lbm);
+        lbm = load_lbm(0x215, 0, 0);
+        for (i = 0; i < 3; i++) {
+            assets_.csite_crane[i + 18] = pack_typed(blitter_.capture_anchored(lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
+        }
+        for (i = 0; i < 3; i++) {
+            assets_.csite_crane[i + 21] = pack_typed(blitter_.capture_anchored(lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
+        }
+        for (i = 0; i < 3; i++) {
+            assets_.csite_crane[i + 24] = pack_typed(blitter_.capture_anchored(lbm->pixels, 209, 61 * i + 17, 311, 61 * i + 73, -4, -60));
+        }
+        free_lbm(lbm);
+        lbm = load_lbm(0x216, 0, 0);
+        for (i = 0; i < 3; i++) {
+            assets_.csite_crane[i + 27] = pack_typed(blitter_.capture_anchored(lbm->pixels, 1, 61 * i + 17, 103, 61 * i + 73, -4, -60));
         }
         for (i = 0; i < 2; i++) {
-            assets.csite_crane[i + 30] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
+            assets_.csite_crane[i + 30] = pack_typed(blitter_.capture_anchored(lbm->pixels, 104, 61 * i + 17, 206, 61 * i + 73, -4, -60));
         }
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x217, 0, 0);
+        free_lbm(lbm);
+        lbm = load_lbm(0x217, 0, 0);
         for (i = 0; i < 7; i++) {
-            assets.worker_walk[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 6, 27 * i + 8, 33, 27 * i + 19, 0, 0));
-        }
-        for (i = 0; i < 7; i++) {
-            assets.worker_walk[i + 7] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 35, 27 * i + 8, 62, 27 * i + 19, 0, 0));
+            assets_.worker_walk[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 6, 27 * i + 8, 33, 27 * i + 19, 0, 0));
         }
         for (i = 0; i < 7; i++) {
-            assets.worker_hammer[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 76, 27 * i + 8, 88, 27 * i + 19, 0, 0));
+            assets_.worker_walk[i + 7] = pack_typed(blitter_.capture_anchored(lbm->pixels, 35, 27 * i + 8, 62, 27 * i + 19, 0, 0));
         }
         for (i = 0; i < 7; i++) {
-            assets.worker_hammer[i + 7] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 102, 27 * i + 8, 114, 27 * i + 19, 0, 0));
+            assets_.worker_hammer[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 76, 27 * i + 8, 88, 27 * i + 19, 0, 0));
+        }
+        for (i = 0; i < 7; i++) {
+            assets_.worker_hammer[i + 7] = pack_typed(blitter_.capture_anchored(lbm->pixels, 102, 27 * i + 8, 114, 27 * i + 19, 0, 0));
         }
         for (i = 0; i < 3; i++) {
-            assets.worker_hammer[i + 14] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 128, 27 * i + 8, 140, 27 * i + 19, 0, 0));
+            assets_.worker_hammer[i + 14] = pack_typed(blitter_.capture_anchored(lbm->pixels, 128, 27 * i + 8, 140, 27 * i + 19, 0, 0));
         }
         for (i = 0; i < 7; i++) {
-            assets.worker_saw[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 154, 27 * i + 8, 163, 27 * i + 19, 0, 0));
+            assets_.worker_saw[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 154, 27 * i + 8, 163, 27 * i + 19, 0, 0));
         }
         for (i = 0; i < 7; i++) {
-            assets.worker_climb[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 184, 27 * i + 8, 185, 27 * i + 19, 0, 0));
+            assets_.worker_climb[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 184, 27 * i + 8, 185, 27 * i + 19, 0, 0));
         }
         for (i = 0; i < 7; i++) {
-            assets.worker_carry[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 207, 27 * i + 8, 223, 27 * i + 19, 0, 0));
+            assets_.worker_carry[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 207, 27 * i + 8, 223, 27 * i + 19, 0, 0));
         }
-        assets.worker_carry[7] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 235, 8, 251, 19, 0, 0));
+        assets_.worker_carry[7] = pack_typed(blitter_.capture_anchored(lbm->pixels, 235, 8, 251, 19, 0, 0));
         for (i = 0; i < 5; i++) {
-            assets.worker_dig[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 267, 27 * i + 8, 286, 27 * i + 19, 0, 0));
+            assets_.worker_dig[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 267, 27 * i + 8, 286, 27 * i + 19, 0, 0));
         }
-        packer_free_lbm(assets, lbm);
+        free_lbm(lbm);
     } else {
         for (i = 0; i < 23; i++) {
-            assets.csite_small[i] = manifest_next_dat_entry(assets);
+            assets_.csite_small[i] = next_dat_entry();
         }
         for (i = 0; i < 24; i++) {
-            assets.csite_wide[i] = manifest_next_dat_entry(assets);
+            assets_.csite_wide[i] = next_dat_entry();
         }
         for (i = 0; i < 32; i++) {
-            assets.csite_crane[i] = manifest_next_dat_entry(assets);
+            assets_.csite_crane[i] = next_dat_entry();
         }
         for (i = 0; i < 14; i++) {
-            assets.worker_walk[i] = manifest_next_dat_entry(assets);
+            assets_.worker_walk[i] = next_dat_entry();
         }
         for (i = 0; i < 17; i++) {
-            assets.worker_hammer[i] = manifest_next_dat_entry(assets);
+            assets_.worker_hammer[i] = next_dat_entry();
         }
         for (i = 0; i < 7; i++) {
-            assets.worker_saw[i] = manifest_next_dat_entry(assets);
+            assets_.worker_saw[i] = next_dat_entry();
         }
         for (i = 0; i < 7; i++) {
-            assets.worker_climb[i] = manifest_next_dat_entry(assets);
+            assets_.worker_climb[i] = next_dat_entry();
         }
         for (i = 0; i < 8; i++) {
-            assets.worker_carry[i] = manifest_next_dat_entry(assets);
+            assets_.worker_carry[i] = next_dat_entry();
         }
         for (i = 0; i < 5; i++) {
-            assets.worker_dig[i] = manifest_next_dat_entry(assets);
+            assets_.worker_dig[i] = next_dat_entry();
         }
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x23, 0, 0);
+        lbm = load_lbm(0x23, 0, 0);
     }
     for (i = 0; i < 4; i++) {
         if (pack_mode) {
-            assets.spell_bolts[i] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 22 * i, 0, 22 * i + 21, 14, 11, 7));
+            assets_.spell_bolts[i] = pack_typed(blitter_.capture_anchored(lbm->pixels, 22 * i, 0, 22 * i + 21, 14, 11, 7));
         } else {
-            assets.spell_bolts[i] = manifest_next_dat_entry(assets);
+            assets_.spell_bolts[i] = next_dat_entry();
         }
     }
     if (pack_mode) {
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 8, 0, 0);
-        assets.font_entry_1 = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 199));
-        packer_free_lbm(assets, lbm);
+        free_lbm(lbm);
+        lbm = load_lbm(8, 0, 0);
+        assets_.font_entry_1 = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 199));
+        free_lbm(lbm);
     } else {
-        assets.font_entry_1 = manifest_next_dat_entry(assets);
+        assets_.font_entry_1 = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 6, 0, 0);
-        assets.font_entry_2 = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 199));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(6, 0, 0);
+        assets_.font_entry_2 = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 199));
+        free_lbm(lbm);
     } else {
-        assets.font_entry_2 = manifest_next_dat_entry(assets);
+        assets_.font_entry_2 = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x8c, 0, 0);
-        assets.font_entry_3 = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 27));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x8c, 0, 0);
+        assets_.font_entry_3 = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 27));
+        free_lbm(lbm);
     } else {
-        assets.font_entry_3 = manifest_next_dat_entry(assets);
+        assets_.font_entry_3 = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x19b, 0, 0);
-        assets.last_font_size = 0;
-        p = font_parse(assets, lbm->pixels);
-        assets.intro_assets[0] = packer_write_dat_blob(assets, p, assets.last_font_size);
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x19b, 0, 0);
+        assets_.last_font_size = 0;
+        p = FontRenderer::parse(assets_, lbm->pixels);
+        assets_.intro_assets[0] = write_dat_blob(p, assets_.last_font_size);
+        free_lbm(lbm);
     } else {
-        assets.intro_assets[0] = manifest_next_dat_entry(assets);
+        assets_.intro_assets[0] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x4e, 0, 0);
-        assets.talkwin_bg = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 8, 3, 226, 194, -8, -3));
-        assets.talkwin_parts[2] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 221, 157, 229, 198, -221, -157));
-        assets.talkwin_parts[1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 208, 195, 223, 199, -208, -195));
-        assets.talkwin_parts[0] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 8, 117, 226, 194, -8, -117));
-        assets.dialog_btns[6] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x4e, 0, 0);
+        assets_.talkwin_bg = pack_typed(blitter_.capture_anchored(lbm->pixels, 8, 3, 226, 194, -8, -3));
+        assets_.talkwin_parts[2] = pack_typed(blitter_.capture_anchored(lbm->pixels, 221, 157, 229, 198, -221, -157));
+        assets_.talkwin_parts[1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 208, 195, 223, 199, -208, -195));
+        assets_.talkwin_parts[0] = pack_typed(blitter_.capture_anchored(lbm->pixels, 8, 117, 226, 194, -8, -117));
+        assets_.dialog_btns[6] = write_dat_blob(lbm->palette, 0x300);
+        free_lbm(lbm);
     } else {
-        assets.talkwin_bg = manifest_next_dat_entry(assets);
-        assets.talkwin_parts[2] = manifest_next_dat_entry(assets);
-        assets.talkwin_parts[1] = manifest_next_dat_entry(assets);
-        assets.talkwin_parts[0] = manifest_next_dat_entry(assets);
-        assets.dialog_btns[6] = manifest_next_dat_entry(assets);
+        assets_.talkwin_bg = next_dat_entry();
+        assets_.talkwin_parts[2] = next_dat_entry();
+        assets_.talkwin_parts[1] = next_dat_entry();
+        assets_.talkwin_parts[0] = next_dat_entry();
+        assets_.dialog_btns[6] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x21f, 0, 0);
-        assets.glyph_7f_sprite = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 8, 5, 16, 10));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x21f, 0, 0);
+        assets_.glyph_7f_sprite = pack_typed(blitter_.capture_rle(lbm->pixels, 8, 5, 16, 10));
+        free_lbm(lbm);
     } else {
-        assets.glyph_7f_sprite = manifest_next_dat_entry(assets);
+        assets_.glyph_7f_sprite = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x8b, 0, 0);
-        assets.dialog_btns[0] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 16, 121, 57, 131));
-        assets.dialog_btns[1] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 16, 134, 57, 144));
-        assets.dialog_btns[2] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 234, 121, 300, 131));
-        assets.dialog_btns[3] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 234, 134, 300, 144));
-        assets.dialog_btns[4] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 153, 121, 230, 131));
-        assets.dialog_btns[5] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 153, 134, 230, 144));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x8b, 0, 0);
+        assets_.dialog_btns[0] = pack_typed(blitter_.capture_rle(lbm->pixels, 16, 121, 57, 131));
+        assets_.dialog_btns[1] = pack_typed(blitter_.capture_rle(lbm->pixels, 16, 134, 57, 144));
+        assets_.dialog_btns[2] = pack_typed(blitter_.capture_rle(lbm->pixels, 234, 121, 300, 131));
+        assets_.dialog_btns[3] = pack_typed(blitter_.capture_rle(lbm->pixels, 234, 134, 300, 144));
+        assets_.dialog_btns[4] = pack_typed(blitter_.capture_rle(lbm->pixels, 153, 121, 230, 131));
+        assets_.dialog_btns[5] = pack_typed(blitter_.capture_rle(lbm->pixels, 153, 134, 230, 144));
+        free_lbm(lbm);
     } else {
-        assets.dialog_btns[0] = manifest_next_dat_entry(assets);
-        assets.dialog_btns[1] = manifest_next_dat_entry(assets);
-        assets.dialog_btns[2] = manifest_next_dat_entry(assets);
-        assets.dialog_btns[3] = manifest_next_dat_entry(assets);
-        assets.dialog_btns[4] = manifest_next_dat_entry(assets);
-        assets.dialog_btns[5] = manifest_next_dat_entry(assets);
+        assets_.dialog_btns[0] = next_dat_entry();
+        assets_.dialog_btns[1] = next_dat_entry();
+        assets_.dialog_btns[2] = next_dat_entry();
+        assets_.dialog_btns[3] = next_dat_entry();
+        assets_.dialog_btns[4] = next_dat_entry();
+        assets_.dialog_btns[5] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0xb3, 0, 0);
-        assets.hud_buttons[3] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 94, 47, 108, 89));
-        assets.hud_buttons[2] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 114, 47, 128, 89));
-        assets.hud_buttons[1] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 223, 8, 237, 50));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0xb3, 0, 0);
+        assets_.hud_buttons[3] = pack_typed(blitter_.capture_rle(lbm->pixels, 94, 47, 108, 89));
+        assets_.hud_buttons[2] = pack_typed(blitter_.capture_rle(lbm->pixels, 114, 47, 128, 89));
+        assets_.hud_buttons[1] = pack_typed(blitter_.capture_rle(lbm->pixels, 223, 8, 237, 50));
+        free_lbm(lbm);
     } else {
-        assets.hud_buttons[3] = manifest_next_dat_entry(assets);
-        assets.hud_buttons[2] = manifest_next_dat_entry(assets);
-        assets.hud_buttons[1] = manifest_next_dat_entry(assets);
+        assets_.hud_buttons[3] = next_dat_entry();
+        assets_.hud_buttons[2] = next_dat_entry();
+        assets_.hud_buttons[1] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x9e, 0, 0);
-        assets.scene_sprites[1] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.scene_sprites[7] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 80));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x9f, 0, 0);
-        assets.scene_sprites[11] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x9f, 220, 0);
-        assets.scene_sprites[15] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0xa0, 0, 0);
-        assets.scene_sprites[19] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0xa0, 280, 0);
-        assets.scene_sprites[23] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0xa1, 0, 0);
-        assets.scene_sprites[0] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.scene_sprites[6] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 144, 319, 199));
-        assets.scene_sprites[5] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 47, 10));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x9e, 0, 0);
+        assets_.scene_sprites[1] = write_dat_blob(lbm->palette, 0x300);
+        assets_.scene_sprites[7] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 80));
+        free_lbm(lbm);
+        lbm = load_lbm(0x9f, 0, 0);
+        assets_.scene_sprites[11] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x9f, 220, 0);
+        assets_.scene_sprites[15] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0xa0, 0, 0);
+        assets_.scene_sprites[19] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0xa0, 280, 0);
+        assets_.scene_sprites[23] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0xa1, 0, 0);
+        assets_.scene_sprites[0] = write_dat_blob(lbm->palette, 0x300);
+        assets_.scene_sprites[6] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 144, 319, 199));
+        assets_.scene_sprites[5] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 47, 10));
+        free_lbm(lbm);
     } else {
-        assets.scene_sprites[1] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[7] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[11] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[15] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[19] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[23] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[0] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[6] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[5] = manifest_next_dat_entry(assets);
+        assets_.scene_sprites[1] = next_dat_entry();
+        assets_.scene_sprites[7] = next_dat_entry();
+        assets_.scene_sprites[11] = next_dat_entry();
+        assets_.scene_sprites[15] = next_dat_entry();
+        assets_.scene_sprites[19] = next_dat_entry();
+        assets_.scene_sprites[23] = next_dat_entry();
+        assets_.scene_sprites[0] = next_dat_entry();
+        assets_.scene_sprites[6] = next_dat_entry();
+        assets_.scene_sprites[5] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x19c, 0, 0);
-        assets.scene_sprites[2] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.scene_sprites[8] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 80));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x19e, 0, 0);
-        assets.scene_sprites[12] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x19e, 220, 0);
-        assets.scene_sprites[16] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x19d, 0, 0);
-        assets.scene_sprites[20] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x19d, 280, 0);
-        assets.scene_sprites[24] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x19c, 0, 0);
+        assets_.scene_sprites[2] = write_dat_blob(lbm->palette, 0x300);
+        assets_.scene_sprites[8] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 80));
+        free_lbm(lbm);
+        lbm = load_lbm(0x19e, 0, 0);
+        assets_.scene_sprites[12] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x19e, 220, 0);
+        assets_.scene_sprites[16] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x19d, 0, 0);
+        assets_.scene_sprites[20] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x19d, 280, 0);
+        assets_.scene_sprites[24] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
     } else {
-        assets.scene_sprites[2] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[8] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[12] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[16] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[20] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[24] = manifest_next_dat_entry(assets);
+        assets_.scene_sprites[2] = next_dat_entry();
+        assets_.scene_sprites[8] = next_dat_entry();
+        assets_.scene_sprites[12] = next_dat_entry();
+        assets_.scene_sprites[16] = next_dat_entry();
+        assets_.scene_sprites[20] = next_dat_entry();
+        assets_.scene_sprites[24] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x1a6, 0, 0);
-        assets.scene_sprites[3] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.scene_sprites[9] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 113));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1a5, 0, 0);
-        assets.scene_sprites[13] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1a5, 220, 0);
-        assets.scene_sprites[17] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1a4, 0, 0);
-        assets.scene_sprites[21] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1a4, 280, 0);
-        assets.scene_sprites[25] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x1a6, 0, 0);
+        assets_.scene_sprites[3] = write_dat_blob(lbm->palette, 0x300);
+        assets_.scene_sprites[9] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 113));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1a5, 0, 0);
+        assets_.scene_sprites[13] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1a5, 220, 0);
+        assets_.scene_sprites[17] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1a4, 0, 0);
+        assets_.scene_sprites[21] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1a4, 280, 0);
+        assets_.scene_sprites[25] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
     } else {
-        assets.scene_sprites[3] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[9] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[13] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[17] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[21] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[25] = manifest_next_dat_entry(assets);
+        assets_.scene_sprites[3] = next_dat_entry();
+        assets_.scene_sprites[9] = next_dat_entry();
+        assets_.scene_sprites[13] = next_dat_entry();
+        assets_.scene_sprites[17] = next_dat_entry();
+        assets_.scene_sprites[21] = next_dat_entry();
+        assets_.scene_sprites[25] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x1b5, 0, 0);
-        assets.scene_sprites[4] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.scene_sprites[10] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 113));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1b6, 0, 0);
-        assets.scene_sprites[14] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1b6, 220, 0);
-        assets.scene_sprites[18] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 219, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1b7, 0, 0);
-        assets.scene_sprites[22] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x1b7, 280, 0);
-        assets.scene_sprites[26] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 279, 143));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x1b5, 0, 0);
+        assets_.scene_sprites[4] = write_dat_blob(lbm->palette, 0x300);
+        assets_.scene_sprites[10] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 113));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1b6, 0, 0);
+        assets_.scene_sprites[14] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1b6, 220, 0);
+        assets_.scene_sprites[18] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 219, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1b7, 0, 0);
+        assets_.scene_sprites[22] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
+        lbm = load_lbm(0x1b7, 280, 0);
+        assets_.scene_sprites[26] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 279, 143));
+        free_lbm(lbm);
     } else {
-        assets.scene_sprites[4] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[10] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[14] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[18] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[22] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[26] = manifest_next_dat_entry(assets);
+        assets_.scene_sprites[4] = next_dat_entry();
+        assets_.scene_sprites[10] = next_dat_entry();
+        assets_.scene_sprites[14] = next_dat_entry();
+        assets_.scene_sprites[18] = next_dat_entry();
+        assets_.scene_sprites[22] = next_dat_entry();
+        assets_.scene_sprites[26] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x131, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[0] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[0] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x131, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[1] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x148, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[2] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[1] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x148, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[3] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14b, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[4] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[2] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14b, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[5] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x133, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[6] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[3] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x133, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[7] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x149, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[8] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[4] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x149, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[9] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14c, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[10] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[5] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14c, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[11] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x132, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[12] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[6] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x132, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[13] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14a, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[14] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[7] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14a, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[15] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14d, 0, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[16] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        assets.season_pals[8] = packer_write_dat_blob(assets, lbm->palette + 0x1e0, 0x90);
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x14d, 320, 0);
-        packer_remap_lbm_palette(lbm);
-        assets.sky_banners[17] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 59));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x131, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[0] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[0] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x131, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[1] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x148, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[2] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[1] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x148, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[3] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x14b, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[4] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[2] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x14b, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[5] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x133, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[6] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[3] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x133, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[7] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x149, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[8] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[4] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x149, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[9] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x14c, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[10] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[5] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x14c, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[11] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x132, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[12] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[6] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x132, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[13] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x14a, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[14] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[7] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x14a, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[15] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
+        lbm = load_lbm(0x14d, 0, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[16] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        assets_.season_pals[8] = write_dat_blob(lbm->palette + 0x1e0, 0x90);
+        free_lbm(lbm);
+        lbm = load_lbm(0x14d, 320, 0);
+        remap_lbm_palette(lbm);
+        assets_.sky_banners[17] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 59));
+        free_lbm(lbm);
     } else {
-        assets.sky_banners[0] = manifest_next_dat_entry(assets);
-        assets.season_pals[0] = manifest_next_dat_entry(assets);
-        assets.sky_banners[1] = manifest_next_dat_entry(assets);
-        assets.sky_banners[2] = manifest_next_dat_entry(assets);
-        assets.season_pals[1] = manifest_next_dat_entry(assets);
-        assets.sky_banners[3] = manifest_next_dat_entry(assets);
-        assets.sky_banners[4] = manifest_next_dat_entry(assets);
-        assets.season_pals[2] = manifest_next_dat_entry(assets);
-        assets.sky_banners[5] = manifest_next_dat_entry(assets);
-        assets.sky_banners[6] = manifest_next_dat_entry(assets);
-        assets.season_pals[3] = manifest_next_dat_entry(assets);
-        assets.sky_banners[7] = manifest_next_dat_entry(assets);
-        assets.sky_banners[8] = manifest_next_dat_entry(assets);
-        assets.season_pals[4] = manifest_next_dat_entry(assets);
-        assets.sky_banners[9] = manifest_next_dat_entry(assets);
-        assets.sky_banners[10] = manifest_next_dat_entry(assets);
-        assets.season_pals[5] = manifest_next_dat_entry(assets);
-        assets.sky_banners[11] = manifest_next_dat_entry(assets);
-        assets.sky_banners[12] = manifest_next_dat_entry(assets);
-        assets.season_pals[6] = manifest_next_dat_entry(assets);
-        assets.sky_banners[13] = manifest_next_dat_entry(assets);
-        assets.sky_banners[14] = manifest_next_dat_entry(assets);
-        assets.season_pals[7] = manifest_next_dat_entry(assets);
-        assets.sky_banners[15] = manifest_next_dat_entry(assets);
-        assets.sky_banners[16] = manifest_next_dat_entry(assets);
-        assets.season_pals[8] = manifest_next_dat_entry(assets);
-        assets.sky_banners[17] = manifest_next_dat_entry(assets);
+        assets_.sky_banners[0] = next_dat_entry();
+        assets_.season_pals[0] = next_dat_entry();
+        assets_.sky_banners[1] = next_dat_entry();
+        assets_.sky_banners[2] = next_dat_entry();
+        assets_.season_pals[1] = next_dat_entry();
+        assets_.sky_banners[3] = next_dat_entry();
+        assets_.sky_banners[4] = next_dat_entry();
+        assets_.season_pals[2] = next_dat_entry();
+        assets_.sky_banners[5] = next_dat_entry();
+        assets_.sky_banners[6] = next_dat_entry();
+        assets_.season_pals[3] = next_dat_entry();
+        assets_.sky_banners[7] = next_dat_entry();
+        assets_.sky_banners[8] = next_dat_entry();
+        assets_.season_pals[4] = next_dat_entry();
+        assets_.sky_banners[9] = next_dat_entry();
+        assets_.sky_banners[10] = next_dat_entry();
+        assets_.season_pals[5] = next_dat_entry();
+        assets_.sky_banners[11] = next_dat_entry();
+        assets_.sky_banners[12] = next_dat_entry();
+        assets_.season_pals[6] = next_dat_entry();
+        assets_.sky_banners[13] = next_dat_entry();
+        assets_.sky_banners[14] = next_dat_entry();
+        assets_.season_pals[7] = next_dat_entry();
+        assets_.sky_banners[15] = next_dat_entry();
+        assets_.sky_banners[16] = next_dat_entry();
+        assets_.season_pals[8] = next_dat_entry();
+        assets_.sky_banners[17] = next_dat_entry();
     }
-    assets_load_sounds(assets, pack_mode, debug_flag);
-    assets_load_sound_drivers(assets, pack_mode);
-    unit_load_anims(assets, pack_mode, debug_flag);
-    manifest_load_help_texts(assets, pack_mode);
+    load_sounds(pack_mode);
+    load_sound_drivers(pack_mode);
+    load_unit_anims(pack_mode);
+    load_help_texts(pack_mode);
     if (pack_mode) {
-        assets.intro_assets[2] = packer_pack_file(assets, kFileNames[0x19f], 0);
+        assets_.intro_assets[2] = pack_file(kFileNames[0x19f], 0);
     } else {
-        assets.intro_assets[2] = manifest_next_dat_entry(assets);
-    }
-    if (pack_mode) {
-        assets.intro_assets[1] = packer_pack_file(assets, "bolt12.fli", 0);
-    } else {
-        assets.intro_assets[1] = manifest_next_dat_entry(assets);
+        assets_.intro_assets[2] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x1a1, 0, 0);
-        assets.title_screens[0] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.ssi_logo = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 199));
-        packer_free_lbm(assets, lbm);
+        assets_.intro_assets[1] = pack_file("bolt12.fli", 0);
     } else {
-        assets.title_screens[0] = manifest_next_dat_entry(assets);
-        assets.ssi_logo = manifest_next_dat_entry(assets);
+        assets_.intro_assets[1] = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x21e, 0, 0);
-        assets.scene_sprites[27] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.title_screens[1] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 144));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x1a1, 0, 0);
+        assets_.title_screens[0] = write_dat_blob(lbm->palette, 0x300);
+        assets_.ssi_logo = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 199));
+        free_lbm(lbm);
     } else {
-        assets.scene_sprites[27] = manifest_next_dat_entry(assets);
-        assets.title_screens[1] = manifest_next_dat_entry(assets);
+        assets_.title_screens[0] = next_dat_entry();
+        assets_.ssi_logo = next_dat_entry();
     }
     if (pack_mode) {
-        lbm = lbm_load(assets, 0x21b, 0, 0);
-        assets.scene_sprites[28] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.title_screens[2] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 199));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x21c, 0, 0);
-        assets.scene_sprites[29] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.title_screens[3] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 199));
-        packer_free_lbm(assets, lbm);
-        lbm = lbm_load(assets, 0x21d, 0, 0);
-        assets.scene_sprites[30] = packer_write_dat_blob(assets, lbm->palette, 0x300);
-        assets.title_screens[4] = packer_pack_typed(assets, sprite_capture_rle(assets, lbm->pixels, 0, 0, 319, 199));
-        packer_free_lbm(assets, lbm);
+        lbm = load_lbm(0x21e, 0, 0);
+        assets_.scene_sprites[27] = write_dat_blob(lbm->palette, 0x300);
+        assets_.title_screens[1] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 144));
+        free_lbm(lbm);
     } else {
-        assets.scene_sprites[28] = manifest_next_dat_entry(assets);
-        assets.title_screens[2] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[29] = manifest_next_dat_entry(assets);
-        assets.title_screens[3] = manifest_next_dat_entry(assets);
-        assets.scene_sprites[30] = manifest_next_dat_entry(assets);
-        assets.title_screens[4] = manifest_next_dat_entry(assets);
+        assets_.scene_sprites[27] = next_dat_entry();
+        assets_.title_screens[1] = next_dat_entry();
     }
     if (pack_mode) {
-        assets.demo_save_entry = packer_pack_file(assets, "save.999", 0);
+        lbm = load_lbm(0x21b, 0, 0);
+        assets_.scene_sprites[28] = write_dat_blob(lbm->palette, 0x300);
+        assets_.title_screens[2] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 199));
+        free_lbm(lbm);
+        lbm = load_lbm(0x21c, 0, 0);
+        assets_.scene_sprites[29] = write_dat_blob(lbm->palette, 0x300);
+        assets_.title_screens[3] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 199));
+        free_lbm(lbm);
+        lbm = load_lbm(0x21d, 0, 0);
+        assets_.scene_sprites[30] = write_dat_blob(lbm->palette, 0x300);
+        assets_.title_screens[4] = pack_typed(blitter_.capture_rle(lbm->pixels, 0, 0, 319, 199));
+        free_lbm(lbm);
     } else {
-        assets.demo_save_entry = manifest_next_dat_entry(assets);
+        assets_.scene_sprites[28] = next_dat_entry();
+        assets_.title_screens[2] = next_dat_entry();
+        assets_.scene_sprites[29] = next_dat_entry();
+        assets_.title_screens[3] = next_dat_entry();
+        assets_.scene_sprites[30] = next_dat_entry();
+        assets_.title_screens[4] = next_dat_entry();
+    }
+    if (pack_mode) {
+        assets_.demo_save_entry = pack_file("save.999", 0);
+    } else {
+        assets_.demo_save_entry = next_dat_entry();
     }
 }
 
 /* 0x3e84: Slice and pack 9 anchored center-column tiles (rows +8..+0) from 2 LBMs */
-void manifest_pack_bldg_col1(AssetStore &assets, i16 base_row, i16 lbm1, i16 lbm2, u8 debug_flag)
+void AssetPacker::pack_bldg_col1(i16 base_row, i16 lbm1, i16 lbm2)
 {
-    (void)debug_flag;
     LbmImage *lbm;
 
-    lbm = packer_load_sprite_lbm(assets, lbm1);
-    assets.bldg_sprites_a[base_row + 8][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 130, 99, 194, 26, -1));
-    assets.bldg_sprites_a[base_row + 7][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 130, 199, 194, 26, -1));
-    assets.bldg_sprites_a[base_row + 6][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 130, 299, 194, 26, -1));
-    assets.bldg_sprites_a[base_row + 5][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 65, 99, 129, 26, -1));
-    assets.bldg_sprites_a[base_row + 4][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 65, 199, 129, 26, -1));
-    assets.bldg_sprites_a[base_row + 3][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 65, 299, 129, 26, -1));
-    assets.bldg_sprites_a[base_row + 2][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 0, 99, 64, 26, -1));
-    assets.bldg_sprites_a[base_row + 1][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 0, 199, 64, 26, -1));
-    assets.bldg_sprites_a[base_row][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 0, 299, 64, 26, -1));
-    packer_free_lbm(assets, lbm);
+    lbm = load_sprite_lbm(lbm1);
+    assets_.bldg_sprites_a[base_row + 8][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 130, 99, 194, 26, -1));
+    assets_.bldg_sprites_a[base_row + 7][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 130, 199, 194, 26, -1));
+    assets_.bldg_sprites_a[base_row + 6][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 130, 299, 194, 26, -1));
+    assets_.bldg_sprites_a[base_row + 5][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 65, 99, 129, 26, -1));
+    assets_.bldg_sprites_a[base_row + 4][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 65, 199, 129, 26, -1));
+    assets_.bldg_sprites_a[base_row + 3][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 65, 299, 129, 26, -1));
+    assets_.bldg_sprites_a[base_row + 2][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 0, 99, 64, 26, -1));
+    assets_.bldg_sprites_a[base_row + 1][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 0, 199, 64, 26, -1));
+    assets_.bldg_sprites_a[base_row][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 0, 299, 64, 26, -1));
+    free_lbm(lbm);
 
-    lbm = packer_load_sprite_lbm(assets, lbm2);
-    assets.bldg_sprites_b[base_row + 8][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 130, 99, 194, 26, -1));
-    assets.bldg_sprites_b[base_row + 7][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 130, 199, 194, 26, -1));
-    assets.bldg_sprites_b[base_row + 6][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 130, 299, 194, 26, -1));
-    assets.bldg_sprites_b[base_row + 5][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 65, 99, 129, 26, -1));
-    assets.bldg_sprites_b[base_row + 4][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 65, 199, 129, 26, -1));
-    assets.bldg_sprites_b[base_row + 3][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 65, 299, 129, 26, -1));
-    assets.bldg_sprites_b[base_row + 2][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 0, 0, 99, 64, 26, -1));
-    assets.bldg_sprites_b[base_row + 1][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 100, 0, 199, 64, 26, -1));
-    assets.bldg_sprites_b[base_row][1] = packer_pack_typed(assets, sprite_capture_anchored(assets, lbm->pixels, 200, 0, 299, 64, 26, -1));
-    packer_free_lbm(assets, lbm);
+    lbm = load_sprite_lbm(lbm2);
+    assets_.bldg_sprites_b[base_row + 8][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 130, 99, 194, 26, -1));
+    assets_.bldg_sprites_b[base_row + 7][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 130, 199, 194, 26, -1));
+    assets_.bldg_sprites_b[base_row + 6][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 130, 299, 194, 26, -1));
+    assets_.bldg_sprites_b[base_row + 5][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 65, 99, 129, 26, -1));
+    assets_.bldg_sprites_b[base_row + 4][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 65, 199, 129, 26, -1));
+    assets_.bldg_sprites_b[base_row + 3][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 65, 299, 129, 26, -1));
+    assets_.bldg_sprites_b[base_row + 2][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 0, 0, 99, 64, 26, -1));
+    assets_.bldg_sprites_b[base_row + 1][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 100, 0, 199, 64, 26, -1));
+    assets_.bldg_sprites_b[base_row][1] = pack_typed(blitter_.capture_anchored(lbm->pixels, 200, 0, 299, 64, 26, -1));
+    free_lbm(lbm);
 }
 
 /* 0x43f1: Bind 18 sequential DatEntry slots into center-column building rows +8..+0 */
-void manifest_load_bldg_col1(AssetStore &assets, i16 base_row)
+void AssetPacker::load_bldg_col1(i16 base_row)
 {
-    assets.bldg_sprites_a[base_row + 8][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row + 7][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row + 6][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row + 5][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row + 4][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row + 3][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row + 2][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row + 1][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_a[base_row][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 8][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 7][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 6][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 5][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 4][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 3][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 2][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row + 1][1] = manifest_next_dat_entry(assets);
-    assets.bldg_sprites_b[base_row][1] = manifest_next_dat_entry(assets);
+    assets_.bldg_sprites_a[base_row + 8][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row + 7][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row + 6][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row + 5][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row + 4][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row + 3][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row + 2][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row + 1][1] = next_dat_entry();
+    assets_.bldg_sprites_a[base_row][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 8][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 7][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 6][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 5][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 4][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 3][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 2][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row + 1][1] = next_dat_entry();
+    assets_.bldg_sprites_b[base_row][1] = next_dat_entry();
 }
 
 } // namespace stronghold

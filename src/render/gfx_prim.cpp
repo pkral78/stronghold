@@ -3,6 +3,7 @@
 #include <string.h>
 
 namespace stronghold {
+inline namespace gfx {
 
 #define FB_W 320
 #define FB_H 200
@@ -403,4 +404,5 @@ void gfx_blit_transparent_row(u8 *dst, const u8 *src, u16 count)
     }
 }
 
+} // namespace gfx
 } // namespace stronghold

@@ -3,7 +3,6 @@
  *                      (zero camera mutations, zero cursor/input coupling).
  */
 #include "data_tables.hpp"
-#include "sim.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
 
@@ -12,19 +11,8 @@ namespace stronghold {
 namespace {
 
 constexpr i16 kMapW = 148;
-constexpr i16 kMapH = 60;
 
 } // namespace
-
-u8 render2d_get_pixel(i16 x, i16 y, const RectBuf *rect)
-{
-    return Map2DRenderer::get_pixel(x, y, rect);
-}
-
-void render2d_draw_wall(i16 x, i16 y, u8 f_above, u8 f_here, u8 *fb)
-{
-    Map2DRenderer::draw_wall(x, y, f_above, f_here, fb);
-}
 
 u8 Map2DRenderer::get_pixel(i16 x, i16 y, const RectBuf *rect) noexcept
 {
@@ -36,10 +24,7 @@ i16 Map2DRenderer::get_elev(i16 dx, i16 dy) const noexcept
     const i16 mx = static_cast<i16>(hud_.view_2d_x + dx);
     const i16 my = static_cast<i16>(hud_.view_2d_y + dy);
 
-    if (mx >= 0 && mx < kMapW && my >= 0 && my < kMapH) {
-        return static_cast<i16>(world_.map_elev[static_cast<i32>(my) * kMapW + mx]);
-    }
-    return 0;
+    return static_cast<i16>(world_.map.elev(mx, my));
 }
 
 u16 Map2DRenderer::get_flags(i16 dx, i16 dy) const noexcept
@@ -47,10 +32,7 @@ u16 Map2DRenderer::get_flags(i16 dx, i16 dy) const noexcept
     const i16 mx = static_cast<i16>(hud_.view_2d_x + dx);
     const i16 my = static_cast<i16>(hud_.view_2d_y + dy);
 
-    if (mx >= 0 && mx < kMapW && my >= 0 && my < kMapH) {
-        return world_.map_flags[static_cast<i32>(my) * kMapW + mx];
-    }
-    return 0U;
+    return world_.map.flags(mx, my);
 }
 
 u8 Map2DRenderer::unit_matches_filter(i16 unit_idx) const noexcept
@@ -97,7 +79,7 @@ void Map2DRenderer::step_sun_anim(u32 current_ticks)
         if (hud_.sun_anim_frame > 5U) {
             hud_.sun_anim_frame = 0U;
         }
-        sprite_blit_rle(assets_, assets_.sun_anim_frames[hud_.sun_anim_frame], 0xDB93U, video_.screen_fb());
+        blitter_.blit_rle(assets_.sun_anim_frames[hud_.sun_anim_frame], 0xDB93U, video_.screen_fb());
         hud_.sun_anim_frame++;
     }
 }
@@ -126,7 +108,7 @@ void Map2DRenderer::draw_minimap_units_filtered()
 
         if ((u->in_combat != 0U || kUnitDefs[unit_type].side == 0U ||
              config_.debug_flag != 0U ||
-             (world_.map_flags[static_cast<i32>(uy - 1) * kMapW + ux] & 8U) != 0U) &&
+             (world_.map.flags(ux, static_cast<i16>(uy - 1)) & 8U) != 0U) &&
             unit_matches_filter(static_cast<i16>(i)) != 0U &&
             ux >= hud_.mini_2d_x && ux <= hud_.mini_2d_x + 34 &&
             uy >= hud_.mini_2d_y && uy <= hud_.mini_2d_y + 15) {
@@ -163,7 +145,7 @@ void Map2DRenderer::draw_minimap_units()
         const i16 unit_type = static_cast<i16>(u->unit_type);
 
         if ((u->in_combat != 0U || kUnitDefs[unit_type].side == 0U ||
-             (world_.map_flags[static_cast<i32>(uy - 1) * kMapW + ux] & 8U) != 0U) &&
+             (world_.map.flags(ux, static_cast<i16>(uy - 1)) & 8U) != 0U) &&
             ux >= hud_.mini_2d_x && ux <= hud_.mini_2d_x + 34 &&
             uy >= hud_.mini_2d_y && uy <= hud_.mini_2d_y + 15) {
             const i16 sy = static_cast<i16>((uy - hud_.mini_2d_y) * 3 + 7);
@@ -187,14 +169,14 @@ void Map2DRenderer::draw_minimap_units()
 
 void Map2DRenderer::draw_minimap_castles()
 {
-    const u8 player_reg = kingdom_find_player_region(world_);
+    const u8 player_reg = KingdomRules::find_player_region(world_);
     for (u8 i = 0U; i < world_.region_count; i++) {
         const Region *reg = world_.regions[i].get();
         if (reg->is_active != 0U) {
             const i16 cx = reg->castle_x;
             const i16 cy = reg->castle_y;
             if ((reg->side == 0U || config_.debug_flag != 0U ||
-                 (world_.map_flags[static_cast<i32>(cy) * kMapW + cx] & 8U) != 0U) &&
+                 (world_.map.flags(cx, cy) & 8U) != 0U) &&
                 cx >= hud_.mini_2d_x && cx <= hud_.mini_2d_x + 34 &&
                 cy + 1 >= hud_.mini_2d_y && cy <= hud_.mini_2d_y + 15) {
                 const i16 sy = static_cast<i16>((cy - hud_.mini_2d_y) * 3);
@@ -228,9 +210,9 @@ void Map2DRenderer::draw_minimap()
     for (i16 row = 0; row < 16; row++) {
         const i16 my = static_cast<i16>(hud_.mini_2d_y + row);
         i16 px = 0xEF;
-        const i8 *elev_top = world_.map_elev.data() + static_cast<i32>(my) * kMapW + hud_.mini_2d_x;
+        const i8 *elev_top = world_.map.elev_row_ptr(my) + hud_.mini_2d_x;
         const i8 *elev_bot = elev_top + kMapW;
-        const u16 *fl_cur   = world_.map_flags.data() + static_cast<i32>(my) * kMapW + hud_.mini_2d_x;
+        const u16 *fl_cur   = world_.map.flags_row_ptr(my) + hud_.mini_2d_x;
         const u16 *fl_above = (my > 0) ? (fl_cur - kMapW) : fl_cur;
 
         i16 e_br = *elev_bot++;
@@ -314,7 +296,7 @@ void Map2DRenderer::draw_overview_units_filtered()
 
         if ((u->in_combat != 0U || kUnitDefs[unit_type].side == 0U ||
              config_.debug_flag != 0U ||
-             (world_.map_flags[static_cast<i32>(uy - 1) * kMapW + ux] & 8U) != 0U) &&
+             (world_.map.flags(ux, static_cast<i16>(uy - 1)) & 8U) != 0U) &&
             unit_matches_filter(static_cast<i16>(i)) != 0U &&
             ux >= hud_.view_2d_x && ux <= hud_.view_2d_x + 105 &&
             uy >= hud_.view_2d_y && uy <= hud_.view_2d_y + 47) {
@@ -352,7 +334,7 @@ void Map2DRenderer::draw_overview_units()
 
         if ((u->in_combat != 0U || kUnitDefs[unit_type].side == 0U ||
              config_.debug_flag != 0U ||
-             (world_.map_flags[static_cast<i32>(uy - 1) * kMapW + ux] & 8U) != 0U) &&
+             (world_.map.flags(ux, static_cast<i16>(uy - 1)) & 8U) != 0U) &&
             ux >= hud_.view_2d_x && ux <= hud_.view_2d_x + 105 &&
             uy >= hud_.view_2d_y && uy <= hud_.view_2d_y + 47) {
             const i16 sy = static_cast<i16>((uy - hud_.view_2d_y) * 3 + 7);
@@ -380,14 +362,14 @@ void Map2DRenderer::draw_overview_castles()
         return;
     }
 
-    const u8 player_reg = kingdom_find_player_region(world_);
+    const u8 player_reg = KingdomRules::find_player_region(world_);
     for (u8 i = 0U; i < world_.region_count; i++) {
         const Region *reg = world_.regions[i].get();
         if (reg->is_active != 0U) {
             const i16 cx = reg->castle_x;
             const i16 cy = reg->castle_y;
             if ((reg->side == 0U || config_.debug_flag != 0U ||
-                 (world_.map_flags[static_cast<i32>(cy) * kMapW + cx] & 8U) != 0U) &&
+                 (world_.map.flags(cx, cy) & 8U) != 0U) &&
                 cx >= hud_.view_2d_x && cx <= hud_.view_2d_x + 105 &&
                 cy >= hud_.view_2d_y && cy <= hud_.view_2d_y + 47) {
                 const i16 sy = static_cast<i16>((cy - hud_.view_2d_y) * 3);
@@ -452,9 +434,9 @@ void Map2DRenderer::draw_overview_map()
     for (i16 row = 0; row < 48; row++) {
         const i16 my = static_cast<i16>(hud_.view_2d_y + row);
         i16 px = 12;
-        const i8 *elev_top = world_.map_elev.data() + static_cast<i32>(my) * kMapW + hud_.view_2d_x;
+        const i8 *elev_top = world_.map.elev_row_ptr(my) + hud_.view_2d_x;
         const i8 *elev_bot = elev_top + kMapW;
-        const u16 *fl_cur   = world_.map_flags.data() + static_cast<i32>(my) * kMapW + hud_.view_2d_x;
+        const u16 *fl_cur   = world_.map.flags_row_ptr(my) + hud_.view_2d_x;
         const u16 *fl_above = (my > 0) ? (fl_cur - kMapW) : fl_cur;
 
         i16 e_br = *elev_bot++;
@@ -505,10 +487,9 @@ void Map2DRenderer::draw_overview_map()
     hud_.text_x = 0x00B6U;
     hud_.text_y = 10U;
     if (config_.suppress_msgs == 0U) {
-        font_draw_line(
-            assets_, hud_,
+        font_.draw_line(
             AssetStore::sprintf(coord_buf, "(%d, %d)",
-                                static_cast<int>(offscreen_tile_to_map_x(world_.map_seed_y)),
+                                static_cast<int>(BattleSim::tile_to_map_x(world_.map_seed_y)),
                                 static_cast<int>(world_.map_seed_x)),
             assets_.font_2, 0x13F, 0xE0);
     }

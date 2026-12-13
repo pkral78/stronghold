@@ -6,7 +6,14 @@
  */
 #include <cstdio>
 
-#include "strong.hpp"
+#include "ui_controller.hpp"
+#include "asset_store.hpp"
+#include "audio.hpp"
+#include "game_engine.hpp"
+#include "hud_state.hpp"
+#include "mouse_cursor.hpp"
+#include "platform.hpp"
+#include "renderer.hpp"
 
 namespace stronghold {
 
@@ -136,277 +143,353 @@ i16 ClassicViewQuery::camera_y() const
 
 void ClassicGameEvents::on_message(MsgTarget target, const char *text, bool to_combat_fb)
 {
-    if (app_ == nullptr || text == nullptr) {
+    if (ui_ == nullptr || text == nullptr) {
         return;
     }
     switch (target) {
     case MsgTarget::Screen:
-        msg_show(*app_, text, app_->screen_fb());
+        ui_->msg_wait().show(text, ui_->screen_fb());
         break;
     case MsgTarget::CombatBar:
-        msg_show_vga(*app_, text);
+        ui_->msg_wait().show_vga(text);
         break;
     case MsgTarget::ModalBanner:
-        msg_show_modal(*app_, text, to_combat_fb ? app_->hud.combat_msg_fb : app_->screen_fb());
+        ui_->msg_wait().show_modal(text, to_combat_fb ? ui_->hud().combat_msg_fb : ui_->screen_fb());
         break;
     }
 }
 
 void ClassicGameEvents::on_wait_ticks(u32 ticks)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    wait_ticks(*app_, ticks);
+    ui_->msg_wait().wait_ticks(ticks);
 }
 
 void ClassicGameEvents::on_wait_sound(u8 fallback_ticks)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    wait_sound(*app_, fallback_ticks);
+    ui_->msg_wait().wait_sound(fallback_ticks);
 }
 
 void ClassicGameEvents::on_sfx(u8 snd_id, i16 param)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    app_->play_sfx(snd_id, 0, static_cast<u16>(AudioEngine::screen_x_to_pan(param)));
+    ui_->play_sfx(snd_id, 0, static_cast<u16>(AudioEngine::screen_x_to_pan(param)));
 }
 
 void ClassicGameEvents::on_music_track(u8 track_id)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    app_->play_music(track_id, 0);
+    ui_->play_music(track_id, 0);
 }
 
 void ClassicGameEvents::on_ambient_track(u8 track_id)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    app_->audio.set_dig_loop_track(static_cast<i8>(track_id));
+    ui_->audio().set_dig_loop_track(static_cast<i8>(track_id));
 }
 
 void ClassicGameEvents::on_audio_purge()
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    (void)app_->audio.purge(1);
+    (void)ui_->audio().purge(1);
 }
 
 void ClassicGameEvents::on_audio_stop()
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    app_->stop_audio();
+    ui_->stop_audio();
 }
 
 void ClassicGameEvents::on_hud_dirty(u8 flags)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
     if ((flags & kHudDirtyBuildSprites) != 0U) {
-        build_refresh_sprites(*app_);
+        ui_->view_input().build_refresh_sprites();
     }
     if ((flags & kHudDirtyMinimap) != 0U) {
-        render3d_redraw_minimap(*app_);
+        ui_->view_input().redraw_minimap();
     }
     if ((flags & kHudDirty2DViews) != 0U) {
-        render3d_refresh_2d_views(*app_);
+        ui_->view_input().refresh_2d_views();
     }
     if ((flags & kHudDirtyBottomBar) != 0U) {
-        sim_refresh_bottom_bar(*app_);
+        ui_->view_input().refresh_bottom_bar();
     }
 }
 
 void ClassicGameEvents::on_party_slider_dirty(u8 party)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    view_redraw_party_slider(*app_, static_cast<i16>(party));
+    ui_->view_input().redraw_party_slider(static_cast<i16>(party));
 }
 
 void ClassicGameEvents::on_world_loaded()
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
     u8 pal[768];
-    void *pal_res = app_->assets.load(app_->assets.pal_entry);
-    season_unpack_palette(*app_, pal_res, pal);
-    if (app_->engine.config().suppress_msgs == 0U) {
-        app_->plat.video.set_palette(pal);
+    void *pal_res = ui_->assets().load(ui_->assets().pal_entry);
+    ui_->renderer().palette().unpack_season_palette(pal_res, pal);
+    if (ui_->engine().config().suppress_msgs == 0U) {
+        ui_->plat().video.set_palette(pal);
     }
 }
 
 void ClassicGameEvents::on_session_reset()
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    if (app_->hud.view_save_top != nullptr) {
-        app_->assets.free(app_->hud.view_save_top);
-        app_->hud.view_save_top = nullptr;
-    }
-    if (app_->hud.view_save_bot != nullptr) {
-        app_->assets.free(app_->hud.view_save_bot);
-        app_->hud.view_save_bot = nullptr;
-    }
-    app_->assets.flush_temp_strings();
-    if (app_->hud.sparkle_save_buf != nullptr) {
-        app_->assets.free(app_->hud.sparkle_save_buf);
-        app_->hud.sparkle_save_buf = nullptr;
-    }
-    app_->cursor.reset_drawn();
+    ui_->reset_session_buffers();
 }
 
 void ClassicGameEvents::on_unit_card_close()
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    unit_card_close(*app_);
+    ui_->unit_card().close();
 }
 
 void ClassicGameEvents::on_spell_impact_delay(u16 ticks)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    menu_step_time(*app_, static_cast<i16>(ticks));
+    ui_->menu().step_time(static_cast<i16>(ticks));
 }
 
 void ClassicGameEvents::on_season_will_change(u8 /*old_season*/)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
     u8 pal[768];
-    void *raw_pal = app_->assets.load(app_->assets.pal_entry);
-    season_unpack_palette(*app_, raw_pal, pal);
-    fade_out_palette(*app_, pal);
-    app_->cursor.hide(&app_->hud.screen_rect);
+    void *raw_pal = ui_->assets().load(ui_->assets().pal_entry);
+    ui_->renderer().palette().unpack_season_palette(raw_pal, pal);
+    ui_->cutscenes().fade_out_palette(pal);
+    ui_->cursor().hide(&ui_->hud().screen_rect);
 }
 
 void ClassicGameEvents::on_season_changed(u8 new_season, bool is_summer)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
     static constexpr const char *season_names[3] = { "spring", "fall", "winter" };
     u8 pal[768];
     char msg_buf[80];
 
-    view_rebuild_screen(*app_, 0);
-    app_->cursor.show(&app_->hud.screen_rect);
+    ui_->view_input().rebuild_screen(0);
+    ui_->cursor().show(&ui_->hud().screen_rect);
 
     if (is_summer) {
-        msg_show_modal(*app_, "The season has changed to summer.", app_->screen_fb());
+        ui_->msg_wait().show_modal("The season has changed to summer.", ui_->screen_fb());
     } else {
-        msg_show_modal(*app_,
-                       AssetStore::sprintf(msg_buf, "The season has changed to %s.",
-                                           season_names[new_season < 3U ? new_season : 0U]),
-                       app_->screen_fb());
+        ui_->msg_wait().show_modal(
+            AssetStore::sprintf(msg_buf, "The season has changed to %s.",
+                                season_names[new_season < 3U ? new_season : 0U]),
+            ui_->screen_fb());
     }
 
-    void *raw_pal = app_->assets.load(app_->assets.pal_entry);
-    season_unpack_palette(*app_, raw_pal, pal);
-    fade_in_palette(*app_, pal);
+    void *raw_pal = ui_->assets().load(ui_->assets().pal_entry);
+    ui_->renderer().palette().unpack_season_palette(raw_pal, pal);
+    ui_->cutscenes().fade_in_palette(pal);
 }
 
 void ClassicGameEvents::on_promotion(u8 mode, const char *lord_name, const char *title, u8 is_growth)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    cutscene_show_promotion(*app_, mode, lord_name, title, is_growth);
+    ui_->cutscenes().show_promotion(mode, lord_name, title, is_growth);
 }
 
 void ClassicGameEvents::on_stronghold_fallen(u8 mode, const char *unit_name, u8 cutscene_id, bool /*is_player*/)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    cutscene_show_promotion(*app_, static_cast<i16>(cutscene_id), unit_name, nullptr, mode);
+    ui_->cutscenes().show_promotion(static_cast<i16>(cutscene_id), unit_name, nullptr, mode);
 }
 
 void ClassicGameEvents::on_campaign_victory(const char * /*lord_name*/, const char * /*title*/)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    app_->stop_audio();
-    app_->audio.set_midi_loop_track(0x54);
-    app_->play_music(0x54, 0);
-    highscores_record(*app_);
-    app_->cursor.hide(&app_->hud.screen_rect);
-    unit_card_draw_bg(*app_);
-    msg_show_vga(*app_, "Your may continue playing, but your score will not be recorded.");
-    highscores_show(*app_);
-    menu_redraw_world(*app_);
-    view_redraw_all(*app_);
-    app_->cursor.show(&app_->hud.screen_rect);
-    app_->stop_audio();
-    app_->audio.set_midi_loop_track(-1);
+    ui_->stop_audio();
+    ui_->audio().set_midi_loop_track(0x54);
+    ui_->play_music(0x54, 0);
+    ui_->highscores().record();
+    ui_->cursor().hide(&ui_->hud().screen_rect);
+    ui_->unit_card().draw_bg();
+    ui_->msg_wait().show_vga("Your may continue playing, but your score will not be recorded.");
+    ui_->highscores().show();
+    ui_->menu().redraw_world();
+    ui_->view_input().redraw_all();
+    ui_->cursor().show(&ui_->hud().screen_rect);
+    ui_->stop_audio();
+    ui_->audio().set_midi_loop_track(-1);
 }
 
 void ClassicGameEvents::on_campaign_defeat(const char * /*unit_name*/)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    app_->play_music(0x44, 0);
-    app_->audio.set_midi_loop_track(0x44);
-    msg_show_modal(*app_, "Your main stronghold has been destroyed. Game over.", app_->screen_fb());
-    highscores_record(*app_);
-    app_->cursor.hide(&app_->hud.screen_rect);
-    unit_card_draw_bg(*app_);
-    highscores_show(*app_);
-    app_->cursor.reset_drawn();
-    app_->cursor.show(&app_->hud.screen_rect);
-    app_->stop_audio();
-    app_->audio.set_midi_loop_track(-1);
+    ui_->play_music(0x44, 0);
+    ui_->audio().set_midi_loop_track(0x44);
+    ui_->msg_wait().show_modal("Your main stronghold has been destroyed. Game over.", ui_->screen_fb());
+    ui_->highscores().record();
+    ui_->cursor().hide(&ui_->hud().screen_rect);
+    ui_->unit_card().draw_bg();
+    ui_->highscores().show();
+    ui_->cursor().reset_drawn();
+    ui_->cursor().show(&ui_->hud().screen_rect);
+    ui_->stop_audio();
+    ui_->audio().set_midi_loop_track(-1);
 }
 
 void ClassicGameEvents::on_all_enemies_defeated(bool won_game)
 {
-    if (app_ == nullptr) {
+    if (ui_ == nullptr) {
         return;
     }
-    app_->stop_audio();
-    app_->audio.set_midi_loop_track(0x54);
-    app_->play_music(0x54, 0);
-    msg_show_modal(*app_, "You have defeated all enemies.", app_->screen_fb());
-    wait_sound(*app_, 0x5A);
+    ui_->stop_audio();
+    ui_->audio().set_midi_loop_track(0x54);
+    ui_->play_music(0x54, 0);
+    ui_->msg_wait().show_modal("You have defeated all enemies.", ui_->screen_fb());
+    ui_->msg_wait().wait_sound(0x5A);
     if (!won_game) {
-        wait_ticks(*app_, static_cast<u32>(app_->engine.config().victory_msg_delay) << 4);
+        ui_->msg_wait().wait_ticks(static_cast<u32>(ui_->engine().config().victory_msg_delay) << 4);
     } else {
-        highscores_record(*app_);
-        app_->cursor.hide(&app_->hud.screen_rect);
-        unit_card_draw_bg(*app_);
-        msg_show_modal(*app_,
-                       "You may continue playing, but your score will not be recorded.",
-                       app_->screen_fb());
-        highscores_show(*app_);
-        app_->cursor.reset_drawn();
-        menu_redraw_world(*app_);
-        view_redraw_all(*app_);
-        app_->cursor.show(&app_->hud.screen_rect);
+        ui_->highscores().record();
+        ui_->cursor().hide(&ui_->hud().screen_rect);
+        ui_->unit_card().draw_bg();
+        ui_->msg_wait().show_modal(
+            "You may continue playing, but your score will not be recorded.",
+            ui_->screen_fb());
+        ui_->highscores().show();
+        ui_->cursor().reset_drawn();
+        ui_->menu().redraw_world();
+        ui_->view_input().redraw_all();
+        ui_->cursor().show(&ui_->hud().screen_rect);
     }
-    app_->audio.set_midi_loop_track(-1);
-    app_->stop_audio();
+    ui_->audio().set_midi_loop_track(-1);
+    ui_->stop_audio();
 }
 
 /* --- UiController --- */
+
+UiController::UiController(Platform &plat, GameEngine &engine, GameRenderer &renderer,
+                           AssetStore &assets, HudState &hud, AudioEngine &audio,
+                           MouseCursor &cursor, IFatalHandler &fatal) noexcept
+    : plat_(plat)
+    , engine_(engine)
+    , renderer_(renderer)
+    , assets_(assets)
+    , hud_(hud)
+    , audio_(audio)
+    , cursor_(cursor)
+    , fatal_(fatal)
+    , config_(*this)
+    , boot_(*this)
+    , msg_wait_(*this)
+    , fli_(*this)
+    , cutscenes_(*this)
+    , dialogs_(*this)
+    , highscores_(*this)
+    , advisor_(*this)
+    , inspector_(*this)
+    , unit_card_(*this)
+    , build_menu_(*this)
+    , kingdom_(*this)
+    , menu_(*this)
+    , commands_(*this)
+    , view_input_(*this)
+    , hud_input_(*this)
+    , title_demo_(*this)
+{
+    msg_wait_.init_rect(plat_.video.screen_fb());
+    unit_card_.init_rect(plat_.video.screen_fb());
+}
+
+void UiController::init_view_rects() noexcept
+{
+    hud_.init_view_rects(plat_.video);
+    msg_wait_.init_rect(plat_.video.screen_fb());
+    unit_card_.init_rect(plat_.video.screen_fb());
+}
+
+void UiController::reset_session_buffers() noexcept
+{
+    hud_.view_save_top.reset();
+    hud_.view_save_bot.reset();
+    assets_.flush_temp_strings();
+    dialogs_.clear_sparkle_save_buf();
+    cursor_.reset_drawn();
+}
+
+[[noreturn]] void UiController::fatal_error(int err)
+{
+    fatal_.fatal_error(err);
+    throw GameExit{ err };
+}
+
+void UiController::play_sfx(u8 snd_id, i16 mode, u16 pan)
+{
+    if (engine_.config().suppress_msgs == 0U && snd_id != 0xFFU) {
+        audio_.play_sfx(snd_id, mode, pan);
+    }
+}
+
+void UiController::play_music(u8 track, i16 loop_flag)
+{
+    play_sfx(track, loop_flag, 0x40U);
+}
+
+void UiController::stop_audio()
+{
+    if (engine_.config().suppress_msgs == 0U) {
+        audio_.stop_all();
+    }
+}
+
+void UiController::poll_audio()
+{
+    audio_.poll(engine_.config().suppress_msgs != 0U);
+}
+
+u8 *UiController::screen_fb() const noexcept
+{
+    return plat_.video.screen_fb();
+}
+
+u8 *UiController::scratch_fb() const noexcept
+{
+    return plat_.video.scratch_fb();
+}
 
 void UiController::push_wall_block_columns()
 {
@@ -415,7 +498,7 @@ void UiController::push_wall_block_columns()
     }
 }
 
-void UiController::handle_key(GameApp &app, Key key)
+void UiController::handle_key(Key key)
 {
     WorldState &world = engine_.world_mut();
     u8 party;
@@ -424,89 +507,89 @@ void UiController::handle_key(GameApp &app, Key key)
     case Key::Tab:
     case Key::ShiftTab:
         do {
-            if (hud_.active_party == 0) {
-                hud_.active_party = 5;
+            if (hud_input_.active_party == 0) {
+                hud_input_.active_party = 5;
             } else {
-                hud_.active_party--;
+                hud_input_.active_party--;
             }
-        } while (hud_.active_party != 5 && world.party_exists[hud_.active_party] == -1);
-        hud_.party_mode = 0;
-        hud_redraw_panel(app);
-        hud_redraw_view(app);
+        } while (hud_input_.active_party != 5 && world.party_exists[hud_input_.active_party] == -1);
+        hud_input_.party_mode = 0;
+        hud_input_.redraw_panel();
+        hud_input_.redraw_view();
         break;
 
     case Key::Enter:
         do {
-            hud_.active_party++;
-            if (hud_.active_party > 5) {
-                hud_.active_party = 0;
+            hud_input_.active_party++;
+            if (hud_input_.active_party > 5) {
+                hud_input_.active_party = 0;
             }
-        } while (hud_.active_party != 5 && world.party_exists[hud_.active_party] == -1);
-        hud_.party_mode = 0;
-        hud_redraw_panel(app);
-        hud_redraw_view(app);
+        } while (hud_input_.active_party != 5 && world.party_exists[hud_input_.active_party] == -1);
+        hud_input_.party_mode = 0;
+        hud_input_.redraw_panel();
+        hud_input_.redraw_view();
         break;
 
     case Key::Up:
-        view_scroll_map(app, 0, 0);
+        view_input_.scroll_map(0, 0);
         break;
     case Key::Left:
-        view_scroll_map(app, 3, 0);
+        view_input_.scroll_map(3, 0);
         break;
     case Key::Down:
-        view_scroll_map(app, 2, 0);
+        view_input_.scroll_map(2, 0);
         break;
     case Key::Right:
-        view_scroll_map(app, 1, 0);
+        view_input_.scroll_map(1, 0);
         break;
     case Key::PgUp:
-        view_scroll_map(app, 0, 1);
+        view_input_.scroll_map(0, 1);
         break;
     case Key::Home:
-        view_scroll_map(app, 3, 1);
+        view_input_.scroll_map(3, 1);
         break;
     case Key::PgDn:
-        view_scroll_map(app, 2, 1);
+        view_input_.scroll_map(2, 1);
         break;
     case Key::End:
-        view_scroll_map(app, 1, 1);
+        view_input_.scroll_map(1, 1);
         break;
 
     case Key::F5:
-        inspector_open_tab(app, 0);
+        inspector_.open_tab(0);
         break;
     case Key::F6:
-        inspector_open_tab(app, 1);
+        inspector_.open_tab(1);
         break;
     case Key::F7:
-        inspector_open_tab(app, 2);
+        inspector_.open_tab(2);
         break;
     case Key::F8:
-        inspector_open_tab(app, 3);
+        inspector_.open_tab(3);
         break;
 
     case Key::UpperG:
     case Key::LowerG:
-        hud_.active_party = 5;
-        hud_.party_mode = 1;
-        hud_redraw_panel(app);
-        hud_redraw_view(app);
+        hud_input_.active_party = 5;
+        hud_input_.party_mode = 1;
+        hud_input_.redraw_panel();
+        hud_input_.redraw_view();
         break;
 
     case Key::UpperP:
     case Key::LowerP:
-        menu_toggle_pause(app);
+        menu_.toggle_pause();
         break;
 
     case Key::UpperV:
     case Key::LowerV:
-        view_toggle(app);
+        view_input_.toggle_view();
         break;
 
     case Key::Esc:
     case Key::F1:
-        orders_flush_cur_tile(engine_);
-        view_refresh_hud(app);
+        engine_.orders().flush_cur_tile();
+        view_input_.refresh_hud();
         break;
 
     case Key::Digit1:
@@ -521,19 +604,19 @@ void UiController::handle_key(GameApp &app, Key key)
     case Key::Num5:
         party = static_cast<u8>((key_ascii(key) & 0x0FU) - 1U);
         if (world.party_exists[party] != -1) {
-            if (hud_.active_party == party && hud_.party_mode == 1) {
-                hud_.party_mode = 2;
+            if (hud_input_.active_party == party && hud_input_.party_mode == 1) {
+                hud_input_.party_mode = 2;
             } else {
-                hud_.party_mode = 1;
+                hud_input_.party_mode = 1;
             }
-            hud_.active_party = party;
-            if (hud_.party_mode == 2) {
-                orders_focus_party(app, party, 1);
+            hud_input_.active_party = party;
+            if (hud_input_.party_mode == 2) {
+                view_input_.focus_party(party, 1);
             }
-            hud_redraw_panel(app);
-            hud_redraw_view(app);
-            if (hud_.party_mode == 1) {
-                view_update_party_ui(app, hud_.active_party);
+            hud_input_.redraw_panel();
+            hud_input_.redraw_view();
+            if (hud_input_.party_mode == 1) {
+                view_input_.update_party_ui(hud_input_.active_party);
             }
         }
         break;
@@ -541,46 +624,46 @@ void UiController::handle_key(GameApp &app, Key key)
     case Key::UpperO:
     case Key::LowerO:
         if (hud_.overview_unlocked) {
-            kingdom_overview(app);
+            kingdom_.overview();
         }
         break;
 
     case Key::UpperA:
     case Key::LowerA:
-        if (hud_.active_party < 5) {
+        if (hud_input_.active_party < 5) {
             if (!hud_.map_overlay_mode) {
-                view_toggle(app);
+                view_input_.toggle_view();
             }
-            cmd_command_region(app, hud_.active_party);
+            commands_.command_region(hud_input_.active_party);
         }
         break;
 
     case Key::UpperC:
     case Key::LowerC:
-        if (hud_.active_party < 5) {
-            hud_set_stance(app, 28, 14);
-            view_update_party_ui(app, hud_.active_party);
-            hud_.party_mode = 1;
+        if (hud_input_.active_party < 5) {
+            hud_input_.set_stance(28, 14);
+            view_input_.update_party_ui(hud_input_.active_party);
+            hud_input_.party_mode = 1;
         }
         break;
 
     case Key::UpperT:
     case Key::LowerT:
     case Key::Comma:
-        if (hud_.active_party < 5) {
-            hud_set_stance(app, 0, 28);
-            view_update_party_ui(app, hud_.active_party);
-            hud_.party_mode = 1;
+        if (hud_input_.active_party < 5) {
+            hud_input_.set_stance(0, 28);
+            view_input_.update_party_ui(hud_input_.active_party);
+            hud_input_.party_mode = 1;
         }
         break;
 
     case Key::UpperR:
     case Key::LowerR:
     case Key::Period:
-        if (hud_.active_party < 5) {
-            hud_set_stance(app, 56, 28);
-            view_update_party_ui(app, hud_.active_party);
-            hud_.party_mode = 1;
+        if (hud_input_.active_party < 5) {
+            hud_input_.set_stance(56, 28);
+            view_input_.update_party_ui(hud_input_.active_party);
+            hud_input_.party_mode = 1;
         }
         break;
 
@@ -588,10 +671,10 @@ void UiController::handle_key(GameApp &app, Key key)
     case Key::LowerL:
     case Key::UpperB:
     case Key::LowerB:
-        if (hud_.active_party < 5) {
-            hud_set_stance(app, 28, 0);
-            view_update_party_ui(app, hud_.active_party);
-            hud_.party_mode = 1;
+        if (hud_input_.active_party < 5) {
+            hud_input_.set_stance(28, 0);
+            view_input_.update_party_ui(hud_input_.active_party);
+            hud_input_.party_mode = 1;
         }
         break;
 
@@ -599,13 +682,13 @@ void UiController::handle_key(GameApp &app, Key key)
     case Key::Less:
     case Key::OrigAltMinus:
     case Key::NumMinus:
-        if (hud_.active_party < 5) {
-            hud_.party_mode = 2;
-            hud_set_priority(app,
-                             static_cast<i16>(world.cur_stance.priority[hud_.active_party] - 1),
-                             plat_.video.screen_fb());
-            orders_focus_party(app, hud_.active_party, 1);
-            hud_redraw_view(app);
+        if (hud_input_.active_party < 5) {
+            hud_input_.party_mode = 2;
+            hud_input_.set_priority(
+                static_cast<i16>(world.cur_stance.priority[hud_input_.active_party] - 1),
+                plat_.video.screen_fb());
+            view_input_.focus_party(hud_input_.active_party, 1);
+            hud_input_.redraw_view();
         }
         break;
 
@@ -614,28 +697,28 @@ void UiController::handle_key(GameApp &app, Key key)
     case Key::Equals:
     case Key::Greater:
     case Key::NumPlus:
-        if (hud_.active_party < 5) {
-            hud_.party_mode = 2;
-            hud_set_priority(app,
-                             static_cast<i16>(world.cur_stance.priority[hud_.active_party] + 1),
-                             plat_.video.screen_fb());
-            orders_focus_party(app, hud_.active_party, 1);
-            hud_redraw_view(app);
+        if (hud_input_.active_party < 5) {
+            hud_input_.party_mode = 2;
+            hud_input_.set_priority(
+                static_cast<i16>(world.cur_stance.priority[hud_input_.active_party] + 1),
+                plat_.video.screen_fb());
+            view_input_.focus_party(hud_input_.active_party, 1);
+            hud_input_.redraw_view();
         }
         break;
 
     case Key::Space:
-        if (!hud_.map_overlay_mode && unit_battle_active(engine_)) {
-            msg_show(app, "Sorry, you may not pass time during a battle.", plat_.video.screen_fb());
+        if (!hud_.map_overlay_mode && engine_.units().battle_active()) {
+            msg_wait_.show("Sorry, you may not pass time during a battle.", plat_.video.screen_fb());
         } else {
             world.pass_time_flag = 1;
-            msg_show(app, "Time passes...", plat_.video.screen_fb());
+            msg_wait_.show("Time passes...", plat_.video.screen_fb());
             if (world.paused) {
                 world.paused = 0;
-                menu_update_pause_btn(app);
-                menu_step_time(app, 3);
+                menu_.update_pause_btn();
+                menu_.step_time(3);
                 world.paused = 1;
-                menu_update_pause_btn(app);
+                menu_.update_pause_btn();
             }
         }
         break;
@@ -645,45 +728,45 @@ void UiController::handle_key(GameApp &app, Key key)
     }
 }
 
-int UiController::run(GameApp &app, int argc, char **argv)
+int UiController::run(int argc, char **argv)
 {
     WorldState &world = engine_.world_mut();
     EngineConfig &config = engine_.config_mut();
 
-    hud_.argv0 = (argc >= 1 && argv[0] != nullptr) ? argv[0] : "";
+    boot_.argv0 = (argc >= 1 && argv[0] != nullptr) ? argv[0] : "";
     if (argc >= 2 && argv[1] != nullptr) {
-        hud_.argv1 = argv[1];
+        boot_.argv1 = argv[1];
     } else {
-        hud_.argv1 = "";
+        boot_.argv1 = "";
     }
 
-    hud_.init_view_rects(plat_.video);
-    app_init(app);
+    init_view_rects();
+    boot_.init();
     do {
-    } while (!title_run_screen(app));
+    } while (!title_demo_.run_screen());
 
     world.loading_flag = 1;
-    save_load_slot(engine_, 0);
+    engine_.saves().load_slot(0);
     world.loading_flag = 0;
 
     hud_.map_overlay_mode = 0;
-    hud_.view_2d_pref = 0;
-    hud_.active_party = 5;
-    hud_.party_mode = 1;
+    view_input_.view_2d_pref = 0;
+    hud_input_.active_party = 5;
+    hud_input_.party_mode = 1;
     world.game_started = 1;
-    view_refresh_hud(app);
-    app.play_music(7, 0);
+    view_input_.refresh_hud();
+    play_music(7, 0);
 
     for (;;) {
         cursor_.enabled = 1;
-        const i16 raw_key = input_poll_event(app);
+        const i16 raw_key = hud_input_.poll_event();
         hud_.vga_fb = plat_.video.screen_fb();
         config.sub_err = 0x21;
         if (config.debug_flag) {
             std::printf("%d \r", static_cast<int>(config.sub_err));
         }
         if (raw_key == -1) {
-            input_handle_click(app);
+            hud_input_.handle_click();
         }
         config.sub_err = 0x16;
         if (config.debug_flag) {
@@ -691,11 +774,11 @@ int UiController::run(GameApp &app, int argc, char **argv)
         }
 
         if (raw_key != -1) {
-            handle_key(app, to_key(static_cast<u16>(raw_key)));
+            handle_key(to_key(static_cast<u16>(raw_key)));
         }
 
         if (config.hud_dirty) {
-            view_refresh_hud(app);
+            view_input_.refresh_hud();
         }
         config.sub_err = 0x17;
         if (config.debug_flag) {
