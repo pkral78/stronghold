@@ -497,6 +497,177 @@ void test_headless_battle_wall_collision()
     assert(engine.last_battle_snapshot().cmds[0].unit_type == 0U);
 }
 
+void test_large_battle_and_power_bar()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    RecordingGameEvents events;
+    HeadlessViewQuery view;
+
+    GameEngine engine(fs, fatal, events, view);
+    engine.new_game(0x87654321U);
+
+    WorldState &world = engine.world_mut();
+    world.reset_session();
+    world.clear_units();
+
+    /* Region 0: player fighters, Region 1: enemy orcs */
+    world.regions[0] = std::make_unique<Region>();
+    std::memset(world.regions[0].get(), 0, sizeof(Region));
+    world.regions[0]->is_active  = 1U;
+    world.regions[0]->side       = 0U;
+    world.regions[0]->char_class = 0;
+    world.regions[0]->self_idx   = 0U;
+    for (u8 a = 0U; a < 6U; a++) {
+        world.regions[0]->abilities[a] = 12U;
+    }
+
+    world.regions[1] = std::make_unique<Region>();
+    std::memset(world.regions[1].get(), 0, sizeof(Region));
+    world.regions[1]->is_active  = 1U;
+    world.regions[1]->side       = 1U;
+    world.regions[1]->char_class = -1;
+    world.regions[1]->self_idx   = 1U;
+    world.region_count = 2U;
+
+    /* Clear camera tile and make sure no walls block ground placement */
+    engine.set_camera_tile(40, 20);
+    for (i16 dx = -2; dx <= 2; dx++) {
+        world.map.set_obj(static_cast<i16>(40 + dx), 20, 0U);
+    }
+
+    /* 1. Large battle cap: 30 player fighters (lower indices) vs 30 enemy orcs (higher indices) */
+    for (int i = 0; i < 30; i++) {
+        Unit *u = engine.units().spawn(static_cast<i16>(38 + (i % 4)), 20, 40, 20, 0U, 10U, 0U);
+        assert(u != nullptr);
+    }
+    for (int i = 0; i < 30; i++) {
+        Unit *u = engine.units().spawn(static_cast<i16>(38 + (i % 4)), 20, 40, 20, 7U, 10U, 1U);
+        assert(u != nullptr);
+    }
+
+    engine.battle_mut().reset();
+    engine.units().sync_view_entities();
+
+    /* Cap raised from 24 to 48 */
+    assert(BattleScene::kMaxEntities == 48U);
+    assert(engine.battle().entity_count > 24U);
+
+    auto count_sides = [&]() {
+        int f = 0, e = 0;
+        for (u8 i = 0U; i < engine.battle().entity_count; i++) {
+            if (engine.battle().entities[i].side == 0U) f++;
+            else e++;
+        }
+        return std::pair<int, int>{ f, e };
+    };
+
+    const auto [init_f, init_e] = count_sides();
+    assert(init_f > 0 && init_e > 0);
+    assert(std::abs(init_f - init_e) <= 1);
+
+    /* 2. Fair alternating refill in on_entity_stoned(): remove 6 enemy entities,
+     *    friendly units at lower indices must NOT steal those 6 slots! */
+    int removed = 0;
+    for (i16 i = static_cast<i16>(engine.battle().entity_count) - 1; i >= 0 && removed < 6; i--) {
+        if (engine.battle().entities[i].side == 1U) {
+            engine.battle_sim().remove_entity(i, 0);
+            removed++;
+        }
+    }
+    assert(removed == 6);
+    engine.orders().on_entity_stoned();
+    const auto [refill_f, refill_e] = count_sides();
+    assert(std::abs(refill_f - refill_e) <= 1);
+    assert(refill_f <= init_f + 1);
+
+    /* 2b. Scroll 1 tile away and back: power balance must stay identical (no flip!) */
+    {
+        u64 f_before = 0ULL, e_before = 0ULL;
+        engine.orders().sum_view_power(&f_before, &e_before);
+        assert(f_before > 0ULL && e_before > 0ULL);
+
+        assert(engine.pan_camera(0, false)); /* North 1 tile */
+        engine.units().clear_entities();
+        assert(engine.pan_camera(2, false)); /* South 1 tile (back) */
+        engine.units().clear_entities();
+        engine.units().sync_view_entities();
+
+        u64 f_after = 0ULL, e_after = 0ULL;
+        engine.orders().sum_view_power(&f_after, &e_after);
+        assert(f_after == f_before);
+        assert(e_after == e_before);
+    }
+
+    /* 3. kill_entity() must reset surviving stack HP to max_hp, NOT level-1 base_hp */
+    {
+        engine.battle_mut().reset();
+        world.clear_units();
+        Unit *hero = engine.units().spawn(40, 20, 40, 20, 0U, 10U, 0U);
+        assert(hero != nullptr);
+        hero->level  = 10U;
+        hero->max_hp = 60U;
+        hero->cur_hp = 60U;
+
+        engine.units().sync_view_entities();
+        assert(engine.battle().entity_count == 1U);
+        DisplayEntity &ent = engine.battle_mut().entities[0];
+        assert(ent.max_hp == 60U);
+        assert(ent.cur_hp == 60U);
+
+        (void)engine.battle_sim().kill_entity(nullptr, &ent);
+        assert(hero->count == 9U);
+        assert(ent.state == 1U);
+        assert(ent.cur_hp == 60U); /* NOT kUnitDefs[0].base_hp (8) */
+    }
+
+    /* 4. sum_view_power(): no i16 sign-extension overflow on large/high-level stacks,
+     *    and live fractional HP responsiveness in 1v1 duels */
+    {
+        engine.battle_mut().reset();
+        world.clear_units();
+        Unit *big_f = engine.units().spawn(40, 20, 40, 20, 0U, 50U, 0U);
+        Unit *small_e = engine.units().spawn(40, 20, 40, 20, 7U, 5U, 1U);
+        assert(big_f != nullptr && small_e != nullptr);
+        big_f->level  = 30U; /* 50 * 30 * 30 = 45000 > 32767 (overflows i16!) */
+        big_f->max_hp = 80U;
+        big_f->cur_hp = 80U;
+        small_e->level  = 1U;
+        small_e->max_hp = 40U;
+        small_e->cur_hp = 40U;
+
+        u64 f_pwr = 0ULL, e_pwr = 0ULL;
+        engine.orders().sum_view_power(&f_pwr, &e_pwr);
+        assert(f_pwr > e_pwr);
+        assert(f_pwr < 1000000000ULL); /* Must NOT wrap to ~4.29B */
+
+        /* 1v1 live HP responsiveness */
+        engine.battle_mut().reset();
+        world.clear_units();
+        Unit *duel_f = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+        Unit *duel_e = engine.units().spawn(40, 20, 40, 20, 7U, 1U, 1U);
+        assert(duel_f != nullptr && duel_e != nullptr);
+        duel_f->max_hp = 40U; duel_f->cur_hp = 40U;
+        duel_e->max_hp = 40U; duel_e->cur_hp = 40U;
+        engine.units().sync_view_entities();
+
+        u64 f_full = 0ULL, e_full = 0ULL;
+        engine.orders().sum_view_power(&f_full, &e_full);
+        assert(f_full > 0ULL && e_full > 0ULL);
+
+        /* Wound enemy entity to 50% HP */
+        for (u8 i = 0U; i < engine.battle().entity_count; i++) {
+            if (engine.battle().entities[i].side == 1U) {
+                engine.battle_mut().entities[i].cur_hp = 20U;
+            }
+        }
+        u64 f_half = 0ULL, e_half = 0ULL;
+        engine.orders().sum_view_power(&f_half, &e_half);
+        assert(f_half == f_full);
+        assert(e_half == e_full / 2ULL);
+    }
+}
+
 } // namespace
 
 int main()
@@ -506,6 +677,7 @@ int main()
     test_headless_save_roundtrip();
     test_headless_sim_and_events();
     test_headless_battle_wall_collision();
+    test_large_battle_and_power_bar();
     std::printf("PASS\n");
     return 0;
 }

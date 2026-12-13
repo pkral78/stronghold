@@ -206,13 +206,12 @@ private:
 class HudRenderer {
 public:
     HudRenderer(const WorldState &world, const BattleScene &battle,
-                const EngineConfig &config, const GameEngine &engine,
+                const EngineConfig &config,
                 HudState &hud, AssetStore &assets, IVideo &video,
                 SpriteBlitter &blitter, FontRenderer &font) noexcept
         : world_(world)
         , battle_(battle)
         , config_(config)
-        , engine_(engine)
         , hud_(hud)
         , assets_(assets)
         , video_(video)
@@ -225,7 +224,7 @@ public:
     void draw_sun_dial(Map2DRenderer &map2d, u32 current_ticks);
     void draw_power_bar_chrome();
     void draw_power_bar_fill(u16 h1);
-    u16  compute_power_bar_height(u32 friendly_power, u32 enemy_power) const;
+    static u16 compute_power_bar_height(u64 friendly_power, u64 enemy_power) noexcept;
     void draw_action_btn();
     void draw_msg_frame();
     void draw_debug_grids() const;
@@ -237,7 +236,6 @@ private:
     const WorldState   &world_;
     const BattleScene  &battle_;
     const EngineConfig &config_;
-    const GameEngine   &engine_;
     HudState           &hud_;
     AssetStore         &assets_;
     IVideo             &video_;
