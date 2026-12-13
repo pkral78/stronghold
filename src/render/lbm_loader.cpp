@@ -1,11 +1,12 @@
 /*
- * lbm_loader.cpp: DeluxePaint IFF LBM / PBM image loader.
+ * lbm_loader.cpp: AssetPacker DeluxePaint IFF LBM / PBM image loader.
  */
 #include <cstdio>
 #include <cstring>
 
 #include "data_tables.hpp"
 #include "gfx.hpp"
+#include "asset_packer.hpp"
 
 namespace stronghold {
 
@@ -137,8 +138,13 @@ void lbm_decode(AssetStore &assets,
 
 } // namespace
 
+LbmImage *AssetPacker::load_lbm(i16 file_id, i16 off_x, i16 off_y)
+{
+    return load_lbm(file_id, off_x, off_y, config_.debug_flag);
+}
+
 /* Open and decode an IFF FORM/PBM/ILBM image file into an LbmImage */
-LbmImage *lbm_load(AssetStore &assets, i16 file_id, i16 off_x, i16 off_y, u8 debug_flag)
+LbmImage *AssetPacker::load_lbm(i16 file_id, i16 off_x, i16 off_y, u8 debug_flag)
 {
     constexpr u32 tag_form = make_iff_tag('F', 'O', 'R', 'M');
     constexpr u32 tag_ilbm = make_iff_tag('I', 'L', 'B', 'M');
@@ -147,12 +153,12 @@ LbmImage *lbm_load(AssetStore &assets, i16 file_id, i16 off_x, i16 off_y, u8 deb
     constexpr u32 tag_cmap = make_iff_tag('C', 'M', 'A', 'P');
     constexpr u32 tag_pbm  = make_iff_tag('P', 'B', 'M', ' ');
 
-    const i16 fh = static_cast<i16>(assets.open_file(file_id));
+    const i16 fh = static_cast<i16>(assets_.open_file(file_id));
     if (fh < 0) {
-        assets.fatal_error(0x16);
+        assets_.fatal_error(0x16);
     }
 
-    LbmImage *img = static_cast<LbmImage *>(assets.alloc(static_cast<u32>(sizeof(LbmImage))));
+    LbmImage *img = static_cast<LbmImage *>(assets_.alloc(static_cast<u32>(sizeof(LbmImage))));
     std::memset(img, 0, sizeof(LbmImage));
 
     BmhdChunk bmhd{};
@@ -164,10 +170,10 @@ LbmImage *lbm_load(AssetStore &assets, i16 file_id, i16 off_x, i16 off_y, u8 deb
     u16 height = 0U;
     u8 cmap_buf[768];
 
-    if (assets.read_file(fh, &tag, 4UL) == 0U && tag == tag_form) {
+    if (assets_.read_file(fh, &tag, 4UL) == 0U && tag == tag_form) {
         char has_bmhd = 0;
-        assets.read_file(fh, &padded_len, 4UL);
-        assets.read_file(fh, &tag, 4UL);
+        assets_.read_file(fh, &padded_len, 4UL);
+        assets_.read_file(fh, &tag, 4UL);
 
         if (tag == tag_pbm) {
             is_ilbm = 0U;
@@ -177,35 +183,35 @@ LbmImage *lbm_load(AssetStore &assets, i16 file_id, i16 off_x, i16 off_y, u8 deb
             goto fail;
         }
 
-        while (assets.read_file(fh, &tag, 4UL) == 0U) {
+        while (assets_.read_file(fh, &tag, 4UL) == 0U) {
             if (tag == tag_bmhd) {
                 has_bmhd = 1;
-                if (assets.read_file(fh, &chunk_len, 4UL) != 0U) {
+                if (assets_.read_file(fh, &chunk_len, 4UL) != 0U) {
                     break;
                 }
                 chunk_len = gfx_bswap32(chunk_len);
                 if (chunk_len != 20UL) {
                     break;
                 }
-                if (assets.read_file(fh, &bmhd, 20UL) != 0U) {
+                if (assets_.read_file(fh, &bmhd, 20UL) != 0U) {
                     break;
                 }
                 width  = gfx_bswap16(bmhd.width);
                 height = gfx_bswap16(bmhd.height);
             } else if (tag == tag_cmap) {
-                assets.read_file(fh, &chunk_len, 4UL);
+                assets_.read_file(fh, &chunk_len, 4UL);
                 chunk_len = gfx_bswap32(chunk_len);
                 padded_len = chunk_len;
                 if (chunk_len & 1UL) {
                     padded_len++;
                 }
                 if (padded_len >= 768UL) {
-                    assets.read_file(fh, cmap_buf, 768UL);
+                    assets_.read_file(fh, cmap_buf, 768UL);
                     if (padded_len > 768UL) {
-                        assets.seek_file(fh, assets.tell_file(fh) + (padded_len - 768UL));
+                        assets_.seek_file(fh, assets_.tell_file(fh) + (padded_len - 768UL));
                     }
                 } else if (padded_len > 0UL) {
-                    assets.read_file(fh, cmap_buf, padded_len);
+                    assets_.read_file(fh, cmap_buf, padded_len);
                 }
                 const u16 ncolors = (chunk_len > 768UL) ? 768U : static_cast<u16>(chunk_len);
                 for (u16 i = 0; i < ncolors; i++) {
@@ -215,39 +221,39 @@ LbmImage *lbm_load(AssetStore &assets, i16 file_id, i16 off_x, i16 off_y, u8 deb
                 if (!has_bmhd) {
                     break;
                 }
-                assets.read_file(fh, &chunk_len, 4UL);
+                assets_.read_file(fh, &chunk_len, 4UL);
                 chunk_len = gfx_bswap32(chunk_len);
                 padded_len = chunk_len;
                 if (chunk_len & 1UL) {
                     padded_len++;
                 }
-                u8 *body_buf = static_cast<u8 *>(assets.alloc(padded_len));
-                assets.read_file(fh, body_buf, padded_len);
-                assets.close_file(fh);
-                lbm_decode(assets, is_ilbm, bmhd.compression, bmhd.nplanes,
+                u8 *body_buf = static_cast<u8 *>(assets_.alloc(padded_len));
+                assets_.read_file(fh, body_buf, padded_len);
+                assets_.close_file(fh);
+                lbm_decode(assets_, is_ilbm, bmhd.compression, bmhd.nplanes,
                            bmhd.masking, body_buf, img,
                            off_x, off_y, width, height, debug_flag);
-                assets.free(body_buf);
+                assets_.free(body_buf);
                 return img;
             } else {
-                assets.read_file(fh, &padded_len, 4UL);
+                assets_.read_file(fh, &padded_len, 4UL);
                 padded_len = gfx_bswap32(padded_len);
                 if (padded_len & 1UL) {
                     padded_len++;
                 }
-                assets.seek_file(fh, assets.tell_file(fh) + padded_len);
+                assets_.seek_file(fh, assets_.tell_file(fh) + padded_len);
             }
         }
     }
 
 fail:
     if (img->alloc != nullptr) {
-        assets.free(img->alloc);
+        assets_.free(img->alloc);
     }
-    assets.close_file(fh);
-    assets.free(img);
+    assets_.close_file(fh);
+    assets_.free(img);
     std::printf("Filename %d %s  \r", static_cast<int>(file_id), kFileNames[file_id]);
-    assets.fatal_error(0x0D);
+    assets_.fatal_error(0x0D);
 }
 
 } // namespace stronghold

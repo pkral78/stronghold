@@ -6,7 +6,7 @@
 #include <exception>
 #include <memory>
 
-#include "strong.hpp"
+#include "game_app.hpp"
 #ifndef STRONGHOLD_HOST_DRIVER
 #include "dos/dos_platform.hpp"
 #endif
@@ -15,7 +15,7 @@ namespace stronghold {
 
 int GameApp::run(int argc, char **argv)
 {
-    return ui.run(*this, argc, argv);
+    return ui.run(argc, argv);
 }
 
 [[noreturn]] void GameApp::fatal_error(int err)
@@ -31,7 +31,7 @@ int GameApp::run(int argc, char **argv)
         std::printf("Error %d %d.  (Give Cathryn BOTH numbers.)\n",
                     static_cast<int>(engine.config().sub_err), err);
     }
-    app_cleanup(engine.config_mut().sav_path.data());
+    ui.boot().cleanup(engine.config_mut().sav_path.data());
     throw GameExit{ err };
 }
 

@@ -1,126 +1,133 @@
 /*
- * highscores.c: Great Achievements / High Score board (`high.txt`).
+ * highscores.cpp: HighScoresView — Great Achievements / High Score board (`high.txt`).
  */
-#include <ctype.h>
-#include <stdio.h>
-#include <string.h>
-#include "plat_fs.hpp"
-#include "strong.hpp"
+#include <cctype>
+#include <cstdio>
+#include <cstring>
+
+#include "highscores_view.hpp"
+#include "asset_store.hpp"
+#include "game_engine.hpp"
+#include "hud_state.hpp"
+#include "platform.hpp"
+#include "renderer.hpp"
+#include "scope_guard.hpp"
+#include "ui_controller.hpp"
+
 namespace stronghold {
 
-/* Loads up to 6 achievement records from `<g_sav_dir>high.txt`. */
-void highscores_load(GameApp &app, char **list)
+/* Loads up to 6 achievement records from `<sav_dir>high.txt`. */
+void HighScoresView::load(char **list)
 {
     char path[128];
     int fd;
-    i16 i;
 
-    std::snprintf(path, sizeof(path), "%shigh.txt", app.engine.config_mut().sav_dir.data());
-    fd = app.plat.fs.open_read(path);
+    std::snprintf(path, sizeof(path), "%shigh.txt", ui_.engine().config().sav_dir.data());
+    fd = ui_.plat().fs.open_read(path);
     if (fd < 0) {
-        for (i = 0; i < 6; i++) {
-            list[i] = NULL;
+        for (i16 i = 0; i < 6; i++) {
+            list[i] = nullptr;
         }
     } else {
-        for (i = 0; i < 6; i++) {
-            list[i] = dialog_read_line(app, fd);
+        for (i16 i = 0; i < 6; i++) {
+            list[i] = ui_.dialogs().read_line(fd);
         }
-        app.plat.fs.close(fd);
+        ui_.plat().fs.close(fd);
     }
 }
 
-/* Writes non-NULL achievement records to `<g_sav_dir>high.txt`. */
-void highscores_save(GameApp &app, char **list)
+/* Writes non-NULL achievement records to `<sav_dir>high.txt`. */
+void HighScoresView::save(char **list)
 {
     char path[128];
     int fd;
-    i16 i;
 
-    std::snprintf(path, sizeof(path), "%shigh.txt", app.engine.config_mut().sav_dir.data());
-    fd = app.plat.fs.open_write(path);
+    std::snprintf(path, sizeof(path), "%shigh.txt", ui_.engine().config().sav_dir.data());
+    fd = ui_.plat().fs.open_write(path);
     if (fd >= 0) {
-        for (i = 0; i < 6; i++) {
-            if (list[i] != NULL) {
-                dialog_write_line(app, fd, list[i]);
+        for (i16 i = 0; i < 6; i++) {
+            if (list[i] != nullptr) {
+                ui_.dialogs().write_line(fd, list[i]);
             }
         }
-        app.plat.fs.close(fd);
+        ui_.plat().fs.close(fd);
     }
 }
 
 /* Frees each loaded achievement line and the pointer array itself. */
-void highscores_free(GameApp &app, char **list)
+void HighScoresView::free_list(char **list)
 {
-    i16 i;
-
-    for (i = 0; i < 6; i++) {
-        if (list[i] != NULL) {
-            app.assets.free(list[i]);
+    for (i16 i = 0; i < 6; i++) {
+        if (list[i] != nullptr) {
+            ui_.assets().free(list[i]);
         }
     }
-    app.assets.free(list);
+    ui_.assets().free(list);
 }
 
 /* Displays the "Great Achievements" leaderboard dialog. */
-void highscores_show(GameApp &app)
+void HighScoresView::show()
 {
     const char *done_menu[10];
     char name_buf[80];
     char **list;
     char *p;
-    i16 i;
     i16 k;
 
-    list = (char **)app.assets.alloc((u32)(6U * sizeof(char *)));
-    highscores_load(app, list);
+    list = static_cast<char **>(ui_.assets().alloc(static_cast<u32>(6U * sizeof(char *))));
+    load(list);
+    auto guard = make_scope_exit([this, list]() noexcept {
+        free_list(list);
+    });
 
-    dialog_clear(app);
-    app.hud.vga_fb = app.screen_fb();
-    app.hud.text_x = 0x16;
-    app.hud.text_y = 0x0B;
-    font_draw_line(app, "Great Achievements", app.assets.font, 0xDE, 7);
+    ui_.dialogs().clear();
+    ui_.hud().vga_fb = ui_.screen_fb();
+    ui_.hud().text_x = 0x16;
+    ui_.hud().text_y = 0x0B;
+    ui_.renderer().font().draw_line("Great Achievements", ui_.assets().font, 0xDE, 7);
 
-    app.hud.text_x = 0x16;
-    app.hud.text_y = 0x1A;
-    font_draw_line(app, "Name", app.assets.font, 0xDE, 7);
+    ui_.hud().text_x = 0x16;
+    ui_.hud().text_y = 0x1A;
+    ui_.renderer().font().draw_line("Name", ui_.assets().font, 0xDE, 7);
 
-    app.hud.text_x = 0xAE;
-    font_draw_line(app, "Enemies", app.assets.font, 0xDE, 7);
+    ui_.hud().text_x = 0xAE;
+    ui_.renderer().font().draw_line("Enemies", ui_.assets().font, 0xDE, 7);
 
-    for (i = 0; i < 6; i++) {
-        app.hud.text_x = 0x16;
-        app.hud.text_y = (u16)(i * 15 + 0x2A);
-        if (list[i] != NULL) {
+    for (i16 i = 0; i < 6; i++) {
+        ui_.hud().text_x = 0x16;
+        ui_.hud().text_y = static_cast<u16>(i * 15 + 0x2A);
+        if (list[i] != nullptr) {
             k = 0;
             p = list[i] + 1;
             while (k < 79 && *p != '@' && *p != '\0') {
                 name_buf[k++] = *p++;
             }
             name_buf[k] = '\0';
-            font_draw_line(app, name_buf, app.assets.font, 0xDE, 8);
+            ui_.renderer().font().draw_line(name_buf, ui_.assets().font, 0xDE, 8);
 
-            app.hud.text_x = 0xC2;
+            ui_.hud().text_x = 0xC2;
             if (*p == '@') {
                 p++;
             }
-            font_draw_line(app, p, app.assets.font, 0xDE, 8);
+            ui_.renderer().font().draw_line(p, ui_.assets().font, 0xDE, 8);
         }
     }
-    app.plat.video.present();
+    ui_.plat().video.present();
 
-    memset(done_menu, 0, sizeof(done_menu));
+    std::memset(done_menu, 0, sizeof(done_menu));
     done_menu[7] = "Done";
-    dialog_run_menu_1(app, NULL, done_menu, 8);
-    highscores_free(app, list);
-    dialog_clear(app);
+    ui_.dialogs().run_menu_1(nullptr, done_menu, 8);
+    guard.release();
+    free_list(list);
+    ui_.dialogs().clear();
 }
 
 /* Returns 1 if entry `a` ranks strictly below `b`, else 0. */
-u8 highscores_compare(GameApp &app, u8 *a, u8 *b)
+u8 HighScoresView::compare(u8 *a, u8 *b)
 {
     u16 enemies;
 
-    if (b == NULL) {
+    if (b == nullptr) {
         return 0;
     }
     if (*a < *b) {
@@ -137,65 +144,72 @@ u8 highscores_compare(GameApp &app, u8 *a, u8 *b)
         b++;
     }
     enemies = 0;
-    if (isdigit((unsigned char)*b)) {
-        enemies = (u16)(*b - '0');
+    if (std::isdigit(static_cast<unsigned char>(*b))) {
+        enemies = static_cast<u16>(*b - '0');
         b++;
-        if (isdigit((unsigned char)*b)) {
-            enemies = (u16)(enemies * 10U + (u16)(*b - '0'));
+        if (std::isdigit(static_cast<unsigned char>(*b))) {
+            enemies = static_cast<u16>(enemies * 10U + static_cast<u16>(*b - '0'));
         }
     }
-    if (enemies > app.engine.world_mut().enemies_defeated) {
+    if (enemies > ui_.engine().world().enemies_defeated) {
         return 1;
     }
     return 0;
 }
 
 /* Inserts the current player's achievement into `high.txt` if not
- * already recorded (`engine_ctx().world.victory_recorded == 0`). */
-void highscores_record(GameApp &app)
+ * already recorded (`world.victory_recorded == 0`). */
+void HighScoresView::record()
 {
     char entry_buf[200];
     char **list;
     u8 reg_idx;
     i16 pos;
 
-    if (app.engine.world_mut().victory_recorded != 0) {
+    if (ui_.engine().world().victory_recorded != 0) {
         return;
     }
-    reg_idx = kingdom_find_player_region(app.engine);
+    reg_idx = ui_.engine().kingdom().find_player_region();
     if (reg_idx == 0xFFU) {
         return;
     }
 
-    list = (char **)app.assets.alloc((u32)(6U * sizeof(char *)));
-    highscores_load(app, list);
+    list = static_cast<char **>(ui_.assets().alloc(static_cast<u32>(6U * sizeof(char *))));
+    load(list);
+    auto guard = make_scope_exit([this, list]() noexcept {
+        free_list(list);
+    });
 
-    if (list[5] != NULL) {
-        app.assets.free(list[5]);
+    if (list[5] != nullptr) {
+        ui_.assets().free(list[5]);
+        list[5] = nullptr;
     }
 
-    snprintf(
+    Region *reg = ui_.engine().world_mut().regions[reg_idx].get();
+    std::snprintf(
         entry_buf,
         sizeof(entry_buf),
         "%c%s%s@%d",
-        (int)(app.engine.world_mut().regions[reg_idx]->castle_rank + 0x2F),
-        lord_get_title(app.engine.world_mut().regions[reg_idx].get()),
-        app.engine.world_mut().regions[reg_idx]->name,
-        (int)app.engine.world_mut().enemies_defeated
+        static_cast<int>(reg->castle_rank + 0x2F),
+        KingdomScreen::get_title(reg),
+        reg->name,
+        static_cast<int>(ui_.engine().world().enemies_defeated)
     );
 
     pos = 5;
-    while (pos > 0 && !highscores_compare(app, (u8 *)entry_buf, (u8 *)list[pos - 1])) {
+    while (pos > 0 && !compare(reinterpret_cast<u8 *>(entry_buf), reinterpret_cast<u8 *>(list[pos - 1]))) {
         list[pos] = list[pos - 1];
         pos--;
     }
 
-    list[pos] = (char *)app.assets.alloc((u32)strlen(entry_buf) + 1UL);
-    strcpy(list[pos], entry_buf);
+    list[pos] = nullptr;
+    list[pos] = static_cast<char *>(ui_.assets().alloc(static_cast<u32>(std::strlen(entry_buf)) + 1UL));
+    std::strcpy(list[pos], entry_buf);
 
-    highscores_save(app, list);
-    highscores_free(app, list);
-    app.engine.world_mut().victory_recorded = 1;
+    save(list);
+    guard.release();
+    free_list(list);
+    ui_.engine().world_mut().victory_recorded = 1;
 }
 
 } // namespace stronghold

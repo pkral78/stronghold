@@ -7,7 +7,8 @@
 #include <cstdio>
 #include <iterator>
 
-#include "sim.hpp"
+#include "game_engine.hpp"
+#include "data_tables.hpp"
 
 namespace stronghold {
 
@@ -68,34 +69,34 @@ void GameEngine::flush_temp_strings()
 
 void GameEngine::new_game()
 {
-    world_new_game(*this);
+    world_gen_.new_game();
 }
 
 void GameEngine::new_game(u32 seed)
 {
     world_.world_seed = seed;
     rng_.seed(seed);
-    world_new_game(*this);
+    world_gen_.new_game();
 }
 
 void GameEngine::reset_session()
 {
-    world_reset_session(*this);
+    world_gen_.reset_session();
 }
 
 void GameEngine::step_simulation()
 {
-    sim_tick(*this);
+    orders_.tick();
 }
 
 void GameEngine::sync_and_step_battle()
 {
     if (battle_.entities_dirty != 0U) {
-        unit_sync_view_entities(*this);
+        units_.sync_view_entities();
         battle_.entities_dirty = 0U;
     }
-    battle_step_entities(*this);
-    if (ent_any_anim_active(*this) != 0U) {
+    battle_sim_.step_entities();
+    if (battle_sim_.any_anim_active() != 0U) {
         battle_.ent_anim_active = 1U;
     }
 }
@@ -107,7 +108,7 @@ void GameEngine::set_blocked_wall_columns(const i16 *cols, u8 count)
     }
     for (u8 i = 0U; i < count; i++) {
         if (cols[i] >= 0) {
-            unit_block_ent_col(*this, static_cast<u16>(cols[i]));
+            units_.block_ent_col(static_cast<u16>(cols[i]));
         }
     }
 }
@@ -125,7 +126,7 @@ void GameEngine::compute_default_wall_columns()
             my < 0 || my >= WorldState::kMapHeight) {
             continue;
         }
-        const u16 tile_idx = world_.map_objs[static_cast<size_t>(mx) * 60U + static_cast<size_t>(my)];
+        const u16 tile_idx = world_.map.obj(mx, my);
         if (tile_idx < world_.tile_defs.size()) {
             const u8 bldg = world_.tile_defs[tile_idx].bldg_id;
             if (bldg < std::size(kBldgDefs) && (kBldgDefs[bldg].wall_flags & 2U) != 0U) {
@@ -162,7 +163,7 @@ bool GameEngine::pan_camera(i16 dir, bool fast)
         switch (d) {
         case 0:
             if (world_.map_seed_x > 8) {
-                orders_flush_cur_tile(*this);
+                orders_.flush_cur_tile();
                 world_.map_seed_x = static_cast<i16>(world_.map_seed_x - 8);
                 battle_.view_ents_synced = 0U;
                 return true;
@@ -170,7 +171,7 @@ bool GameEngine::pan_camera(i16 dir, bool fast)
             break;
         case 1:
             if (world_.map_seed_y + 17 < 148) {
-                orders_flush_cur_tile(*this);
+                orders_.flush_cur_tile();
                 world_.map_seed_y = static_cast<i16>(world_.map_seed_y + 16);
                 battle_.view_ents_synced = 0U;
                 return true;
@@ -178,7 +179,7 @@ bool GameEngine::pan_camera(i16 dir, bool fast)
             break;
         case 2:
             if (world_.map_seed_x + 8 <= 57) {
-                orders_flush_cur_tile(*this);
+                orders_.flush_cur_tile();
                 world_.map_seed_x = static_cast<i16>(world_.map_seed_x + 8);
                 battle_.view_ents_synced = 0U;
                 return true;
@@ -186,7 +187,7 @@ bool GameEngine::pan_camera(i16 dir, bool fast)
             break;
         case 3:
             if (world_.map_seed_y - 17 >= 0) {
-                orders_flush_cur_tile(*this);
+                orders_.flush_cur_tile();
                 world_.map_seed_y = static_cast<i16>(world_.map_seed_y - 16);
                 battle_.view_ents_synced = 0U;
                 return true;
@@ -198,25 +199,25 @@ bool GameEngine::pan_camera(i16 dir, bool fast)
     switch (d) {
     case 0:
         if (world_.map_seed_x <= 1) return false;
-        orders_flush_cur_tile(*this);
+        orders_.flush_cur_tile();
         world_.map_seed_x--;
         battle_.view_ents_synced = 0U;
         return true;
     case 1:
         if (world_.map_seed_y + 5 >= 148) return false;
-        orders_flush_cur_tile(*this);
+        orders_.flush_cur_tile();
         world_.map_seed_y = static_cast<i16>(world_.map_seed_y + 4);
         battle_.view_ents_synced = 0U;
         return true;
     case 2:
         if (world_.map_seed_x + 1 > 57) return false;
-        orders_flush_cur_tile(*this);
+        orders_.flush_cur_tile();
         world_.map_seed_x++;
         battle_.view_ents_synced = 0U;
         return true;
     case 3:
         if (world_.map_seed_y - 6 < 0) return false;
-        orders_flush_cur_tile(*this);
+        orders_.flush_cur_tile();
         world_.map_seed_y = static_cast<i16>(world_.map_seed_y - 4);
         battle_.view_ents_synced = 0U;
         return true;
@@ -233,7 +234,7 @@ void GameEngine::sync_sim_clock()
 void GameEngine::dismiss_battle_entity(i16 ent_idx, i16 flag)
 {
     if (ent_idx >= 0 && ent_idx < static_cast<i16>(battle_.entity_count)) {
-        combat_remove_entity(*this, ent_idx, flag);
+        battle_sim_.remove_entity(ent_idx, flag);
     }
 }
 
@@ -244,7 +245,7 @@ u8 GameEngine::set_tile_bldg_debug(i16 step)
     if (tx < 0 || tx >= WorldState::kMapWidth || ty < 0 || ty >= WorldState::kMapHeight) {
         return 0xFFU;
     }
-    const u16 tile_idx = world_.map_objs[static_cast<size_t>(tx) * 60U + static_cast<size_t>(ty)];
+    const u16 tile_idx = world_.map.obj(tx, ty);
     if (tile_idx <= 247U || tile_idx >= world_.tile_defs.size()) {
         return 0xFFU;
     }
@@ -259,7 +260,7 @@ u8 GameEngine::set_tile_bldg_debug(i16 step)
 bool GameEngine::consume_clear_ents_on_draw()
 {
     if (battle_.clear_ents_on_draw != 0U) {
-        unit_clear_entities(*this);
+        units_.clear_entities();
         battle_.clear_ents_on_draw = 0U;
         return true;
     }

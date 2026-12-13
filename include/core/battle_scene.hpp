@@ -10,6 +10,7 @@
 
 #include "types.hpp"
 #include "game_types.hpp"
+#include "grid2d.hpp"
 
 namespace stronghold {
 
@@ -67,12 +68,8 @@ public:
 
     void clear_grids() noexcept
     {
-        for (auto &row : ent_grid_air) {
-            row.fill(0U);
-        }
-        for (auto &row : ent_grid_gnd) {
-            row.fill(0U);
-        }
+        ent_grid_air.fill(0U);
+        ent_grid_gnd.fill(0U);
     }
 
     void reset() noexcept
@@ -95,10 +92,10 @@ public:
         sel_ent_y          = 0;
     }
 
-    std::array<DisplayEntity, kMaxEntities>          entities{};
-    u8                                               entity_count = 0U;
-    std::array<std::array<u8, kGridCols>, kGridRows> ent_grid_air{};
-    std::array<std::array<u8, kGridCols>, kGridRows> ent_grid_gnd{};
+    std::array<DisplayEntity, kMaxEntities>     entities{};
+    u8                                          entity_count = 0U;
+    FixedGrid2D<u8, kGridCols, kGridRows>       ent_grid_air{};
+    FixedGrid2D<u8, kGridCols, kGridRows>       ent_grid_gnd{};
     u8                                               entities_dirty     = 0U;
     u8                                               ent_map_dirty      = 0U;
     u8                                               ent_anim_active    = 0U;

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <exception>
 
 #include "types.hpp"
 #include "game_types.hpp"
@@ -94,6 +95,49 @@ private:
     bool                mouse_initialized_ = false;
 
     std::array<std::array<u8, kSaveBytes>, kSpriteCount> owned_sprites_{};
+};
+
+/*
+ * RAII on-screen cursor hide guard.
+ * Hides on construction if cursor.busy == 0, shows on normal destruction, and
+ * during exception unwinding (e.g. GameExit after fatal_error switches to
+ * Mode 03h) restores cursor.busy without drawing Mode 13h pixels or calling
+ * video.present().
+ */
+class ScopedCursorHide {
+public:
+    ScopedCursorHide(MouseCursor &cursor, RectBuf &clip) noexcept
+        : cursor_(cursor)
+        , clip_(clip)
+        , uncaught_on_enter_(std::uncaught_exceptions())
+    {
+        if (cursor_.busy == 0U) {
+            hid_ = true;
+            cursor_.hide(&clip_);
+        }
+    }
+
+    ~ScopedCursorHide() noexcept
+    {
+        if (hid_) {
+            if (std::uncaught_exceptions() > uncaught_on_enter_) {
+                cursor_.busy = 0U;
+            } else {
+                cursor_.show(&clip_);
+            }
+        }
+    }
+
+    ScopedCursorHide(const ScopedCursorHide &) = delete;
+    ScopedCursorHide &operator=(const ScopedCursorHide &) = delete;
+    ScopedCursorHide(ScopedCursorHide &&) = delete;
+    ScopedCursorHide &operator=(ScopedCursorHide &&) = delete;
+
+private:
+    MouseCursor &cursor_;
+    RectBuf     &clip_;
+    int          uncaught_on_enter_ = 0;
+    bool         hid_               = false;
 };
 
 } // namespace stronghold

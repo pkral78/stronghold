@@ -10,18 +10,36 @@
 #include "keys.hpp"
 #include "game_events.hpp"
 #include "view_query.hpp"
+#include "config_manager.hpp"
+#include "app_bootstrap.hpp"
+#include "message_waiter.hpp"
+#include "fli_player.hpp"
+#include "cutscene_player.hpp"
+#include "dialog_system.hpp"
+#include "highscores_view.hpp"
+#include "advisor_help.hpp"
+#include "inspector_panel.hpp"
+#include "unit_card_panel.hpp"
+#include "build_menu.hpp"
+#include "kingdom_screen.hpp"
+#include "main_menu.hpp"
+#include "command_controller.hpp"
+#include "view_input_controller.hpp"
+#include "hud_input_controller.hpp"
+#include "title_demo.hpp"
 
 namespace stronghold {
 
 class AssetStore;
 class AudioEngine;
-class GameApp;
 class GameEngine;
 class GameRenderer;
 class HudState;
+class IFatalHandler;
 class IInput;
 class MouseCursor;
 struct Platform;
+class UiController;
 class WorldState;
 
 /*
@@ -69,7 +87,8 @@ private:
 
 /*
  * Classic-mode semantic event observer dispatching GameEngine events to
- * AudioEngine, MouseCursor, GameRenderer, cutscenes, banners, and UI dialogs.
+ * UiController, AudioEngine, MouseCursor, GameRenderer, cutscenes, banners,
+ * and UI dialogs.
  */
 class ClassicGameEvents final : public IGameEvents {
 public:
@@ -81,9 +100,9 @@ public:
     ClassicGameEvents(ClassicGameEvents &&) = delete;
     ClassicGameEvents &operator=(ClassicGameEvents &&) = delete;
 
-    void bind(GameApp *app) noexcept { app_ = app; }
-    void unbind() noexcept { app_ = nullptr; }
-    bool is_bound() const noexcept { return app_ != nullptr; }
+    void bind(UiController *ui) noexcept { ui_ = ui; }
+    void unbind() noexcept { ui_ = nullptr; }
+    bool is_bound() const noexcept { return ui_ != nullptr; }
 
     void on_message(MsgTarget target, const char *text, bool to_combat_fb = false) override;
     void on_wait_ticks(u32 ticks) override;
@@ -108,7 +127,7 @@ public:
     void on_all_enemies_defeated(bool won_game) override;
 
 private:
-    GameApp *app_ = nullptr;
+    UiController *ui_ = nullptr;
 };
 
 /*
@@ -120,16 +139,7 @@ class UiController final {
 public:
     UiController(Platform &plat, GameEngine &engine, GameRenderer &renderer,
                  AssetStore &assets, HudState &hud, AudioEngine &audio,
-                 MouseCursor &cursor) noexcept
-        : plat_(plat)
-        , engine_(engine)
-        , renderer_(renderer)
-        , assets_(assets)
-        , hud_(hud)
-        , audio_(audio)
-        , cursor_(cursor)
-    {
-    }
+                 MouseCursor &cursor, IFatalHandler &fatal) noexcept;
 
     ~UiController() = default;
 
@@ -139,15 +149,30 @@ public:
     UiController &operator=(UiController &&) = delete;
 
     /* Run interactive title screen, initial save load, and main event loop */
-    int  run(GameApp &app, int argc, char **argv);
+    int  run(int argc, char **argv);
 
     /* Dispatch a single decoded BIOS keycode in the main gameplay loop */
-    void handle_key(GameApp &app, Key key);
+    void handle_key(Key key);
 
     /* Push projected 3D foreground wall columns from HudState into GameEngine */
     void push_wall_block_columns();
 
-    Platform     &platform() noexcept { return plat_; }
+    /* Initialize framebuffer pointers on HudState and UI sub-controllers */
+    void init_view_rects() noexcept;
+
+    /* Release per-session scratch & sparkle buffers and reset cursor draw state */
+    void reset_session_buffers() noexcept;
+
+    /* Convenience wrappers so Layer 3 UI classes never need GameApp& */
+    [[noreturn]] void fatal_error(int err);
+    void play_sfx(u8 snd_id, i16 mode = 0, u16 pan = 0x40U);
+    void play_music(u8 track, i16 loop_flag = 0);
+    void stop_audio();
+    void poll_audio();
+    u8  *screen_fb() const noexcept;
+    u8  *scratch_fb() const noexcept;
+
+    Platform     &plat() noexcept { return plat_; }
     GameEngine   &engine() noexcept { return engine_; }
     GameRenderer &renderer() noexcept { return renderer_; }
     AssetStore   &assets() noexcept { return assets_; }
@@ -155,14 +180,53 @@ public:
     AudioEngine  &audio() noexcept { return audio_; }
     MouseCursor  &cursor() noexcept { return cursor_; }
 
+    ConfigManager       &config() noexcept { return config_; }
+    AppBootstrap        &boot() noexcept { return boot_; }
+    MessageWaiter       &msg_wait() noexcept { return msg_wait_; }
+    FliPlayer           &fli() noexcept { return fli_; }
+    CutscenePlayer      &cutscenes() noexcept { return cutscenes_; }
+    DialogSystem        &dialogs() noexcept { return dialogs_; }
+    HighScoresView      &highscores() noexcept { return highscores_; }
+    AdvisorHelp         &advisor() noexcept { return advisor_; }
+    InspectorPanel      &inspector() noexcept { return inspector_; }
+    UnitCardPanel       &unit_card() noexcept { return unit_card_; }
+    BuildMenu           &build_menu() noexcept { return build_menu_; }
+    KingdomScreen       &kingdom() noexcept { return kingdom_; }
+    MainMenu            &menu() noexcept { return menu_; }
+    CommandController   &commands() noexcept { return commands_; }
+    ViewInputController &view_input() noexcept { return view_input_; }
+    HudInputController  &hud_input() noexcept { return hud_input_; }
+    const HudInputController &hud_input() const noexcept { return hud_input_; }
+    TitleDemo           &title_demo() noexcept { return title_demo_; }
+
 private:
-    Platform     &plat_;
-    GameEngine   &engine_;
-    GameRenderer &renderer_;
-    AssetStore   &assets_;
-    HudState     &hud_;
-    AudioEngine  &audio_;
-    MouseCursor  &cursor_;
+    Platform      &plat_;
+    GameEngine    &engine_;
+    GameRenderer  &renderer_;
+    AssetStore    &assets_;
+    HudState      &hud_;
+    AudioEngine   &audio_;
+    MouseCursor   &cursor_;
+    IFatalHandler &fatal_;
+
+    /* Value-owned UI services (constructed after core refs, destroyed before AssetStore) */
+    ConfigManager       config_;
+    AppBootstrap        boot_;
+    MessageWaiter       msg_wait_;
+    FliPlayer           fli_;
+    CutscenePlayer      cutscenes_;
+    DialogSystem        dialogs_;
+    HighScoresView      highscores_;
+    AdvisorHelp         advisor_;
+    InspectorPanel      inspector_;
+    UnitCardPanel       unit_card_;
+    BuildMenu           build_menu_;
+    KingdomScreen       kingdom_;
+    MainMenu            menu_;
+    CommandController   commands_;
+    ViewInputController view_input_;
+    HudInputController  hud_input_;
+    TitleDemo           title_demo_;
 };
 
 } // namespace stronghold

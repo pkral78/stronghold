@@ -12,6 +12,7 @@
 
 #include "types.hpp"
 #include "game_types.hpp"
+#include "world_map.hpp"
 
 namespace stronghold {
 
@@ -61,9 +62,7 @@ public:
         init_tile_defs();
         tile_def_count = 0xF8U;
 
-        map_objs.assign(kMapSize, 0U);
-        map_flags.assign(kMapSize, 0U);
-        map_elev.assign(kMapSize, 0);
+        map.allocate();
         units.assign(kMaxUnits, Unit{});
         pathfind_grid.assign(kPathfindGridSize, 0U);
 
@@ -90,29 +89,6 @@ public:
         return regions[idx].get();
     }
 
-    u8 get_elev(i16 x, i16 y) const noexcept
-    {
-        if (x >= 0 && x < kMapWidth && y >= 0 && y < kMapHeight) {
-            return static_cast<u8>(map_elev[static_cast<size_t>(y) * static_cast<size_t>(kMapWidth) + static_cast<size_t>(x)]);
-        }
-        return 0U;
-    }
-
-    void set_elev(i16 x, i16 y, u8 val) noexcept
-    {
-        if (x >= 0 && x < kMapWidth && y >= 0 && y < kMapHeight) {
-            map_elev[static_cast<size_t>(y) * static_cast<size_t>(kMapWidth) + static_cast<size_t>(x)] = static_cast<i8>(val);
-        }
-    }
-
-    u8 get_water_mask(i16 x, i16 y) const noexcept
-    {
-        if (x >= 0 && x < kMapWidth && y >= 0 && y < kMapHeight) {
-            return static_cast<u8>(map_flags[static_cast<size_t>(y) * static_cast<size_t>(kMapWidth) + static_cast<size_t>(x)] & 3U);
-        }
-        return 0U;
-    }
-
     /* Map grids & generation state */
     u32                  world_seed     = 0U;
     u8                   world_id       = 0U;
@@ -120,9 +96,7 @@ public:
     i16                  map_seed_x     = 0;
     i16                  map_seed_y     = 0;
     u8                   river_count    = 0U;
-    std::vector<i8>      map_elev;       /* 148 * 60 = 8880 bytes (0x22B0) */
-    std::vector<u16>     map_flags;      /* 148 * 60 = 8880 u16s (0x4560 bytes) */
-    std::vector<u16>     map_objs;       /* 148 * 60 = 8880 u16s (0x4560 bytes) */
+    WorldMap             map{};
     std::vector<TileDef> tile_defs;      /* 1200 entries */
     u16                  tile_def_count = 0U;
     std::vector<u8>      pathfind_grid;  /* 0x6541 bytes */

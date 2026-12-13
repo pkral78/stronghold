@@ -1,49 +1,52 @@
 /*
- * config.c: Portable startup configuration (strong.sav/game.cfg).
+ * config.cpp: ConfigManager — portable startup configuration (strong.sav/game.cfg).
  *
  * Preserves full format compatibility with Stronghold v1.0 GAME.CFG
  * (4 lines: dig_ch, midi_ch, irq_ch, mouse_ch) and routes enabled audio
  * settings to the unified plat_audio backend.
  */
-#include <ctype.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "plat_fs.hpp"
-#include "plat_input.hpp"
-#include "strong.hpp"
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "config_manager.hpp"
+#include "hud_state.hpp"
+#include "platform.hpp"
+#include "ui_controller.hpp"
+
 namespace stronghold {
 
-int cfg_file_create(GameApp &app, const char *path)
+int ConfigManager::file_create(const char *path)
 {
-    return app.plat.fs.open_write(path);
+    return ui_.plat().fs.open_write(path);
 }
 
-int cfg_file_open(GameApp &app, const char *path)
+int ConfigManager::file_open(const char *path)
 {
-    return app.plat.fs.open_read(path);
+    return ui_.plat().fs.open_read(path);
 }
 
-u8 cfg_file_exists(GameApp &app, const char *path)
+u8 ConfigManager::file_exists(const char *path)
 {
-    int fd = app.plat.fs.open_read(path);
+    int fd = ui_.plat().fs.open_read(path);
 
     if (fd < 0) {
         return 0;
     }
-    app.plat.fs.close(fd);
+    ui_.plat().fs.close(fd);
     return 1;
 }
 
 /* Write format-compatible strong.sav/game.cfg (4 CRLF-terminated lines) */
-u8 cfg_write(GameApp &app, char dig_ch, char midi_ch, char irq_ch)
+u8 ConfigManager::write(char dig_ch, char midi_ch, char irq_ch)
 {
     char buf[16];
     int  fd;
     u32  len;
 
-    (void)app.plat.fs.mkdir("strong.sav");
-    fd = app.plat.fs.open_write("strong.sav\\game.cfg");
+    (void)ui_.plat().fs.mkdir("strong.sav");
+    fd = ui_.plat().fs.open_write("strong.sav\\game.cfg");
     if (fd < 0) {
         return 0;
     }
@@ -62,35 +65,35 @@ u8 cfg_write(GameApp &app, char dig_ch, char midi_ch, char irq_ch)
     buf[11] = '\n';
     len = 12U;
 
-    if (app.plat.fs.write(fd, buf, len) != (i32)len) {
-        app.plat.fs.close(fd);
+    if (ui_.plat().fs.write(fd, buf, len) != static_cast<i32>(len)) {
+        ui_.plat().fs.close(fd);
         return 0;
     }
-    app.plat.fs.close(fd);
+    ui_.plat().fs.close(fd);
     return 1;
 }
 
 /* Read first char of a config line, then discard through '\n' */
-char cfg_read_char(GameApp &app, int fd)
+char ConfigManager::read_char(int fd)
 {
     char ch = 0;
     char skip = 0;
 
-    if (app.plat.fs.read(fd, &ch, 1U) != 1) {
+    if (ui_.plat().fs.read(fd, &ch, 1U) != 1) {
         return 0;
     }
     do {
-        if (app.plat.fs.read(fd, &skip, 1U) != 1) {
+        if (ui_.plat().fs.read(fd, &skip, 1U) != 1) {
             return 0;
         }
     } while (skip != '\n');
     return ch;
 }
 
-u8 cfg_valid_path_char(char *buf, char ch)
+u8 ConfigManager::valid_path_char(char *buf, char ch)
 {
     (void)buf;
-    if (isalnum((unsigned char)ch) ||
+    if (std::isalnum(static_cast<unsigned char>(ch)) ||
         ch == ':' || ch == '.' || ch == '\\' || ch == '/' ||
         ch == '!' || ch == '@' || ch == '#'  || ch == '$' ||
         ch == '%' || ch == '^' || ch == '&'  || ch == '(' ||
@@ -101,7 +104,7 @@ u8 cfg_valid_path_char(char *buf, char ch)
     return 0;
 }
 
-void cfg_read_path_line(GameApp &app, char *buf)
+void ConfigManager::read_path_line(char *buf)
 {
     i16 pos = 0;
     u16 key;
@@ -109,23 +112,23 @@ void cfg_read_path_line(GameApp &app, char *buf)
 
     buf[0] = '\0';
     for (;;) {
-        app.plat.input.idle();
-        key = app.plat.input.getkey();
+        ui_.plat().input.idle();
+        key = ui_.plat().input.getkey();
         if (to_key(key) == Key::Esc) {
-            printf("\n");
+            std::printf("\n");
             throw GameExit{ 0 };
         }
         if (to_key(key) == Key::Enter) {
             return;
         }
         if (to_key(key) == Key::Backspace && pos > 0) {
-            printf("\x08 \x08");
+            std::printf("\x08 \x08");
             buf[--pos] = '\0';
             continue;
         }
-        ch = (char)(key & 0xFFU);
-        if (pos < 65 && cfg_valid_path_char(buf, ch)) {
-            printf("%c", (int)(u8)ch);
+        ch = static_cast<char>(key & 0xFFU);
+        if (pos < 65 && valid_path_char(buf, ch)) {
+            std::printf("%c", static_cast<int>(static_cast<u8>(ch)));
             buf[pos++] = ch;
             buf[pos]   = '\0';
         }
@@ -133,56 +136,56 @@ void cfg_read_path_line(GameApp &app, char *buf)
 }
 
 /* Validate existing strong.sav/game.cfg; return 1 if valid, 0 otherwise */
-u8 cfg_find_or_prompt(GameApp &app)
+u8 ConfigManager::find_or_prompt()
 {
     char ch;
     int  fd;
 
-    fd = app.plat.fs.open_read("strong.sav\\game.cfg");
+    fd = ui_.plat().fs.open_read("strong.sav\\game.cfg");
     if (fd >= 0) {
-        ch = cfg_read_char(app, fd);
+        ch = read_char(fd);
         if (ch == '\0' || ((ch < '1' || ch > '9') && (ch < 'A' || ch > 'B') && (ch < 'a' || ch > 'b'))) {
-            app.plat.fs.close(fd);
+            ui_.plat().fs.close(fd);
             return 0;
         }
-        ch = cfg_read_char(app, fd);
+        ch = read_char(fd);
         if (ch == '\0' || ((ch < '1' || ch > '9') && (ch < 'A' || ch > 'B') && (ch < 'a' || ch > 'b'))) {
-            app.plat.fs.close(fd);
+            ui_.plat().fs.close(fd);
             return 0;
         }
-        ch = cfg_read_char(app, fd);
+        ch = read_char(fd);
         if (ch == '\0' || ((ch < '0' || ch > '9') && (ch < 'A' || ch > 'F'))) {
-            app.plat.fs.close(fd);
+            ui_.plat().fs.close(fd);
             return 0;
         }
-        app.plat.fs.close(fd);
+        ui_.plat().fs.close(fd);
         return 1;
     }
     return 0;
 }
 
 /* Startup configuration: accept existing GAME.CFG or simple Sound/Music toggle */
-void cfg_detect_env(GameApp &app)
+void ConfigManager::detect_env()
 {
     u16 key;
     char dig_ch  = '5';
     char midi_ch = '5';
     char irq_ch  = '7';
 
-    cfg_check_memory();
-    (void)app.plat.fs.getcwd(app.hud.orig_cwd, (u32)sizeof(app.hud.orig_cwd));
+    check_memory();
+    (void)ui_.plat().fs.getcwd(orig_cwd, static_cast<u32>(sizeof(orig_cwd)));
 
-    if (cfg_find_or_prompt(app)) {
-        while (app.plat.input.kbhit()) {
-            (void)app.plat.input.getkey();
+    if (find_or_prompt()) {
+        while (ui_.plat().input.kbhit()) {
+            (void)ui_.plat().input.getkey();
         }
-        printf("ENTER: use previous configuration, SPACE: reconfigure, ESC: quit\n");
-        fflush(stdout);
+        std::printf("ENTER: use previous configuration, SPACE: reconfigure, ESC: quit\n");
+        std::fflush(stdout);
         for (;;) {
-            app.plat.input.idle();
-            key = (u16)(app.plat.input.getkey() & 0xFFU);
+            ui_.plat().input.idle();
+            key = static_cast<u16>(ui_.plat().input.getkey() & 0xFFU);
             if (key == key_ascii(Key::Esc)) {
-                printf("\n");
+                std::printf("\n");
                 throw GameExit{ 0 };
             }
             if (key == ' ') {
@@ -194,16 +197,16 @@ void cfg_detect_env(GameApp &app)
         }
     }
 
-    printf("Audio (1. Sound & Music On  2. Sound Off / Music On  3. Sound On / Music Off  4. All Off):\n");
-    fflush(stdout);
+    std::printf("Audio (1. Sound & Music On  2. Sound Off / Music On  3. Sound On / Music Off  4. All Off):\n");
+    std::fflush(stdout);
     for (;;) {
-        while (app.plat.input.kbhit()) {
-            (void)app.plat.input.getkey();
+        while (ui_.plat().input.kbhit()) {
+            (void)ui_.plat().input.getkey();
         }
-        app.plat.input.idle();
-        key = (u16)(app.plat.input.getkey() & 0xFFU);
+        ui_.plat().input.idle();
+        key = static_cast<u16>(ui_.plat().input.getkey() & 0xFFU);
         if (key == key_ascii(Key::Esc)) {
-            printf("\n");
+            std::printf("\n");
             throw GameExit{ 0 };
         }
         if (key == '1' || key == '\r' || key == '\n') {
@@ -232,14 +235,14 @@ void cfg_detect_env(GameApp &app)
         }
     }
 
-    if (!cfg_write(app, dig_ch, midi_ch, irq_ch)) {
-        fprintf(stderr, "%s\n", HudState::kErrMsgs[3]);
+    if (!write(dig_ch, midi_ch, irq_ch)) {
+        std::fprintf(stderr, "%s\n", HudState::kErrMsgs[3]);
         throw GameExit{ 0x83 };
     }
 }
 
 /* No-op in flat 32/64-bit mode (16-bit 585 KB conventional RAM check removed) */
-void cfg_check_memory(void)
+void ConfigManager::check_memory()
 {
 }
 

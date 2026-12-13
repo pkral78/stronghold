@@ -57,6 +57,7 @@ void HostVideo::wait_vsync()
 
 void HostVideo::present()
 {
+    present_count_++;
 }
 
 void HostVideo::present_rect(i16 x1, i16 y1, i16 x2, i16 y2)
@@ -65,6 +66,7 @@ void HostVideo::present_rect(i16 x1, i16 y1, i16 x2, i16 y2)
     (void)y1;
     (void)x2;
     (void)y2;
+    present_count_++;
 }
 
 void HostVideo::get_palette(u8 *out768) const
