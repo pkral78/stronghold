@@ -93,6 +93,7 @@ RENDER_SRCS := \
 	src/render/gfx_rle.cpp \
 	src/render/gfx_fli.cpp \
 	src/render/lbm_loader.cpp \
+	src/render/rgba_sprite.cpp \
 	src/render/sprite_blit.cpp \
 	src/render/font_render.cpp \
 	src/render/palette_fade.cpp \
@@ -104,6 +105,7 @@ RENDER_SRCS := \
 	src/render/unit_anims.cpp \
 	src/render/projection.cpp \
 	src/render/terrain_3d_renderer.cpp \
+	src/render/sota_terrain_3d.cpp \
 	src/render/map_2d_renderer.cpp \
 	src/render/render_bldg.cpp \
 	src/render/entity_renderer.cpp \
@@ -258,12 +260,15 @@ build/dos32/STRONG.EXE: $(DOS_OBJS) $(DOS_CORE_LIB) $(DOS_STUB)
 
 # --- Host C++26 unit tests ---
 
-test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync build/tests/test_core_sim
+test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync build/tests/test_core_sim build/tests/test_sota_worldgen build/tests/test_video_composite build/tests/test_sota_terrain_3d
 	build/tests/test_plat
 	build/tests/test_gfx_rng
 	build/tests/test_dat_load
 	build/tests/test_cursor_sync
 	build/tests/test_core_sim
+	build/tests/test_sota_worldgen
+	build/tests/test_video_composite
+	build/tests/test_sota_terrain_3d
 
 verify32: dos32
 	python3 tools/verify_dos32.py
@@ -297,11 +302,12 @@ build/tests/test_dat_load: tests/test_dat_load.cpp $(HOST_RENDER_OBJS) $(HOST_UI
 		$(HOST_RENDER_OBJS) $(HOST_UI_OBJS) $(HOST_APP_OBJS) $(HOST_PLAT_OBJS) \
 		$(HOST_CORE_LIB)
 
-build/tests/test_cursor_sync: tests/test_cursor_sync.cpp build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o build/host/obj/src/render/resource.o build/host/obj/src/render/gfx_prim.o build/host/obj/src/render/gfx_rle.o $(HOST_PLAT_OBJS) $(HOST_CORE_LIB) $(UI_HEADERS)
+build/tests/test_cursor_sync: tests/test_cursor_sync.cpp build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o build/host/obj/src/render/rgba_sprite.o build/host/obj/src/render/resource.o build/host/obj/src/render/gfx_prim.o build/host/obj/src/render/gfx_rle.o $(HOST_PLAT_OBJS) $(HOST_CORE_LIB) $(UI_HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_UI_CXXFLAGS) -o $@ \
 		tests/test_cursor_sync.cpp \
-		build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o build/host/obj/src/render/resource.o \
+		build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o \
+		build/host/obj/src/render/rgba_sprite.o build/host/obj/src/render/resource.o \
 		build/host/obj/src/render/gfx_prim.o build/host/obj/src/render/gfx_rle.o \
 		$(HOST_PLAT_OBJS) \
 		$(HOST_CORE_LIB)
@@ -315,6 +321,48 @@ build/tests/test_core_sim: tests/test_core_sim.cpp build/tests/obj/plat_fs_host.
 	$(HOST_CXX) $(HOST_CORE_CXXFLAGS) -Isrc/plat/host -o $@ \
 		tests/test_core_sim.cpp \
 		build/tests/obj/plat_fs_host.o \
+		$(HOST_CORE_LIB)
+
+build/tests/test_sota_worldgen: tests/test_sota_worldgen.cpp build/tests/obj/plat_fs_host.o $(HOST_CORE_LIB) $(CORE_HEADERS) src/plat/host/plat_fs_host.hpp
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_CORE_CXXFLAGS) -Isrc/plat/host -o $@ \
+		tests/test_sota_worldgen.cpp \
+		build/tests/obj/plat_fs_host.o \
+		$(HOST_CORE_LIB)
+
+build/tests/test_video_composite: tests/test_video_composite.cpp \
+		build/host/obj/src/render/palette_fade.o \
+		build/host/obj/src/render/rgba_sprite.o \
+		build/host/obj/src/render/sprite_blit.o \
+		build/host/obj/src/render/resource.o \
+		build/host/obj/src/render/gfx_prim.o \
+		build/host/obj/src/render/gfx_geom.o \
+		build/host/obj/src/render/gfx_rle.o \
+		$(HOST_PLAT_OBJS) $(HOST_CORE_LIB) $(UI_HEADERS)
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_UI_CXXFLAGS) -o $@ \
+		tests/test_video_composite.cpp \
+		build/host/obj/src/render/palette_fade.o \
+		build/host/obj/src/render/rgba_sprite.o \
+		build/host/obj/src/render/sprite_blit.o \
+		build/host/obj/src/render/resource.o \
+		build/host/obj/src/render/gfx_prim.o \
+		build/host/obj/src/render/gfx_geom.o \
+		build/host/obj/src/render/gfx_rle.o \
+		$(HOST_PLAT_OBJS) \
+		$(HOST_CORE_LIB)
+
+build/tests/test_sota_terrain_3d: tests/test_sota_terrain_3d.cpp \
+		$(HOST_RENDER_OBJS) \
+		build/host/obj/src/plat/host/plat_video_host.o \
+		build/host/obj/src/plat/host/plat_fs_host.o \
+		$(HOST_CORE_LIB) $(RENDER_HEADERS) src/plat/host/plat_host.hpp src/plat/host/plat_fs_host.hpp
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_RENDER_CXXFLAGS) -Isrc/plat/host -o $@ \
+		tests/test_sota_terrain_3d.cpp \
+		$(HOST_RENDER_OBJS) \
+		build/host/obj/src/plat/host/plat_video_host.o \
+		build/host/obj/src/plat/host/plat_fs_host.o \
 		$(HOST_CORE_LIB)
 
 clean:

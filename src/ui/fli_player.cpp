@@ -80,6 +80,7 @@ u8 FliPlayer::play_stream(i16 file_id, u8 *pal_out, u8 delay_ticks)
 {
     FliHeader hdr;
 
+    ui_.plat().video.set_truecolor_rect(0, 0, 0, 0, false);
     ui_.assets().read_file(file_id, &hdr, 128UL);
     if (hdr.magic != 0xAF11U) {
         ui_.fatal_error(0x47);

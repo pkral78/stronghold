@@ -5,6 +5,7 @@
  *                    Stronghold v1.0 parity.
  */
 #include <cstdio>
+#include <cstring>
 
 #include "ui_controller.hpp"
 #include "asset_store.hpp"
@@ -567,6 +568,20 @@ void UiController::handle_key(Key key)
     case Key::F8:
         inspector_.open_tab(3);
         break;
+    case Key::F9:
+        if (plat_.video.supports_truecolor()) {
+            EngineConfig &cfg = engine_.config_mut();
+            cfg.sota_terrain_3d = (cfg.sota_terrain_3d == 0U) ? 1U : 0U;
+            if (cfg.sota_terrain_3d == 0U) {
+                plat_.video.set_truecolor_rect(0, 0, 0, 0, false);
+            }
+            view_input_.redraw_minimap();
+            msg_wait_.show((cfg.sota_terrain_3d != 0U)
+                               ? "3D Terrain: SOTA True-Color"
+                               : "3D Terrain: Classic 1993",
+                           plat_.video.screen_fb());
+        }
+        break;
 
     case Key::UpperG:
     case Key::LowerG:
@@ -734,10 +749,17 @@ int UiController::run(int argc, char **argv)
     EngineConfig &config = engine_.config_mut();
 
     boot_.argv0 = (argc >= 1 && argv[0] != nullptr) ? argv[0] : "";
-    if (argc >= 2 && argv[1] != nullptr) {
-        boot_.argv1 = argv[1];
-    } else {
-        boot_.argv1 = "";
+    boot_.argv1 = "";
+    for (int i = 1; i < argc; i++) {
+        if (argv[i] == nullptr) {
+            continue;
+        }
+        if (std::strcmp(argv[i], "-classic") == 0) {
+            config.sota_terrain_3d = 0U;
+            plat_.video.set_truecolor_enabled(false);
+        } else if (boot_.argv1[0] == '\0') {
+            boot_.argv1 = argv[i];
+        }
     }
 
     init_view_rects();

@@ -10,6 +10,7 @@ namespace stronghold {
 
 void HudRenderer::draw_backdrop()
 {
+    video_.set_truecolor_rect(0, 0, 0, 0, false);
     blitter_.blit_rle(assets_.backdrop_sprite, 0U, video_.screen_fb());
     blitter_.blit_rle(assets_.hud_frame_sprite, 0x09AFU, video_.screen_fb());
     blitter_.blit(assets_.hud_overlay_sprite, 0, 0, &hud_.screen_rect, 16, 0);

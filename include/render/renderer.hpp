@@ -24,6 +24,7 @@
 #include "font_renderer.hpp"
 #include "palette_fader.hpp"
 #include "asset_packer.hpp"
+#include "sota_terrain_3d.hpp"
 
 namespace stronghold {
 
@@ -81,6 +82,13 @@ public:
     /* Copy an offscreen rectangle into video screen_fb and present it */
     void copy_rect(const RectBuf *rect) const;
 
+    [[nodiscard]] bool use_sota() const noexcept
+    {
+        return config_.sota_terrain_3d != 0U && video_.supports_truecolor();
+    }
+
+    [[nodiscard]] const SotaTerrain3D &sota() const noexcept { return sota_; }
+
 private:
     i16  build_bldg_base_elev(i16 rel_col, i16 bldg_id) const noexcept;
     i16  build_scaff_base_elev(i16 rel_col, i16 width) const noexcept;
@@ -96,6 +104,7 @@ private:
     Rng                &visual_rng_;
     SpriteBlitter      &blitter_;
     FontRenderer       &font_;
+    SotaTerrain3D       sota_{};
 };
 
 /*

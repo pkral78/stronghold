@@ -314,6 +314,71 @@ void Terrain3DRenderer::draw_3d_overlays(RectBuf *clip)
     u8 drew = 0U;
 
     hud_.anim_dirty = 0U;
+    if (use_sota()) {
+        auto sota_row0_anchor = [&](i16 rcol, i16 w_tiles, i16 &out_sx, i16 &out_y) -> bool {
+            i16 ground_sy = 0;
+            u8 scale_16 = 16U;
+            float cz = 0.0f;
+            if (!sota_.project_row0_slot(rcol, w_tiles, out_sx, ground_sy, scale_16, cz)) {
+                return false;
+            }
+            out_y = static_cast<i16>(ground_sy - ((56 * static_cast<i32>(scale_16)) >> 4));
+            return true;
+        };
+
+        for (i16 col = -2; col <= 1; col++) {
+            const u8 side = (col < -1) ? 0U : ((col > 0) ? 2U : 1U);
+            const i16 bldg_id = static_cast<i16>(rel_bldg(col, 0));
+            const u8 anim_type = assets_.bldg_anim_flags[bldg_id][side];
+            if (anim_type != 0U) {
+                i16 sx = 0;
+                i16 y_anchor = 0;
+                if (sota_row0_anchor(col, static_cast<i16>(kBldgDefs[bldg_id].width_tiles), sx, y_anchor)) {
+                    blitter_.anim_draw(col, anim_type, sx, y_anchor, clip);
+                    drew = 1U;
+                }
+            }
+            const i16 qidx = hud_.view_build_slots[static_cast<size_t>(col + 2)];
+            if (qidx != -1) {
+                i16 scaff_col = col;
+                bool should_draw = false;
+                if (hud_.view_build_cont[static_cast<size_t>(col + 2)] == 0U) {
+                    should_draw = true;
+                } else if (col == -2) {
+                    scaff_col = static_cast<i16>(world_.build_queue[qidx].x - world_.map_seed_y);
+                    should_draw = true;
+                }
+                if (should_draw) {
+                    i16 sx = 0;
+                    i16 y_anchor = 0;
+                    if (sota_row0_anchor(scaff_col, static_cast<i16>(world_.build_queue[qidx].width_tiles),
+                                         sx, y_anchor)) {
+                        draw_scaffold(sx, y_anchor, qidx, clip);
+                        drew = 1U;
+                    }
+                }
+            }
+        }
+        /* Keep wall_block_cols cleanly populated without drawing 1993 cliffs over SOTA terrain */
+        if (drew != 0U) {
+            hud_.wall_block_count = 0U;
+            for (i16 col = -3; col <= 3; col++) {
+                const i16 bldg = static_cast<i16>(rel_bldg(col, 0));
+                if (bldg != 0 && (kBldgDefs[bldg].wall_flags & 2U) != 0U) {
+                    i16 sx = 0;
+                    i16 ground_sy = 0;
+                    u8 scale_16 = 16U;
+                    float cz = 0.0f;
+                    if (sota_.project_row0_slot(col, 1, sx, ground_sy, scale_16, cz) &&
+                        hud_.wall_block_count < hud_.wall_block_cols.size()) {
+                        hud_.wall_block_cols[hud_.wall_block_count++] = static_cast<i16>(sx - 12);
+                    }
+                }
+            }
+        }
+        return;
+    }
+
     for (u16 i = hud_.proj_row_start[0]; i < hud_.proj_row_end[0]; i++) {
         const i16 col = hud_.proj_sq_col[i];
         if (col > -3 && col < 2) {

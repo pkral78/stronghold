@@ -206,6 +206,7 @@ u8 DialogSystem::hit_test(const char *const *items, i16 count, i16 offset)
 /* Restores the message frame and clears the dialog viewport. */
 void DialogSystem::clear()
 {
+    ui_.plat().video.set_truecolor_rect(0, 0, 0, 0, false);
     ui_.renderer().hud().draw_msg_frame();
     ui_.renderer().blitter().blit(ui_.assets().hud_overlay_sprite, 0, 0, &ui_.hud().screen_rect, 16, 0);
     ui_.plat().video.present();

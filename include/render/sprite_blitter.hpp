@@ -12,6 +12,7 @@
 #include "asset_types.hpp"
 #include "asset_store.hpp"
 #include "hud_state.hpp"
+#include "rgba_sprite.hpp"
 
 namespace stronghold {
 
@@ -63,7 +64,42 @@ public:
     void anim_init();
     void anim_draw(i16 slot, u8 anim_type, i16 x, i16 y, RectBuf *clip);
 
+    /* True-color RGBA32 & Z-buffered RGB32 blitters */
+    void blit_rgba32(const RgbaSprite &spr, i16 x, i16 y, const RectBuf &clip,
+                     u32 *rgb_fb, u8 scale_16 = 16U, bool flip_x = false) const;
+    void blit_rgba32_zbuf(const RgbaSprite &spr, i16 x, i16 y, const RectBuf &clip,
+                          u32 *rgb_fb, float *zbuf, i16 zbuf_w, float depth_z,
+                          float sun_vis, u8 scale_16 = 16U, bool flip_x = false) const;
+    void blit_rgb32_zbuf(void *sprite, i16 x, i16 y, const RectBuf &clip,
+                         u8 scale, char flip, u32 *rgb_fb, float *zbuf, i16 zbuf_w,
+                         const u32 *pal_lut32, float depth_z, float sun_vis);
+    void blit_tinted_rgb32_zbuf(void *sprite, i16 x, i16 y, const RectBuf &clip,
+                                u8 scale, char flip, u8 color, u8 thresh, u8 seed,
+                                u32 *rgb_fb, float *zbuf, i16 zbuf_w,
+                                const u32 *pal_lut32, float depth_z, float sun_vis);
+    void blit_column_rgb32_zbuf(void *sprite, i16 x, i16 y1, u8 s1, i16 y2, u8 s2,
+                                const RectBuf &clip, u32 *rgb_fb, float *zbuf, i16 zbuf_w,
+                                const u32 *pal_lut32, float depth_z, float sun_vis);
+    void blit_slanted_rgb32_zbuf(void *sprite, i16 x1, i16 y1, u8 s1,
+                                 i16 x2, i16 y2, u8 s2, const RectBuf &clip, char flip,
+                                 u32 *rgb_fb, float *zbuf, i16 zbuf_w,
+                                 const u32 *pal_lut32, float depth_z, float sun_vis);
+    void blit_foliage_line_rgb32_zbuf(void *spr1, void *spr2, i16 x1, i16 y1, u8 s1,
+                                      i16 x2, i16 y2, u8 s2, const RectBuf &clip, u8 ratio,
+                                      u32 *rgb_fb, float *zbuf, i16 zbuf_w,
+                                      const u32 *pal_lut32, float depth_z, float sun_vis);
+    static void draw_contact_shadow_zbuf(u32 *rgb_fb, const float *zbuf, i16 zbuf_w,
+                                         const RectBuf &clip, i16 cx, i16 cy, i16 rx, i16 ry,
+                                         float depth_z, float sun_vis) noexcept;
+
 private:
+    void blit_type1_scaled_rgb32_zbuf(const u8 *type1_spr, i16 x, i16 y,
+                                      const RectBuf &clip, u8 scale, char flip,
+                                      u32 *rgb_fb, float *zbuf, i16 zbuf_w,
+                                      const u32 *pal_lut32, float depth_z,
+                                      float sun_vis, u8 tint_mode,
+                                      u8 color, u8 thresh, u8 seed) const;
+
     AssetStore &assets_;
     IVideo     &video_;
     HudState   &hud_;

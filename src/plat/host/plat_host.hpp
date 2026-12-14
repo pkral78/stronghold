@@ -2,6 +2,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 #include "../plat_audio.hpp"
 #include "../plat_fs.hpp"
@@ -26,6 +27,14 @@ public:
 
 class HostVideo final : public IVideo {
 public:
+    HostVideo() = default;
+    ~HostVideo() override = default;
+
+    HostVideo(const HostVideo &) = delete;
+    HostVideo &operator=(const HostVideo &) = delete;
+    HostVideo(HostVideo &&) = delete;
+    HostVideo &operator=(HostVideo &&) = delete;
+
     void set_mode(u8 mode) override;
     void set_palette(const u8 *rgb768) override;
     void set_palette_range(const u8 *rgb, u8 start, u16 count) override;
@@ -35,16 +44,58 @@ public:
     u8  *screen_fb() override { return screen_fb_.data(); }
     u8  *scratch_fb() override { return scratch_fb_.data(); }
 
+    void       set_truecolor_enabled(bool enabled) noexcept override;
+    bool       supports_truecolor() const noexcept override { return tc_enabled_; }
+    u32       *truecolor_back_fb() noexcept override { return truecolor_back_.data(); }
+    void       commit_truecolor_rect(i16 x1, i16 y1, i16 x2, i16 y2) noexcept override;
+    void       set_truecolor_rect(i16 x1, i16 y1, i16 x2, i16 y2, bool active) noexcept override;
+    void       clear_truecolor_if_overlaps(i16 x1, i16 y1, i16 x2, i16 y2) noexcept override;
+    void       set_fade_scale(u8 scale_255) noexcept override { fade_scale_ = scale_255; }
+    const u32 *palette_lut32() const noexcept override { return palette_lut32_.data(); }
+    u32        palette_generation() const noexcept override { return palette_gen_; }
+    void       set_rgba_cursor(const RgbaCursorView &cursor) noexcept override;
+
     const std::array<u8, 768> &palette() const noexcept { return palette_; }
-    void get_palette(u8 *out768) const;
-    bool dump_frame(const char *vga_path, const char *pal_path) const;
-    u32  present_count() const noexcept { return present_count_; }
+    void       get_palette(u8 *out768) const;
+    bool       dump_frame(const char *vga_path, const char *pal_path) const;
+    bool       dump_ppm(const char *ppm_path) const;
+    u32        present_count() const noexcept { return present_count_; }
+    const u32 *rgb32_fb() const noexcept { return rgb32_fb_.data(); }
 
 private:
+    struct ScreenRect {
+        i16  x1    = 0;
+        i16  y1    = 0;
+        i16  x2    = 0;
+        i16  y2    = 0;
+        bool valid = false;
+    };
+
+    ScreenRect current_cursor_bounds() const noexcept;
+    void       composite_bg_rect(i16 x1, i16 y1, i16 x2, i16 y2) noexcept;
+    void       blend_cursor_rect(i16 x1, i16 y1, i16 x2, i16 y2) noexcept;
+
     std::array<u8, kScreenFbSize> screen_fb_{};
     std::array<u8, kScreenFbSize> scratch_fb_{};
     std::array<u8, 768>           palette_{};
     u32                           present_count_ = 0U;
+
+    std::vector<u32>              truecolor_back_  = std::vector<u32>(kScreenFbSize, 0U);
+    std::vector<u32>              truecolor_front_ = std::vector<u32>(kScreenFbSize, 0U);
+    std::vector<u32>              rgb32_fb_        = std::vector<u32>(kScreenFbSize, 0U);
+    std::array<u32, 256>          palette_lut32_{};
+    bool                          tc_enabled_    = true;
+    bool                          tc_active_     = false;
+    i16                           tc_x1_         = 0;
+    i16                           tc_y1_         = 0;
+    i16                           tc_x2_         = 0;
+    i16                           tc_y2_         = 0;
+    u8                            fade_scale_    = 255U;
+    u32                           palette_gen_   = 1U;
+    RgbaCursorView                cursor_{};
+    std::vector<u32>              cursor_pixels_;
+    bool                          cursor_dirty_  = false;
+    ScreenRect                    prev_cursor_{};
 };
 
 class HostInput final : public IInput {
