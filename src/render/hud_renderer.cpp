@@ -39,38 +39,19 @@ void HudRenderer::draw_power_bar_chrome()
     blitter_.blit_rle(assets_.bottom_bar_sprite, 0xC51DU, video_.screen_fb());
 }
 
-u16 HudRenderer::compute_power_bar_height(u32 friendly_power, u32 enemy_power) const
+u16 HudRenderer::compute_power_bar_height(u64 friendly_power, u64 enemy_power) noexcept
 {
-    if (friendly_power == 0U && enemy_power == 0U) {
+    if (friendly_power == 0ULL && enemy_power == 0ULL) {
         return 0U;
     }
-
-    u16 h1;
-    if (friendly_power == 0U && enemy_power != 0U) {
-        h1 = 0U;
-    } else if (friendly_power != 0U && enemy_power == 0U) {
-        h1 = 0x26U;
-    } else {
-        h1 = static_cast<u16>((friendly_power * 36UL) / (friendly_power + enemy_power) + 1UL);
+    if (friendly_power == 0ULL) {
+        return 0U;
     }
-
-    if (battle_.view_ents_synced != 0U) {
-        u32 friendly_hp = 0U;
-        u32 enemy_hp = 0U;
-        engine_.orders().sum_ent_hp(&friendly_hp, &enemy_hp);
-        if (friendly_hp != 0U || enemy_hp != 0U) {
-            u16 h2;
-            if (friendly_hp == 0U && enemy_hp != 0U) {
-                h2 = 0U;
-            } else if (friendly_hp != 0U && enemy_hp == 0U) {
-                h2 = 0x26U;
-            } else {
-                h2 = static_cast<u16>((friendly_hp * 36UL) / (friendly_hp + enemy_hp) + 1UL);
-            }
-            h1 = static_cast<u16>((h1 + h2) >> 1);
-        }
+    if (enemy_power == 0ULL) {
+        return 0x26U;
     }
-    return h1;
+    const u64 total = friendly_power + enemy_power;
+    return static_cast<u16>((friendly_power * 36ULL) / total + 1ULL);
 }
 
 void HudRenderer::draw_power_bar_fill(u16 h1)

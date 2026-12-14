@@ -43,9 +43,11 @@ struct BattleEntityDrawCmd {
     i16 target_anchor_y = 0;
 };
 
+inline constexpr size_t kMaxBattleEntities = 48U;
+
 /* Read-only battle frame snapshot consumed by EntityRenderer::draw() */
 struct BattleFrameSnapshot {
-    std::array<BattleEntityDrawCmd, 24> cmds{};
+    std::array<BattleEntityDrawCmd, kMaxBattleEntities> cmds{};
     u8   count          = 0U;
     bool sparkle_active = false;
     i16  sparkle_x      = 0;
@@ -54,7 +56,7 @@ struct BattleFrameSnapshot {
 
 class BattleScene {
 public:
-    static constexpr size_t kMaxEntities = 24U;
+    static constexpr size_t kMaxEntities = kMaxBattleEntities;
     static constexpr size_t kGridRows    = 10U;
     static constexpr size_t kGridCols    = 105U;
 

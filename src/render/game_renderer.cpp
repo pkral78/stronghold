@@ -22,7 +22,7 @@ GameRenderer::GameRenderer(IVideo &video, AssetStore &assets, HudState &hud,
     , terrain3d_(engine.world(), engine.battle(), engine.config(), hud, assets, video, visual_rng_, blitter_, font_)
     , map2d_(engine.world(), engine.battle(), engine.config(), hud, assets, video, blitter_, font_)
     , entities_(engine.world(), engine.battle(), engine.config(), hud, assets, video, visual_rng_, blitter_)
-    , hud_(engine.world(), engine.battle(), engine.config(), engine, hud, assets, video, blitter_, font_)
+    , hud_(engine.world(), engine.battle(), engine.config(), hud, assets, video, blitter_, font_)
 {
 }
 

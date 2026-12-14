@@ -426,7 +426,7 @@ void ViewInputController::refresh_bottom_bar()
 {
     RectBuf bar_rect  = { 0x00DF, 0x009F, 0x00E2, 0x00C4, ui_.screen_fb() };
     RectBuf full_rect = { 0x00D0, 0x009D, 0x00E2, 0x00C4, ui_.screen_fb() };
-    u32 friendly = 0U, enemy = 0U;
+    u64 friendly = 0ULL, enemy = 0ULL;
 
     if (ui_.engine().config().suppress_msgs != 0U) {
         return;
@@ -439,7 +439,7 @@ void ViewInputController::refresh_bottom_bar()
     }
 
     ui_.engine().orders().sum_view_power(&friendly, &enemy);
-    if (friendly == 0U || enemy == 0U) {
+    if (friendly == 0ULL || enemy == 0ULL) {
         ScopedCursorHide guard(ui_.cursor(), full_rect);
         ui_.renderer().hud_renderer().draw_sun_dial(ui_.renderer().map2d(), ui_.plat().input.ticks());
         return;

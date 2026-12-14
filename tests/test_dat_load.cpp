@@ -145,7 +145,13 @@ static void test_struct_layouts_and_subsystems(HostVideo &video, AssetStore &ass
     assert(hud.mini_rect.fb == video.screen_fb());
 
     assert(assets.unit_rt.size() == 42U);
-    assert(battle.entities.size() == 24U);
+    assert(battle.entities.size() == BattleScene::kMaxEntities);
+    assert(BattleScene::kMaxEntities == 48U);
+    assert(HudRenderer::compute_power_bar_height(0ULL, 0ULL) == 0U);
+    assert(HudRenderer::compute_power_bar_height(0ULL, 100ULL) == 0U);
+    assert(HudRenderer::compute_power_bar_height(100ULL, 0ULL) == 0x26U);
+    assert(HudRenderer::compute_power_bar_height(100ULL, 100ULL) == 19U);
+    assert(HudRenderer::compute_power_bar_height(10000000000ULL, 10000000000ULL) == 19U);
     assert(sizeof(kBldgDefs) / sizeof(kBldgDefs[0]) == 248U);
     assert(sizeof(kUnitDefs) / sizeof(kUnitDefs[0]) == 42U);
     assert(sizeof(kSpells) / sizeof(kSpells[0]) == 15U);
