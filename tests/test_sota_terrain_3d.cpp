@@ -855,6 +855,88 @@ void test_terrain3d_renderer_wiring_and_clears()
     assert(video->rgb32_fb()[80 * 320 + 100] == video->palette_lut32()[kTrueColorSentinel]);
 }
 
+void test_winter_mountain_behind_camera_no_black_blob()
+{
+    auto world = std::make_unique<WorldState>();
+    world->map.allocate();
+    world->cur_season = 2U; /* Winter */
+    world->map_seed_y = 116;
+    world->map_seed_x = 43;
+
+    /* Snowy valley north & at camera (y <= 43, elev = 18), tall mountain immediately south (y = 44..48, elev = 105) */
+    for (i16 y = 0; y < WorldMap::kHeight; y++) {
+        for (i16 x = 0; x < WorldMap::kWidth; x++) {
+            i8 e = 18;
+            if (y >= 44 && y <= 48 && x >= 113 && x <= 122) {
+                const int dx = static_cast<int>(x) - 117;
+                const int dy = static_cast<int>(y) - 46;
+                const int d2 = dx * dx + dy * dy;
+                e = static_cast<i8>(std::max(18, 108 - d2 * 10));
+            }
+            world->map.set_elev(x, y, e);
+        }
+    }
+
+    auto video = std::make_unique<HostVideo>();
+    HostFileSystem fs;
+    auto assets = std::make_unique<AssetStore>(*video, fs);
+    auto hud = std::make_unique<HudState>();
+    Rng rng;
+    SpriteBlitter blitter(*assets, *video, *hud, rng);
+    SotaTerrain3D sota;
+
+    u8 pal[768]{};
+    for (int i = 0; i < 256; i++) {
+        pal[i * 3 + 0] = 32;
+        pal[i * 3 + 1] = 32;
+        pal[i * 3 + 2] = 32;
+    }
+    video->set_mode(0x13);
+    video->set_palette(pal);
+
+    const RectBuf clip{ 12, 7, 222, 150, video->scratch_fb() };
+    sota.render_viewport(*world, *hud, *assets, blitter, *video, clip, false);
+    const u32 *fb = video->truecolor_back_fb();
+
+    /* Count crushed near-black pixels (mountain-underside blob) and bright snowy valley pixels */
+    u32 crushed_black = 0U;
+    u32 snow_px = 0U;
+    for (int y = clip.y1; y <= clip.y2; y++) {
+        for (int x = clip.x1; x <= clip.x2; x++) {
+            const u32 px = fb[y * 320 + x];
+            const u32 r = (px >> 16) & 0xFFU;
+            const u32 g = (px >> 8)  & 0xFFU;
+            const u32 b = px & 0xFFU;
+            if (r < 28U && g < 28U && b < 28U) {
+                crushed_black++;
+            }
+            if (y >= 90 && r > 120U && g > 125U && b > 140U) {
+                snow_px++;
+            }
+        }
+    }
+    assert(crushed_black == 0U);
+    assert(snow_px > 5000U);
+
+    /* Also step south onto (116, 44) (mountain shoulder edge): must render sunlit
+     * snowy foreground apron with zero crushed-black or dark vertical cutaway wall. */
+    world->map_seed_x = 44;
+    sota.render_viewport(*world, *hud, *assets, blitter, *video, clip, false);
+    u32 edge_dark = 0U;
+    for (int y = clip.y1; y <= clip.y2; y++) {
+        for (int x = clip.x1; x <= clip.x2; x++) {
+            const u32 px = fb[y * 320 + x];
+            const u32 r = (px >> 16) & 0xFFU;
+            const u32 g = (px >> 8)  & 0xFFU;
+            const u32 b = px & 0xFFU;
+            if (r < 55U && g < 55U && b < 65U) {
+                edge_dark++;
+            }
+        }
+    }
+    assert(edge_dark == 0U);
+}
+
 } // namespace
 
 int main()
@@ -868,6 +950,7 @@ int main()
     test_dry_elev1_coastal_meadow_not_flooded();
     test_terrain_slope_sign_and_clamp();
     test_terrain3d_renderer_wiring_and_clears();
+    test_winter_mountain_behind_camera_no_black_blob();
     std::printf("PASS\n");
     return 0;
 }

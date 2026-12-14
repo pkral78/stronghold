@@ -22,7 +22,6 @@ namespace {
 
 constexpr i16   kFbWidth     = 320;
 constexpr i16   kFbHeight    = 200;
-constexpr float kPi          = 3.14159265358979323846f;
 constexpr float kTwoPi       = 6.28318530717958647692f;
 constexpr float kNearPlaneZ  = 0.08f;
 constexpr float kSunRawX     = -0.68f;
@@ -33,11 +32,8 @@ constexpr float kSunDirX     = kSunRawX * kSunInvLen;
 constexpr float kSunDirY     = kSunRawY * kSunInvLen;
 constexpr float kSunDirZ     = kSunRawZ * kSunInvLen;
 
-struct Vec3f {
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-};
+constexpr i16   kHalfGridW   = static_cast<i16>(WorldMap::kWidth * 2 - 1);  /* 295 (0.5-tile step) */
+constexpr i16   kHalfGridH   = static_cast<i16>(WorldMap::kHeight * 2 - 1); /* 119 (0.5-tile step) */
 
 struct Color3f {
     float r = 0.0f;
@@ -52,50 +48,23 @@ struct MeshVert {
     float wx     = 0.0f;
     float wy     = 0.0f;
     float wz     = 0.0f;
-    float nx     = 0.0f;
-    float ny     = 1.0f;
-    float nz     = 0.0f;
+    float r      = 0.0f;
+    float g      = 0.0f;
+    float b      = 0.0f;
     float shadow = 1.0f;
-    float ao     = 1.0f;
-    float raw_e  = 0.0f;
-    float trough = 0.0f;
 };
 
-struct ScreenVert {
-    float sx      = 0.0f;
-    float sy      = 0.0f;
-    float inv_z   = 1.0f;
-    float wx_z    = 0.0f;
-    float wy_z    = 0.0f;
-    float wz_z    = 0.0f;
-    float nx_z    = 0.0f;
-    float ny_z    = 1.0f;
-    float nz_z    = 0.0f;
-    float sh_z    = 1.0f;
-    float ao_z    = 1.0f;
-    float re_z    = 0.0f;
-    float tr_z    = 0.0f;
-    i64   sx_q4   = 0;
-    i64   sy_q4   = 0;
-};
-
-struct TriRaster {
-    i16   x1   = 0;
-    i16   y1   = 0;
-    i16   x2   = 0;
-    i16   y2   = 0;
-    i64   area = 0;
-    float inv_area = 0.0f;
-    i64   w0_row = 0;
-    i64   w1_row = 0;
-    i64   w2_row = 0;
-    i64   dx0 = 0, dx1 = 0, dx2 = 0;
-    i64   dy0 = 0, dy1 = 0, dy2 = 0;
-    i64   b0  = 0, b1  = 0, b2  = 0;
-    ScreenVert v0{};
-    ScreenVert v1{};
-    ScreenVert v2{};
-    bool  valid = false;
+struct SpanVert {
+    float sx     = 0.0f;
+    float sy     = 0.0f;
+    float cz     = 1.0f;
+    float wy     = 0.0f;
+    float r      = 0.0f;
+    float g      = 0.0f;
+    float b      = 0.0f;
+    float u      = 0.0f;
+    float v      = 0.0f;
+    float shadow = 1.0f;
 };
 
 struct SeasonPalette {
@@ -125,14 +94,21 @@ inline float lerpf(float a, float b, float t) noexcept
     return a + (b - a) * t;
 }
 
+inline i32 fast_floor_i32(float x) noexcept
+{
+    const i32 i = static_cast<i32>(x);
+    return (x < static_cast<float>(i)) ? (i - 1) : i;
+}
+
+inline i32 fast_ceil_i32(float x) noexcept
+{
+    const i32 i = static_cast<i32>(x);
+    return (x > static_cast<float>(i)) ? (i + 1) : i;
+}
+
 inline i32 fast_round_i32(float x) noexcept
 {
     return static_cast<i32>((x >= 0.0f) ? (x + 0.5f) : (x - 0.5f));
-}
-
-inline i64 fast_round_i64(float x) noexcept
-{
-    return static_cast<i64>((x >= 0.0f) ? (x + 0.5f) : (x - 0.5f));
 }
 
 inline Color3f lerp_col(const Color3f &a, const Color3f &b, float t) noexcept
@@ -162,17 +138,31 @@ inline const std::array<float, 257> &sin_lut() noexcept
 
 inline float fast_sin_lut(float rad) noexcept
 {
-    const float scaled = rad * (256.0f / kTwoPi);
-    const float fl = std::floor(scaled);
-    const float frac = scaled - fl;
-    const u32 idx = static_cast<u32>(static_cast<i32>(fl)) & 255U;
+    /* Fast branchless integer-indexed sine LUT (avoids x87 FLDCW std::floor stall) */
+    const float scaled = rad * (256.0f / kTwoPi) + 65536.0f;
+    const i32 i = static_cast<i32>(scaled);
+    const float frac = scaled - static_cast<float>(i);
+    const u32 idx = static_cast<u32>(i) & 255U;
     const auto &lut = sin_lut();
     return lut[idx] + (lut[idx + 1U] - lut[idx]) * frac;
 }
 
-[[maybe_unused]] inline float fast_cos_lut(float rad) noexcept
+inline const std::array<i8, 4096> &grain_lut() noexcept
 {
-    return fast_sin_lut(rad + (kPi * 0.5f));
+    static const std::array<i8, 4096> kGrain = []() {
+        std::array<i8, 4096> t{};
+        for (int z = 0; z < 64; z++) {
+            for (int x = 0; x < 64; x++) {
+                u32 h = static_cast<u32>(x) * 0x9E3779B1U ^ static_cast<u32>(z) * 0x85EBCA6BU;
+                h = (h ^ (h >> 15)) * 0x27D4EB2FU;
+                h ^= h >> 16;
+                const i32 v = static_cast<i32>(h & 15U) - 7;
+                t[static_cast<size_t>((z << 6) | x)] = static_cast<i8>(v);
+            }
+        }
+        return t;
+    }();
+    return kGrain;
 }
 
 inline float fast_exp_neg(float x) noexcept
@@ -211,12 +201,10 @@ inline float hash2d_01(i32 ix, i32 iz) noexcept
 
 inline float value_noise(float x, float z) noexcept
 {
-    const float fx = std::floor(x);
-    const float fz = std::floor(z);
-    const i32 ix = static_cast<i32>(fx);
-    const i32 iz = static_cast<i32>(fz);
-    const float tx = x - fx;
-    const float tz = z - fz;
+    const i32 ix = fast_floor_i32(x);
+    const i32 iz = fast_floor_i32(z);
+    const float tx = x - static_cast<float>(ix);
+    const float tz = z - static_cast<float>(iz);
     const float sx = tx * tx * (3.0f - 2.0f * tx);
     const float sz = tz * tz * (3.0f - 2.0f * tz);
 
@@ -266,9 +254,9 @@ SeasonPalette make_season_palette(u8 season) noexcept
             { 226.0f, 230.0f, 242.0f }, /* grass_mid (sunlit snow) */
             { 186.0f, 198.0f, 220.0f }, /* clover (blue snow shadow) */
             { 142.0f, 134.0f, 132.0f }, /* upland (tundra) */
-            {  78.0f,  80.0f,  92.0f }, /* rock_dark */
-            { 106.0f, 106.0f, 118.0f }, /* rock_mid */
-            { 144.0f, 146.0f, 158.0f }, /* rock_light */
+            {  88.0f,  92.0f, 106.0f }, /* rock_dark (alpine slate, never crushed black) */
+            { 118.0f, 120.0f, 134.0f }, /* rock_mid */
+            { 152.0f, 156.0f, 168.0f }, /* rock_light */
             { 236.0f, 240.0f, 250.0f }, /* snow */
             { 196.0f, 206.0f, 222.0f }, /* fog */
             {  92.0f, 114.0f, 148.0f }, /* sky_top */
@@ -315,13 +303,10 @@ inline MeshVert lerp_mesh_vert(const MeshVert &a, const MeshVert &b, float t) no
     v.wx     = lerpf(a.wx,     b.wx,     t);
     v.wy     = lerpf(a.wy,     b.wy,     t);
     v.wz     = lerpf(a.wz,     b.wz,     t);
-    v.nx     = lerpf(a.nx,     b.nx,     t);
-    v.ny     = lerpf(a.ny,     b.ny,     t);
-    v.nz     = lerpf(a.nz,     b.nz,     t);
+    v.r      = lerpf(a.r,      b.r,      t);
+    v.g      = lerpf(a.g,      b.g,      t);
+    v.b      = lerpf(a.b,      b.b,      t);
     v.shadow = lerpf(a.shadow, b.shadow, t);
-    v.ao     = lerpf(a.ao,     b.ao,     t);
-    v.raw_e  = lerpf(a.raw_e,  b.raw_e,  t);
-    v.trough = lerpf(a.trough, b.trough, t);
     return v;
 }
 
@@ -398,73 +383,245 @@ inline float sample_grid_bilinear(const std::vector<float> &grid, float fallback
     return lerpf(lerpf(v00, v10, tx), lerpf(v01, v11, tx), tz);
 }
 
-inline i64 edge_fn_q4(const ScreenVert &a, const ScreenVert &b, i64 px_q4, i64 py_q4) noexcept
+inline SpanVert lerp_span_vert(const SpanVert &a, const SpanVert &b, float t) noexcept
 {
-    return (b.sx_q4 - a.sx_q4) * (py_q4 - a.sy_q4) - (b.sy_q4 - a.sy_q4) * (px_q4 - a.sx_q4);
+    SpanVert o;
+    o.sx     = a.sx     + (b.sx     - a.sx)     * t;
+    o.sy     = a.sy     + (b.sy     - a.sy)     * t;
+    o.cz     = a.cz     + (b.cz     - a.cz)     * t;
+    o.wy     = a.wy     + (b.wy     - a.wy)     * t;
+    o.r      = a.r      + (b.r      - a.r)      * t;
+    o.g      = a.g      + (b.g      - a.g)      * t;
+    o.b      = a.b      + (b.b      - a.b)      * t;
+    o.u      = a.u      + (b.u      - a.u)      * t;
+    o.v      = a.v      + (b.v      - a.v)      * t;
+    o.shadow = a.shadow + (b.shadow - a.shadow) * t;
+    return o;
 }
 
-inline bool is_top_left_edge(const ScreenVert &a, const ScreenVert &b) noexcept
+/* Front-facing signed screen area (> 0 for top-side CW/screen-space terrain triangles) */
+inline float tri_screen_area(const SpanVert &a, const SpanVert &b, const SpanVert &c) noexcept
 {
-    return (b.sy_q4 == a.sy_q4 && b.sx_q4 > a.sx_q4) || (b.sy_q4 < a.sy_q4);
+    return (b.sx - a.sx) * (c.sy - a.sy) - (b.sy - a.sy) * (c.sx - a.sx);
 }
 
-bool setup_tri_raster(const ScreenVert &sv0, const ScreenVert &sv1, const ScreenVert &sv2,
-                      const RectBuf &clip, TriRaster &out) noexcept
+/* Fast edge-stepped scanline-span Gouraud + micro-grain terrain triangle rasterizer:
+ * constant per-triangle horizontal gradients (zero per-scanline division, zero libm ceil/floor). */
+void rasterize_terrain_span_tri(const SpanVert &v0, const SpanVert &v1, const SpanVert &v2,
+                                const RectBuf &clip, i16 vw,
+                                u32 *rgb_fb, float *zbuf, float *ybuf,
+                                bool cull_backface) noexcept
 {
-    ScreenVert a = sv0;
-    ScreenVert b = sv1;
-    ScreenVert c = sv2;
-
-    i64 area = edge_fn_q4(a, b, c.sx_q4, c.sy_q4);
-    if (area == 0) {
-        return false;
-    }
-    if (area < 0) {
-        std::swap(b, c);
-        area = -area;
+    const float area = tri_screen_area(v0, v1, v2);
+    if (cull_backface) {
+        if (area <= 0.05f) {
+            return;
+        }
+    } else if (std::fabs(area) <= 0.05f) {
+        return;
     }
 
-    const i64 min_qx = std::min({ a.sx_q4, b.sx_q4, c.sx_q4 });
-    const i64 max_qx = std::max({ a.sx_q4, b.sx_q4, c.sx_q4 });
-    const i64 min_qy = std::min({ a.sy_q4, b.sy_q4, c.sy_q4 });
-    const i64 max_qy = std::max({ a.sy_q4, b.sy_q4, c.sy_q4 });
-
-    const i64 ix1 = std::max<i64>(clip.x1, (min_qx - 8) >> 4);
-    const i64 iy1 = std::max<i64>(clip.y1, (min_qy - 8) >> 4);
-    const i64 ix2 = std::min<i64>(clip.x2, (max_qx + 15) >> 4);
-    const i64 iy2 = std::min<i64>(clip.y2, (max_qy + 15) >> 4);
-    if (ix1 > ix2 || iy1 > iy2) {
-        return false;
+    const float min_sx = std::min({ v0.sx, v1.sx, v2.sx });
+    const float max_sx = std::max({ v0.sx, v1.sx, v2.sx });
+    if (max_sx < static_cast<float>(clip.x1) || min_sx > static_cast<float>(clip.x2 + 1)) {
+        return;
     }
 
-    out.x1       = static_cast<i16>(ix1);
-    out.y1       = static_cast<i16>(iy1);
-    out.x2       = static_cast<i16>(ix2);
-    out.y2       = static_cast<i16>(iy2);
-    out.area     = area;
-    out.inv_area = 1.0f / static_cast<float>(area);
-    out.v0       = a;
-    out.v1       = b;
-    out.v2       = c;
+    SpanVert top = v0, mid = v1, bot = v2;
+    if (mid.sy < top.sy) std::swap(top, mid);
+    if (bot.sy < top.sy) std::swap(top, bot);
+    if (bot.sy < mid.sy) std::swap(mid, bot);
 
-    out.b0 = is_top_left_edge(b, c) ? 0 : -1;
-    out.b1 = is_top_left_edge(c, a) ? 0 : -1;
-    out.b2 = is_top_left_edge(a, b) ? 0 : -1;
+    const float total_dy = bot.sy - top.sy;
+    if (total_dy < 0.01f) {
+        return;
+    }
 
-    const i64 px0 = ix1 * 16 + 8;
-    const i64 py0 = iy1 * 16 + 8;
-    out.w0_row = edge_fn_q4(b, c, px0, py0);
-    out.w1_row = edge_fn_q4(c, a, px0, py0);
-    out.w2_row = edge_fn_q4(a, b, px0, py0);
+    const i16 y_start = static_cast<i16>(std::max<i32>(clip.y1, fast_ceil_i32(top.sy - 0.5f)));
+    const i16 y_end   = static_cast<i16>(std::min<i32>(clip.y2, fast_floor_i32(bot.sy - 0.5f)));
+    if (y_start > y_end) {
+        return;
+    }
 
-    out.dx0 = -(c.sy_q4 - b.sy_q4) * 16;
-    out.dy0 =  (c.sx_q4 - b.sx_q4) * 16;
-    out.dx1 = -(a.sy_q4 - c.sy_q4) * 16;
-    out.dy1 =  (a.sx_q4 - c.sx_q4) * 16;
-    out.dx2 = -(b.sy_q4 - a.sy_q4) * 16;
-    out.dy2 =  (b.sx_q4 - a.sx_q4) * 16;
-    out.valid = true;
-    return true;
+    /* Constant horizontal gradients computed ONCE per triangle (zero per-scanline FDIV) */
+    const float tri_area_sorted = (mid.sx - top.sx) * (bot.sy - top.sy) - (bot.sx - top.sx) * (mid.sy - top.sy);
+    if (std::fabs(tri_area_sorted) <= 1e-4f) {
+        return;
+    }
+    const float inv_area = 1.0f / tri_area_sorted;
+    const float dy_bt = bot.sy - top.sy;
+    const float dy_mt = mid.sy - top.sy;
+
+    auto grad_x = [&](float a_top, float a_mid, float a_bot) noexcept -> float {
+        return ((a_mid - a_top) * dy_bt - (a_bot - a_top) * dy_mt) * inv_area;
+    };
+
+    const float dcz_dx = grad_x(top.cz, mid.cz, bot.cz);
+    const float dwy_dx = grad_x(top.wy, mid.wy, bot.wy);
+    const i32 dr_dx_q16 = static_cast<i32>(grad_x(top.r, mid.r, bot.r) * 65536.0f);
+    const i32 dg_dx_q16 = static_cast<i32>(grad_x(top.g, mid.g, bot.g) * 65536.0f);
+    const i32 db_dx_q16 = static_cast<i32>(grad_x(top.b, mid.b, bot.b) * 65536.0f);
+    const i32 du_dx_q16 = static_cast<i32>(grad_x(top.u, mid.u, bot.u) * 65536.0f);
+    const i32 dv_dx_q16 = static_cast<i32>(grad_x(top.v, mid.v, bot.v) * 65536.0f);
+
+    const float inv_total_dy = 1.0f / total_dy;
+    const float upper_dy = mid.sy - top.sy;
+    const float lower_dy = bot.sy - mid.sy;
+    const bool long_is_left = (tri_area_sorted > 0.0f);
+    const auto &grain = grain_lut();
+
+    struct EdgeState {
+        float x, dx;
+        float cz, dcz;
+        float wy, dwy;
+        float r, dr;
+        float g, dg;
+        float b, db;
+        float u, du;
+        float v, dv;
+    };
+
+    auto make_edge = [](const SpanVert &a, const SpanVert &b, float inv_dy, float start_fy) noexcept -> EdgeState {
+        const float pre = start_fy - a.sy;
+        EdgeState e;
+        e.dx  = (b.sx - a.sx) * inv_dy; e.x  = a.sx + e.dx  * pre;
+        e.dcz = (b.cz - a.cz) * inv_dy; e.cz = a.cz + e.dcz * pre;
+        e.dwy = (b.wy - a.wy) * inv_dy; e.wy = a.wy + e.dwy * pre;
+        e.dr  = (b.r  - a.r)  * inv_dy; e.r  = a.r  + e.dr  * pre;
+        e.dg  = (b.g  - a.g)  * inv_dy; e.g  = a.g  + e.dg  * pre;
+        e.db  = (b.b  - a.b)  * inv_dy; e.b  = a.b  + e.db  * pre;
+        e.du  = (b.u  - a.u)  * inv_dy; e.u  = a.u  + e.du  * pre;
+        e.dv  = (b.v  - a.v)  * inv_dy; e.v  = a.v  + e.dv  * pre;
+        return e;
+    };
+
+    auto step_edge = [](EdgeState &e) noexcept {
+        e.x  += e.dx;
+        e.cz += e.dcz;
+        e.wy += e.dwy;
+        e.r  += e.dr;
+        e.g  += e.dg;
+        e.b  += e.db;
+        e.u  += e.du;
+        e.v  += e.dv;
+    };
+
+    auto draw_span = [&](i16 py, const EdgeState &left, float right_x) noexcept {
+        const i16 x_start = static_cast<i16>(std::max<i32>(clip.x1, fast_ceil_i32(left.x - 0.5f)));
+        const i16 x_end   = static_cast<i16>(std::min<i32>(clip.x2, fast_floor_i32(right_x - 0.5f)));
+        if (x_start > x_end) {
+            return;
+        }
+        const float sub_x = (static_cast<float>(x_start) + 0.5f) - left.x;
+        float cz = left.cz + dcz_dx * sub_x;
+        float wy = left.wy + dwy_dx * sub_x;
+
+        i32 r_q16 = static_cast<i32>(left.r * 65536.0f) + static_cast<i32>(static_cast<float>(dr_dx_q16) * sub_x);
+        i32 g_q16 = static_cast<i32>(left.g * 65536.0f) + static_cast<i32>(static_cast<float>(dg_dx_q16) * sub_x);
+        i32 b_q16 = static_cast<i32>(left.b * 65536.0f) + static_cast<i32>(static_cast<float>(db_dx_q16) * sub_x);
+        i32 u_q16 = static_cast<i32>(left.u * 65536.0f) + static_cast<i32>(static_cast<float>(du_dx_q16) * sub_x);
+        i32 v_q16 = static_cast<i32>(left.v * 65536.0f) + static_cast<i32>(static_cast<float>(dv_dx_q16) * sub_x);
+
+        u32   *fb_row = rgb_fb + static_cast<size_t>(py) * static_cast<size_t>(kFbWidth);
+        float *z_row  = zbuf   + static_cast<size_t>(py - clip.y1) * static_cast<size_t>(vw);
+        float *y_row  = ybuf   + static_cast<size_t>(py - clip.y1) * static_cast<size_t>(vw);
+
+        if (cz < 13.0f) {
+            for (i16 px = x_start; px <= x_end; px++) {
+                const size_t xi = static_cast<size_t>(px - clip.x1);
+                if (cz < z_row[xi]) {
+                    z_row[xi] = cz;
+                    y_row[xi] = wy;
+                    const i32 goff = static_cast<i32>(
+                        grain[static_cast<size_t>(((u_q16 >> 16) & 63) | (((v_q16 >> 16) & 63) << 6))]);
+                    i32 ri = (r_q16 >> 16) + goff;
+                    i32 gi = (g_q16 >> 16) + goff;
+                    i32 bi = (b_q16 >> 16) + goff;
+                    if (ri < 0) ri = 0; else if (ri > 255) ri = 255;
+                    if (gi < 0) gi = 0; else if (gi > 255) gi = 255;
+                    if (bi < 0) bi = 0; else if (bi > 255) bi = 255;
+                    fb_row[px] = (static_cast<u32>(ri) << 16) | (static_cast<u32>(gi) << 8) | static_cast<u32>(bi);
+                }
+                cz += dcz_dx;
+                wy += dwy_dx;
+                r_q16 += dr_dx_q16;
+                g_q16 += dg_dx_q16;
+                b_q16 += db_dx_q16;
+                u_q16 += du_dx_q16;
+                v_q16 += dv_dx_q16;
+            }
+        } else {
+            for (i16 px = x_start; px <= x_end; px++) {
+                const size_t xi = static_cast<size_t>(px - clip.x1);
+                if (cz < z_row[xi]) {
+                    z_row[xi] = cz;
+                    y_row[xi] = wy;
+                    i32 ri = r_q16 >> 16;
+                    i32 gi = g_q16 >> 16;
+                    i32 bi = b_q16 >> 16;
+                    if (ri < 0) ri = 0; else if (ri > 255) ri = 255;
+                    if (gi < 0) gi = 0; else if (gi > 255) gi = 255;
+                    if (bi < 0) bi = 0; else if (bi > 255) bi = 255;
+                    fb_row[px] = (static_cast<u32>(ri) << 16) | (static_cast<u32>(gi) << 8) | static_cast<u32>(bi);
+                }
+                cz += dcz_dx;
+                wy += dwy_dx;
+                r_q16 += dr_dx_q16;
+                g_q16 += dg_dx_q16;
+                b_q16 += db_dx_q16;
+            }
+        }
+    };
+
+    const i16 y_mid_end = static_cast<i16>(std::min<i32>(y_end, fast_floor_i32(mid.sy - 0.5f)));
+    EdgeState e_long = make_edge(top, bot, inv_total_dy, static_cast<float>(y_start) + 0.5f);
+
+    if (y_start <= y_mid_end && upper_dy > 1e-4f) {
+        const float inv_upper_dy = 1.0f / upper_dy;
+        if (long_is_left) {
+            const float dx_r = (mid.sx - top.sx) * inv_upper_dy;
+            float rx = top.sx + dx_r * (static_cast<float>(y_start) + 0.5f - top.sy);
+            for (i16 py = y_start; py <= y_mid_end; py++) {
+                draw_span(py, e_long, rx);
+                step_edge(e_long);
+                rx += dx_r;
+            }
+        } else {
+            EdgeState e_short = make_edge(top, mid, inv_upper_dy, static_cast<float>(y_start) + 0.5f);
+            float rx = e_long.x;
+            for (i16 py = y_start; py <= y_mid_end; py++) {
+                draw_span(py, e_short, rx);
+                step_edge(e_short);
+                rx += e_long.dx;
+            }
+        }
+    }
+
+    const i16 y_bot_start = static_cast<i16>(std::max<i32>(y_start, y_mid_end + 1));
+    if (y_bot_start <= y_end && lower_dy > 1e-4f) {
+        const float inv_lower_dy = 1.0f / lower_dy;
+        if (long_is_left) {
+            if (!(y_start <= y_mid_end && upper_dy > 1e-4f)) {
+                e_long = make_edge(top, bot, inv_total_dy, static_cast<float>(y_bot_start) + 0.5f);
+            }
+            const float dx_r = (bot.sx - mid.sx) * inv_lower_dy;
+            float rx = mid.sx + dx_r * (static_cast<float>(y_bot_start) + 0.5f - mid.sy);
+            for (i16 py = y_bot_start; py <= y_end; py++) {
+                draw_span(py, e_long, rx);
+                step_edge(e_long);
+                rx += dx_r;
+            }
+        } else {
+            const float dx_r = (bot.sx - top.sx) * inv_total_dy;
+            float rx = top.sx + dx_r * (static_cast<float>(y_bot_start) + 0.5f - top.sy);
+            EdgeState e_short = make_edge(mid, bot, inv_lower_dy, static_cast<float>(y_bot_start) + 0.5f);
+            for (i16 py = y_bot_start; py <= y_end; py++) {
+                draw_span(py, e_short, rx);
+                step_edge(e_short);
+                rx += dx_r;
+            }
+        }
+    }
 }
 
 inline float sample_river_trough(const std::vector<i8> &raw_elev,
@@ -586,22 +743,24 @@ Color3f shade_terrain_fragment(const SeasonPalette &pal, u8 season,
     base.b *= grain_mul;
 
     /* Hemisphere ambient + directional sunlight + cast shadow + 8-dir AO + backlit rim */
+    /* Realistic outdoor sky-bounce floor (brighter snow-bounce in Winter; never crushed pitch-black) */
     const float ndotl = std::max(0.0f, pnx * kSunDirX + pny * kSunDirY + pnz * kSunDirZ);
     const float direct = ndotl * shadow;
     const float hemi = 0.5f + 0.5f * pny;
+    const float ao_soft = (season == 2U) ? (0.70f + 0.30f * ao) : (0.62f + 0.38f * ao);
 
-    const float amb_r = (0.28f * hemi + 0.06f) * ao;
-    const float amb_g = (0.33f * hemi + 0.05f) * ao;
-    const float amb_b = (0.42f * hemi + 0.04f) * ao;
+    const float amb_r = ((season == 2U) ? (0.34f * hemi + 0.22f) : (0.30f * hemi + 0.16f)) * ao_soft;
+    const float amb_g = ((season == 2U) ? (0.38f * hemi + 0.24f) : (0.34f * hemi + 0.16f)) * ao_soft;
+    const float amb_b = ((season == 2U) ? (0.46f * hemi + 0.28f) : (0.42f * hemi + 0.17f)) * ao_soft;
 
     const float rim = (1.0f - clampf(pny, 0.0f, 1.0f)) * (0.35f + 0.65f * shadow) * 0.12f;
 
     const Color3f lit = {
-        base.r * (amb_r + 1.04f * direct + rim),
-        base.g * (amb_g + 0.97f * direct + rim),
-        base.b * (amb_b + 0.85f * direct + rim * 1.15f)
+        clampf(base.r * (amb_r + 0.96f * direct + rim), 0.0f, 255.0f),
+        clampf(base.g * (amb_g + 0.90f * direct + rim), 0.0f, 255.0f),
+        clampf(base.b * (amb_b + 0.82f * direct + rim * 1.15f), 0.0f, 255.0f)
     };
-    return apply_aerial_fog(lit, pal.fog, wy, cz);
+    return (cz > 0.0f) ? apply_aerial_fog(lit, pal.fog, wy, cz) : lit;
 }
 
 Color3f shade_water_fragment(const SeasonPalette &pal, u32 bg_rgb,
@@ -903,27 +1062,41 @@ void SotaTerrain3D::ensure_lighting_cache(const WorldState &world)
         }
     }
 
-    /* Step 3: Ray-marched mountain cast shadows toward SW sun (24-tile march) */
+    /* Step 3: Ray-marched mountain cast shadows toward SW sun (24-tile reach with max-height early-out) */
+    float max_bed_y = 0.0f;
+    for (size_t i = 0; i < bed_elev_.size(); i++) {
+        const float h = bed_elev_[i] * kHeightScale;
+        if (h > max_bed_y) {
+            max_bed_y = h;
+        }
+    }
+
     for (i16 y = 0; y < kH; y++) {
         for (i16 x = 0; x < kW; x++) {
             const size_t idx = static_cast<size_t>(y) * static_cast<size_t>(kW) + static_cast<size_t>(x);
             const float base_y = bed_elev_[idx] * kHeightScale;
             float max_pen = 0.0f;
 
-            for (int step = 1; step <= 32; step++) {
-                const float t  = static_cast<float>(step) * 0.75f;
+            for (int step = 1; step <= 24; step++) {
+                const float t  = static_cast<float>(step);
+                const float ray_y = base_y + kSunDirY * t;
+                if (ray_y > max_bed_y) {
+                    break;
+                }
                 const float rx = static_cast<float>(x) + kSunDirX * t;
                 const float rz = static_cast<float>(y) + kSunDirZ * t;
                 if (rx < -0.5f || rx > static_cast<float>(kW - 1) + 0.5f ||
                     rz < -0.5f || rz > static_cast<float>(kH - 1) + 0.5f) {
                     break;
                 }
-                const float ray_y = base_y + kSunDirY * t;
-                const float h_y   = sample_bed_bilinear(rx, rz) * kHeightScale;
+                const float h_y = sample_bed_bilinear(rx, rz) * kHeightScale;
                 if (h_y > ray_y) {
                     const float pen = clampf((h_y - ray_y) / (0.10f + 0.035f * t), 0.0f, 1.0f);
                     if (pen > max_pen) {
                         max_pen = pen;
+                        if (max_pen >= 0.99f) {
+                            break;
+                        }
                     }
                 }
             }
@@ -965,6 +1138,83 @@ void SotaTerrain3D::ensure_lighting_cache(const WorldState &world)
     }
 
     baked_generation_ = gen;
+    baked_season_ = 0xFFU; /* force seasonal vertex shade rebuild */
+}
+
+void SotaTerrain3D::ensure_baked_verts(const WorldState &world)
+{
+    const u8 season = (world.cur_season < 3U) ? world.cur_season : 0U;
+    const size_t total = static_cast<size_t>(kHalfGridW) * static_cast<size_t>(kHalfGridH);
+    if (baked_season_ == season && baked_verts_.size() == total) {
+        return;
+    }
+
+    baked_verts_.resize(total);
+    const SeasonPalette pal = make_season_palette(season);
+    const WorldMap &map = world.map;
+
+    /* Pass A: precompute Catmull-Rom smooth wy + micro-relief at every 0.5-tile grid vertex */
+    for (i16 hz = 0; hz < kHalfGridH; hz++) {
+        const float wz = static_cast<float>(hz) * 0.5f;
+        const i16 bmz = WorldMap::clamp_y(static_cast<i16>(hz >> 1));
+        const size_t row_off = static_cast<size_t>(hz) * static_cast<size_t>(kHalfGridW);
+        for (i16 hx = 0; hx < kHalfGridW; hx++) {
+            const float wx = static_cast<float>(hx) * 0.5f;
+            const i16 bmx = WorldMap::clamp_x(static_cast<i16>(hx >> 1));
+            const float bed = sample_bed_bicubic(wx, wz);
+            float relief = 0.0f;
+            if (bed > 2.5f && bed_elev_at(bmx, bmz) > 2.5f && (map.flags(bmx, bmz) & 3U) == 0U) {
+                relief = (value_noise(wx * 2.1f, wz * 2.1f) - 0.5f) * 0.03f;
+            }
+            baked_verts_[row_off + static_cast<size_t>(hx)].wy = bed * kHeightScale + relief;
+        }
+    }
+
+    /* Pass B: precompute central-difference normals & full un-fogged seasonal lighting once per map/season */
+    for (i16 hz = 0; hz < kHalfGridH; hz++) {
+        const float wz = static_cast<float>(hz) * 0.5f;
+        const i16 hzd = (hz > 0) ? static_cast<i16>(hz - 1) : 0;
+        const i16 hzu = (hz + 1 < kHalfGridH) ? static_cast<i16>(hz + 1) : static_cast<i16>(kHalfGridH - 1);
+        const float dz_span = static_cast<float>(hzu - hzd) * 0.5f;
+        const size_t row_off = static_cast<size_t>(hz) * static_cast<size_t>(kHalfGridW);
+        const size_t d_off   = static_cast<size_t>(hzd) * static_cast<size_t>(kHalfGridW);
+        const size_t u_off   = static_cast<size_t>(hzu) * static_cast<size_t>(kHalfGridW);
+
+        for (i16 hx = 0; hx < kHalfGridW; hx++) {
+            const float wx = static_cast<float>(hx) * 0.5f;
+            const i16 hxl = (hx > 0) ? static_cast<i16>(hx - 1) : 0;
+            const i16 hxr = (hx + 1 < kHalfGridW) ? static_cast<i16>(hx + 1) : static_cast<i16>(kHalfGridW - 1);
+            const float dx_span = static_cast<float>(hxr - hxl) * 0.5f;
+
+            const float wy = baked_verts_[row_off + static_cast<size_t>(hx)].wy;
+            const float hL = baked_verts_[row_off + static_cast<size_t>(hxl)].wy;
+            const float hR = baked_verts_[row_off + static_cast<size_t>(hxr)].wy;
+            const float hD = baked_verts_[d_off + static_cast<size_t>(hx)].wy;
+            const float hU = baked_verts_[u_off + static_cast<size_t>(hx)].wy;
+
+            const float nx_raw = (hL - hR) / dx_span;
+            const float ny_raw = 1.0f;
+            const float nz_raw = (hD - hU) / dz_span;
+            const float inv_n = fast_inv_sqrt(nx_raw * nx_raw + ny_raw * ny_raw + nz_raw * nz_raw);
+            const float nx = nx_raw * inv_n;
+            const float ny = ny_raw * inv_n;
+            const float nz = nz_raw * inv_n;
+
+            const float sh = sample_shadow(wx, wz);
+            const float ao = sample_ao(wx, wz);
+            const float re = sample_elev_bilinear(map, wx, wz);
+            const float tr = sample_river_trough(cached_raw_elev_, bed_elev_, wx, wz);
+
+            /* cz = 0.0f disables aerial fog here; fog is applied per projected vertex in render_terrain_pass */
+            const Color3f lit = shade_terrain_fragment(pal, season, wx, wy, wz, nx, ny, nz, sh, ao, re, tr, 0.0f);
+            BakedVert &bv = baked_verts_[row_off + static_cast<size_t>(hx)];
+            bv.r = lit.r;
+            bv.g = lit.g;
+            bv.b = lit.b;
+        }
+    }
+
+    baked_season_ = season;
 }
 
 void SotaTerrain3D::setup_camera(const WorldState &world, const RectBuf &clip, bool is_mini) noexcept
@@ -1149,8 +1399,8 @@ float SotaTerrain3D::sample_bed_bicubic(float wx, float wz) const noexcept
     }
     const float cwx = clampf(wx, 0.0f, static_cast<float>(WorldMap::kWidth - 1));
     const float cwz = clampf(wz, 0.0f, static_cast<float>(WorldMap::kHeight - 1));
-    const i16 ix = static_cast<i16>(std::floor(cwx));
-    const i16 iz = static_cast<i16>(std::floor(cwz));
+    const i16 ix = static_cast<i16>(cwx);
+    const i16 iz = static_cast<i16>(cwz);
     const float tx = cwx - static_cast<float>(ix);
     const float tz = cwz - static_cast<float>(iz);
 
@@ -1161,15 +1411,28 @@ float SotaTerrain3D::sample_bed_bicubic(float wx, float wz) const noexcept
         return bed_elev_[static_cast<size_t>(cz) * kW + static_cast<size_t>(cx)];
     };
 
-    float rows[4];
-    for (int j = 0; j < 4; j++) {
-        const i16 z = static_cast<i16>(iz + j - 1);
-        rows[j] = catmull_rom(at(static_cast<i16>(ix - 1), z),
-                              at(ix, z),
-                              at(static_cast<i16>(ix + 1), z),
-                              at(static_cast<i16>(ix + 2), z), tx);
+    /* Exact separable fast paths for integer & 0.5-tile half-grid samples */
+    if (tx == 0.0f && tz == 0.0f) {
+        return at(ix, iz);
     }
-    const float val = catmull_rom(rows[0], rows[1], rows[2], rows[3], tz);
+    float val = 0.0f;
+    if (tz == 0.0f) {
+        val = catmull_rom(at(static_cast<i16>(ix - 1), iz), at(ix, iz),
+                          at(static_cast<i16>(ix + 1), iz), at(static_cast<i16>(ix + 2), iz), tx);
+    } else if (tx == 0.0f) {
+        val = catmull_rom(at(ix, static_cast<i16>(iz - 1)), at(ix, iz),
+                          at(ix, static_cast<i16>(iz + 1)), at(ix, static_cast<i16>(iz + 2)), tz);
+    } else {
+        float rows[4];
+        for (int j = 0; j < 4; j++) {
+            const i16 z = static_cast<i16>(iz + j - 1);
+            rows[j] = catmull_rom(at(static_cast<i16>(ix - 1), z),
+                                  at(ix, z),
+                                  at(static_cast<i16>(ix + 1), z),
+                                  at(static_cast<i16>(ix + 2), z), tx);
+        }
+        val = catmull_rom(rows[0], rows[1], rows[2], rows[3], tz);
+    }
 
     /* Guard against ringing spikes on sharp vertical cliffs */
     const float c00 = at(ix, iz);
@@ -1318,208 +1581,242 @@ void SotaTerrain3D::render_terrain_pass(const WorldState &world, u32 *rgb_fb,
 {
     const SeasonPalette pal = make_season_palette(world.cur_season);
     const WorldMap &map = world.map;
-    const i16 max_row = is_mini ? 16 : 34;
+    const i16 max_row = is_mini ? 12 : 24;
     const float half_fov_x = (is_mini ? 38.0f : 120.0f) / camera_.fx_px;
 
-    auto eval_mesh_vert = [&](float wx, float wz) -> MeshVert {
+    auto fetch_mesh_vert = [&](i16 hx, i16 hz) -> MeshVert {
+        const i16 chx = static_cast<i16>(std::clamp<i32>(hx, 0, kHalfGridW - 1));
+        const i16 chz = static_cast<i16>(std::clamp<i32>(hz, 0, kHalfGridH - 1));
+        const BakedVert &bv = baked_verts_[static_cast<size_t>(chz) * static_cast<size_t>(kHalfGridW) +
+                                           static_cast<size_t>(chx)];
         MeshVert v;
-        const float bed = sample_bed_bicubic(wx, wz);
-        /* Gentle organic micro-relief on dry interior slopes (zero on shores/riverbeds/live flood) */
-        float relief = 0.0f;
-        const i16 bmx = WorldMap::clamp_x(static_cast<i16>(std::floor(wx)));
-        const i16 bmz = WorldMap::clamp_y(static_cast<i16>(std::floor(wz)));
-        if (bed > 2.5f && bed_elev_at(bmx, bmz) > 2.5f && (map.flags(bmx, bmz) & 3U) == 0U) {
-            relief = (value_noise(wx * 2.1f, wz * 2.1f) - 0.5f) * 0.03f;
-        }
-        v.wx = wx;
-        v.wy = bed * kHeightScale + relief;
-        v.wz = wz;
-
-        constexpr float kEps = 0.25f;
-        const float hL = sample_bed_bicubic(wx - kEps, wz) * kHeightScale;
-        const float hR = sample_bed_bicubic(wx + kEps, wz) * kHeightScale;
-        const float hD = sample_bed_bicubic(wx, wz - kEps) * kHeightScale;
-        const float hU = sample_bed_bicubic(wx, wz + kEps) * kHeightScale;
-        float nx = hL - hR;
-        float ny = 2.0f * kEps;
-        float nz = hD - hU;
-        const float inv_n = fast_inv_sqrt(nx * nx + ny * ny + nz * nz);
-        v.nx = nx * inv_n;
-        v.ny = ny * inv_n;
-        v.nz = nz * inv_n;
-
-        v.shadow = sample_shadow(wx, wz);
-        v.ao     = sample_ao(wx, wz);
-        v.raw_e  = sample_elev_bilinear(map, wx, wz);
-        v.trough = sample_river_trough(cached_raw_elev_, bed_elev_, wx, wz);
+        v.wx = static_cast<float>(hx) * 0.5f;
+        v.wy = bv.wy;
+        v.wz = static_cast<float>(hz) * 0.5f;
+        v.r  = bv.r;
+        v.g  = bv.g;
+        v.b  = bv.b;
         camera_.world_to_cam(v.wx, v.wy, v.wz, v.cam_x, v.cam_y, v.cam_z);
         return v;
     };
 
-    auto to_screen_vert = [&](const MeshVert &mv) -> ScreenVert {
-        ScreenVert sv;
-        const float inv_z = 1.0f / mv.cam_z;
+    auto to_span_vert = [&](const MeshVert &mv) -> SpanVert {
+        SpanVert sv;
         camera_.cam_to_screen(mv.cam_x, mv.cam_y, mv.cam_z, sv.sx, sv.sy);
-        sv.inv_z = inv_z;
-        sv.wx_z  = mv.wx * inv_z;
-        sv.wy_z  = mv.wy * inv_z;
-        sv.wz_z  = mv.wz * inv_z;
-        sv.nx_z  = mv.nx * inv_z;
-        sv.ny_z  = mv.ny * inv_z;
-        sv.nz_z  = mv.nz * inv_z;
-        sv.sh_z  = mv.shadow * inv_z;
-        sv.ao_z  = mv.ao * inv_z;
-        sv.re_z  = mv.raw_e * inv_z;
-        sv.tr_z  = mv.trough * inv_z;
-        sv.sx_q4 = fast_round_i64(sv.sx * 16.0f);
-        sv.sy_q4 = fast_round_i64(sv.sy * 16.0f);
+        sv.cz = mv.cam_z;
+        sv.wy = mv.wy;
+        const Color3f fogged = apply_aerial_fog({ mv.r, mv.g, mv.b }, pal.fog, mv.wy, mv.cam_z);
+        sv.r  = fogged.r;
+        sv.g  = fogged.g;
+        sv.b  = fogged.b;
+        sv.u  = mv.wx * 8.0f;
+        sv.v  = mv.wz * 8.0f;
         return sv;
     };
 
-    auto rasterize_terrain_tri = [&](const MeshVert &mv0, const MeshVert &mv1, const MeshVert &mv2) {
+    auto emit_terrain_tri_pre = [&](const MeshVert &mv0, const SpanVert &sv0,
+                                    const MeshVert &mv1, const SpanVert &sv1,
+                                    const MeshVert &mv2, const SpanVert &sv2,
+                                    bool cull_bf) {
+        if (mv0.cam_z >= kNearPlaneZ && mv1.cam_z >= kNearPlaneZ && mv2.cam_z >= kNearPlaneZ) {
+            rasterize_terrain_span_tri(sv0, sv1, sv2,
+                                       clip, vw, rgb_fb, zbuf_.data(), ybuf_.data(), cull_bf);
+            return;
+        }
         std::array<MeshVert, 4> poly;
         const int cnt = clip_tri_near(mv0, mv1, mv2, poly);
-
         for (int ti = 1; ti + 1 < cnt; ti++) {
-            const ScreenVert sv0 = to_screen_vert(poly[0]);
-            const ScreenVert sv1 = to_screen_vert(poly[static_cast<size_t>(ti)]);
-            const ScreenVert sv2 = to_screen_vert(poly[static_cast<size_t>(ti + 1)]);
-            TriRaster tr;
-            if (!setup_tri_raster(sv0, sv1, sv2, clip, tr)) {
-                continue;
-            }
-
-            i64 w0_row = tr.w0_row;
-            i64 w1_row = tr.w1_row;
-            i64 w2_row = tr.w2_row;
-            const ScreenVert &a = tr.v0;
-            const ScreenVert &b = tr.v1;
-            const ScreenVert &c = tr.v2;
-
-            for (i16 py = tr.y1; py <= tr.y2; py++) {
-                i64 w0 = w0_row;
-                i64 w1 = w1_row;
-                i64 w2 = w2_row;
-                const size_t fb_row = static_cast<size_t>(py) * static_cast<size_t>(kFbWidth);
-                const size_t z_row  = static_cast<size_t>(py - clip.y1) * static_cast<size_t>(vw);
-
-                for (i16 px = tr.x1; px <= tr.x2; px++) {
-                    if (w0 + tr.b0 >= 0 && w1 + tr.b1 >= 0 && w2 + tr.b2 >= 0) {
-                        const float l0 = static_cast<float>(w0) * tr.inv_area;
-                        const float l1 = static_cast<float>(w1) * tr.inv_area;
-                        const float l2 = 1.0f - l0 - l1;
-
-                        const float inv_z = l0 * a.inv_z + l1 * b.inv_z + l2 * c.inv_z;
-                        if (inv_z > 1e-6f) {
-                            const float cz = 1.0f / inv_z;
-                            const size_t zi = z_row + static_cast<size_t>(px - clip.x1);
-                            if (cz < zbuf_[zi]) {
-                                const float wy = (l0 * a.wy_z + l1 * b.wy_z + l2 * c.wy_z) * cz;
-                                zbuf_[zi] = cz;
-                                ybuf_[zi] = wy;
-
-                                const float wx = (l0 * a.wx_z + l1 * b.wx_z + l2 * c.wx_z) * cz;
-                                const float wz = (l0 * a.wz_z + l1 * b.wz_z + l2 * c.wz_z) * cz;
-                                const float nx = (l0 * a.nx_z + l1 * b.nx_z + l2 * c.nx_z) * cz;
-                                const float ny = (l0 * a.ny_z + l1 * b.ny_z + l2 * c.ny_z) * cz;
-                                const float nz = (l0 * a.nz_z + l1 * b.nz_z + l2 * c.nz_z) * cz;
-                                const float sh = clampf((l0 * a.sh_z + l1 * b.sh_z + l2 * c.sh_z) * cz, 0.0f, 1.0f);
-                                const float ao = clampf((l0 * a.ao_z + l1 * b.ao_z + l2 * c.ao_z) * cz, 0.42f, 1.0f);
-                                const float re = (l0 * a.re_z + l1 * b.re_z + l2 * c.re_z) * cz;
-                                const float tr_depth = (l0 * a.tr_z + l1 * b.tr_z + l2 * c.tr_z) * cz;
-
-                                const Color3f col = shade_terrain_fragment(pal, world.cur_season,
-                                                                           wx, wy, wz, nx, ny, nz,
-                                                                           sh, ao, re, tr_depth, cz);
-                                rgb_fb[fb_row + static_cast<size_t>(px)] = pack_rgb32(col.r, col.g, col.b);
-                            }
-                        }
-                    }
-                    w0 += tr.dx0;
-                    w1 += tr.dx1;
-                    w2 += tr.dx2;
-                }
-                w0_row += tr.dy0;
-                w1_row += tr.dy1;
-                w2_row += tr.dy2;
-            }
+            rasterize_terrain_span_tri(to_span_vert(poly[0]),
+                                       to_span_vert(poly[static_cast<size_t>(ti)]),
+                                       to_span_vert(poly[static_cast<size_t>(ti + 1)]),
+                                       clip, vw, rgb_fb, zbuf_.data(), ybuf_.data(), cull_bf);
         }
     };
 
-    std::array<MeshVert, 16> grid{}; /* up to 4x4 vertices for sub <= 3 */
+    /* Smooth sunlit 3D foreground apron below row-0 edge:
+     * - On flat/valley ground, continues seamlessly with exact row-0 color and perspective grain (zero seam).
+     * - When standing next to a mountain crest immediately south (bot higher than top), clamps apron height
+     *   to row-0's back edge and shades the south-facing slope in warm sunlit snow/rock (never a dark vertical wall). */
+    const u8 season = (world.cur_season < 3U) ? world.cur_season : 0U;
+    const Color3f apron_sun_col = (season == 2U)
+        ? Color3f{ 196.0f, 206.0f, 224.0f }
+        : ((season == 1U) ? Color3f{ 148.0f, 128.0f, 82.0f } : Color3f{ 96.0f, 134.0f, 64.0f });
 
-    for (i16 row = -2; row <= max_row; row++) {
+    auto emit_foreground_apron = [&](const std::vector<MeshVert> &s_top,
+                                     const std::vector<MeshVert> &s_bot,
+                                     size_t nv) {
+        auto make_apron_pair = [&](size_t idx, MeshVert &out_near, MeshVert &out_far) -> bool {
+            const MeshVert &b = s_bot[idx];
+            const MeshVert &t = s_top[idx];
+            const bool climbing_south = (b.wy > t.wy + 0.08f);
+            out_near = climbing_south ? t : b;
+            if (out_near.cam_z < kNearPlaneZ) {
+                return false;
+            }
+            if (climbing_south) {
+                const float lum = 0.30f * out_near.r + 0.59f * out_near.g + 0.11f * out_near.b;
+                if (lum < 145.0f) {
+                    out_near.r = lerpf(out_near.r, apron_sun_col.r, 0.72f);
+                    out_near.g = lerpf(out_near.g, apron_sun_col.g, 0.72f);
+                    out_near.b = lerpf(out_near.b, apron_sun_col.b, 0.72f);
+                }
+            }
+            out_far = out_near;
+            out_far.wz = std::min(out_near.wz + 2.15f, camera_.eye_z - 0.55f);
+            out_far.wy = std::min(out_near.wy - 0.12f, camera_.eye_y - 2.65f);
+            camera_.world_to_cam(out_far.wx, out_far.wy, out_far.wz,
+                                 out_far.cam_x, out_far.cam_y, out_far.cam_z);
+            return out_far.cam_z >= kNearPlaneZ;
+        };
+
+        for (size_t i = 0; i + 1 < nv; i++) {
+            MeshVert na, fa, nb, fb;
+            if (!make_apron_pair(i, na, fa) || !make_apron_pair(i + 1, nb, fb)) {
+                continue;
+            }
+            const SpanVert sna = to_span_vert(na);
+            const SpanVert snb = to_span_vert(nb);
+            if (sna.sy >= static_cast<float>(clip.y2 + 1) && snb.sy >= static_cast<float>(clip.y2 + 1)) {
+                continue;
+            }
+            const SpanVert sfa = to_span_vert(fa);
+            const SpanVert sfb = to_span_vert(fb);
+            rasterize_terrain_span_tri(sna, snb, sfb, clip, vw, rgb_fb, zbuf_.data(), ybuf_.data(), false);
+            rasterize_terrain_span_tri(sna, sfb, sfa, clip, vw, rgb_fb, zbuf_.data(), ybuf_.data(), false);
+        }
+    };
+
+    /* Reusable shared row-strip buffers (pre-project SpanVert ONCE per vertex, never 6x per quad) */
+    std::vector<MeshVert> strip_bot, strip_mid, strip_top;
+    std::vector<SpanVert> span_bot,  span_mid,  span_top;
+
+    /* Start strictly at row = 0 (wz <= cam_z + 1.0f): mountains behind the player never block the lens! */
+    for (i16 row = 0; row <= max_row; row++) {
         const i16 my = static_cast<i16>(cam_z_ - row);
-        const bool in_y = (my >= 0 && my < WorldMap::kHeight - 1);
-        const bool front_skirt_y = (row < 0);
-        if (!in_y && !front_skirt_y) {
+        if (my < 0 || my >= WorldMap::kHeight - 1) {
             continue;
         }
-        const int sub = is_mini ? 1 : ((row <= 3) ? 3 : ((row <= 9) ? 2 : 1));
-        const int stride = sub + 1;
-
+        const int sub = is_mini ? 1 : ((row <= 6) ? 2 : 1);
         const float approx_cz = std::max(1.5f, static_cast<float>(row) + 3.2f);
-        const i16 half_cols = static_cast<i16>(std::ceil(approx_cz * half_fov_x)) + 5;
+        const i16 half_cols = static_cast<i16>(fast_ceil_i32(approx_cz * half_fov_x)) + 3;
         const i16 min_col = static_cast<i16>(-half_cols);
         const i16 max_col = half_cols;
 
-        for (i16 col = min_col; col <= max_col; col++) {
-            const i16 mx = static_cast<i16>(cam_x_ + col);
-            const bool in_x = (mx >= 0 && mx < WorldMap::kWidth - 1);
-            if (!in_x && !front_skirt_y) {
-                continue;
+        const i16 mx_start = static_cast<i16>(cam_x_ + min_col);
+        const i16 mx_end   = static_cast<i16>(cam_x_ + max_col);
+        const i16 num_cols = static_cast<i16>(mx_end - mx_start + 1);
+        if (num_cols <= 0) {
+            continue;
+        }
+
+        if (sub == 2) {
+            const size_t nv = static_cast<size_t>(num_cols) * 2U + 1U;
+            strip_bot.resize(nv); strip_mid.resize(nv); strip_top.resize(nv);
+            span_bot.resize(nv);  span_mid.resize(nv);  span_top.resize(nv);
+
+            const i16 hz_top = static_cast<i16>(my * 2);
+            const i16 hz_mid = static_cast<i16>(my * 2 + 1);
+            const i16 hz_bot = static_cast<i16>(my * 2 + 2);
+
+            for (size_t i = 0; i < nv; i++) {
+                const i16 hx = static_cast<i16>(mx_start * 2 + static_cast<i16>(i));
+                strip_top[i] = fetch_mesh_vert(hx, hz_top);
+                strip_mid[i] = fetch_mesh_vert(hx, hz_mid);
+                strip_bot[i] = fetch_mesh_vert(hx, hz_bot);
             }
-            const bool diag = (in_x && in_y)
-                ? ((map.flags(mx, my) & 4U) != 0U)
-                : false;
 
-            for (int sz = 0; sz <= sub; sz++) {
-                const float fz = static_cast<float>(sz) / static_cast<float>(sub);
-                const float wz = static_cast<float>(my) + fz;
-                for (int sx = 0; sx <= sub; sx++) {
-                    const float fx = static_cast<float>(sx) / static_cast<float>(sub);
-                    const float wx = static_cast<float>(mx) + fx;
-                    MeshVert mv = eval_mesh_vert(wx, wz);
-
-                    /* Watertight LOD seam stitching along back edges (row 3 -> 4 and row 9 -> 10) */
-                    if (!is_mini && sz == 0) {
-                        if (row == 3) {
-                            /* Row 3 back edge (wz = my, which meets Row 4 front edge sub=2) */
-                            if (sx == 1 || sx == 2) {
-                                const MeshVert e0 = eval_mesh_vert(static_cast<float>(mx), wz);
-                                const MeshVert em = eval_mesh_vert(static_cast<float>(mx) + 0.5f, wz);
-                                const MeshVert e1 = eval_mesh_vert(static_cast<float>(mx) + 1.0f, wz);
-                                mv = (fx < 0.5f)
-                                    ? lerp_mesh_vert(e0, em, fx * 2.0f)
-                                    : lerp_mesh_vert(em, e1, (fx - 0.5f) * 2.0f);
-                            }
-                        } else if (row == 9 && sx == 1) {
-                            /* Row 9 back edge (wz = my, which meets Row 10 front edge sub=1) */
-                            const MeshVert e0 = eval_mesh_vert(static_cast<float>(mx), wz);
-                            const MeshVert e1 = eval_mesh_vert(static_cast<float>(mx) + 1.0f, wz);
-                            mv = lerp_mesh_vert(e0, e1, 0.5f);
-                        }
-                    }
-
-                    grid[static_cast<size_t>(sz * stride + sx)] = mv;
+            /* Watertight LOD stitching along back edge of row 6 (meeting row 7 sub=1) */
+            if (!is_mini && row == 6) {
+                for (size_t i = 1; i + 1 < nv; i += 2) {
+                    strip_top[i] = lerp_mesh_vert(strip_top[i - 1], strip_top[i + 1], 0.5f);
                 }
             }
 
-            for (int sz = 0; sz < sub; sz++) {
-                for (int sx = 0; sx < sub; sx++) {
-                    const MeshVert &v00 = grid[static_cast<size_t>(sz * stride + sx)];
-                    const MeshVert &v10 = grid[static_cast<size_t>(sz * stride + sx + 1)];
-                    const MeshVert &v01 = grid[static_cast<size_t>((sz + 1) * stride + sx)];
-                    const MeshVert &v11 = grid[static_cast<size_t>((sz + 1) * stride + sx + 1)];
+            for (size_t i = 0; i < nv; i++) {
+                if (strip_top[i].cam_z >= kNearPlaneZ) span_top[i] = to_span_vert(strip_top[i]);
+                if (strip_mid[i].cam_z >= kNearPlaneZ) span_mid[i] = to_span_vert(strip_mid[i]);
+                if (strip_bot[i].cam_z >= kNearPlaneZ) span_bot[i] = to_span_vert(strip_bot[i]);
+            }
 
-                    const bool use_alt = (sub == 1) ? diag : (((sx + sz) & 1) != 0);
-                    if (!use_alt) {
-                        rasterize_terrain_tri(v00, v11, v01);
-                        rasterize_terrain_tri(v00, v10, v11);
-                    } else {
-                        rasterize_terrain_tri(v01, v10, v00);
-                        rasterize_terrain_tri(v01, v11, v10);
+            if (row == 0) {
+                emit_foreground_apron(strip_top, strip_bot, nv);
+            }
+
+            /* Emit front-facing (positive screen area) triangles for 2x2 sub-quads */
+            for (i16 ci = 0; ci < num_cols; ci++) {
+                const i16 mx = static_cast<i16>(mx_start + ci);
+                if (mx < 0 || mx >= WorldMap::kWidth - 1) {
+                    continue;
+                }
+                const size_t base_i = static_cast<size_t>(ci) * 2U;
+                for (int sx = 0; sx < 2; sx++) {
+                    const size_t idx = base_i + static_cast<size_t>(sx);
+                    /* Front half-row (sz = 1: mid -> bot) */
+                    {
+                        const MeshVert &v00 = strip_mid[idx],     &v10 = strip_mid[idx + 1];
+                        const MeshVert &v01 = strip_bot[idx],     &v11 = strip_bot[idx + 1];
+                        const SpanVert &s00 = span_mid[idx],      &s10 = span_mid[idx + 1];
+                        const SpanVert &s01 = span_bot[idx],      &s11 = span_bot[idx + 1];
+                        if (((sx + 1) & 1) == 0) {
+                            emit_terrain_tri_pre(v00, s00, v11, s11, v01, s01, true);
+                            emit_terrain_tri_pre(v00, s00, v10, s10, v11, s11, true);
+                        } else {
+                            emit_terrain_tri_pre(v00, s00, v10, s10, v01, s01, true);
+                            emit_terrain_tri_pre(v10, s10, v11, s11, v01, s01, true);
+                        }
                     }
+                    /* Back half-row (sz = 0: top -> mid) */
+                    {
+                        const MeshVert &v00 = strip_top[idx],     &v10 = strip_top[idx + 1];
+                        const MeshVert &v01 = strip_mid[idx],     &v11 = strip_mid[idx + 1];
+                        const SpanVert &s00 = span_top[idx],      &s10 = span_top[idx + 1];
+                        const SpanVert &s01 = span_mid[idx],      &s11 = span_mid[idx + 1];
+                        if ((sx & 1) == 0) {
+                            emit_terrain_tri_pre(v00, s00, v11, s11, v01, s01, true);
+                            emit_terrain_tri_pre(v00, s00, v10, s10, v11, s11, true);
+                        } else {
+                            emit_terrain_tri_pre(v00, s00, v10, s10, v01, s01, true);
+                            emit_terrain_tri_pre(v10, s10, v11, s11, v01, s01, true);
+                        }
+                    }
+                }
+            }
+        } else {
+            const size_t nv = static_cast<size_t>(num_cols) + 1U;
+            strip_top.resize(nv); strip_bot.resize(nv);
+            span_top.resize(nv);  span_bot.resize(nv);
+            const i16 hz_top = static_cast<i16>(my * 2);
+            const i16 hz_bot = static_cast<i16>(my * 2 + 2);
+
+            for (size_t i = 0; i < nv; i++) {
+                const i16 hx = static_cast<i16>((mx_start + static_cast<i16>(i)) * 2);
+                strip_top[i] = fetch_mesh_vert(hx, hz_top);
+                strip_bot[i] = fetch_mesh_vert(hx, hz_bot);
+                if (strip_top[i].cam_z >= kNearPlaneZ) span_top[i] = to_span_vert(strip_top[i]);
+                if (strip_bot[i].cam_z >= kNearPlaneZ) span_bot[i] = to_span_vert(strip_bot[i]);
+            }
+
+            if (row == 0) {
+                emit_foreground_apron(strip_top, strip_bot, nv);
+            }
+
+            for (i16 ci = 0; ci < num_cols; ci++) {
+                const i16 mx = static_cast<i16>(mx_start + ci);
+                if (mx < 0 || mx >= WorldMap::kWidth - 1) {
+                    continue;
+                }
+                const size_t idx = static_cast<size_t>(ci);
+                const bool diag = (map.flags(mx, my) & 4U) != 0U;
+                const MeshVert &v00 = strip_top[idx], &v10 = strip_top[idx + 1];
+                const MeshVert &v01 = strip_bot[idx], &v11 = strip_bot[idx + 1];
+                const SpanVert &s00 = span_top[idx],  &s10 = span_top[idx + 1];
+                const SpanVert &s01 = span_bot[idx],  &s11 = span_bot[idx + 1];
+                if (!diag) {
+                    emit_terrain_tri_pre(v00, s00, v11, s11, v01, s01, true);
+                    emit_terrain_tri_pre(v00, s00, v10, s10, v11, s11, true);
+                } else {
+                    emit_terrain_tri_pre(v00, s00, v10, s10, v01, s01, true);
+                    emit_terrain_tri_pre(v10, s10, v11, s11, v01, s01, true);
                 }
             }
         }
@@ -1531,9 +1828,9 @@ void SotaTerrain3D::render_water_pass(const WorldState &world, u32 *rgb_fb,
 {
     const SeasonPalette pal = make_season_palette(world.cur_season);
     const WorldMap &map = world.map;
-    const i16 max_row = is_mini ? 16 : 34;
+    const i16 max_row = is_mini ? 12 : 24;
     const float half_fov_x = (is_mini ? 38.0f : 120.0f) / camera_.fx_px;
-    const float time_s = static_cast<float>(world.sim_tick_count) * 0.14f;
+    const float time_s = static_cast<float>(world.sim_tick_count & 0xFFFFFU) * 0.14f;
 
     auto make_water_vert = [&](float wx, float wy, float wz, float sh) -> MeshVert {
         MeshVert v;
@@ -1545,94 +1842,129 @@ void SotaTerrain3D::render_water_pass(const WorldState &world, u32 *rgb_fb,
         return v;
     };
 
-    auto to_screen_water = [&](const MeshVert &mv) -> ScreenVert {
-        ScreenVert sv;
-        const float inv_z = 1.0f / mv.cam_z;
+    auto to_span_water = [&](const MeshVert &mv) -> SpanVert {
+        SpanVert sv;
         camera_.cam_to_screen(mv.cam_x, mv.cam_y, mv.cam_z, sv.sx, sv.sy);
-        sv.inv_z = inv_z;
-        sv.wx_z  = mv.wx * inv_z;
-        sv.wy_z  = mv.wy * inv_z;
-        sv.wz_z  = mv.wz * inv_z;
-        sv.sh_z  = mv.shadow * inv_z;
-        sv.sx_q4 = fast_round_i64(sv.sx * 16.0f);
-        sv.sy_q4 = fast_round_i64(sv.sy * 16.0f);
+        sv.cz     = mv.cam_z;
+        sv.wy     = mv.wy;
+        sv.u      = mv.wx;
+        sv.v      = mv.wz;
+        sv.shadow = mv.shadow;
         return sv;
+    };
+
+    auto rasterize_water_span = [&](const SpanVert &v0, const SpanVert &v1, const SpanVert &v2,
+                                    float flow_vx, float flow_vz, bool is_river_water,
+                                    bool uncarved_live_flood) {
+        if (std::fabs(tri_screen_area(v0, v1, v2)) <= 0.05f) {
+            return;
+        }
+        SpanVert top = v0, mid = v1, bot = v2;
+        if (mid.sy < top.sy) std::swap(top, mid);
+        if (bot.sy < top.sy) std::swap(top, bot);
+        if (bot.sy < mid.sy) std::swap(mid, bot);
+
+        const float total_dy = bot.sy - top.sy;
+        if (total_dy < 0.01f) {
+            return;
+        }
+        const i16 y_start = std::max<i16>(clip.y1, static_cast<i16>(std::ceil(top.sy - 0.5f)));
+        const i16 y_end   = std::min<i16>(clip.y2, static_cast<i16>(std::floor(bot.sy - 0.5f)));
+        if (y_start > y_end) {
+            return;
+        }
+
+        const float inv_total_dy = 1.0f / total_dy;
+        const float upper_dy = mid.sy - top.sy;
+        const float lower_dy = bot.sy - mid.sy;
+        const float inv_upper_dy = (upper_dy > 1e-4f) ? (1.0f / upper_dy) : 0.0f;
+        const float inv_lower_dy = (lower_dy > 1e-4f) ? (1.0f / lower_dy) : 0.0f;
+
+        for (i16 py = y_start; py <= y_end; py++) {
+            const float fy = static_cast<float>(py) + 0.5f;
+            SpanVert left = lerp_span_vert(top, bot, clampf((fy - top.sy) * inv_total_dy, 0.0f, 1.0f));
+            SpanVert right;
+            if (fy < mid.sy && inv_upper_dy > 0.0f) {
+                right = lerp_span_vert(top, mid, clampf((fy - top.sy) * inv_upper_dy, 0.0f, 1.0f));
+            } else if (inv_lower_dy > 0.0f) {
+                right = lerp_span_vert(mid, bot, clampf((fy - mid.sy) * inv_lower_dy, 0.0f, 1.0f));
+            } else {
+                right = mid;
+            }
+            if (left.sx > right.sx) {
+                std::swap(left, right);
+            }
+
+            const i16 x_start = std::max<i16>(clip.x1, static_cast<i16>(std::ceil(left.sx - 0.5f)));
+            const i16 x_end   = std::min<i16>(clip.x2, static_cast<i16>(std::floor(right.sx - 0.5f)));
+            if (x_start > x_end) {
+                continue;
+            }
+
+            const float span_x = right.sx - left.sx;
+            const float inv_sx = (span_x > 1e-4f) ? (1.0f / span_x) : 0.0f;
+            const float pre = (static_cast<float>(x_start) + 0.5f - left.sx) * inv_sx;
+
+            float cz = left.cz + (right.cz - left.cz) * pre;
+            float wy = left.wy + (right.wy - left.wy) * pre;
+            float wx = left.u  + (right.u  - left.u)  * pre;
+            float wz = left.v  + (right.v  - left.v)  * pre;
+            float sh = left.shadow + (right.shadow - left.shadow) * pre;
+            const float dcz = (right.cz - left.cz) * inv_sx;
+            const float dwy = (right.wy - left.wy) * inv_sx;
+            const float dwx = (right.u  - left.u)  * inv_sx;
+            const float dwz = (right.v  - left.v)  * inv_sx;
+            const float dsh = (right.shadow - left.shadow) * inv_sx;
+
+            u32   *fb_row = rgb_fb      + static_cast<size_t>(py) * static_cast<size_t>(kFbWidth);
+            float *z_row  = zbuf_.data() + static_cast<size_t>(py - clip.y1) * static_cast<size_t>(vw);
+            float *y_row  = ybuf_.data() + static_cast<size_t>(py - clip.y1) * static_cast<size_t>(vw);
+
+            for (i16 px = x_start; px <= x_end; px++) {
+                const size_t xi = static_cast<size_t>(px - clip.x1);
+                if (cz <= z_row[xi] + 0.002f) {
+                    float bed_wy = y_row[xi];
+                    if (uncarved_live_flood && bed_wy > wy - 0.04f) {
+                        bed_wy = wy - 0.16f;
+                    }
+                    if (wy - bed_wy > 0.001f) {
+                        const Color3f col = shade_water_fragment(
+                            pal, fb_row[px],
+                            camera_.eye_x, camera_.eye_y, camera_.eye_z,
+                            wx, wy, wz, bed_wy, clampf(sh, 0.0f, 1.0f), cz,
+                            flow_vx, flow_vz, time_s, is_river_water);
+                        fb_row[px] = pack_rgb32(col.r, col.g, col.b);
+                        z_row[xi]  = cz;
+                    }
+                }
+                cz += dcz;
+                wy += dwy;
+                wx += dwx;
+                wz += dwz;
+                sh += dsh;
+            }
+        }
     };
 
     auto rasterize_water_tri = [&](const MeshVert &mv0, const MeshVert &mv1, const MeshVert &mv2,
                                    float flow_vx, float flow_vz, bool is_river_water,
                                    bool uncarved_live_flood) {
+        if (mv0.cam_z >= kNearPlaneZ && mv1.cam_z >= kNearPlaneZ && mv2.cam_z >= kNearPlaneZ) {
+            rasterize_water_span(to_span_water(mv0), to_span_water(mv1), to_span_water(mv2),
+                                 flow_vx, flow_vz, is_river_water, uncarved_live_flood);
+            return;
+        }
         std::array<MeshVert, 4> poly;
         const int cnt = clip_tri_near(mv0, mv1, mv2, poly);
-
         for (int ti = 1; ti + 1 < cnt; ti++) {
-            const ScreenVert sv0 = to_screen_water(poly[0]);
-            const ScreenVert sv1 = to_screen_water(poly[static_cast<size_t>(ti)]);
-            const ScreenVert sv2 = to_screen_water(poly[static_cast<size_t>(ti + 1)]);
-            TriRaster tr;
-            if (!setup_tri_raster(sv0, sv1, sv2, clip, tr)) {
-                continue;
-            }
-
-            i64 w0_row = tr.w0_row;
-            i64 w1_row = tr.w1_row;
-            i64 w2_row = tr.w2_row;
-            const ScreenVert &a = tr.v0;
-            const ScreenVert &b = tr.v1;
-            const ScreenVert &c = tr.v2;
-
-            for (i16 py = tr.y1; py <= tr.y2; py++) {
-                i64 w0 = w0_row;
-                i64 w1 = w1_row;
-                i64 w2 = w2_row;
-                const size_t fb_row = static_cast<size_t>(py) * static_cast<size_t>(kFbWidth);
-                const size_t z_row  = static_cast<size_t>(py - clip.y1) * static_cast<size_t>(vw);
-
-                for (i16 px = tr.x1; px <= tr.x2; px++) {
-                    if (w0 + tr.b0 >= 0 && w1 + tr.b1 >= 0 && w2 + tr.b2 >= 0) {
-                        const float l0 = static_cast<float>(w0) * tr.inv_area;
-                        const float l1 = static_cast<float>(w1) * tr.inv_area;
-                        const float l2 = 1.0f - l0 - l1;
-
-                        const float inv_z = l0 * a.inv_z + l1 * b.inv_z + l2 * c.inv_z;
-                        if (inv_z > 1e-6f) {
-                            const float cz = 1.0f / inv_z;
-                            const size_t zi = z_row + static_cast<size_t>(px - clip.x1);
-                            if (cz <= zbuf_[zi] + 0.002f) {
-                                const float wy = (l0 * a.wy_z + l1 * b.wy_z + l2 * c.wy_z) * cz;
-                                float bed_wy = ybuf_[zi];
-                                if (uncarved_live_flood && bed_wy > wy - 0.04f) {
-                                    bed_wy = wy - 0.16f;
-                                }
-                                if (wy - bed_wy > 0.001f) {
-                                    const float wx = (l0 * a.wx_z + l1 * b.wx_z + l2 * c.wx_z) * cz;
-                                    const float wz = (l0 * a.wz_z + l1 * b.wz_z + l2 * c.wz_z) * cz;
-                                    const float sh = clampf((l0 * a.sh_z + l1 * b.sh_z + l2 * c.sh_z) * cz, 0.0f, 1.0f);
-
-                                    const size_t fb_off = fb_row + static_cast<size_t>(px);
-                                    const Color3f col = shade_water_fragment(
-                                        pal, rgb_fb[fb_off],
-                                        camera_.eye_x, camera_.eye_y, camera_.eye_z,
-                                        wx, wy, wz, bed_wy, sh, cz,
-                                        flow_vx, flow_vz, time_s, is_river_water);
-                                    rgb_fb[fb_off] = pack_rgb32(col.r, col.g, col.b);
-                                    zbuf_[zi] = cz;
-                                }
-                            }
-                        }
-                    }
-                    w0 += tr.dx0;
-                    w1 += tr.dx1;
-                    w2 += tr.dx2;
-                }
-                w0_row += tr.dy0;
-                w1_row += tr.dy1;
-                w2_row += tr.dy2;
-            }
+            rasterize_water_span(to_span_water(poly[0]),
+                                 to_span_water(poly[static_cast<size_t>(ti)]),
+                                 to_span_water(poly[static_cast<size_t>(ti + 1)]),
+                                 flow_vx, flow_vz, is_river_water, uncarved_live_flood);
         }
     };
 
-    for (i16 row = -2; row <= max_row; row++) {
+    for (i16 row = 0; row <= max_row; row++) {
         const i16 my = static_cast<i16>(cam_z_ - row);
         const bool in_y = (my >= 0 && my < WorldMap::kHeight - 1);
         const float approx_cz = std::max(1.5f, static_cast<float>(row) + 3.2f);
@@ -1656,14 +1988,21 @@ void SotaTerrain3D::render_water_pass(const WorldState &world, u32 *rgb_fb,
                 continue;
             }
 
+            /* Early-out dry tiles before fetching 4 shadows */
+            const i8 min_e = std::min({ e00, e10, e01, e11 });
+            const bool touches_sea = (min_e == 0);
+            const u16 fl = in_map_tile ? map.flags(mx, my) : 0U;
+            const u8 wm = static_cast<u8>(fl & 3U);
+            if (!touches_sea && wm == 0U) {
+                continue;
+            }
+
             const float sh00 = shadow_at(in_map_tile ? mx : cmx, in_map_tile ? my : cmy);
             const float sh10 = in_map_tile ? shadow_at(static_cast<i16>(mx + 1), my) : sh00;
             const float sh01 = in_map_tile ? shadow_at(mx, static_cast<i16>(my + 1)) : sh00;
             const float sh11 = in_map_tile ? shadow_at(static_cast<i16>(mx + 1), static_cast<i16>(my + 1)) : sh00;
 
             /* Pass 2A: Flat sea/lake plane at kWaterLevel over tiles touching sea (elev == 0) */
-            const i8 min_e = std::min({ e00, e10, e01, e11 });
-            const bool touches_sea = (min_e == 0);
             if (touches_sea) {
                 const float wx0 = static_cast<float>(mx);
                 const float wx1 = static_cast<float>(mx + 1);
@@ -1677,16 +2016,11 @@ void SotaTerrain3D::render_water_pass(const WorldState &world, u32 *rgb_fb,
                 rasterize_water_tri(v00, v10, v11, 0.0f, 0.0f, false, false);
             }
 
-            if (!in_map_tile) {
+            if (!in_map_tile || wm == 0U) {
                 continue;
             }
 
             /* Pass 2B: Live sloped inland river triangles (reads live world.map.water_mask directly per frame) */
-            const u16 fl = map.flags(mx, my);
-            const u8 wm = static_cast<u8>(fl & 3U);
-            if (wm == 0U) {
-                continue;
-            }
             const bool diag = (fl & 4U) != 0U;
 
             const bool uncarved_live = !is_river_at(mx, my);
@@ -2078,6 +2412,7 @@ void SotaTerrain3D::render_viewport(const WorldState &world, HudState &hud, Asse
     std::fill_n(ybuf_.data(), z_count, -99.0f);
 
     ensure_lighting_cache(world);
+    ensure_baked_verts(world);
     setup_camera(world, vp, is_mini);
 
     render_sky_and_horizon(world, assets, video, rgb_fb, vp, is_mini);

@@ -92,7 +92,15 @@ private:
                      float &out_sx, float &out_sy, float &out_cz) const noexcept;
     };
 
+    struct BakedVert {
+        float wy = 0.0f;
+        float r  = 0.0f;
+        float g  = 0.0f;
+        float b  = 0.0f;
+    };
+
     void ensure_lighting_cache(const WorldState &world);
+    void ensure_baked_verts(const WorldState &world);
     void setup_camera(const WorldState &world, const RectBuf &clip, bool is_mini) noexcept;
     void render_sky_and_horizon(const WorldState &world, AssetStore &assets,
                                 const IVideo &video, u32 *rgb_fb,
@@ -120,9 +128,11 @@ private:
     std::vector<float> ao_{};
     std::vector<float> zbuf_{};
     std::vector<float> ybuf_{};
-    std::vector<float> dist_scratch_{};
+    std::vector<float>     dist_scratch_{};
+    std::vector<BakedVert> baked_verts_{};
 
     u32      baked_generation_ = 0U;
+    u8       baked_season_     = 0xFFU;
     i16      cam_x_            = 0;
     i16      cam_z_            = 0;
     i16      cam_base_elev_    = 0;
