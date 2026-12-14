@@ -1240,8 +1240,85 @@ void SotaTerrain3D::setup_camera(const WorldState &world, const RectBuf &clip, b
     camera_.init(static_cast<float>(cam_x_), cam_h, static_cast<float>(cam_z_), clip, is_mini);
 }
 
+const u32 *SotaTerrain3D::resolve_season_pal_lut(const WorldState &world, AssetStore &assets,
+                                                 const IVideo &video)
+{
+    /* Un-faded seasonal palette from STRONG.DAT (immune to hardware VGA fade-out during season transitions!) */
+    const u8 season = (world.cur_season < 3U) ? world.cur_season : 0U;
+    const u16 s_slot = static_cast<u16>(world.season_idx) + static_cast<u16>(season);
+    if (assets.is_loaded() && assets.pal_entry != nullptr && s_slot < 9U &&
+        assets.season_pals[s_slot] != nullptr) {
+        if (!season_pal_valid_ || season_pal_season_ != season || season_pal_idx_ != world.season_idx) {
+            const u8 *base_pal   = static_cast<const u8 *>(assets.load(assets.pal_entry));
+            const u8 *season_pal = static_cast<const u8 *>(assets.load(assets.season_pals[s_slot]));
+            if (base_pal != nullptr && season_pal != nullptr) {
+                static constexpr u8 kTints[3][45] = {
+                    {
+                         67, 139,  39,  63, 127,  47,  67, 115,  55,  67, 103,  59,  67,  95,  63,
+                        223, 163, 111, 207, 155, 111, 195, 151, 107, 179, 147, 103, 167, 139, 103,
+                        195, 127,  99, 175, 107,  79, 155,  95,  59, 135,  79,  43, 115,  67,  31
+                    },
+                    {
+                        163, 179, 111, 147, 167, 111, 135, 155, 111, 127, 143, 111, 119, 131, 111,
+                        223, 195, 171, 207, 179, 155, 195, 167, 143, 179, 155, 131, 167, 143, 119,
+                        195, 127,  99, 175, 107,  79, 155,  95,  59, 135,  79,  43, 115,  67,  31
+                    },
+                    {
+                        223, 215, 231, 203, 191, 219, 183, 171, 207, 167, 151, 195, 147, 135, 187,
+                        223, 215, 231, 203, 191, 219, 183, 171, 207, 167, 151, 195, 147, 135, 187,
+                        195, 127,  99, 175, 107,  79, 155,  95,  59, 135,  79,  43, 115,  67,  31
+                    }
+                };
+                u8 raw_pal[768];
+                std::memcpy(raw_pal, base_pal, 768U);
+                std::memcpy(raw_pal + 0x1E0, season_pal, 0x90U);
+                for (size_t i = 0U; i < 45U; i++) {
+                    raw_pal[0x2D0U + i] = static_cast<u8>(kTints[season][i] >> 2);
+                }
+                auto expand6 = [](u8 v6) noexcept -> u32 {
+                    const u32 c = static_cast<u32>(v6 & 0x3FU);
+                    return (c << 2) | (c >> 4);
+                };
+                for (size_t i = 0U; i < 256U; i++) {
+                    const u32 r8 = expand6(raw_pal[i * 3U + 0U]);
+                    const u32 g8 = expand6(raw_pal[i * 3U + 1U]);
+                    const u32 b8 = expand6(raw_pal[i * 3U + 2U]);
+                    season_pal_lut_[i] = (r8 << 16) | (g8 << 8) | b8;
+                }
+                season_pal_valid_  = true;
+                season_pal_season_ = season;
+                season_pal_idx_    = world.season_idx;
+            }
+        }
+        if (season_pal_valid_) {
+            return season_pal_lut_.data();
+        }
+    }
+
+    /* Fallback (synthetic unit tests without STRONG.DAT): use video.palette_lut32(),
+     * preserving the last non-black palette if the hardware DAC is temporarily faded out. */
+    const u32 *v_lut = video.palette_lut32();
+    if (v_lut == nullptr) {
+        return season_pal_valid_ ? season_pal_lut_.data() : nullptr;
+    }
+    bool any_nonzero = false;
+    for (size_t i = 1U; i < 256U; i++) {
+        if ((v_lut[i] & 0x00FFFFFFU) != 0U) {
+            any_nonzero = true;
+            break;
+        }
+    }
+    if (any_nonzero) {
+        std::memcpy(season_pal_lut_.data(), v_lut, 256U * sizeof(u32));
+        season_pal_valid_  = true;
+        season_pal_season_ = 0xFFU;
+        return v_lut;
+    }
+    return season_pal_valid_ ? season_pal_lut_.data() : v_lut;
+}
+
 void SotaTerrain3D::render_sky_and_horizon(const WorldState &world, AssetStore &assets,
-                                           const IVideo &video, u32 *rgb_fb,
+                                           const u32 *pal_lut, u32 *rgb_fb,
                                            const RectBuf &clip, bool is_mini) const
 {
     const SeasonPalette pal = make_season_palette(world.cur_season);
@@ -1259,8 +1336,7 @@ void SotaTerrain3D::render_sky_and_horizon(const WorldState &world, AssetStore &
         }
     }
 
-    /* Blit STRONG.DAT parallax sky banners via palette_lut32 when loaded */
-    const u32 *pal_lut = video.palette_lut32();
+    /* Blit STRONG.DAT parallax sky banners via un-faded seasonal palette LUT when loaded */
     const i16 sky_idx = static_cast<i16>((static_cast<i16>(world.season_idx) + static_cast<i16>(world.cur_season)) * 2);
     if (pal_lut != nullptr && sky_idx >= 0 && sky_idx + 1 < 18) {
         auto blit_sky_banner = [&](DatEntry *entry, i16 bx, i16 by, u8 scale_16) {
@@ -2108,10 +2184,9 @@ void SotaTerrain3D::render_water_pass(const WorldState &world, u32 *rgb_fb,
 
 void SotaTerrain3D::render_objects_pass(const WorldState &world, HudState &hud,
                                         AssetStore &assets, SpriteBlitter &blitter,
-                                        const IVideo &video, u32 *rgb_fb,
+                                        const u32 *pal_lut, u32 *rgb_fb,
                                         const RectBuf &clip, i16 vw, bool is_mini)
 {
-    const u32 *pal_lut = video.palette_lut32();
     const WorldMap &map = world.map;
     const i16 max_row = is_mini ? 4 : 10;
     const float half_fov_x = (is_mini ? 38.0f : 120.0f) / camera_.fx_px;
@@ -2415,10 +2490,12 @@ void SotaTerrain3D::render_viewport(const WorldState &world, HudState &hud, Asse
     ensure_baked_verts(world);
     setup_camera(world, vp, is_mini);
 
-    render_sky_and_horizon(world, assets, video, rgb_fb, vp, is_mini);
+    const u32 *pal_lut = resolve_season_pal_lut(world, assets, video);
+
+    render_sky_and_horizon(world, assets, pal_lut, rgb_fb, vp, is_mini);
     render_terrain_pass(world, rgb_fb, vp, vw, is_mini);
     render_water_pass(world, rgb_fb, vp, vw, is_mini);
-    render_objects_pass(world, hud, assets, blitter, video, rgb_fb, vp, vw, is_mini);
+    render_objects_pass(world, hud, assets, blitter, pal_lut, rgb_fb, vp, vw, is_mini);
 }
 
 } // namespace stronghold

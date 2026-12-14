@@ -9,6 +9,7 @@
  */
 
 #include <cstdint>
+#include <array>
 #include <vector>
 
 #include "types.hpp"
@@ -101,9 +102,11 @@ private:
 
     void ensure_lighting_cache(const WorldState &world);
     void ensure_baked_verts(const WorldState &world);
+    [[nodiscard]] const u32 *resolve_season_pal_lut(const WorldState &world, AssetStore &assets,
+                                                    const IVideo &video);
     void setup_camera(const WorldState &world, const RectBuf &clip, bool is_mini) noexcept;
     void render_sky_and_horizon(const WorldState &world, AssetStore &assets,
-                                const IVideo &video, u32 *rgb_fb,
+                                const u32 *pal_lut, u32 *rgb_fb,
                                 const RectBuf &clip, bool is_mini) const;
     void render_terrain_pass(const WorldState &world, u32 *rgb_fb,
                              const RectBuf &clip, i16 vw, bool is_mini);
@@ -111,7 +114,7 @@ private:
                            const RectBuf &clip, i16 vw, bool is_mini);
     void render_objects_pass(const WorldState &world, HudState &hud,
                              AssetStore &assets, SpriteBlitter &blitter,
-                             const IVideo &video, u32 *rgb_fb,
+                             const u32 *pal_lut, u32 *rgb_fb,
                              const RectBuf &clip, i16 vw, bool is_mini);
     void populate_row0_hud(const WorldState &world, HudState &hud) const noexcept;
 
@@ -138,6 +141,10 @@ private:
     i16      cam_base_elev_    = 0;
     Camera3D camera_{};
     std::vector<i8> cached_raw_elev_{}; /* lightweight mirror for project_row0_slot */
+    std::array<u32, 256> season_pal_lut_{};
+    bool                 season_pal_valid_  = false;
+    u8                   season_pal_season_ = 0xFFU;
+    u8                   season_pal_idx_    = 0xFFU;
 };
 
 } // namespace stronghold

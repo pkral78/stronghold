@@ -96,10 +96,26 @@ void MouseCursor::sync_rgba_sprites()
     }
     const u32 pal_gen = video_.palette_generation();
     const bool pal_changed = (pal_gen != rgba_pal_gen_);
+
+    /* If the VGA DAC is temporarily faded to all-black (e.g. season transition fade-out),
+     * keep already-built full-color fallback cursors — the video backend applies fade_scale_. */
+    bool pal_all_black = true;
+    for (size_t i = 1U; i < 256U; i++) {
+        if ((pal_lut[i] & 0x00FFFFFFU) != 0U) {
+            pal_all_black = false;
+            break;
+        }
+    }
+
     bool updated = false;
+    bool skipped_black = false;
 
     for (size_t i = 0U; i < kSpriteCount; i++) {
         if (rgba_from_tga_[i] || sprites[i] == nullptr) {
+            continue;
+        }
+        if (pal_all_black && rgba_src_ptrs_[i] == sprites[i] && !rgba_sprites_[i].empty()) {
+            skipped_black = true;
             continue;
         }
         if (pal_changed || rgba_src_ptrs_[i] != sprites[i] || rgba_sprites_[i].empty()) {
@@ -109,7 +125,7 @@ void MouseCursor::sync_rgba_sprites()
             updated = true;
         }
     }
-    if (pal_changed) {
+    if (pal_changed && !skipped_black) {
         rgba_pal_gen_ = pal_gen;
     }
     if (updated) {

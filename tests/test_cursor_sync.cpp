@@ -427,6 +427,18 @@ static void test_rgba_overlay_cursor_sync(HostVideo &video, HostInput &input)
     assert(cursor.drawn == 1U && cursor.busy == 0U);
     assert(video.rgb32_fb()[86 * SCREEN_W + 120] == 0x000000FFU);
 
+    /* 5b. Temporary fade-to-black palette during season change must NOT bake black into fallback cursor */
+    {
+        std::array<u8, 768> zero_pal{};
+        video.set_palette(zero_pal.data());
+        video.set_fade_scale(0U);
+        cursor.show(&hud.screen_rect);
+        video.set_fade_scale(255U);
+        video.present();
+        assert(video.rgb32_fb()[86 * SCREEN_W + 120] == 0x000000FFU);
+        init_rgba_cursor_palette(video, 0U, 0U, 63U);
+    }
+
     cursor.reset_drawn();
     assert(cursor.drawn == 0U);
     video.present();

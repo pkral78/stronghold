@@ -937,6 +937,90 @@ void test_winter_mountain_behind_camera_no_black_blob()
     assert(edge_dark == 0U);
 }
 
+void test_season_change_fadeout_does_not_blacken_bitmaps()
+{
+    TestContext ctx;
+    WorldState &world = ctx.engine->world_mut();
+    world.map.allocate();
+    for (i16 y = 0; y < WorldMap::kHeight; y++) {
+        for (i16 x = 0; x < WorldMap::kWidth; x++) {
+            world.map.set_elev(x, y, 20);
+        }
+    }
+    world.map_seed_y = 40;
+    world.map_seed_x = 30;
+    world.cur_season = 1U;
+    world.season_idx = 0U;
+
+    /* Place a synthetic bright building (24x32, color index 1 = red) on row 1 col 0 */
+    std::vector<u8> scratch(kScreenFbSize, 0U);
+    for (int y = 0; y < 32; y++) {
+        for (int x = 0; x < 24; x++) {
+            scratch[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] = 1U;
+        }
+    }
+    ScopedAssetPtr<u8> spr(*ctx.assets, ctx.blitter->capture_anchored(scratch.data(), 0, 0, 23, 31, 0, 0));
+    ctx.assets->bldg_sprites_a[10][0] = spr.get();
+    ctx.assets->bldg_sprites_a[10][1] = spr.get();
+    ctx.assets->bldg_sprites_a[10][2] = spr.get();
+
+    TileDef td{};
+    td.bldg_id   = 10U;
+    td.condition = 8U;
+    world.tile_defs.assign(2U, TileDef{});
+    world.tile_defs[1] = td;
+    world.map.set_obj(40, 29, 1U);
+    world.map.bump_terrain_generation();
+
+    const RectBuf clip = ctx.hud->view_rect;
+
+    /* Baseline render with full palette */
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, clip, false);
+    const u32 *fb = ctx.video->truecolor_back_fb();
+    u32 red_baseline = 0U;
+    for (int y = clip.y1; y <= clip.y2; y++) {
+        for (int x = clip.x1; x <= clip.x2; x++) {
+            const u32 px = fb[y * 320 + x];
+            const u32 r = (px >> 16) & 0xFFU;
+            const u32 g = (px >> 8)  & 0xFFU;
+            const u32 b = px & 0xFFU;
+            if (r > 130U && g < 90U && b < 80U) {
+                red_baseline++;
+            }
+        }
+    }
+    assert(red_baseline > 100U);
+
+    /* Simulate on_season_will_change(): fade_out_palette() zeroes video palette & fade_scale */
+    std::array<u8, 768> zero_pal{};
+    ctx.video->set_palette(zero_pal.data());
+    ctx.video->set_fade_scale(0U);
+
+    /* Simulate on_season_changed(): rebuild_screen(0) runs BEFORE fade_in_palette() */
+    world.cur_season = 2U;
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, clip, false);
+
+    /* Building pixels in truecolor_back_fb MUST NOT be baked pure black! */
+    u32 red_after_fade = 0U;
+    u32 pure_black_bldg = 0U;
+    for (int y = clip.y1; y <= clip.y2; y++) {
+        for (int x = clip.x1; x <= clip.x2; x++) {
+            const u32 px = fb[y * 320 + x];
+            const u32 r = (px >> 16) & 0xFFU;
+            const u32 g = (px >> 8)  & 0xFFU;
+            const u32 b = px & 0xFFU;
+            if (r > 130U && g < 90U && b < 80U) {
+                red_after_fade++;
+            }
+            if (r == 0U && g == 0U && b == 0U) {
+                pure_black_bldg++;
+            }
+        }
+    }
+    assert(pure_black_bldg == 0U);
+    assert(red_after_fade > 100U);
+}
+
 } // namespace
 
 int main()
@@ -951,6 +1035,7 @@ int main()
     test_terrain_slope_sign_and_clamp();
     test_terrain3d_renderer_wiring_and_clears();
     test_winter_mountain_behind_camera_no_black_blob();
+    test_season_change_fadeout_does_not_blacken_bitmaps();
     std::printf("PASS\n");
     return 0;
 }
