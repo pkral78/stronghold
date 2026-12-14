@@ -187,7 +187,7 @@ u8 BattleSim::kill_entity(DisplayEntity *killer, DisplayEntity *victim)
         victim->state = 2U;
         victim->frame_num = 0U;
     } else {
-        victim->cur_hp = vd->base_hp;
+        victim->cur_hp = victim->max_hp;
         victim->action_timer = 6U;
         victim->state = 1U;
         victim->frame_num = 0U;

@@ -4,17 +4,20 @@ Host ASan/UBSan End-to-End & Pixel-Exact Regression Suite for Stronghold (DOS32 
 
 Drives build/host/strong_test (compiled with -fsanitize=address,undefined) on a
 fresh temporary copy under /tmp/strong_host_test/ (never modifying original/)
-and verifies 5 complete scenarios:
-  1. Boot -> Stormfront intro -> Title screen (100.00% pixel & palette match vs golden)
-  2. Load SAVE.000 -> 3D isometric view (100.00% pixel & palette match vs golden)
+and verifies 6 complete scenarios:
+  1. Boot -> Stormfront intro -> Title screen (100.00% pixel & palette match vs golden, -classic)
+  2. Load SAVE.000 -> 3D isometric view (100.00% pixel & palette match vs golden, -classic)
   3. Toggle 2D overhead map (100.00% match), scroll N/E/S/W (scrolled 100.00% match),
      open F5-F8 info tabs, exercise Party 1 RECRUIT/TRAIN/BUILD UI & priority bar,
-     and sweep mouse over viewport/minimap/compass rose (zero cursor corruption)
+     and sweep mouse over viewport/minimap/compass rose (zero cursor corruption, -classic)
   4. SAVE.000 -> Save SAVE.001 (save_write_slot) -> Reload SAVE.001 round-trip
      (exact file size, 40-byte header/trailer magic, byte-exact map/unit/queue/full file,
-     and 100.00% pixel/palette match after reload)
+     and 100.00% pixel/palette match after reload, -classic)
   5. New Game procedural world generation (rng_seed + world_new_game) and
-     120 frames/ticks of live simulation under ASan/UBSan with 0 errors
+     120 frames/ticks of live simulation under ASan/UBSan with 0 errors (-classic)
+  6. Default SOTA True-Color 3D mode (no -classic): SAVE.000 3D view, 2D map + 3D
+     mini-preview, F9 live Classic <-> SOTA toggle, map scroll, and New Game fractal
+     worldgen PPM verification under ASan/UBSan with 0 errors
 """
 
 from __future__ import annotations
@@ -74,22 +77,28 @@ def run_host_script(
     script_text: str,
     label: str,
     max_ticks: int = 30000,
+    extra_args: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     script_path = stage_dir / f"{label}.scr"
     script_path.write_text(script_text.strip() + "\n", encoding="ascii")
 
+    cmd = [
+        str(HOST_BIN),
+        "--data-dir",
+        str(stage_dir),
+        "--script",
+        str(script_path),
+        "--dump-dir",
+        str(dump_dir),
+        "--max-ticks",
+        str(max_ticks),
+    ]
+    if extra_args:
+        for arg in extra_args:
+            cmd.extend(["--arg", arg])
+
     res = subprocess.run(
-        [
-            str(HOST_BIN),
-            "--data-dir",
-            str(stage_dir),
-            "--script",
-            str(script_path),
-            "--dump-dir",
-            str(dump_dir),
-            "--max-ticks",
-            str(max_ticks),
-        ],
+        cmd,
         capture_output=True,
         text=True,
         timeout=60,
@@ -146,6 +155,40 @@ def rect_diff_count(fb_a: bytes, fb_b: bytes, x1: int, y1: int, x2: int, y2: int
         row = y * 320
         for x in range(x1, x2 + 1):
             if fb_a[row + x] != fb_b[row + x]:
+                diff += 1
+    return diff
+
+
+def load_ppm_rgb(ppm_path: Path) -> bytes:
+    if not ppm_path.is_file():
+        raise AssertionError(f"Missing PPM snapshot file: {ppm_path}")
+    data = ppm_path.read_bytes()
+    header = b"P6\n320 200\n255\n"
+    if not data.startswith(header):
+        raise AssertionError(f"{ppm_path}: invalid PPM header (got {data[:24]!r})")
+    rgb = data[len(header) :]
+    if len(rgb) != 320 * 200 * 3:
+        raise AssertionError(f"{ppm_path}: unexpected PPM RGB payload size {len(rgb)} B (expected 192000 B)")
+    return rgb
+
+
+def unique_rgb_colors(rgb: bytes, x1: int = 0, y1: int = 0, x2: int = 319, y2: int = 199) -> int:
+    colors: set[bytes] = set()
+    for y in range(y1, y2 + 1):
+        row_off = y * 320 * 3
+        for x in range(x1, x2 + 1):
+            off = row_off + x * 3
+            colors.add(rgb[off : off + 3])
+    return len(colors)
+
+
+def rgb_diff_pixels(rgb_a: bytes, rgb_b: bytes, x1: int = 0, y1: int = 0, x2: int = 319, y2: int = 199) -> int:
+    diff = 0
+    for y in range(y1, y2 + 1):
+        row_off = y * 320 * 3
+        for x in range(x1, x2 + 1):
+            off = row_off + x * 3
+            if rgb_a[off : off + 3] != rgb_b[off : off + 3]:
                 diff += 1
     return diff
 
@@ -321,7 +364,14 @@ def test_scenarios_1_2_3() -> None:
     quit
     """
 
-    run_host_script(stage_dir, dump_dir, script, "scenarios_1_2_3", max_ticks=40000)
+    run_host_script(
+        stage_dir,
+        dump_dir,
+        script,
+        "scenarios_1_2_3",
+        max_ticks=40000,
+        extra_args=["-classic"],
+    )
 
     # Verify all 4 golden views at 100.00% pixel + 100.00% palette parity
     compare_golden(dump_dir, "title")
@@ -406,7 +456,14 @@ def test_scenario_4_save_roundtrip() -> None:
     quit
     """
 
-    run_host_script(stage_dir, dump_dir, script, "scenario_4_save_roundtrip", max_ticks=30000)
+    run_host_script(
+        stage_dir,
+        dump_dir,
+        script,
+        "scenario_4_save_roundtrip",
+        max_ticks=30000,
+        extra_args=["-classic"],
+    )
 
     orig_path = ORIGINAL_DIR / "STRONG.SAV" / "SAVE.000"
     sav1_candidates = [
@@ -527,7 +584,14 @@ def test_scenario_5_new_game_sim() -> None:
     quit
     """
 
-    run_host_script(stage_dir, dump_dir, script, "scenario_5_new_game_sim", max_ticks=40000)
+    run_host_script(
+        stage_dir,
+        dump_dir,
+        script,
+        "scenario_5_new_game_sim",
+        max_ticks=40000,
+        extra_args=["-classic"],
+    )
 
     start_vga = (dump_dir / "newworld_start.vga").read_bytes()
     sim120_vga = (dump_dir / "newworld_sim120.vga").read_bytes()
@@ -565,6 +629,191 @@ def test_scenario_5_new_game_sim() -> None:
     )
 
 
+def test_scenario_6_sota_truecolor_3d() -> None:
+    print("\n=== Scenario 6: Default SOTA True-Color 3D, 2D Map + 3D Mini-Preview, F9 Toggle & New Game ===")
+    stage_dir, dump_dir = stage_workdir(STAGE_ROOT / "s6")
+
+    script_save000 = """
+    # Boot -> Skip intro & title -> Load SAVE.000 -> Begin Play -> 3D SOTA view
+    key enter
+    wait 5
+    key enter
+    wait 5
+    key enter
+    wait 35
+    key esc
+    wait 36
+    key up
+    wait 2
+    key up
+    wait 2
+    key enter
+    wait 66
+    mouse 135 82 0
+    wait 1
+    mouse 135 82 0
+    wait 4
+    dump_ppm sota_save000_view3d
+
+    # Switch to 2D Map (verifies 2D overview map + True-Color 3D mini-preview coexist)
+    key v
+    wait 28
+    dump_ppm sota_save000_map2d
+
+    # Return to 3D view, toggle F9 -> Classic, dump, toggle F9 -> SOTA, scroll map
+    key v
+    wait 10
+    mouse 0 0 0
+    wait 1
+    mouse 0 0 0
+    wait 3
+    key f9
+    wait 4
+    dump_ppm sota_toggled_classic
+    key f9
+    wait 4
+    mouse 135 82 0
+    wait 1
+    mouse 135 82 0
+    wait 3
+    key up
+    wait 20
+    key right
+    wait 20
+    dump_ppm sota_save000_scrolled
+    quit
+    """
+
+    run_host_script(
+        stage_dir,
+        dump_dir,
+        script_save000,
+        "scenario_6_sota_truecolor_3d",
+        max_ticks=40000,
+    )
+
+    stage_dir_ng, _ = stage_workdir(STAGE_ROOT / "s6_newgame")
+    script_newgame = """
+    key enter
+    wait 5
+    key enter
+    wait 5
+    key enter
+    wait 35
+    key esc
+    wait 36
+    # Main Menu -> New Game -> Confirm "Yes"
+    key enter
+    wait 6
+    key enter
+    wait 6
+    # Copy protection check (deterministic RNG picks idx 18: "opponents", prefilled "o")
+    type pponents
+    wait 4
+    key enter
+    wait 8
+    # Which new world: World 1 (seed 100 -> rng_seed(100) + world_new_game)
+    key down
+    wait 4
+    key enter
+    wait 8
+    # Hostility level: Aggressive
+    key down
+    wait 4
+    key enter
+    wait 30
+    # Begin Play
+    key up
+    wait 4
+    key up
+    wait 4
+    key enter
+    wait 20
+    mouse 135 82 0
+    wait 4
+    dump_ppm sota_newgame_view3d
+    quit
+    """
+
+    run_host_script(
+        stage_dir_ng,
+        dump_dir,
+        script_newgame,
+        "scenario_6_sota_newgame",
+        max_ticks=40000,
+    )
+
+    rgb_view3d = load_ppm_rgb(dump_dir / "sota_save000_view3d.ppm")
+    rgb_map2d = load_ppm_rgb(dump_dir / "sota_save000_map2d.ppm")
+    rgb_classic = load_ppm_rgb(dump_dir / "sota_toggled_classic.ppm")
+    rgb_scrolled = load_ppm_rgb(dump_dir / "sota_save000_scrolled.ppm")
+    rgb_newgame = load_ppm_rgb(dump_dir / "sota_newgame_view3d.ppm")
+
+    uniq_view3d_vp = unique_rgb_colors(rgb_view3d, 12, 7, 222, 150)
+    if uniq_view3d_vp <= 500:
+        raise AssertionError(
+            f"sota_save000_view3d lacks true-color diversity in viewport: {uniq_view3d_vp} <= 500"
+        )
+
+    uniq_map2d_mini = unique_rgb_colors(rgb_map2d, 239, 7, 308, 54)
+    if uniq_map2d_mini <= 256:
+        raise AssertionError(
+            f"sota_save000_map2d 3D mini-preview lacks true-color diversity: {uniq_map2d_mini} <= 256"
+        )
+    diff_map2d = rgb_diff_pixels(rgb_view3d, rgb_map2d, 12, 7, 222, 150)
+    if diff_map2d < 10000:
+        raise AssertionError(f"sota_save000_map2d viewport did not switch to 2D map (diff={diff_map2d} px)")
+
+    uniq_classic_vp = unique_rgb_colors(rgb_classic, 12, 7, 222, 150)
+    uniq_classic_all = unique_rgb_colors(rgb_classic)
+    if uniq_classic_vp > 256 or uniq_classic_all > 256:
+        raise AssertionError(
+            f"sota_toggled_classic exceeded 256 RGB colors (viewport={uniq_classic_vp}, full={uniq_classic_all})"
+        )
+    diff_f9 = rgb_diff_pixels(rgb_view3d, rgb_classic, 12, 7, 222, 150)
+    if diff_f9 < 5000:
+        raise AssertionError(f"sota_toggled_classic looks identical to SOTA view3d (diff={diff_f9} px)")
+
+    uniq_scrolled_vp = unique_rgb_colors(rgb_scrolled, 12, 7, 222, 150)
+    if uniq_scrolled_vp <= 500:
+        raise AssertionError(
+            f"sota_save000_scrolled lacks true-color diversity after F9 restore: {uniq_scrolled_vp} <= 500"
+        )
+    diff_scrolled = rgb_diff_pixels(rgb_view3d, rgb_scrolled, 12, 7, 222, 150)
+    if diff_scrolled < 5000:
+        raise AssertionError(f"sota_save000_scrolled did not change after scroll (diff={diff_scrolled} px)")
+
+    uniq_newgame_vp = unique_rgb_colors(rgb_newgame, 12, 7, 222, 150)
+    if uniq_newgame_vp <= 500:
+        raise AssertionError(
+            f"sota_newgame_view3d lacks true-color diversity in viewport: {uniq_newgame_vp} <= 500"
+        )
+    diff_ng = rgb_diff_pixels(rgb_view3d, rgb_newgame, 12, 7, 222, 150)
+    if diff_ng < 5000:
+        raise AssertionError(f"sota_newgame_view3d looks identical to SAVE.000 (diff={diff_ng} px)")
+
+    export_dir_env = os.environ.get("STRONG_SOTA_DUMP_DIR")
+    if export_dir_env:
+        export_dir = Path(export_dir_env)
+        export_dir.mkdir(parents=True, exist_ok=True)
+        for stem in (
+            "sota_save000_view3d",
+            "sota_save000_map2d",
+            "sota_toggled_classic",
+            "sota_save000_scrolled",
+            "sota_newgame_view3d",
+        ):
+            shutil.copy2(dump_dir / f"{stem}.ppm", export_dir / f"{stem}.ppm")
+
+    print(
+        f"  [sota]   SAVE.000 view3d={uniq_view3d_vp} RGB colors, "
+        f"map2d mini-preview={uniq_map2d_mini} RGB colors, "
+        f"F9 classic={uniq_classic_all} RGB colors (diff={diff_f9} px), "
+        f"scrolled={uniq_scrolled_vp} RGB colors, "
+        f"newgame={uniq_newgame_vp} RGB colors"
+    )
+
+
 def main() -> int:
     if not HOST_BIN.is_file():
         print(f"ERROR: {HOST_BIN} not found. Run `make host` first.", file=sys.stderr)
@@ -588,12 +837,13 @@ def main() -> int:
         test_scenarios_1_2_3()
         test_scenario_4_save_roundtrip()
         test_scenario_5_new_game_sim()
+        test_scenario_6_sota_truecolor_3d()
         success = True
     finally:
         if success and STAGE_ROOT.exists():
             shutil.rmtree(STAGE_ROOT)
 
-    print("\nALL 5 HOST ASan/UBSan E2E SCENARIOS PASSED (100.00% PIXEL & PALETTE PARITY).")
+    print("\nALL 6 HOST ASan/UBSan E2E SCENARIOS PASSED (CLASSIC 100.00% PARITY + SOTA TRUE-COLOR 3D).")
     return 0
 
 

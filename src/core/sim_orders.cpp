@@ -495,6 +495,7 @@ void OrderSystem::tick_units()
     EngineConfig &cfg = engine_.config_mut();
     u8 dirty_parties[5];
     u8 moved = 0U;
+    bool need_view_refill = false;
 
     flush_cur_tile();
     std::memset(dirty_parties, 0, sizeof(dirty_parties));
@@ -619,30 +620,20 @@ void OrderSystem::tick_units()
                                        ? 1U
                                        : 0U;
             if (was_in_view != 0U || now_in_view != 0U) {
-                if (was_in_view == 0U) {
-                    engine_.units().unmark_entities();
-                    u8 cnt = static_cast<u8>((static_cast<u16>(u->count) + 15U) / 16U);
-                    const i16 side = ((u->move_dir & 1U) != 0U) ? static_cast<i16>(static_cast<i16>(u->move_dir) - 2) : 0;
-                    while (cnt-- != 0U) {
-                        (void)engine_.units().add_display_entity(static_cast<i16>(i), side, 0U);
-                    }
-                } else if (now_in_view == 0U) {
+                if (now_in_view == 0U) {
                     u8 cnt = static_cast<u8>((static_cast<u16>(u->count) + 15U) / 16U);
                     while (cnt-- != 0U) {
                         engine_.battle_sim().notify_unit_moved(u);
                     }
                 } else {
-                    u8 cnt = static_cast<u8>(missing_view_ents(static_cast<i16>(i)));
-                    while (cnt != 0U) {
-                        const i16 side = ((u->move_dir & 1U) != 0U) ? static_cast<i16>(static_cast<i16>(u->move_dir) - 2) : 0;
-                        if (engine_.units().add_display_entity(static_cast<i16>(i), side, 0U) == 0U) {
-                            break;
-                        }
-                        cnt--;
-                    }
+                    need_view_refill = true;
                 }
             }
         }
+    }
+
+    if (need_view_refill) {
+        on_entity_stoned();
     }
 
     cfg.sub_err = 0x3CU;
@@ -892,38 +883,100 @@ void OrderSystem::tick()
 void OrderSystem::on_entity_stoned()
 {
     const WorldState &world = engine_.world();
+    const BattleScene &battle = engine_.battle();
+    u16 active_side[2] = { 0U, 0U };
+    u16 side_units[2][WorldState::kMaxUnits];
+    u16 side_len[2] = { 0U, 0U };
+    u16 side_pos[2] = { 0U, 0U };
+
+    for (u8 i = 0U; i < battle.entity_count; i++) {
+        const DisplayEntity &e = battle.entities[i];
+        if ((e.status_flags & to_raw(EntStatus::Incapacitated)) == 0U &&
+            e.state != 2U && e.flee_state != 2U) {
+            const u8 s = (e.side == 0U) ? 0U : 1U;
+            active_side[s]++;
+        }
+    }
 
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        if (engine_.construction().tile_in_view(u->x, u->y) != 0U) {
-            for (i16 missing = missing_view_ents(static_cast<i16>(i)); missing != 0; missing--) {
-                const i8 side = ((u->move_dir & 1U) == 0U)
+        if (u->count != 0U && engine_.construction().tile_in_view(u->x, u->y) != 0U) {
+            const u8 s = (kUnitDefs[u->unit_type].side == 0U) ? 0U : 1U;
+            side_units[s][side_len[s]++] = i;
+        }
+    }
+
+    auto try_spawn_side = [&](u8 s) -> bool {
+        while (side_pos[s] < side_len[s]) {
+            const u16 idx = side_units[s][side_pos[s]];
+            if (missing_view_ents(static_cast<i16>(idx)) <= 0) {
+                side_pos[s]++;
+                continue;
+            }
+            const Unit *u = &world.units[idx];
+            const i8 side_dir = ((u->move_dir & 1U) == 0U)
                                     ? static_cast<i8>(0)
                                     : static_cast<i8>(static_cast<i16>(u->move_dir) - 2);
-                if (engine_.units().add_display_entity(static_cast<i16>(i), side, 0U) == 0U) {
-                    break;
-                }
+            if (engine_.units().add_display_entity(static_cast<i16>(idx), side_dir, 0U) != 0U) {
+                active_side[s]++;
+                return true;
             }
+            side_pos[s]++;
+        }
+        return false;
+    };
+
+    while (battle.entity_count < BattleScene::kMaxEntities) {
+        const u8 first = (active_side[0] <= active_side[1]) ? 0U : 1U;
+        const u8 second = static_cast<u8>(1U - first);
+        if (!try_spawn_side(first) && !try_spawn_side(second)) {
+            break;
         }
     }
 }
 
-void OrderSystem::sum_view_power(u32 *friendly_out, u32 *enemy_out) const
+void OrderSystem::sum_view_power(u64 *friendly_out, u64 *enemy_out) const
 {
+    static constexpr u64 kHpScale = 256ULL;
     const WorldState &world = engine_.world();
-    *enemy_out = 0U;
-    *friendly_out = 0U;
+    const BattleScene &battle = engine_.battle();
+    *enemy_out = 0ULL;
+    *friendly_out = 0ULL;
+
     for (u16 i = 0U; i < world.unit_count; i++) {
         const Unit *u = &world.units[i];
-        if (engine_.construction().tile_in_view(u->x, u->y) != 0U) {
-            const i16 power = static_cast<i16>(static_cast<u16>(u->count) *
-                                               static_cast<u16>(u->level) *
-                                               static_cast<u16>(u->level));
-            if (kUnitDefs[u->unit_type].side == 0U) {
-                *friendly_out += static_cast<u32>(static_cast<i32>(power));
-            } else {
-                *enemy_out += static_cast<u32>(static_cast<i32>(power));
+        if (u->count == 0U || engine_.construction().tile_in_view(u->x, u->y) == 0U) {
+            continue;
+        }
+
+        const i8 raw_rating = engine_.battle_sim().unit_combat_rating(static_cast<i16>(i));
+        const u64 r = (raw_rating > 0) ? static_cast<u64>(raw_rating) : 1ULL;
+        const u64 member_pwr = r * r;
+        const u64 full_pwr = static_cast<u64>(u->count) * member_pwr * kHpScale;
+
+        u64 damage_deduct = 0ULL;
+        if (battle.view_ents_synced != 0U) {
+            u16 counted_ents = 0U;
+            for (u8 e_idx = 0U; e_idx < battle.entity_count && counted_ents < static_cast<u16>(u->count); e_idx++) {
+                const DisplayEntity &ent = battle.entities[e_idx];
+                if (ent.unit_idx == static_cast<i16>(i) &&
+                    ent.state != 2U &&
+                    ent.flee_state != 2U &&
+                    (ent.status_flags & to_raw(EntStatus::Incapacitated)) == 0U) {
+                    counted_ents++;
+                    if (ent.max_hp > 0U && ent.cur_hp < ent.max_hp) {
+                        damage_deduct += (static_cast<u64>(ent.max_hp - ent.cur_hp) * member_pwr * kHpScale) /
+                                         static_cast<u64>(ent.max_hp);
+                    }
+                }
             }
+        }
+
+        const u64 unit_pwr = (damage_deduct < full_pwr) ? (full_pwr - damage_deduct) : 1ULL;
+        if (kUnitDefs[u->unit_type].side == 0U) {
+            *friendly_out += unit_pwr;
+        } else {
+            *enemy_out += unit_pwr;
         }
     }
 }

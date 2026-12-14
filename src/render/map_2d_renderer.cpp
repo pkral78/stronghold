@@ -197,6 +197,7 @@ void Map2DRenderer::draw_minimap_castles()
 
 void Map2DRenderer::draw_minimap()
 {
+    video_.clear_truecolor_if_overlaps(239, 7, 308, 54);
     u8 *dst_fb = hud_.mini_rect.fb;
 
     hud_.mini_2d_x = static_cast<i16>(world_.map_seed_y - 17);
@@ -421,6 +422,8 @@ void Map2DRenderer::draw_overview_bldgs()
 void Map2DRenderer::draw_overview_map()
 {
     char coord_buf[80];
+
+    video_.clear_truecolor_if_overlaps(12, 7, 222, 150);
 
     hud_.view_2d_x = static_cast<i16>(world_.map_seed_y - 53);
     hud_.view_2d_y = static_cast<i16>(world_.map_seed_x - 24);

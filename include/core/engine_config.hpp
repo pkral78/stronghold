@@ -19,6 +19,7 @@ struct EngineConfig {
     u8                    suppress_nav_msg  = 0U;
     u8                    debug_kill_enemy  = 0U;
     u8                    debug_kill_player = 0U;
+    u8                    sota_terrain_3d   = 1U;  /* non-serialized: 1 = SOTA 3D, 0 = Classic */
     std::array<char, 80>  sav_dir{};
     std::array<char, 80>  sav_path{};
     std::array<char, 160> tmp_path_buf{};

@@ -22,9 +22,14 @@ void PaletteFader::scale_step(const u8 *src_pal, u8 *dst_pal, u16 step, u16 max_
 
 void PaletteFader::apply_fade_step(const u8 *pal, u16 step, u16 max_steps)
 {
+    if (pal == nullptr || max_steps == 0U) {
+        return;
+    }
     u8 tmp[768];
     scale_step(pal, tmp, step, max_steps);
     video_.set_palette(tmp);
+    const u32 scaled = (static_cast<u32>(step) * 255U) / static_cast<u32>(max_steps);
+    video_.set_fade_scale(static_cast<u8>(scaled > 255U ? 255U : scaled));
     video_.present();
 }
 

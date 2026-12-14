@@ -8,7 +8,7 @@
  *
  * CLI:
  *   strong_test --script <file> [--data-dir <dir>] [--dump-dir <dir>]
- *               [--max-ticks <N>] [--arg <str>] [--help]
+ *               [--max-ticks <N>] [--arg <str>]... [--help]
  *
  * Script syntax (one command per line; '#' comments and blank lines ignored):
  *   wait <ticks>               Wait <ticks> virtual 18.2 Hz ticks
@@ -17,6 +17,7 @@
  *   mouse <x> <y> [buttons]    Move mouse to (x,y) with button mask (0..7)
  *   click <x> <y> [left|right] Move to (x,y), press button, release on next poll
  *   dump <name>                Write <dump-dir>/<name>.vga and <name>.pal
+ *   dump_ppm <name>            Write <dump-dir>/<name>.ppm (320x200x24 RGB)
  *   quit                       Shut down cleanly and exit 0
  */
 
@@ -45,6 +46,7 @@ enum class ScriptCmdKind : u8 {
     Mouse,
     Click,
     Dump,
+    DumpPpm,
     Quit
 };
 
@@ -169,9 +171,9 @@ void print_usage(const char *prog)
         "Usage: %s --script <file> [options]\n"
         "  --data-dir <dir>    Directory containing STRONG.DAT and STRONG.SAV (default: .)\n"
         "  --script <file>     Script file driving keys, mouse, waits, and dumps (required)\n"
-        "  --dump-dir <dir>    Output directory for .vga / .pal dumps (default: .)\n"
+        "  --dump-dir <dir>    Output directory for .vga / .pal / .ppm dumps (default: .)\n"
         "  --max-ticks <N>     Safety tick limit before exit(2) (default: 100000)\n"
-        "  --arg <str>         Optional argument passed to stronghold_main()\n"
+        "  --arg <str>         Optional argument passed to stronghold_main() (repeatable)\n"
         "  --help, -h          Show this help message\n",
         prog
     );
@@ -190,9 +192,8 @@ public:
     {
         const char *data_dir = ".";
         const char *script_path = nullptr;
-        const char *game_arg = nullptr;
-        char *game_argv[3];
-        int game_argc = 1;
+        std::vector<std::string> game_args;
+        std::vector<char *> game_argv;
 
         for (int i = 1; i < argc; i++) {
             if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
@@ -210,7 +211,7 @@ public:
                     max_ticks_ = (u32)v;
                 }
             } else if (std::strcmp(argv[i], "--arg") == 0 && i + 1 < argc) {
-                game_arg = argv[++i];
+                game_args.emplace_back(argv[++i]);
             } else {
                 std::fprintf(stderr, "host_driver: unknown or incomplete option '%s'\n", argv[i]);
                 print_usage(argv[0]);
@@ -234,20 +235,19 @@ public:
         input_.advance_ticks(10000U);
         input_.set_hook(this);
 
-        game_argv[0] = argv[0];
-        if (game_arg != nullptr) {
-            game_argv[1] = const_cast<char *>(game_arg);
-            game_argv[2] = nullptr;
-            game_argc = 2;
-        } else {
-            game_argv[1] = nullptr;
+        game_argv.reserve(game_args.size() + 2U);
+        game_argv.push_back(argv[0]);
+        for (std::string &arg : game_args) {
+            game_argv.push_back(arg.data());
         }
+        const int game_argc = static_cast<int>(game_argv.size());
+        game_argv.push_back(nullptr);
 
         auto app = std::make_unique<GameApp>(plat_);
         active_app_ = app.get();
         int rc = 0;
         try {
-            rc = app->run(game_argc, game_argv);
+            rc = app->run(game_argc, game_argv.data());
         } catch (const DriverExit &e) {
             rc = e.code;
         } catch (const GameExit &e) {
@@ -497,6 +497,15 @@ private:
                 }
                 cmd.kind = ScriptCmdKind::Dump;
                 cmd.name = arg1;
+            } else if (ci_eq(cmd_tok, "dump_ppm")) {
+                if (ntok < 2) {
+                    std::fprintf(stderr, "host_driver: %s:%d: dump_ppm requires a snapshot name\n",
+                                 path, lineno);
+                    std::fclose(fp);
+                    return false;
+                }
+                cmd.kind = ScriptCmdKind::DumpPpm;
+                cmd.name = arg1;
             } else if (ci_eq(cmd_tok, "quit") || ci_eq(cmd_tok, "exit")) {
                 cmd.kind = ScriptCmdKind::Quit;
             } else {
@@ -534,7 +543,17 @@ private:
         }
     }
 
-    /* Execute any immediate non-blocking commands (mouse, dump, quit) at cmd_idx_. */
+    void do_dump_ppm(const std::string &name)
+    {
+        std::string ppm_path = dump_dir_ + "/" + name + ".ppm";
+        if (!video_.dump_ppm(ppm_path.c_str())) {
+            std::fprintf(stderr, "host_driver: failed to write PPM snapshot '%s' in '%s'\n",
+                         name.c_str(), dump_dir_.c_str());
+            request_exit(1);
+        }
+    }
+
+    /* Execute any immediate non-blocking commands (mouse, dump, dump_ppm, quit) at cmd_idx_. */
     void drain_immediate_cmds()
     {
         while (wait_rem_ == 0U && click_phase_ == 0 && cmd_idx_ < cmds_.size()) {
@@ -544,6 +563,9 @@ private:
                 cmd_idx_++;
             } else if (c.kind == ScriptCmdKind::Dump) {
                 do_dump(c.name);
+                cmd_idx_++;
+            } else if (c.kind == ScriptCmdKind::DumpPpm) {
+                do_dump_ppm(c.name);
                 cmd_idx_++;
             } else if (c.kind == ScriptCmdKind::Quit) {
                 cmd_idx_++;

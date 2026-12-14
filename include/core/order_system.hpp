@@ -53,7 +53,7 @@ public:
     void          on_unit_exit_view(Unit *unit, u8 dir);
     void          tick();
     void          on_entity_stoned();
-    void          sum_view_power(u32 *friendly_out, u32 *enemy_out) const;
+    void          sum_view_power(u64 *friendly_out, u64 *enemy_out) const;
     void          sum_ent_hp(u32 *friendly_out, u32 *enemy_out) const;
 
     /* Visibility & batch unit commands */

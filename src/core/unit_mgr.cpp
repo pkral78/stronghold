@@ -562,7 +562,7 @@ u8 UnitManager::add_display_entity(i16 unit_idx, i16 dir, u8 random_y)
         }
     }
 
-    if (battle.entity_count >= 24U) {
+    if (battle.entity_count >= BattleScene::kMaxEntities) {
         return 0U;
     }
 

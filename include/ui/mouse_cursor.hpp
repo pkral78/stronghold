@@ -12,6 +12,7 @@
 #include "game_types.hpp"
 #include "asset_types.hpp"
 #include "platform.hpp"
+#include "rgba_sprite.hpp"
 
 namespace stronghold {
 
@@ -55,6 +56,9 @@ public:
     /* Copy a 17x17 decoded cursor bitmap into owned storage and bind sprites[idx] */
     void set_sprite_copy(size_t idx, const u8 *src289);
 
+    /* Load optional CURSOR0.TGA..CURSOR3.TGA true-color cursor overrides */
+    void load_rgba_overrides(IFileSystem &fs);
+
     /* Public cursor state */
     i16 active       = 1;
     i16 x            = 0;
@@ -84,6 +88,10 @@ public:
 
 private:
     [[noreturn]] void trigger_fatal(int err) const;
+    void sync_rgba_sprites();
+    void push_rgba_cursor(bool visible);
+    void cursor_bounds(u16 s, i16 px, i16 py, i16 &out_x1, i16 &out_y1,
+                       i16 &out_x2, i16 &out_y2) const noexcept;
 
     IVideo            &video_;
     IInput            &input_;
@@ -95,6 +103,16 @@ private:
     bool                mouse_initialized_ = false;
 
     std::array<std::array<u8, kSaveBytes>, kSpriteCount> owned_sprites_{};
+    std::array<RgbaSprite, kSpriteCount>                 rgba_sprites_{};
+    std::array<bool, kSpriteCount>                       rgba_from_tga_{};
+    std::array<const u8 *, kSpriteCount>                 rgba_src_ptrs_{};
+    u32                                                  rgba_pal_gen_        = 0U;
+    u32                                                  rgba_sprite_rev_     = 0U;
+    bool                                                 rgba_pushed_visible_ = false;
+    i16                                                  rgba_pushed_x_       = 0;
+    i16                                                  rgba_pushed_y_       = 0;
+    u16                                                  rgba_pushed_shape_   = 0U;
+    u32                                                  rgba_pushed_rev_     = 0U;
 };
 
 /*

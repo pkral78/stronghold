@@ -24,6 +24,7 @@
 #include "font_renderer.hpp"
 #include "palette_fader.hpp"
 #include "asset_packer.hpp"
+#include "sota_terrain_3d.hpp"
 
 namespace stronghold {
 
@@ -81,6 +82,13 @@ public:
     /* Copy an offscreen rectangle into video screen_fb and present it */
     void copy_rect(const RectBuf *rect) const;
 
+    [[nodiscard]] bool use_sota() const noexcept
+    {
+        return config_.sota_terrain_3d != 0U && video_.supports_truecolor();
+    }
+
+    [[nodiscard]] const SotaTerrain3D &sota() const noexcept { return sota_; }
+
 private:
     i16  build_bldg_base_elev(i16 rel_col, i16 bldg_id) const noexcept;
     i16  build_scaff_base_elev(i16 rel_col, i16 width) const noexcept;
@@ -96,6 +104,7 @@ private:
     Rng                &visual_rng_;
     SpriteBlitter      &blitter_;
     FontRenderer       &font_;
+    SotaTerrain3D       sota_{};
 };
 
 /*
@@ -206,13 +215,12 @@ private:
 class HudRenderer {
 public:
     HudRenderer(const WorldState &world, const BattleScene &battle,
-                const EngineConfig &config, const GameEngine &engine,
+                const EngineConfig &config,
                 HudState &hud, AssetStore &assets, IVideo &video,
                 SpriteBlitter &blitter, FontRenderer &font) noexcept
         : world_(world)
         , battle_(battle)
         , config_(config)
-        , engine_(engine)
         , hud_(hud)
         , assets_(assets)
         , video_(video)
@@ -225,7 +233,7 @@ public:
     void draw_sun_dial(Map2DRenderer &map2d, u32 current_ticks);
     void draw_power_bar_chrome();
     void draw_power_bar_fill(u16 h1);
-    u16  compute_power_bar_height(u32 friendly_power, u32 enemy_power) const;
+    static u16 compute_power_bar_height(u64 friendly_power, u64 enemy_power) noexcept;
     void draw_action_btn();
     void draw_msg_frame();
     void draw_debug_grids() const;
@@ -237,7 +245,6 @@ private:
     const WorldState   &world_;
     const BattleScene  &battle_;
     const EngineConfig &config_;
-    const GameEngine   &engine_;
     HudState           &hud_;
     AssetStore         &assets_;
     IVideo             &video_;
