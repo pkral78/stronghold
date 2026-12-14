@@ -102,6 +102,16 @@ if [[ ! -f "$STAGE/STRONG.DAT" ]]; then
     cp "$ROOT/original/STRONG.DAT" "$STAGE/STRONG.DAT"
 fi
 
+# Stage custom true-color 32-bit creature portraits (strict DOS 8.3 PORTRAIT/PORTxx.TGA)
+if [[ -d "$ROOT/assets/portraits" ]]; then
+    mkdir -p "$STAGE/PORTRAIT"
+    shopt -s nullglob nocaseglob
+    for tga in "$ROOT/assets/portraits/"*.tga; do
+        cp -f "$tga" "$STAGE/PORTRAIT/"
+    done
+    shopt -u nullglob nocaseglob
+fi
+
 # Stage STRONG.SAV copy
 if [[ "$RESET_SAVE" -eq 1 ]]; then
     rm -rf "$STAGE/STRONG.SAV"
