@@ -58,6 +58,7 @@ struct MeshVert {
     float shadow = 1.0f;
     float ao     = 1.0f;
     float raw_e  = 0.0f;
+    float trough = 0.0f;
 };
 
 struct ScreenVert {
@@ -73,6 +74,7 @@ struct ScreenVert {
     float sh_z    = 1.0f;
     float ao_z    = 1.0f;
     float re_z    = 0.0f;
+    float tr_z    = 0.0f;
     i64   sx_q4   = 0;
     i64   sy_q4   = 0;
 };
@@ -319,6 +321,7 @@ inline MeshVert lerp_mesh_vert(const MeshVert &a, const MeshVert &b, float t) no
     v.shadow = lerpf(a.shadow, b.shadow, t);
     v.ao     = lerpf(a.ao,     b.ao,     t);
     v.raw_e  = lerpf(a.raw_e,  b.raw_e,  t);
+    v.trough = lerpf(a.trough, b.trough, t);
     return v;
 }
 
@@ -464,10 +467,43 @@ bool setup_tri_raster(const ScreenVert &sv0, const ScreenVert &sv1, const Screen
     return true;
 }
 
+inline float sample_river_trough(const std::vector<i8> &raw_elev,
+                                 const std::vector<float> &bed_elev,
+                                 float wx, float wz) noexcept
+{
+    if (raw_elev.empty() || bed_elev.empty()) {
+        return 0.0f;
+    }
+    const float cwx = clampf(wx, 0.0f, static_cast<float>(WorldMap::kWidth - 1));
+    const float cwz = clampf(wz, 0.0f, static_cast<float>(WorldMap::kHeight - 1));
+    const i16 ix = static_cast<i16>(cwx);
+    const i16 iz = static_cast<i16>(cwz);
+    const i16 ix1 = std::min<i16>(static_cast<i16>(ix + 1), static_cast<i16>(WorldMap::kWidth - 1));
+    const i16 iz1 = std::min<i16>(static_cast<i16>(iz + 1), static_cast<i16>(WorldMap::kHeight - 1));
+    const float tx = cwx - static_cast<float>(ix);
+    const float tz = cwz - static_cast<float>(iz);
+
+    constexpr size_t kW = static_cast<size_t>(WorldMap::kWidth);
+    auto corner_trough = [&](i16 x, i16 z) -> float {
+        const size_t idx = static_cast<size_t>(z) * kW + static_cast<size_t>(x);
+        const float r = static_cast<float>(raw_elev[idx]);
+        if (r <= 0.0f) {
+            return 0.0f;
+        }
+        return std::max(0.0f, r - bed_elev[idx]);
+    };
+    const float t00 = corner_trough(ix,  iz);
+    const float t10 = corner_trough(ix1, iz);
+    const float t01 = corner_trough(ix,  iz1);
+    const float t11 = corner_trough(ix1, iz1);
+    return lerpf(lerpf(t00, t10, tx), lerpf(t01, t11, tx), tz);
+}
+
 Color3f shade_terrain_fragment(const SeasonPalette &pal, u8 season,
                                float wx, float wy, float wz,
                                float nx, float ny, float nz,
-                               float shadow, float ao, float raw_e, float cz) noexcept
+                               float shadow, float ao, float raw_e, float trough,
+                               float cz) noexcept
 {
     const float dist_fade = clampf(1.0f - (cz - 2.0f) * 0.06f, 0.0f, 1.0f);
     const float n1 = value_noise(wx * 3.7f, wz * 3.7f);
@@ -527,10 +563,9 @@ Color3f shade_terrain_fragment(const SeasonPalette &pal, u8 season,
     }
 
     /* Wet sandy shoreline & submerged seabed/riverbed darkening */
-    const float bed_vs_raw = raw_e - (wy / SotaTerrain3D::kHeightScale);
-    if (bed_vs_raw > 0.45f) {
+    if (trough > 0.45f) {
         /* Inside carved inland riverbed trough */
-        const float riv_t = clampf((bed_vs_raw - 0.45f) / 2.0f, 0.0f, 1.0f);
+        const float riv_t = clampf((trough - 0.45f) / 2.0f, 0.0f, 1.0f);
         const Color3f pebble = { 92.0f + grain * 18.0f, 84.0f + grain * 14.0f, 66.0f + grain * 10.0f };
         base = lerp_col(base, pebble, riv_t * 0.85f);
     } else if (wy < SotaTerrain3D::kWaterLevel + 0.12f) {
@@ -1316,6 +1351,7 @@ void SotaTerrain3D::render_terrain_pass(const WorldState &world, u32 *rgb_fb,
         v.shadow = sample_shadow(wx, wz);
         v.ao     = sample_ao(wx, wz);
         v.raw_e  = sample_elev_bilinear(map, wx, wz);
+        v.trough = sample_river_trough(cached_raw_elev_, bed_elev_, wx, wz);
         camera_.world_to_cam(v.wx, v.wy, v.wz, v.cam_x, v.cam_y, v.cam_z);
         return v;
     };
@@ -1334,6 +1370,7 @@ void SotaTerrain3D::render_terrain_pass(const WorldState &world, u32 *rgb_fb,
         sv.sh_z  = mv.shadow * inv_z;
         sv.ao_z  = mv.ao * inv_z;
         sv.re_z  = mv.raw_e * inv_z;
+        sv.tr_z  = mv.trough * inv_z;
         sv.sx_q4 = fast_round_i64(sv.sx * 16.0f);
         sv.sy_q4 = fast_round_i64(sv.sy * 16.0f);
         return sv;
@@ -1389,10 +1426,11 @@ void SotaTerrain3D::render_terrain_pass(const WorldState &world, u32 *rgb_fb,
                                 const float sh = clampf((l0 * a.sh_z + l1 * b.sh_z + l2 * c.sh_z) * cz, 0.0f, 1.0f);
                                 const float ao = clampf((l0 * a.ao_z + l1 * b.ao_z + l2 * c.ao_z) * cz, 0.42f, 1.0f);
                                 const float re = (l0 * a.re_z + l1 * b.re_z + l2 * c.re_z) * cz;
+                                const float tr_depth = (l0 * a.tr_z + l1 * b.tr_z + l2 * c.tr_z) * cz;
 
                                 const Color3f col = shade_terrain_fragment(pal, world.cur_season,
                                                                            wx, wy, wz, nx, ny, nz,
-                                                                           sh, ao, re, cz);
+                                                                           sh, ao, re, tr_depth, cz);
                                 rgb_fb[fb_row + static_cast<size_t>(px)] = pack_rgb32(col.r, col.g, col.b);
                             }
                         }
@@ -1934,8 +1972,8 @@ void SotaTerrain3D::render_objects_pass(const WorldState &world, HudState &hud,
                             assets.bldg_sprites_a[bldg][0] != nullptr) {
                             blitter.blit_slanted_rgb32_zbuf(
                                 assets.bldg_sprites_a[bldg][0],
-                                bl_x, bl_y, bl_s, br_x, br_y, br_s,
-                                clip, 0, rgb_fb, zbuf_.data(), vw, pal_lut, bl_cz, sun_vis);
+                                fl_x, fl_y, fl_s, fr_x, fr_y, fr_s,
+                                clip, 0, rgb_fb, zbuf_.data(), vw, pal_lut, fl_cz, sun_vis);
                         }
                     }
                 }
@@ -2012,7 +2050,7 @@ void SotaTerrain3D::populate_row0_hud(const WorldState &world, HudState &hud) co
         const i16 ix1 = static_cast<i16>(std::floor(sx1));
         const i16 ix2 = static_cast<i16>(std::ceil(sx2));
         const float span_x = std::max(1.0f, sx2 - sx1);
-        const i16 slope_val = static_cast<i16>(fast_round_i32(sy2 - sy1));
+        const i16 slope_val = static_cast<i16>(std::clamp<i32>(fast_round_i32(sy1 - sy2), -127, 127));
         const u16 land_flag = (map.water_mask(WorldMap::clamp_x(mx), WorldMap::clamp_y(static_cast<i16>(my + 1))) == 0U)
             ? 1U : 0U;
 

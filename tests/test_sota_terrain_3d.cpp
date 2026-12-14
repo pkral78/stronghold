@@ -65,6 +65,7 @@ struct TestContext {
         }
         pal[1U * 3U + 0U] = 56U; pal[1U * 3U + 1U] = 18U; pal[1U * 3U + 2U] = 12U;
         pal[2U * 3U + 0U] = 44U; pal[2U * 3U + 1U] = 44U; pal[2U * 3U + 2U] = 48U;
+        pal[3U * 3U + 0U] = 63U; pal[3U * 3U + 1U] =  0U; pal[3U * 3U + 2U] = 63U;
         video->set_palette(pal.data());
         hud->init_view_rects(*video);
     }
@@ -422,6 +423,200 @@ void test_pass3_synthetic_sprites_and_zbuffer()
     /* Clean up pointers to ScopedAssetPtr before destruction */
     ctx.assets->bldg_sprites_a[7][1] = nullptr;
     ctx.assets->bldg_sprites_a[152][1] = nullptr;
+
+    /* Verify front-edge anchoring for wall_flags & 1/3 (row != 0) and wall_flags & 4 (row == 0 bridge) */
+    std::fill(scratch.begin(), scratch.end(), 0U);
+    for (int y = 0; y < 16; y++) {
+        for (int x = 0; x < 48; x++) {
+            scratch[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] = 3U;
+        }
+    }
+    ScopedAssetPtr<u8> wall_slanted(*ctx.assets, ctx.blitter->capture_rle(scratch.data(), 0, 0, 47, 15));
+
+    auto is_magenta = [](u32 c) -> bool {
+        const int r = static_cast<int>((c >> 16) & 0xFFU);
+        const int g = static_cast<int>((c >> 8)  & 0xFFU);
+        const int b = static_cast<int>(c & 0xFFU);
+        return r > 180 && b > 180 && g < 30;
+    };
+
+    /* Flatten nearby tiles so hill slopes don't occlude row-1 wall or row-0 bridge */
+    for (i16 my = 7; my <= 11; my++) {
+        for (i16 mx = 118; mx <= 122; mx++) {
+            world.map.set_elev(mx, my, 12);
+            world.map.set_flags(mx, my, 0U);
+            world.map.set_obj(mx, my, 0U);
+        }
+    }
+
+    /* Case A: corner wall #153 (wall_flags==0x03) on row=1 at (120, 8) -> front edge sits at wz=9.0, not wz=8.0 */
+    ctx.assets->bldg_sprites_a[153][0] = wall_slanted.get();
+    ctx.assets->bldg_sprites_a[153][1] = nullptr;
+    world.map.set_obj(120, 8, 153U);
+    std::fill_n(ctx.video->truecolor_back_fb(), kScreenFbSize, 0U);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+
+    float fx1 = 0.0f, fy1 = 0.0f, fcz1 = 0.0f;
+    float bx1 = 0.0f, by1 = 0.0f, bcz1 = 0.0f;
+    assert(ctx.sota->project_world(120.5f, 12.0f * SotaTerrain3D::kHeightScale, 9.0f, fx1, fy1, fcz1));
+    assert(ctx.sota->project_world(120.5f, 12.0f * SotaTerrain3D::kHeightScale, 8.0f, bx1, by1, bcz1));
+    const i16 row1_front_y = static_cast<i16>(std::lround(fy1));
+    const i16 row1_back_y  = static_cast<i16>(std::lround(by1));
+    assert(row1_front_y - row1_back_y >= 10);
+
+    size_t corner_front_px = 0U;
+    for (i16 y = static_cast<i16>(row1_front_y - 11); y <= static_cast<i16>(row1_front_y - 1); y++) {
+        for (i16 x = static_cast<i16>(std::lround(fx1) - 10); x <= static_cast<i16>(std::lround(fx1) + 10); x++) {
+            if (is_magenta(ctx.video->truecolor_back_fb()[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)])) {
+                corner_front_px++;
+            }
+        }
+    }
+    assert(corner_front_px > 60U);
+
+    /* Case B: E/W bridge #160 (wall_flags==0x04) on row=0 at (120, 9) -> sits on wz=10.0, not wz=9.0 */
+    world.map.set_obj(120, 8, 0U);
+    ctx.assets->bldg_sprites_a[160][0] = wall_slanted.get();
+    world.map.set_obj(120, 9, 160U);
+    std::fill_n(ctx.video->truecolor_back_fb(), kScreenFbSize, 0U);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+
+    float fx0 = 0.0f, fy0 = 0.0f, fcz0 = 0.0f;
+    assert(ctx.sota->project_world(120.5f, 12.0f * SotaTerrain3D::kHeightScale, 10.0f, fx0, fy0, fcz0));
+    const i16 row0_front_y = static_cast<i16>(std::lround(fy0));
+    assert(row0_front_y - row1_front_y >= 12);
+
+    size_t bridge_front_px = 0U;
+    size_t bridge_back_px  = 0U;
+    for (i16 x = static_cast<i16>(std::lround(fx0) - 12); x <= static_cast<i16>(std::lround(fx0) + 12); x++) {
+        for (i16 y = static_cast<i16>(row0_front_y - 14); y <= static_cast<i16>(row0_front_y - 1); y++) {
+            if (is_magenta(ctx.video->truecolor_back_fb()[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)])) {
+                bridge_front_px++;
+            }
+        }
+        for (i16 y = static_cast<i16>(row1_front_y - 14); y < static_cast<i16>(row0_front_y - 16); y++) {
+            if (is_magenta(ctx.video->truecolor_back_fb()[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)])) {
+                bridge_back_px++;
+            }
+        }
+    }
+    assert(bridge_front_px > 100U);
+    assert(bridge_back_px == 0U);
+
+    ctx.assets->bldg_sprites_a[153][0] = nullptr;
+    ctx.assets->bldg_sprites_a[160][0] = nullptr;
+}
+
+void test_dry_concave_valley_no_false_pebbles()
+{
+    TestContext ctx;
+    ctx.engine->new_game(0x99887766U);
+    WorldState &world = ctx.engine->world_mut();
+    world.cur_season = 2U; /* Winter snow makes brown false-pebble contamination starkly obvious */
+    world.map_seed_y = 72;
+    world.map_seed_x = 30;
+
+    /* Steep dry concave [60, 20, 20, 60] valley: Catmull-Rom sags below bilinear raw_e with zero water */
+    for (i16 my = 0; my < WorldMap::kHeight; my++) {
+        for (i16 mx = 0; mx < WorldMap::kWidth; mx++) {
+            world.map.set_flags(mx, my, 0U);
+            world.map.set_obj(mx, my, 0U);
+            const i8 e = (mx <= 71 || mx >= 74) ? static_cast<i8>(60) : static_cast<i8>(20);
+            world.map.set_elev(mx, my, e);
+        }
+    }
+
+    /* Case 1: Steep dry Winter concave [60, 20, 20, 60] valley must render snow/ice (b > r && g >= r), not brown pebble (r > g > b) */
+    std::fill_n(ctx.video->truecolor_back_fb(), kScreenFbSize, 0U);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+
+    size_t checked_winter = 0U;
+    const u32 *fb = ctx.video->truecolor_back_fb();
+    for (float wz = 28.0f; wz <= 30.0f; wz += 0.5f) {
+        const float wy = ctx.sota->sample_world_y(72.5f, wz);
+        float sx = 0.0f, sy = 0.0f, cz = 0.0f;
+        if (ctx.sota->project_world(72.5f, wy, wz, sx, sy, cz)) {
+            const i16 ix = static_cast<i16>(std::lround(sx));
+            const i16 iy = static_cast<i16>(std::lround(sy));
+            if (ix >= ctx.hud->view_rect.x1 && ix <= ctx.hud->view_rect.x2 &&
+                iy >= ctx.hud->view_rect.y1 && iy <= ctx.hud->view_rect.y2) {
+                const u32 c = fb[static_cast<size_t>(iy) * 320U + static_cast<size_t>(ix)];
+                const int r = static_cast<int>((c >> 16) & 0xFFU);
+                const int g = static_cast<int>((c >> 8)  & 0xFFU);
+                const int b = static_cast<int>(c & 0xFFU);
+                assert(b > r);
+                assert(g >= r);
+                checked_winter++;
+            }
+        }
+    }
+    assert(checked_winter >= 3U);
+
+    /* Case 2: Dry Summer concave [30, 15, 15, 30] valley must stay green meadow (g > r + 10), not brown pebble (r > g) */
+    world.cur_season = 0U;
+    for (i16 my = 0; my < WorldMap::kHeight; my++) {
+        for (i16 mx = 0; mx < WorldMap::kWidth; mx++) {
+            const i8 e = (mx <= 71 || mx >= 74) ? static_cast<i8>(30) : static_cast<i8>(15);
+            world.map.set_elev(mx, my, e);
+        }
+    }
+    std::fill_n(ctx.video->truecolor_back_fb(), kScreenFbSize, 0U);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+
+    size_t checked_summer = 0U;
+    for (float wz = 28.0f; wz <= 30.0f; wz += 0.5f) {
+        const float wy = ctx.sota->sample_world_y(72.5f, wz);
+        float sx = 0.0f, sy = 0.0f, cz = 0.0f;
+        if (ctx.sota->project_world(72.5f, wy, wz, sx, sy, cz)) {
+            const i16 ix = static_cast<i16>(std::lround(sx));
+            const i16 iy = static_cast<i16>(std::lround(sy));
+            if (ix >= ctx.hud->view_rect.x1 && ix <= ctx.hud->view_rect.x2 &&
+                iy >= ctx.hud->view_rect.y1 && iy <= ctx.hud->view_rect.y2) {
+                const u32 c = fb[static_cast<size_t>(iy) * 320U + static_cast<size_t>(ix)];
+                const int r = static_cast<int>((c >> 16) & 0xFFU);
+                const int g = static_cast<int>((c >> 8)  & 0xFFU);
+                assert(g > r + 10);
+                checked_summer++;
+            }
+        }
+    }
+    assert(checked_summer >= 3U);
+}
+
+void test_terrain_slope_sign_and_clamp()
+{
+    TestContext ctx;
+    load_save000(ctx);
+    WorldState &world = ctx.engine->world_mut();
+    world.map_seed_y = 120;
+    world.map_seed_x = 9;
+
+    auto set_col0_profile = [&](i8 left_e, i8 right_e) {
+        for (i16 my = 8; my <= 11; my++) {
+            for (i16 mx = 118; mx <= 122; mx++) {
+                world.map.set_flags(mx, my, 0U);
+                world.map.set_elev(mx, my, (mx <= 120) ? left_e : right_e);
+            }
+        }
+    };
+
+    /* Uphill to the right (elev 10 -> 30): sy2 < sy1 => terrain_slope > 0 (matches Terrain3DRenderer & BattleAI) */
+    set_col0_profile(10, 30);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+    assert(ctx.hud->terrain_slope[static_cast<size_t>(140 - 12)] > 7);
+
+    /* Downhill to the right (elev 30 -> 10): sy2 > sy1 => terrain_slope < 0 */
+    set_col0_profile(30, 10);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+    assert(ctx.hud->terrain_slope[static_cast<size_t>(140 - 12)] < -7);
+
+    /* Extreme cliff (elev 0 -> 127): clamped safely inside [-127, 127] (no i8 wrap in ClassicViewQuery) */
+    set_col0_profile(0, 127);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+    for (i16 s : ctx.hud->terrain_slope) {
+        assert(s >= -127 && s <= 127);
+    }
+    assert(ctx.hud->terrain_slope[static_cast<size_t>(140 - 12)] == 127);
 }
 
 } // namespace
@@ -433,6 +628,8 @@ int main()
     test_elevated_inland_river_pixels_visible();
     test_mini_3d_viewport_bounds();
     test_pass3_synthetic_sprites_and_zbuffer();
+    test_dry_concave_valley_no_false_pebbles();
+    test_terrain_slope_sign_and_clamp();
     std::printf("PASS\n");
     return 0;
 }
