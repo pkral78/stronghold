@@ -58,6 +58,19 @@ bool DosInput::mouse_init()
         return false;
     }
 
+    mouse_present_ = true;
+    mouse_reapply_bounds();
+    return true;
+}
+
+void DosInput::mouse_reapply_bounds()
+{
+    __dpmi_regs r;
+
+    if (!mouse_present_) {
+        return;
+    }
+
     std::memset(&r, 0, sizeof(r));
     r.x.ax = 0x0007;
     r.x.cx = 0;
@@ -75,9 +88,6 @@ bool DosInput::mouse_init()
     r.x.cx = 12;
     r.x.dx = 22;
     __dpmi_int(0x33, &r);
-
-    mouse_present_ = true;
-    return true;
 }
 
 void DosInput::mouse_shutdown()
