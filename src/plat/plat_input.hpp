@@ -17,6 +17,8 @@ public:
     /* Called inside polling/wait loops to yield CPU time and pump OS/window events
      * on native backends (no-op on DOS and headless host). */
     virtual void idle() = 0;
+    /* Re-applies mouse coordinate bounds after video mode changes (e.g., VBE INT 10h 4F02h). */
+    virtual void mouse_reapply_bounds() {}
 };
 
 } // namespace stronghold
