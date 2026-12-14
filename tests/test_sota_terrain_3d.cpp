@@ -27,6 +27,7 @@
 #include "hud_state.hpp"
 #include "sprite_blitter.hpp"
 #include "sota_terrain_3d.hpp"
+#include "renderer.hpp"
 #include "data_tables.hpp"
 
 using namespace stronghold;
@@ -619,6 +620,172 @@ void test_terrain_slope_sign_and_clamp()
     assert(ctx.hud->terrain_slope[static_cast<size_t>(140 - 12)] == 127);
 }
 
+void test_terrain3d_renderer_wiring_and_clears()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    HeadlessViewQuery view;
+    auto video  = std::make_unique<HostVideo>();
+    auto engine = std::make_unique<GameEngine>(fs, fatal, events, view);
+    auto assets = std::make_unique<AssetStore>(*video, fs, fatal);
+    auto hud    = std::make_unique<HudState>(assets.get());
+
+    std::array<u8, 768> pal{};
+    for (int i = 1; i < 256; i++) {
+        pal[static_cast<size_t>(i) * 3U + 0U] = static_cast<u8>((i * 5) & 63);
+        pal[static_cast<size_t>(i) * 3U + 1U] = static_cast<u8>((i * 3 + 11) & 63);
+        pal[static_cast<size_t>(i) * 3U + 2U] = static_cast<u8>((i * 7 + 19) & 63);
+    }
+    pal[0xE0U * 3U + 0U] = 63U; pal[0xE0U * 3U + 1U] = 63U; pal[0xE0U * 3U + 2U] = 0U;
+    pal[kTrueColorSentinel * 3U + 2U] = 63U;
+    video->set_palette(pal.data());
+
+    /* Load SAVE.000 via filesystem (try original or /tmp golden) */
+    {
+        std::vector<u8> bytes;
+        for (const char *p : { "original/STRONG.SAV/SAVE.000", "/tmp/strong_golden/SAVE.000" }) {
+            int fd = fs.open_read(p);
+            if (fd >= 0) {
+                const i32 sz = fs.size(fd);
+                if (sz > 0) {
+                    bytes.resize(static_cast<size_t>(sz));
+                    if (fs.read(fd, bytes.data(), static_cast<u32>(sz)) == sz) {
+                        fs.close(fd);
+                        break;
+                    }
+                    bytes.clear();
+                }
+                fs.close(fd);
+            }
+        }
+        assert(!bytes.empty());
+        assert(engine->saves().load_from_buffer(bytes.data(), bytes.size()) == 1U);
+    }
+
+    hud->init_view_rects(*video);
+    engine->config_mut().suppress_msgs = 1U;
+    auto renderer = std::make_unique<GameRenderer>(*video, *assets, *hud, *engine);
+    renderer->terrain3d().build_proj_tables();
+
+    /* 1. use_sota() reflects config_.sota_terrain_3d && video_.supports_truecolor() */
+    engine->config_mut().sota_terrain_3d = 1U;
+    video->set_truecolor_enabled(true);
+    assert(renderer->terrain3d().use_sota());
+    engine->config_mut().sota_terrain_3d = 0U;
+    assert(!renderer->terrain3d().use_sota());
+    engine->config_mut().sota_terrain_3d = 1U;
+    video->set_truecolor_enabled(false);
+    assert(!renderer->terrain3d().use_sota());
+    video->set_truecolor_enabled(true);
+
+    /* 2. render_terrain_and_horizon offscreen -> copy_rect double-buffered truecolor sync */
+    hud->view_rect.fb = video->scratch_fb();
+    std::memset(video->scratch_fb(), 0, kScreenFbSize);
+    std::memset(video->screen_fb(), 2U, kScreenFbSize);
+    renderer->terrain3d().calc_cam_elev();
+    renderer->terrain3d().render_terrain_and_horizon();
+
+    /* Scratch has kTrueColorSentinel, screen_fb still untouched before copy_rect */
+    assert(video->scratch_fb()[80 * 320 + 100] == kTrueColorSentinel);
+    assert(video->screen_fb()[80 * 320 + 100] == 2U);
+    /* present() before copy_rect still reads uncommitted truecolor_front_ (0) at sentinel */
+    video->present();
+    assert(video->rgb32_fb()[80 * 320 + 100] == video->palette_lut32()[2U]);
+
+    renderer->terrain3d().copy_rect(&hud->view_rect);
+    hud->view_rect.fb = video->screen_fb();
+    assert(video->screen_fb()[80 * 320 + 100] == kTrueColorSentinel);
+    assert(count_unique_colors(video->rgb32_fb(), hud->view_rect) > 300U);
+
+    /* 3. draw_3d_overlays & draw_front_walls in SOTA mode skip classic draw_foreground cliffs */
+    std::vector<u8> scratch(kScreenFbSize, 0U);
+    for (int y = 0; y < 7; y++) {
+        for (int x = 0; x < 48; x++) {
+            scratch[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] = 5U;
+        }
+    }
+    ScopedAssetPtr<u8> wall_front(*assets, renderer->blitter().capture_rle(scratch.data(), 0, 0, 47, 6));
+    std::fill(scratch.begin(), scratch.end(), 0U);
+    for (int y = 0; y < 12; y++) {
+        for (int x = 0; x < 16; x++) {
+            scratch[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] = 6U;
+        }
+    }
+    ScopedAssetPtr<u8> scaff_spr(*assets, renderer->blitter().capture_rle(scratch.data(), 0, 0, 15, 11));
+    auto *scaff_dat = reinterpret_cast<DatEntry *>(scaff_spr.get());
+    for (auto &ptr : assets->csite_small)   { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_walk)   { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_hammer) { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_saw)    { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_climb)  { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_carry)  { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_dig)    { ptr = scaff_dat; }
+
+    WorldState &w = engine->world_mut();
+    w.build_queue_count = 1U;
+    w.build_queue[0].x = w.map_seed_y;
+    w.build_queue[0].y = w.map_seed_x;
+    w.build_queue[0].width_tiles = 1U;
+    w.build_queue[0].max_frames = 1U;
+    w.build_queue[0].frame = 0U;
+    w.build_queue[0].state = 1U;
+    w.build_queue[0].timer = 0U;
+    hud->view_build_slots = { -1, -1, 0, -1 };
+    hud->view_build_cont  = { 0U, 0U, 0U, 0U };
+
+    assets->bldg_sprites_a[151][2] = wall_front.get();
+    w.map.set_obj(w.map_seed_y, w.map_seed_x, 151U); /* wall_flags == 1 */
+    w.map.set_obj(static_cast<i16>(w.map_seed_y - 1), w.map_seed_x, 152U); /* wall_flags == 2 */
+
+    renderer->terrain3d().draw_3d_overlays(&hud->view_rect);
+    /* Foreground cliff corner far from scaffold at (20, 148) must stay kTrueColorSentinel (not painted 1993 cliff) */
+    assert(video->screen_fb()[148 * 320 + 20] == kTrueColorSentinel);
+    assert(hud->wall_block_count >= 1U);
+
+    renderer->terrain3d().draw_front_walls(&hud->view_rect);
+    i16 sx0 = 0, gsy0 = 0;
+    u8 sc0 = 16U;
+    float cz0 = 0.0f;
+    assert(renderer->terrain3d().sota().project_row0_slot(0, 1, sx0, gsy0, sc0, cz0));
+    assert(video->screen_fb()[145 * 320 + sx0 + 4] == 5U);
+
+    /* Clear temporary pointers cleanly */
+    assets->bldg_sprites_a[151][2] = nullptr;
+    for (auto &ptr : assets->csite_small)   { ptr = nullptr; }
+    for (auto &ptr : assets->worker_walk)   { ptr = nullptr; }
+    for (auto &ptr : assets->worker_hammer) { ptr = nullptr; }
+    for (auto &ptr : assets->worker_saw)    { ptr = nullptr; }
+    for (auto &ptr : assets->worker_climb)  { ptr = nullptr; }
+    for (auto &ptr : assets->worker_carry)  { ptr = nullptr; }
+    for (auto &ptr : assets->worker_dig)    { ptr = nullptr; }
+
+    /* 4. render_mini_3d + Map2DRenderer::draw_overview_map preserves mini_rect truecolor! */
+    std::memset(video->screen_fb(), 1U, kScreenFbSize);
+    renderer->terrain3d().render_mini_3d(true, renderer->map2d());
+    video->commit_truecolor_rect(239, 7, 308, 54);
+    assert(video->screen_fb()[20 * 320 + 270] == kTrueColorSentinel);
+    renderer->map2d().draw_overview_map();
+    video->present();
+    assert(count_unique_colors(video->rgb32_fb(), hud->mini_rect) > 50U);
+
+    /* draw_minimap clears mini truecolor rect */
+    renderer->map2d().draw_minimap();
+    video->screen_fb()[20 * 320 + 270] = kTrueColorSentinel;
+    video->present();
+    assert(video->rgb32_fb()[20 * 320 + 270] == video->palette_lut32()[kTrueColorSentinel]);
+
+    /* SOTA -> Classic toggle transition clears main viewport truecolor rect */
+    engine->config_mut().sota_terrain_3d = 1U;
+    renderer->terrain3d().render_terrain_and_horizon();
+    renderer->terrain3d().copy_rect(&hud->view_rect);
+    engine->config_mut().sota_terrain_3d = 0U;
+    renderer->terrain3d().render_terrain_and_horizon();
+    video->screen_fb()[80 * 320 + 100] = kTrueColorSentinel;
+    video->present();
+    assert(video->rgb32_fb()[80 * 320 + 100] == video->palette_lut32()[kTrueColorSentinel]);
+}
+
 } // namespace
 
 int main()
@@ -630,6 +797,7 @@ int main()
     test_pass3_synthetic_sprites_and_zbuffer();
     test_dry_concave_valley_no_false_pebbles();
     test_terrain_slope_sign_and_clamp();
+    test_terrain3d_renderer_wiring_and_clears();
     std::printf("PASS\n");
     return 0;
 }

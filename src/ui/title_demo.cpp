@@ -147,6 +147,7 @@ void TitleDemo::show_unit_card(u8 unit_id, u8 reg_idx, u8 is_female, u8 *pal, u8
     u8 cls;
     u32 xp;
 
+    ui_.plat().video.set_truecolor_rect(0, 0, 0, 0, false);
     ui_.hud_input().clear_card_bg();
     clip = ui_.hud().screen_rect;
     clip.y2 = 150;

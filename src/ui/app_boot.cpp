@@ -258,6 +258,8 @@ void AppBootstrap::init()
     ui_.renderer().init_noise();
     ui_.cursor().init();
     ui_.plat().video.set_mode(0x13);
+    ui_.plat().input.mouse_reapply_bounds();
+    ui_.cursor().load_rgba_overrides(ui_.plat().fs);
     ui_.renderer().terrain3d().build_remap_lut();
     init_gfx_ui();
     alloc_world();

@@ -4,6 +4,7 @@
  */
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "mouse_cursor.hpp"
 #include "audio.hpp"
@@ -48,12 +49,141 @@ void MouseCursor::set_sprite_copy(size_t idx, const u8 *src289)
     if (idx < kSpriteCount && src289 != nullptr) {
         std::memcpy(owned_sprites_[idx].data(), src289, kSaveBytes);
         sprites[idx] = owned_sprites_[idx].data();
+        rgba_src_ptrs_[idx] = nullptr;
+        rgba_pal_gen_ = 0U;
+        if (!rgba_from_tga_[idx]) {
+            rgba_sprites_[idx] = RgbaSprite{};
+            rgba_sprite_rev_++;
+        }
+        if (drawn != 0U && video_.supports_truecolor()) {
+            push_rgba_cursor(true);
+        }
     }
+}
+
+void MouseCursor::load_rgba_overrides(IFileSystem &fs)
+{
+    char filename[32];
+    for (size_t i = 0U; i < kSpriteCount; i++) {
+        std::snprintf(filename, sizeof(filename), "CURSOR%zu.TGA", i);
+        RgbaSprite loaded;
+        if (RgbaSprite::load_tga(fs, filename, loaded)) {
+            if (loaded.anchor_x == 0 && loaded.anchor_y == 0 &&
+                loaded.width == CURSOR_SIZE && loaded.height == CURSOR_SIZE) {
+                loaded.anchor_x = hot_x[i];
+                loaded.anchor_y = hot_y[i];
+            }
+            rgba_sprites_[i] = std::move(loaded);
+            rgba_from_tga_[i] = true;
+        } else {
+            rgba_from_tga_[i] = false;
+            rgba_sprites_[i] = RgbaSprite{};
+        }
+        rgba_src_ptrs_[i] = nullptr;
+    }
+    rgba_pal_gen_ = 0U;
+    rgba_sprite_rev_++;
+    if (drawn != 0U && video_.supports_truecolor()) {
+        push_rgba_cursor(true);
+    }
+}
+
+void MouseCursor::sync_rgba_sprites()
+{
+    const u32 *pal_lut = video_.palette_lut32();
+    if (pal_lut == nullptr) {
+        return;
+    }
+    const u32 pal_gen = video_.palette_generation();
+    const bool pal_changed = (pal_gen != rgba_pal_gen_);
+    bool updated = false;
+
+    for (size_t i = 0U; i < kSpriteCount; i++) {
+        if (rgba_from_tga_[i] || sprites[i] == nullptr) {
+            continue;
+        }
+        if (pal_changed || rgba_src_ptrs_[i] != sprites[i] || rgba_sprites_[i].empty()) {
+            rgba_sprites_[i] = RgbaSprite::from_paletted_rect(
+                sprites[i], CURSOR_SIZE, CURSOR_SIZE, pal_lut, true, hot_x[i], hot_y[i]);
+            rgba_src_ptrs_[i] = sprites[i];
+            updated = true;
+        }
+    }
+    if (pal_changed) {
+        rgba_pal_gen_ = pal_gen;
+    }
+    if (updated) {
+        rgba_sprite_rev_++;
+    }
+}
+
+void MouseCursor::push_rgba_cursor(bool visible)
+{
+    if (!video_.supports_truecolor()) {
+        return;
+    }
+    const bool show_cur = (visible && active != 0 && shape < kSpriteCount);
+    if (show_cur) {
+        sync_rgba_sprites();
+    }
+    if (!show_cur || rgba_sprites_[shape].empty()) {
+        if (rgba_pushed_visible_) {
+            RgbaCursorView view{};
+            view.visible = false;
+            video_.set_rgba_cursor(view);
+            rgba_pushed_visible_ = false;
+        }
+        return;
+    }
+    const RgbaSprite &spr = rgba_sprites_[shape];
+
+    if (!rgba_pushed_visible_ || rgba_pushed_x_ != x || rgba_pushed_y_ != y ||
+        rgba_pushed_shape_ != shape || rgba_pushed_rev_ != rgba_sprite_rev_) {
+        RgbaCursorView view;
+        view.pixels  = spr.pixels.data();
+        view.width   = static_cast<i16>(spr.width);
+        view.height  = static_cast<i16>(spr.height);
+        view.hot_x   = spr.anchor_x;
+        view.hot_y   = spr.anchor_y;
+        view.x       = x;
+        view.y       = y;
+        view.visible = true;
+        video_.set_rgba_cursor(view);
+        rgba_pushed_visible_ = true;
+        rgba_pushed_x_       = x;
+        rgba_pushed_y_       = y;
+        rgba_pushed_shape_   = shape;
+        rgba_pushed_rev_     = rgba_sprite_rev_;
+    }
+}
+
+void MouseCursor::cursor_bounds(u16 s, i16 px, i16 py, i16 &out_x1, i16 &out_y1,
+                                i16 &out_x2, i16 &out_y2) const noexcept
+{
+    if (s >= kSpriteCount) {
+        out_x1 = px;
+        out_y1 = py;
+        out_x2 = px;
+        out_y2 = py;
+        return;
+    }
+    if (video_.supports_truecolor() && !rgba_sprites_[s].empty()) {
+        const RgbaSprite &spr = rgba_sprites_[s];
+        out_x1 = static_cast<i16>(px - spr.anchor_x);
+        out_y1 = static_cast<i16>(py - spr.anchor_y);
+        out_x2 = static_cast<i16>(out_x1 + static_cast<i16>(spr.width) - 1);
+        out_y2 = static_cast<i16>(out_y1 + static_cast<i16>(spr.height) - 1);
+        return;
+    }
+    out_x1 = static_cast<i16>(px - hot_x[s]);
+    out_y1 = static_cast<i16>(py - hot_y[s]);
+    out_x2 = static_cast<i16>(px + w[s] - hot_x[s]);
+    out_y2 = static_cast<i16>(py + h[s] - hot_y[s]);
 }
 
 void MouseCursor::hide(RectBuf *rect)
 {
-    if (active == 0) {
+    if (active == 0 || rect == nullptr) {
         return;
     }
     u8 *screen_fb = video_.screen_fb();
@@ -62,18 +192,22 @@ void MouseCursor::hide(RectBuf *rect)
     }
 
     busy = 1U;
-    if (rect->x1 <= x + w[shape] - hot_x[shape] &&
-        rect->y1 <= y + h[shape] - hot_y[shape] &&
-        x - hot_x[shape] <= rect->x2 &&
-        y - hot_y[shape] <= rect->y2) {
+    i16 cx1 = 0, cy1 = 0, cx2 = 0, cy2 = 0;
+    cursor_bounds(shape, x, y, cx1, cy1, cx2, cy2);
+    if (rect->x1 <= cx2 && rect->y1 <= cy2 && cx1 <= rect->x2 && cy1 <= rect->y2) {
         dirty = 0;
         if (drawn != 0U) {
-            i16 cx = static_cast<i16>(x - hot_x[shape]);
-            i16 cy = static_cast<i16>(y - hot_y[shape]);
-            if (cx < 0) cx = 0;
-            if (cy < 0) cy = 0;
-            draw_cursor(screen_fb, save_buf.data(), cx, cy);
-            drawn = 0U;
+            if (video_.supports_truecolor()) {
+                drawn = 0U;
+                push_rgba_cursor(false);
+            } else {
+                i16 cx = static_cast<i16>(x - hot_x[shape]);
+                i16 cy = static_cast<i16>(y - hot_y[shape]);
+                if (cx < 0) cx = 0;
+                if (cy < 0) cy = 0;
+                draw_cursor(screen_fb, save_buf.data(), cx, cy);
+                drawn = 0U;
+            }
         }
     }
 }
@@ -113,7 +247,7 @@ void MouseCursor::flush()
 
 void MouseCursor::show(RectBuf *rect)
 {
-    if (active == 0) {
+    if (active == 0 || rect == nullptr) {
         return;
     }
 
@@ -121,10 +255,18 @@ void MouseCursor::show(RectBuf *rect)
         flush();
         if (drawn == 0U) {
             isr_update(static_cast<i16>(x << 1), y, 0U);
+        } else if (video_.supports_truecolor()) {
+            push_rgba_cursor(true);
         }
         video_.present();
     } else {
         busy = 1U;
+        if (video_.supports_truecolor()) {
+            if (drawn != 0U) {
+                push_rgba_cursor(true);
+            }
+            return;
+        }
         i16 cx = static_cast<i16>(x - hot_x[shape]);
         i16 cy = static_cast<i16>(y - hot_y[shape]);
         if (cx < 0) cx = 0;
@@ -206,6 +348,9 @@ u16 MouseCursor::read_buttons()
 void MouseCursor::reset_drawn()
 {
     drawn = 0U;
+    if (video_.supports_truecolor()) {
+        push_rgba_cursor(false);
+    }
 }
 
 u8 MouseCursor::in_terrain_bounds(i16 px, i16 py) const
@@ -324,6 +469,27 @@ void MouseCursor::isr_update(i16 raw_x, i16 raw_y, u8 buttons)
         if (y > 199) y = 199;
 
         u8 new_shape = select_cursor();
+        if (video_.supports_truecolor()) {
+            const bool was_drawn = (drawn != 0U);
+            const bool pal_dirty = (video_.palette_generation() != rgba_pal_gen_);
+            const bool src_dirty = (new_shape < kSpriteCount && !rgba_from_tga_[new_shape] &&
+                                    (rgba_src_ptrs_[new_shape] != sprites[new_shape] ||
+                                     rgba_sprites_[new_shape].empty()));
+            if (was_drawn && x == old_x && y == old_y && new_shape == shape && !pal_dirty && !src_dirty) {
+                busy = 0U;
+                return;
+            }
+            dirty = 1;
+            shape = new_shape;
+            if (!was_drawn) {
+                rgba_pushed_visible_ = false;
+            }
+            push_rgba_cursor(true);
+            drawn = 1U;
+            busy  = 0U;
+            return;
+        }
+
         if (drawn != 0U && x == old_x && y == old_y && new_shape == shape) {
             busy = 0U;
         } else {

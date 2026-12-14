@@ -105,6 +105,7 @@ u8 Terrain3DRenderer::shade_cliff(u8 e1, u8 e2, u8 e3, u8 flags, u8 mask) noexce
 void Terrain3DRenderer::copy_rect(const RectBuf *rect) const
 {
     gfx_blit_rect(rect->x1, rect->y1, rect->x2, rect->y2, rect->fb, video_.screen_fb());
+    video_.commit_truecolor_rect(rect->x1, rect->y1, rect->x2, rect->y2);
     video_.present_rect(rect->x1, rect->y1, rect->x2, rect->y2);
 }
 
@@ -176,6 +177,23 @@ void Terrain3DRenderer::draw_foreground(RectBuf *clip)
 
 void Terrain3DRenderer::draw_front_walls(RectBuf *clip) const
 {
+    if (use_sota()) {
+        for (i16 col = -3; col <= 3; col++) {
+            const i16 bldg = static_cast<i16>(rel_bldg(col, 0));
+            if (bldg != 0 && (kBldgDefs[bldg].wall_flags & 5U) != 0U) {
+                i16 sx = 0;
+                i16 ground_sy = 0;
+                u8 scale_16 = 16U;
+                float cz = 0.0f;
+                if (sota_.project_row0_slot(col, 1, sx, ground_sy, scale_16, cz) &&
+                    sx + 47 > 11 && sx < 223) {
+                    blitter_.blit(assets_.bldg_sprites_a[bldg][2], sx, 144, clip, scale_16, 0);
+                }
+            }
+        }
+        return;
+    }
+
     for (i16 sq = static_cast<i16>(hud_.proj_row_start[0]); sq < static_cast<i16>(hud_.proj_row_end[0]); sq++) {
         const i16 col = hud_.proj_sq_col[sq];
         if (col + 47 > 11 && col < 223) {
@@ -191,23 +209,32 @@ void Terrain3DRenderer::draw_front_walls(RectBuf *clip) const
 void Terrain3DRenderer::render_terrain_and_horizon()
 {
     char coord_buf[81];
-    u8 scales[6];
-    i16 raw_br, raw_bl, raw_tr, raw_tl;
-    i16 py_br, py_bl, py_tr, py_tl;
 
     (void)battle_;
-    std::memcpy(scales, HudState::kRowScales.data(), 6U);
 
-    /* Parallax sky banner */
-    const i16 sky_off = static_cast<i16>(world_.map_seed_y >> 2);
-    const i16 sky_idx = static_cast<i16>((static_cast<i16>(world_.season_idx) + static_cast<i16>(world_.cur_season)) * 2);
-    if (0x14B - sky_off > 11) {
-        blitter_.blit(assets_.sky_banners[sky_idx], static_cast<i16>(12 - sky_off), 7, &hud_.view_rect, 16, 0);
-    }
-    if (0x14C - sky_off < 223) {
-        blitter_.blit(assets_.sky_banners[sky_idx + 1], static_cast<i16>(0x14C - sky_off), 7, &hud_.view_rect, 16, 0);
-    }
-    gfx_fill_rect(12, 67, 222, 86, 0xF0U, hud_.view_rect.fb);
+    if (use_sota()) {
+        sota_.render_viewport(world_, hud_, assets_, blitter_, video_, hud_.view_rect, false);
+        gfx_fill_rect(12, 7, 222, 150, kTrueColorSentinel, hud_.view_rect.fb);
+        video_.set_truecolor_rect(12, 7, 222, 150, true);
+    } else {
+        video_.clear_truecolor_if_overlaps(12, 7, 222, 150);
+
+        u8 scales[6];
+        i16 raw_br, raw_bl, raw_tr, raw_tl;
+        i16 py_br, py_bl, py_tr, py_tl;
+
+        std::memcpy(scales, HudState::kRowScales.data(), 6U);
+
+        /* Parallax sky banner */
+        const i16 sky_off = static_cast<i16>(world_.map_seed_y >> 2);
+        const i16 sky_idx = static_cast<i16>((static_cast<i16>(world_.season_idx) + static_cast<i16>(world_.cur_season)) * 2);
+        if (0x14B - sky_off > 11) {
+            blitter_.blit(assets_.sky_banners[sky_idx], static_cast<i16>(12 - sky_off), 7, &hud_.view_rect, 16, 0);
+        }
+        if (0x14C - sky_off < 223) {
+            blitter_.blit(assets_.sky_banners[sky_idx + 1], static_cast<i16>(0x14C - sky_off), 7, &hud_.view_rect, 16, 0);
+        }
+        gfx_fill_rect(12, 67, 222, 86, 0xF0U, hud_.view_rect.fb);
 
     /* Back-to-front painter's loop across 9 perspective rows (8..0) */
     for (i16 row = 8; row >= 0; row--) {
@@ -430,6 +457,7 @@ void Terrain3DRenderer::render_terrain_and_horizon()
                 }
             }
         }
+        }
     }
 
     hud_.anim_dirty = 1U;
@@ -450,17 +478,27 @@ void Terrain3DRenderer::render_terrain_and_horizon()
 
 void Terrain3DRenderer::render_mini_3d(bool can_toggle_view, Map2DRenderer &map2d)
 {
+    if (!can_toggle_view) {
+        map2d.draw_minimap();
+        return;
+    }
+
+    if (use_sota()) {
+        calc_cam_elev();
+        sota_.render_viewport(world_, hud_, assets_, blitter_, video_, hud_.mini_rect, true);
+        gfx_fill_rect(239, 7, 308, 54, kTrueColorSentinel, hud_.mini_rect.fb);
+        video_.set_truecolor_rect(239, 7, 308, 54, true);
+        return;
+    }
+
+    video_.clear_truecolor_if_overlaps(239, 7, 308, 54);
+
     u8 scales[6];
     i16 raw_br, raw_bl;
     i16 raw_tr, raw_tl;
     i16 py_br, py_bl, py_tr, py_tl;
 
     std::memcpy(scales, &HudState::kMiniYTbl[4], 6U);
-
-    if (!can_toggle_view) {
-        map2d.draw_minimap();
-        return;
-    }
 
     const i16 sky_off = static_cast<i16>((world_.map_seed_y * 6) >> 6);
     const i16 sky_idx = static_cast<i16>((static_cast<i16>(world_.season_idx) + static_cast<i16>(world_.cur_season)) * 2);

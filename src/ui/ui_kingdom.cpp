@@ -122,6 +122,7 @@ void KingdomScreen::enter_card_mode()
     u8 pal[768];
     void *pal_src;
 
+    ui_.plat().video.set_truecolor_rect(0, 0, 0, 0, false);
     ui_.hud().bottom_bar_mode = 0xFF;
     ui_.unit_card().card_mode = 1;
     pal_src = ui_.assets().load(ui_.assets().dialog_btns[6]);

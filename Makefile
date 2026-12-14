@@ -302,11 +302,12 @@ build/tests/test_dat_load: tests/test_dat_load.cpp $(HOST_RENDER_OBJS) $(HOST_UI
 		$(HOST_RENDER_OBJS) $(HOST_UI_OBJS) $(HOST_APP_OBJS) $(HOST_PLAT_OBJS) \
 		$(HOST_CORE_LIB)
 
-build/tests/test_cursor_sync: tests/test_cursor_sync.cpp build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o build/host/obj/src/render/resource.o build/host/obj/src/render/gfx_prim.o build/host/obj/src/render/gfx_rle.o $(HOST_PLAT_OBJS) $(HOST_CORE_LIB) $(UI_HEADERS)
+build/tests/test_cursor_sync: tests/test_cursor_sync.cpp build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o build/host/obj/src/render/rgba_sprite.o build/host/obj/src/render/resource.o build/host/obj/src/render/gfx_prim.o build/host/obj/src/render/gfx_rle.o $(HOST_PLAT_OBJS) $(HOST_CORE_LIB) $(UI_HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_UI_CXXFLAGS) -o $@ \
 		tests/test_cursor_sync.cpp \
-		build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o build/host/obj/src/render/resource.o \
+		build/host/obj/src/ui/mouse_cursor.o build/host/obj/src/ui/audio.o \
+		build/host/obj/src/render/rgba_sprite.o build/host/obj/src/render/resource.o \
 		build/host/obj/src/render/gfx_prim.o build/host/obj/src/render/gfx_rle.o \
 		$(HOST_PLAT_OBJS) \
 		$(HOST_CORE_LIB)
@@ -352,26 +353,14 @@ build/tests/test_video_composite: tests/test_video_composite.cpp \
 		$(HOST_CORE_LIB)
 
 build/tests/test_sota_terrain_3d: tests/test_sota_terrain_3d.cpp \
-		build/host/obj/src/render/sota_terrain_3d.o \
-		build/host/obj/src/render/sprite_blit.o \
-		build/host/obj/src/render/rgba_sprite.o \
-		build/host/obj/src/render/resource.o \
-		build/host/obj/src/render/gfx_prim.o \
-		build/host/obj/src/render/gfx_geom.o \
-		build/host/obj/src/render/gfx_rle.o \
+		$(HOST_RENDER_OBJS) \
 		build/host/obj/src/plat/host/plat_video_host.o \
 		build/host/obj/src/plat/host/plat_fs_host.o \
 		$(HOST_CORE_LIB) $(RENDER_HEADERS) src/plat/host/plat_host.hpp src/plat/host/plat_fs_host.hpp
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_RENDER_CXXFLAGS) -Isrc/plat/host -o $@ \
 		tests/test_sota_terrain_3d.cpp \
-		build/host/obj/src/render/sota_terrain_3d.o \
-		build/host/obj/src/render/sprite_blit.o \
-		build/host/obj/src/render/rgba_sprite.o \
-		build/host/obj/src/render/resource.o \
-		build/host/obj/src/render/gfx_prim.o \
-		build/host/obj/src/render/gfx_geom.o \
-		build/host/obj/src/render/gfx_rle.o \
+		$(HOST_RENDER_OBJS) \
 		build/host/obj/src/plat/host/plat_video_host.o \
 		build/host/obj/src/plat/host/plat_fs_host.o \
 		$(HOST_CORE_LIB)
