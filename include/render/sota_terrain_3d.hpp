@@ -24,7 +24,7 @@ namespace stronghold {
 class SotaTerrain3D {
 public:
     static constexpr float kHeightScale      = 0.068f;
-    static constexpr float kWaterLevel       = 0.11f;
+    static constexpr float kWaterLevel       = 0.032f;
     static constexpr float kRiverTroughDepth = 3.5f;
 
     SotaTerrain3D() = default;

@@ -82,13 +82,6 @@ u32 alpha_blend_rgb32(u32 src_rgb, u8 alpha, u32 dst_rgb) noexcept
 
 } // namespace
 
-HostVideo::HostVideo()
-    : truecolor_back_(kScreenFbSize, 0U)
-    , truecolor_front_(kScreenFbSize, 0U)
-    , rgb32_fb_(kScreenFbSize, 0U)
-{
-}
-
 void HostVideo::set_mode(u8 mode)
 {
     if (mode == 0x13U) {

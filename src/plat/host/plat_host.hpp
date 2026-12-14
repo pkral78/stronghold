@@ -27,7 +27,13 @@ public:
 
 class HostVideo final : public IVideo {
 public:
-    HostVideo();
+    HostVideo() = default;
+    ~HostVideo() override = default;
+
+    HostVideo(const HostVideo &) = delete;
+    HostVideo &operator=(const HostVideo &) = delete;
+    HostVideo(HostVideo &&) = delete;
+    HostVideo &operator=(HostVideo &&) = delete;
 
     void set_mode(u8 mode) override;
     void set_palette(const u8 *rgb768) override;
@@ -74,9 +80,9 @@ private:
     std::array<u8, 768>           palette_{};
     u32                           present_count_ = 0U;
 
-    std::vector<u32>              truecolor_back_;
-    std::vector<u32>              truecolor_front_;
-    std::vector<u32>              rgb32_fb_;
+    std::vector<u32>              truecolor_back_  = std::vector<u32>(kScreenFbSize, 0U);
+    std::vector<u32>              truecolor_front_ = std::vector<u32>(kScreenFbSize, 0U);
+    std::vector<u32>              rgb32_fb_        = std::vector<u32>(kScreenFbSize, 0U);
     std::array<u32, 256>          palette_lut32_{};
     bool                          tc_enabled_    = true;
     bool                          tc_active_     = false;

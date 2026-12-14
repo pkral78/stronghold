@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 #include "types.hpp"
@@ -39,6 +40,11 @@ void set_pal_entry(u8 *pal768, u8 idx, u8 r6, u8 g6, u8 b6)
 
 void test_sentinel_compositing_and_double_buffer()
 {
+    static_assert(!std::is_copy_constructible_v<HostVideo>);
+    static_assert(!std::is_copy_assignable_v<HostVideo>);
+    static_assert(!std::is_move_constructible_v<HostVideo>);
+    static_assert(!std::is_move_assignable_v<HostVideo>);
+
     auto video = std::make_unique<HostVideo>();
     IVideo &vid = *video;
     HostInput input;

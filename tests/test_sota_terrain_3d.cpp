@@ -584,6 +584,75 @@ void test_dry_concave_valley_no_false_pebbles()
     assert(checked_summer >= 3U);
 }
 
+void test_dry_elev1_coastal_meadow_not_flooded()
+{
+    TestContext ctx;
+    ctx.engine->new_game(0x11223344U);
+    WorldState &world = ctx.engine->world_mut();
+    world.cur_season = 0U;
+    world.map_seed_y = 72;
+    world.map_seed_x = 30;
+
+    /* Sea (elev == 0) on mx <= 70 or my <= 25; dry coastal meadow (elev == 1) directly adjacent */
+    for (i16 my = 0; my < WorldMap::kHeight; my++) {
+        for (i16 mx = 0; mx < WorldMap::kWidth; mx++) {
+            world.map.set_flags(mx, my, 0U);
+            world.map.set_obj(mx, my, 0U);
+            const i8 e = (mx <= 70 || my <= 25) ? static_cast<i8>(0) : static_cast<i8>(1);
+            world.map.set_elev(mx, my, e);
+        }
+    }
+
+    std::fill_n(ctx.video->truecolor_back_fb(), kScreenFbSize, 0U);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+
+    const u32 *fb = ctx.video->truecolor_back_fb();
+    size_t checked_meadow = 0U;
+    for (float wz = 26.5f; wz <= 29.5f; wz += 1.0f) {
+        for (float wx = 71.5f; wx <= 73.5f; wx += 1.0f) {
+            const float wy = ctx.sota->sample_world_y(wx, wz);
+            float sx = 0.0f, sy = 0.0f, cz = 0.0f;
+            if (ctx.sota->project_world(wx, wy, wz, sx, sy, cz)) {
+                const i16 ix = static_cast<i16>(std::lround(sx));
+                const i16 iy = static_cast<i16>(std::lround(sy));
+                if (ix >= ctx.hud->view_rect.x1 && ix <= ctx.hud->view_rect.x2 &&
+                    iy >= ctx.hud->view_rect.y1 && iy <= ctx.hud->view_rect.y2) {
+                    const u32 c = fb[static_cast<size_t>(iy) * 320U + static_cast<size_t>(ix)];
+                    const int r = static_cast<int>((c >> 16) & 0xFFU);
+                    const int g = static_cast<int>((c >> 8)  & 0xFFU);
+                    const int b = static_cast<int>(c & 0xFFU);
+                    /* Must render green meadow, never flooded cyan water or white shoreline foam */
+                    assert(g > r + 15);
+                    assert(g > b + 20);
+                    checked_meadow++;
+                }
+            }
+        }
+    }
+    assert(checked_meadow >= 6U);
+
+    /* Adjacent sea tiles (elev == 0) must still render blue sea water */
+    size_t checked_sea = 0U;
+    for (float wz = 22.5f; wz <= 24.5f; wz += 1.0f) {
+        for (float wx = 68.5f; wx <= 71.5f; wx += 1.0f) {
+            float sx = 0.0f, sy = 0.0f, cz = 0.0f;
+            if (ctx.sota->project_world(wx, SotaTerrain3D::kWaterLevel, wz, sx, sy, cz)) {
+                const i16 ix = static_cast<i16>(std::lround(sx));
+                const i16 iy = static_cast<i16>(std::lround(sy));
+                if (ix >= ctx.hud->view_rect.x1 && ix <= ctx.hud->view_rect.x2 &&
+                    iy >= ctx.hud->view_rect.y1 && iy <= ctx.hud->view_rect.y2) {
+                    const u32 c = fb[static_cast<size_t>(iy) * 320U + static_cast<size_t>(ix)];
+                    const int r = static_cast<int>((c >> 16) & 0xFFU);
+                    const int b = static_cast<int>(c & 0xFFU);
+                    assert(b > r + 15);
+                    checked_sea++;
+                }
+            }
+        }
+    }
+    assert(checked_sea >= 6U);
+}
+
 void test_terrain_slope_sign_and_clamp()
 {
     TestContext ctx;
@@ -796,6 +865,7 @@ int main()
     test_mini_3d_viewport_bounds();
     test_pass3_synthetic_sprites_and_zbuffer();
     test_dry_concave_valley_no_false_pebbles();
+    test_dry_elev1_coastal_meadow_not_flooded();
     test_terrain_slope_sign_and_clamp();
     test_terrain3d_renderer_wiring_and_clears();
     std::printf("PASS\n");

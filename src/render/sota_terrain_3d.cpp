@@ -568,14 +568,14 @@ Color3f shade_terrain_fragment(const SeasonPalette &pal, u8 season,
         const float riv_t = clampf((trough - 0.45f) / 2.0f, 0.0f, 1.0f);
         const Color3f pebble = { 92.0f + grain * 18.0f, 84.0f + grain * 14.0f, 66.0f + grain * 10.0f };
         base = lerp_col(base, pebble, riv_t * 0.85f);
-    } else if (wy < SotaTerrain3D::kWaterLevel + 0.12f) {
+    } else if (wy < SotaTerrain3D::kWaterLevel + 0.028f) {
         const Color3f beach = { 164.0f + grain * 22.0f, 146.0f + grain * 18.0f, 112.0f + grain * 12.0f };
         const Color3f wet_bed = { 94.0f + grain * 14.0f, 86.0f + grain * 12.0f, 68.0f + grain * 8.0f };
         if (wy < SotaTerrain3D::kWaterLevel) {
             const float sub_t = clampf((SotaTerrain3D::kWaterLevel - wy) / 0.16f, 0.0f, 1.0f);
             base = lerp_col(beach, wet_bed, sub_t);
         } else {
-            const float shore_t = clampf(1.0f - (wy - SotaTerrain3D::kWaterLevel) / 0.12f, 0.0f, 1.0f);
+            const float shore_t = clampf(1.0f - (wy - SotaTerrain3D::kWaterLevel) / 0.028f, 0.0f, 1.0f);
             base = lerp_col(base, beach, shore_t * 0.82f);
         }
     }
@@ -1661,23 +1661,9 @@ void SotaTerrain3D::render_water_pass(const WorldState &world, u32 *rgb_fb,
             const float sh01 = in_map_tile ? shadow_at(mx, static_cast<i16>(my + 1)) : sh00;
             const float sh11 = in_map_tile ? shadow_at(static_cast<i16>(mx + 1), static_cast<i16>(my + 1)) : sh00;
 
-            /* Pass 2A: Flat sea/lake plane at kWaterLevel over tiles touching sea (elev == 0, or elev <= 2 near sea) */
+            /* Pass 2A: Flat sea/lake plane at kWaterLevel over tiles touching sea (elev == 0) */
             const i8 min_e = std::min({ e00, e10, e01, e11 });
-            bool touches_sea = (min_e == 0);
-            if (!touches_sea && min_e <= 2 && in_map_tile) {
-                const i16 sx0 = WorldMap::clamp_x(static_cast<i16>(mx - 1));
-                const i16 sy0 = WorldMap::clamp_y(static_cast<i16>(my - 1));
-                const i16 sx1 = WorldMap::clamp_x(static_cast<i16>(mx + 2));
-                const i16 sy1 = WorldMap::clamp_y(static_cast<i16>(my + 2));
-                for (i16 ny = sy0; ny <= sy1 && !touches_sea; ny++) {
-                    for (i16 nx = sx0; nx <= sx1; nx++) {
-                        if (map.elev(nx, ny) == 0) {
-                            touches_sea = true;
-                            break;
-                        }
-                    }
-                }
-            }
+            const bool touches_sea = (min_e == 0);
             if (touches_sea) {
                 const float wx0 = static_cast<float>(mx);
                 const float wx1 = static_cast<float>(mx + 1);
