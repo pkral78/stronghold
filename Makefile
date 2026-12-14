@@ -93,6 +93,7 @@ RENDER_SRCS := \
 	src/render/gfx_rle.cpp \
 	src/render/gfx_fli.cpp \
 	src/render/lbm_loader.cpp \
+	src/render/rgba_sprite.cpp \
 	src/render/sprite_blit.cpp \
 	src/render/font_render.cpp \
 	src/render/palette_fade.cpp \
@@ -328,6 +329,7 @@ build/tests/test_sota_worldgen: tests/test_sota_worldgen.cpp build/tests/obj/pla
 
 build/tests/test_video_composite: tests/test_video_composite.cpp \
 		build/host/obj/src/render/palette_fade.o \
+		build/host/obj/src/render/rgba_sprite.o \
 		build/host/obj/src/render/sprite_blit.o \
 		build/host/obj/src/render/resource.o \
 		build/host/obj/src/render/gfx_prim.o \
@@ -338,6 +340,7 @@ build/tests/test_video_composite: tests/test_video_composite.cpp \
 	$(HOST_CXX) $(HOST_UI_CXXFLAGS) -o $@ \
 		tests/test_video_composite.cpp \
 		build/host/obj/src/render/palette_fade.o \
+		build/host/obj/src/render/rgba_sprite.o \
 		build/host/obj/src/render/sprite_blit.o \
 		build/host/obj/src/render/resource.o \
 		build/host/obj/src/render/gfx_prim.o \
