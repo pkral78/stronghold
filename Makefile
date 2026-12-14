@@ -258,12 +258,13 @@ build/dos32/STRONG.EXE: $(DOS_OBJS) $(DOS_CORE_LIB) $(DOS_STUB)
 
 # --- Host C++26 unit tests ---
 
-test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync build/tests/test_core_sim
+test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync build/tests/test_core_sim build/tests/test_sota_worldgen
 	build/tests/test_plat
 	build/tests/test_gfx_rng
 	build/tests/test_dat_load
 	build/tests/test_cursor_sync
 	build/tests/test_core_sim
+	build/tests/test_sota_worldgen
 
 verify32: dos32
 	python3 tools/verify_dos32.py
@@ -314,6 +315,13 @@ build/tests/test_core_sim: tests/test_core_sim.cpp build/tests/obj/plat_fs_host.
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(HOST_CORE_CXXFLAGS) -Isrc/plat/host -o $@ \
 		tests/test_core_sim.cpp \
+		build/tests/obj/plat_fs_host.o \
+		$(HOST_CORE_LIB)
+
+build/tests/test_sota_worldgen: tests/test_sota_worldgen.cpp build/tests/obj/plat_fs_host.o $(HOST_CORE_LIB) $(CORE_HEADERS) src/plat/host/plat_fs_host.hpp
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_CORE_CXXFLAGS) -Isrc/plat/host -o $@ \
+		tests/test_sota_worldgen.cpp \
 		build/tests/obj/plat_fs_host.o \
 		$(HOST_CORE_LIB)
 

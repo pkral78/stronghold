@@ -145,6 +145,7 @@ u8 SaveSerializer::load_impl(BinaryReader &reader)
                 world.game_in_progress = 1U;
                 engine_.battle_sim().reset_world_sim();
                 post_load_fixup();
+                world.map.bump_terrain_generation();
                 return 1U;
             }
         }

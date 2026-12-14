@@ -32,6 +32,7 @@ public:
         elev_.allocate(0);
         flags_.allocate(0U);
         objs_.allocate(0U);
+        terrain_generation_++;
     }
 
     void clear_all() noexcept
@@ -39,6 +40,7 @@ public:
         elev_.fill(0);
         flags_.fill(0U);
         objs_.fill(0U);
+        terrain_generation_++;
     }
 
     void clear_flags_and_objs() noexcept
@@ -82,6 +84,7 @@ public:
     {
         if (in_bounds(x, y)) {
             elev_.at(x, y) = val;
+            terrain_generation_++;
         }
     }
 
@@ -145,20 +148,37 @@ public:
         return flags_.data() + static_cast<size_t>(y) * static_cast<size_t>(kWidth);
     }
 
+    /* Monotonic terrain generation counter (excluded from operator==) */
+    [[nodiscard]] u32 terrain_generation() const noexcept
+    {
+        return terrain_generation_;
+    }
+
+    void bump_terrain_generation() noexcept
+    {
+        terrain_generation_++;
+    }
+
     /* Raw binary spans strictly for SaveSerializer exact SAVE.000 I/O */
-    [[nodiscard]] std::span<i8>        raw_elev_span() noexcept        { return elev_.span(); }
+    [[nodiscard]] std::span<i8>        raw_elev_span() noexcept        { terrain_generation_++; return elev_.span(); }
     [[nodiscard]] std::span<const i8>  raw_elev_span() const noexcept  { return elev_.span(); }
-    [[nodiscard]] std::span<u16>       raw_flags_span() noexcept       { return flags_.span(); }
+    [[nodiscard]] std::span<u16>       raw_flags_span() noexcept       { terrain_generation_++; return flags_.span(); }
     [[nodiscard]] std::span<const u16> raw_flags_span() const noexcept { return flags_.span(); }
     [[nodiscard]] std::span<u16>       raw_objs_span() noexcept        { return objs_.span(); }
     [[nodiscard]] std::span<const u16> raw_objs_span() const noexcept  { return objs_.span(); }
 
-    bool operator==(const WorldMap &other) const noexcept = default;
+    bool operator==(const WorldMap &other) const noexcept
+    {
+        return elev_ == other.elev_ &&
+               flags_ == other.flags_ &&
+               objs_ == other.objs_;
+    }
 
 private:
     HeapGrid2D<i8,  kWidth, kHeight, GridLayout::RowMajor> elev_{};
     HeapGrid2D<u16, kWidth, kHeight, GridLayout::RowMajor> flags_{};
     HeapGrid2D<u16, kWidth, kHeight, GridLayout::ColMajor> objs_{};
+    u32 terrain_generation_ = 1U;
 };
 
 } // namespace stronghold
