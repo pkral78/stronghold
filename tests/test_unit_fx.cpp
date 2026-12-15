@@ -21,10 +21,17 @@
 #include "asset_types.hpp"
 #include "asset_store.hpp"
 #include "battle_scene.hpp"
+#include "data_tables.hpp"
+#include "engine_config.hpp"
+#include "game_engine.hpp"
+#include "game_events.hpp"
 #include "hud_state.hpp"
+#include "renderer.hpp"
 #include "rng.hpp"
 #include "sprite_blitter.hpp"
 #include "unit_fx_compositor.hpp"
+#include "view_query.hpp"
+#include "world_state.hpp"
 
 using namespace stronghold;
 
@@ -453,6 +460,482 @@ void test_lightning_web_and_edge_clipping()
     std::printf("  PASS test_lightning_web_and_edge_clipping\n");
 }
 
+struct RealRenderHarness {
+    HostFileSystem fs{};
+    TestFatalHandler fatal{};
+    NullGameEvents events{};
+    HeadlessViewQuery view{};
+    std::unique_ptr<HostVideo> video{ std::make_unique<HostVideo>() };
+    std::unique_ptr<GameEngine> engine{ std::make_unique<GameEngine>(fs, fatal, events, view) };
+    std::unique_ptr<AssetStore> assets{ std::make_unique<AssetStore>(*video, fs, fatal) };
+    std::unique_ptr<HudState> hud{ std::make_unique<HudState>(assets.get()) };
+    std::unique_ptr<GameRenderer> renderer;
+
+    RealRenderHarness()
+    {
+        std::vector<u8> save_bytes;
+        for (const char *p : { "original/STRONG.SAV/SAVE.000", "/tmp/strong_golden/SAVE.000" }) {
+            int fd = fs.open_read(p);
+            if (fd >= 0) {
+                const i32 sz = fs.size(fd);
+                if (sz > 0) {
+                    save_bytes.resize(static_cast<size_t>(sz));
+                    if (fs.read(fd, save_bytes.data(), static_cast<u32>(sz)) == sz) {
+                        fs.close(fd);
+                        break;
+                    }
+                    save_bytes.clear();
+                }
+                fs.close(fd);
+            }
+        }
+        assert(!save_bytes.empty());
+
+        fs.set_root("original");
+        assets->init_files();
+        renderer = std::make_unique<GameRenderer>(*video, *assets, *hud, *engine);
+        renderer->packer().init_dat(0);
+        assets->set_dat_fd(assets->open_file(0));
+        video->set_mode(0x13U);
+        hud->init_view_rects(*video);
+        renderer->init_noise();
+        renderer->terrain3d().build_proj_tables();
+        renderer->terrain3d().build_remap_lut();
+        renderer->packer().init_gfx();
+
+        assert(engine->saves().load_from_buffer(save_bytes.data(), save_bytes.size()) == 1U);
+        engine->config_mut().suppress_msgs = 1U;
+        engine->set_camera_tile(123, 9);
+    }
+
+    void render_terrain(bool sota_on)
+    {
+        engine->config_mut().sota_terrain_3d = sota_on ? 1U : 0U;
+        video->set_truecolor_enabled(sota_on);
+        hud->view_rect.fb = video->screen_fb();
+        std::memset(video->screen_fb(), 0, kScreenFbSize);
+        renderer->terrain3d().calc_cam_elev();
+        (void)renderer->terrain3d().refresh_build_sprites();
+        renderer->terrain3d().render_terrain_and_horizon();
+        renderer->terrain3d().copy_rect(&hud->view_rect);
+    }
+};
+
+BattleEntityDrawCmd make_draw_cmd(u8 unit_type, u8 anim_variant, u8 frame_idx,
+                                  i16 sx, i16 sy, u8 facing, u8 is_flying)
+{
+    BattleEntityDrawCmd cmd{};
+    cmd.unit_type    = unit_type;
+    cmd.anim_variant = anim_variant;
+    cmd.frame_idx    = frame_idx;
+    cmd.frame_num    = 0U;
+    cmd.screen_x     = sx;
+    cmd.screen_y     = sy;
+    cmd.facing       = facing;
+    cmd.is_flying    = is_flying;
+    return cmd;
+}
+
+void test_entity_renderer_sota_battle_no_ghosting()
+{
+    RealRenderHarness h;
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+
+    const std::vector<u32> clean_backdrop(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+
+    /* Capture expected 8-bit combat_msg_fb after clean backdrop + front walls only */
+    std::vector<u8> expected_8bit(kScreenFbSize, kTrueColorSentinel);
+    RectBuf wall_clip = { 12, 7, 222, 150, expected_8bit.data() };
+    h.renderer->terrain3d().draw_front_walls(&wall_clip);
+
+    /* Frame 1: Grounded Fighter T3 at x=80, Flying Red Dragon at (160, 68),
+     * Mage at x=40 casting Lightning Bolt at Orc at x=120. */
+    const i16 fighter_y = static_cast<i16>(h.renderer->entities().terrain_y(80) + 5);
+    const i16 mage_y    = static_cast<i16>(h.renderer->entities().terrain_y(40) + 5);
+    const i16 orc_y     = static_cast<i16>(h.renderer->entities().terrain_y(120) + 5);
+    const i16 drag_gy   = static_cast<i16>(h.renderer->entities().terrain_y(160));
+    assert(drag_gy > 84); /* Verify dragon at y=68 is genuinely airborne above terrain_y(160) */
+
+    BattleFrameSnapshot snap1{};
+    snap1.count = 4U;
+    snap1.cmds[0] = make_draw_cmd(0U, 2U, 0U, 80, fighter_y, 0U, 0U);
+    snap1.cmds[1] = make_draw_cmd(4U, 0U, 4U, 160, 68, 1U, 1U);
+    snap1.cmds[2] = make_draw_cmd(1U, 0U, 3U, 40, mage_y, 0U, 0U);
+    snap1.cmds[3] = make_draw_cmd(7U, 0U, 0U, 120, orc_y, 1U, 0U);
+
+    snap1.cmds[2].spell_id        = 1U;
+    snap1.cmds[2].proj_frame      = 0xF5U;
+    snap1.cmds[2].target_idx      = 3U;
+    snap1.cmds[2].target_screen_x = 120;
+    snap1.cmds[2].target_screen_y = orc_y;
+    snap1.cmds[2].target_anchor_y = unit_anim_spec(&kUnitDefs[7], 0U)->anchor_y;
+
+    h.hud->combat_msg_fb = h.video->scratch_fb();
+    h.renderer->entities().draw_battle(snap1, h.renderer->terrain3d());
+
+    /* combat_msg_fb must remain kTrueColorSentinel everywhere except front walls */
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(h.hud->combat_msg_fb[off] == expected_8bit[off]);
+        }
+    }
+
+    const u32 *tc_fb = h.video->truecolor_back_fb();
+
+    /* 1. Grounded Fighter T3 sprite & ground shadow changed truecolor_back_fb() */
+    size_t fighter_changed = 0U;
+    for (i16 y = static_cast<i16>(fighter_y - 20); y <= static_cast<i16>(fighter_y + 3); y++) {
+        for (i16 x = 70; x <= 90; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (tc_fb[off] != clean_backdrop[off]) {
+                fighter_changed++;
+            }
+        }
+    }
+    assert(fighter_changed > 40U);
+
+    /* Fighter ground shadow pixels just below feet darkened */
+    size_t fighter_shadow_dark = 0U;
+    for (i16 x = 74; x <= 86; x++) {
+        const size_t off = static_cast<size_t>(fighter_y + 2) * 320U + static_cast<size_t>(x);
+        if (rgb_g(tc_fb[off]) < rgb_g(clean_backdrop[off])) {
+            fighter_shadow_dark++;
+        }
+    }
+    assert(fighter_shadow_dark >= 3U);
+
+    /* 2. Flying Red Dragon sprite at (160, 68) and altitude shadow at terrain_y(160) */
+    const i32 alt = static_cast<i32>(drag_gy) - 68;
+    const i16 shadow_cx = static_cast<i16>(160 + std::clamp<i32>(alt / 5, 0, 12));
+    size_t dragon_shadow_dark = 0U;
+    for (i16 y = static_cast<i16>(drag_gy - 3); y <= static_cast<i16>(drag_gy + 3); y++) {
+        for (i16 x = static_cast<i16>(shadow_cx - 12); x <= static_cast<i16>(shadow_cx + 12); x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (rgb_g(tc_fb[off]) < rgb_g(clean_backdrop[off]) &&
+                rgb_r(tc_fb[off]) <= rgb_r(clean_backdrop[off])) {
+                dragon_shadow_dark++;
+            }
+        }
+    }
+    assert(dragon_shadow_dark >= 20U);
+
+    /* 3. Lightning Bolt beam path between Mage and Orc brightened */
+    size_t bolt_bright = 0U;
+    const i16 bolt_y_lo = static_cast<i16>(std::min(mage_y, orc_y) - 24);
+    const i16 bolt_y_hi = static_cast<i16>(std::max(mage_y, orc_y) + 4);
+    for (i16 y = bolt_y_lo; y <= bolt_y_hi; y++) {
+        for (i16 x = 58; x <= 112; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (rgb_b(tc_fb[off]) > rgb_b(clean_backdrop[off]) + 40) {
+                bolt_bright++;
+            }
+        }
+    }
+    assert(bolt_bright >= 15U);
+
+    /* Frame 2: move all entities +35 px; vacated Frame 1 pixels must match clean_backdrop bit-for-bit */
+    BattleFrameSnapshot snap2 = snap1;
+    for (u8 i = 0U; i < snap2.count; i++) {
+        snap2.cmds[i].screen_x = static_cast<i16>(snap2.cmds[i].screen_x + 35);
+    }
+    snap2.cmds[2].target_screen_x = static_cast<i16>(snap2.cmds[2].target_screen_x + 35);
+    snap2.cmds[2].proj_frame      = 0xFFU; /* Turn off lightning in Frame 2 to verify vacated bolt path */
+
+    h.renderer->entities().draw_battle(snap2, h.renderer->terrain3d());
+
+    /* Vacated Mage area (x=34..46 around mage_y), vacated Dragon air body (x=140..162, y=42..68),
+     * vacated Dragon altitude shadow (x=168..178 at drag_gy), and vacated bolt path (x=54..62). */
+    for (i16 y = static_cast<i16>(mage_y - 16); y <= static_cast<i16>(mage_y + 3); y++) {
+        for (i16 x = 34; x <= 46; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+    for (i16 y = 42; y <= 68; y++) {
+        for (i16 x = 140; x <= 162; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+    for (i16 y = static_cast<i16>(drag_gy - 3); y <= static_cast<i16>(drag_gy + 3); y++) {
+        for (i16 x = 168; x <= 178; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+    for (i16 y = bolt_y_lo; y <= bolt_y_hi; y++) {
+        for (i16 x = 54; x <= 62; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+
+    /* Frame 3: empty snapshot restores entire viewport exact-pixel-for-pixel */
+    BattleFrameSnapshot snap_empty{};
+    h.renderer->entities().draw_battle(snap_empty, h.renderer->terrain3d());
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+
+    std::printf("  PASS test_entity_renderer_sota_battle_no_ghosting\n");
+}
+
+void test_entity_renderer_season_fade_resilience()
+{
+    RealRenderHarness h;
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+
+    const std::vector<u32> clean_backdrop(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+
+    /* Fade hardware DAC palette & scale completely to black */
+    std::array<u8, 768> zero_pal{};
+    h.video->set_palette(zero_pal.data());
+    h.video->set_fade_scale(0U);
+
+    const i16 fighter_y = static_cast<i16>(h.renderer->entities().terrain_y(80) + 5);
+    BattleFrameSnapshot snap{};
+    snap.count = 2U;
+    snap.cmds[0] = make_draw_cmd(0U, 2U, 0U, 80, fighter_y, 0U, 0U);
+    snap.cmds[1] = make_draw_cmd(4U, 0U, 4U, 150, 72, 1U, 1U);
+
+    h.hud->combat_msg_fb = h.video->scratch_fb();
+    h.renderer->entities().draw_battle(snap, h.renderer->terrain3d());
+
+    const u32 *tc_fb = h.video->truecolor_back_fb();
+    size_t bright_fighter_px = 0U;
+    for (i16 y = static_cast<i16>(fighter_y - 20); y <= fighter_y; y++) {
+        for (i16 x = 70; x <= 90; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            const u32 c = tc_fb[off];
+            if (c != clean_backdrop[off] &&
+                (rgb_r(c) > 90U || rgb_g(c) > 90U || rgb_b(c) > 90U)) {
+                bright_fighter_px++;
+            }
+        }
+    }
+    assert(bright_fighter_px >= 15U);
+
+    size_t bright_dragon_px = 0U;
+    for (i16 y = 42; y <= 78; y++) {
+        for (i16 x = 125; x <= 175; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            const u32 c = tc_fb[off];
+            if (c != clean_backdrop[off] &&
+                (rgb_r(c) > 90U || rgb_g(c) > 90U || rgb_b(c) > 90U)) {
+                bright_dragon_px++;
+            }
+        }
+    }
+    assert(bright_dragon_px >= 40U);
+
+    std::printf("  PASS test_entity_renderer_season_fade_resilience\n");
+}
+
+void test_entity_renderer_classic_8bit_unchanged()
+{
+    RealRenderHarness h;
+    h.render_terrain(false);
+    h.renderer->entities().capture_view_backdrop();
+
+    constexpr u32 kTcCanary = 0x0055AA33U;
+    std::fill_n(h.video->truecolor_back_fb(), kScreenFbSize, kTcCanary);
+
+    const std::vector<u8> clean_8bit(
+        h.hud->combat_msg_fb,
+        h.hud->combat_msg_fb + kScreenFbSize);
+
+    const i16 fighter_y = static_cast<i16>(h.renderer->entities().terrain_y(80) + 5);
+    BattleFrameSnapshot snap{};
+    snap.count = 2U;
+    snap.cmds[0] = make_draw_cmd(0U, 2U, 0U, 80, fighter_y, 0U, 0U);
+    snap.cmds[1] = make_draw_cmd(4U, 0U, 4U, 150, 72, 1U, 1U);
+
+    h.renderer->entities().draw_battle(snap, h.renderer->terrain3d());
+
+    size_t fighter_8bit_px = 0U;
+    for (i16 y = static_cast<i16>(fighter_y - 20); y <= fighter_y; y++) {
+        for (i16 x = 70; x <= 90; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (h.hud->combat_msg_fb[off] != clean_8bit[off] &&
+                h.hud->combat_msg_fb[off] != 0U) {
+                fighter_8bit_px++;
+            }
+        }
+    }
+    assert(fighter_8bit_px >= 15U);
+
+    for (size_t i = 0U; i < kScreenFbSize; i++) {
+        assert(h.video->truecolor_back_fb()[i] == kTcCanary);
+    }
+
+    std::printf("  PASS test_entity_renderer_classic_8bit_unchanged\n");
+}
+
+void test_entity_renderer_fx_beams_phoenix_and_sparkle()
+{
+    RealRenderHarness h;
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+
+    const std::vector<u32> clean_backdrop(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+    h.hud->combat_msg_fb = h.video->scratch_fb();
+
+    /* 1. Phoenix backlight + embers when live vs suppressed when Petrified/AlphaDeath */
+    BattleFrameSnapshot snap_live{};
+    snap_live.count = 1U;
+    snap_live.cmds[0] = make_draw_cmd(37U, 0U, 4U, 80, 90, 0U, 1U);
+    h.renderer->entities().draw_battle(snap_live, h.renderer->terrain3d());
+    const std::vector<u32> phoenix_live_fb(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+
+    BattleFrameSnapshot snap_stoned = snap_live;
+    snap_stoned.cmds[0].status_flags = to_raw(EntStatus::Stoned);
+    h.renderer->entities().draw_battle(snap_stoned, h.renderer->terrain3d());
+
+    size_t stone_neutral_px = 0U;
+    size_t live_warm_diff = 0U;
+    for (i16 y = 55; y <= 95; y++) {
+        for (i16 x = 52; x <= 108; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            const u32 st_c = h.video->truecolor_back_fb()[off];
+            const u32 lv_c = phoenix_live_fb[off];
+            if (st_c != clean_backdrop[off] &&
+                std::abs(static_cast<int>(rgb_r(st_c)) - static_cast<int>(rgb_g(st_c))) <= 8 &&
+                std::abs(static_cast<int>(rgb_b(st_c)) - static_cast<int>(rgb_g(st_c))) <= 12) {
+                stone_neutral_px++;
+            }
+            if (rgb_r(lv_c) > rgb_b(lv_c) + 30 && st_c == clean_backdrop[off]) {
+                live_warm_diff++;
+            }
+        }
+    }
+    assert(stone_neutral_px >= 60U);
+    assert(live_warm_diff >= 20U); /* Live Phoenix emitted warm halo/particles where stoned stayed clean terrain */
+
+    /* Dying Phoenix (AlphaDeath) */
+    BattleFrameSnapshot snap_dying = snap_live;
+    snap_dying.cmds[0].state = 2U;
+    snap_dying.cmds[0].action_timer = 5U;
+    h.renderer->entities().draw_battle(snap_dying, h.renderer->terrain3d());
+
+    /* 2. All fx_id styles (10, 11, 12, 13, 16), Web Beam (spell 8), Fireball proj (spell 4),
+     *    Archer arrow (spell 0), Dragon breath (spell 0), combat stars, heal_glow, clash_spark, hit_flash */
+    const i16 gy = static_cast<i16>(h.renderer->entities().terrain_y(80) + 5);
+    BattleFrameSnapshot snap_fx{};
+    snap_fx.count = 7U;
+    snap_fx.cmds[0] = make_draw_cmd(0U, 2U, 0U, 45, gy, 0U, 0U);
+    snap_fx.cmds[0].fx_id = 10U; /* Fireball impact */
+    snap_fx.cmds[0].hit_flash = 3U;
+    snap_fx.cmds[0].heal_glow = 4U;
+
+    snap_fx.cmds[1] = make_draw_cmd(7U, 0U, 0U, 75, gy, 1U, 0U);
+    snap_fx.cmds[1].fx_id = 11U; /* Finger of Death / Disintegrate */
+    snap_fx.cmds[1].fx_spell_id = 13U;
+    snap_fx.cmds[1].status_flags = to_raw(EntStatus::Held);
+    snap_fx.cmds[1].clash_spark = 2U;
+    snap_fx.cmds[1].clash_x = 60;
+    snap_fx.cmds[1].clash_y = static_cast<i16>(gy - 10);
+
+    snap_fx.cmds[2] = make_draw_cmd(1U, 0U, 3U, 105, gy, 0U, 0U);
+    snap_fx.cmds[2].fx_id = 12U; /* Sleep */
+    snap_fx.cmds[2].spell_id = 8U; /* Web Beam + impact */
+    snap_fx.cmds[2].proj_frame = 0xFAU;
+    snap_fx.cmds[2].target_idx = 3U;
+    snap_fx.cmds[2].target_screen_x = 155;
+    snap_fx.cmds[2].target_screen_y = gy;
+    snap_fx.cmds[2].target_anchor_y = 18;
+
+    snap_fx.cmds[3] = make_draw_cmd(7U, 0U, 0U, 155, gy, 1U, 0U);
+    snap_fx.cmds[3].fx_id = 13U; /* Web */
+    snap_fx.cmds[3].fx_frame = 5U;
+    snap_fx.cmds[3].state = 1U; /* Stunned combat stars */
+
+    snap_fx.cmds[4] = make_draw_cmd(0U, 1U, 0U, 185, gy, 1U, 0U);
+    snap_fx.cmds[4].fx_id = 16U; /* Hold Person */
+    snap_fx.cmds[4].spell_id = 4U; /* Fireball projectile */
+    snap_fx.cmds[4].proj_frame = 0U;
+    snap_fx.cmds[4].proj_x = 170;
+    snap_fx.cmds[4].proj_y = static_cast<u8>(gy - 12);
+
+    snap_fx.cmds[5] = make_draw_cmd(5U, 0U, 0U, 200, gy, 1U, 0U);
+    snap_fx.cmds[5].spell_id = 0U; /* Mundane Archer arrow */
+    snap_fx.cmds[5].proj_frame = 0U;
+    snap_fx.cmds[5].proj_x = 190;
+    snap_fx.cmds[5].proj_y = static_cast<u8>(gy - 10);
+
+    snap_fx.cmds[6] = make_draw_cmd(4U, 0U, 4U, 140, 68, 1U, 1U);
+    snap_fx.cmds[6].spell_id = 0U; /* Red Dragon fire breath */
+    snap_fx.cmds[6].proj_frame = 0U;
+    snap_fx.cmds[6].proj_x = 115;
+    snap_fx.cmds[6].proj_y = 65;
+
+    h.renderer->entities().draw_battle(snap_fx, h.renderer->terrain3d());
+
+    /* Verify Web Beam + impact & Disintegrate green glow modified truecolor_back_fb() */
+    size_t web_or_fx_changed = 0U;
+    for (i16 y = static_cast<i16>(gy - 25); y <= static_cast<i16>(gy + 4); y++) {
+        for (i16 x = 40; x <= 205; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (h.video->truecolor_back_fb()[off] != clean_backdrop[off]) {
+                web_or_fx_changed++;
+            }
+        }
+    }
+    assert(web_or_fx_changed > 400U);
+
+    /* 3. draw_sparkle() SOTA golden halo + frame advancement (1..4 -> 0) and Classic fallback */
+    BattleFrameSnapshot snap_sp{};
+    snap_sp.sparkle_active = true;
+    snap_sp.sparkle_x = 100;
+    snap_sp.sparkle_y = 80;
+    h.hud->sparkle_suppress = 1U;
+    h.hud->sparkle_frame = 1U;
+
+    h.renderer->entities().draw_battle(snap_sp, h.renderer->terrain3d());
+    const std::vector<u32> pre_sparkle(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+    h.renderer->entities().draw_sparkle(snap_sp);
+    assert(h.hud->sparkle_frame == 2U);
+    /* Warm golden halo around (106, 84) in truecolor_back_fb() */
+    assert(rgb_r(h.video->truecolor_back_fb()[84U * 320U + 106U]) >
+           rgb_r(pre_sparkle[84U * 320U + 106U]));
+    h.renderer->entities().draw_sparkle(snap_sp);
+    assert(h.hud->sparkle_frame == 3U);
+    h.renderer->entities().draw_sparkle(snap_sp);
+    assert(h.hud->sparkle_frame == 4U);
+    h.renderer->entities().draw_sparkle(snap_sp);
+    assert(h.hud->sparkle_frame == 0U);
+
+    /* Classic draw_sparkle does not touch truecolor_back_fb() */
+    h.render_terrain(false);
+    h.renderer->entities().capture_view_backdrop();
+    constexpr u32 kTcCanary = 0x0013579BU;
+    std::fill_n(h.video->truecolor_back_fb(), kScreenFbSize, kTcCanary);
+    h.hud->sparkle_suppress = 1U;
+    h.hud->sparkle_frame = 1U;
+    h.renderer->entities().draw_sparkle(snap_sp);
+    assert(h.hud->sparkle_frame == 2U);
+    for (size_t i = 0U; i < kScreenFbSize; i++) {
+        assert(h.video->truecolor_back_fb()[i] == kTcCanary);
+    }
+
+    std::printf("  PASS test_entity_renderer_fx_beams_phoenix_and_sparkle\n");
+}
+
 } // namespace
 
 int main()
@@ -463,6 +946,10 @@ int main()
     test_ground_and_altitude_shadows();
     test_lighting_sun_rim_status_and_selective_glow();
     test_lightning_web_and_edge_clipping();
+    test_entity_renderer_sota_battle_no_ghosting();
+    test_entity_renderer_season_fade_resilience();
+    test_entity_renderer_classic_8bit_unchanged();
+    test_entity_renderer_fx_beams_phoenix_and_sparkle();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }
