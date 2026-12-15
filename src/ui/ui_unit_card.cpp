@@ -15,6 +15,7 @@
 #include "mouse_cursor.hpp"
 #include "platform.hpp"
 #include "renderer.hpp"
+#include "rgba_sprite.hpp"
 #include "ui_controller.hpp"
 
 namespace stronghold {
@@ -103,9 +104,36 @@ void UnitCardPanel::draw_portrait(const void *unit_def, u8 slot, u8 *pal_out)
         ui_.plat().video.set_palette(pal_out);
     }
 
+    ui_.plat().video.clear_truecolor_if_overlaps(16, 10, 130, 113);
+
     if (spr != nullptr) {
         gfx_fill_rect(15, 9, 131, 114, 0xEC, ui_.screen_fb());
         ui_.renderer().blitter().blit(spr, 16, 10, &ui_.hud().screen_rect, 16, 0);
+    } else if (ui_.plat().video.supports_truecolor()) {
+        constexpr u16 kPortW = 115U;
+        constexpr u16 kPortH = 104U;
+        RgbaSprite loaded;
+        char path[32];
+        std::snprintf(path, sizeof(path), "PORTRAIT/PORT%02u.TGA", static_cast<unsigned>(uid));
+        bool ok = RgbaSprite::load_tga(ui_.plat().fs, path, loaded);
+        if (!ok) {
+            std::snprintf(path, sizeof(path), "PORT%02u.TGA", static_cast<unsigned>(uid));
+            ok = RgbaSprite::load_tga(ui_.plat().fs, path, loaded);
+        }
+        u32 *tc_back = ui_.plat().video.truecolor_back_fb();
+        if (ok && tc_back != nullptr && loaded.width == kPortW && loaded.height == kPortH) {
+            gfx_fill_rect(15, 9, 131, 114, 0xEC, ui_.screen_fb());
+            gfx_fill_rect(16, 10, 130, 113, kTrueColorSentinel, ui_.screen_fb());
+            for (u16 py = 0U; py < kPortH; py++) {
+                u32 *dst_row = tc_back + static_cast<size_t>(10U + py) * 320U + 16U;
+                const u32 *src_row = loaded.pixels.data() + static_cast<size_t>(py) * kPortW;
+                for (u16 px = 0U; px < kPortW; px++) {
+                    dst_row[px] = src_row[px] & 0x00FFFFFFU;
+                }
+            }
+            ui_.plat().video.commit_truecolor_rect(16, 10, 130, 113);
+            ui_.plat().video.set_truecolor_rect(16, 10, 130, 113, true);
+        }
     }
     ui_.plat().video.present();
 }
@@ -873,6 +901,7 @@ void UnitCardPanel::close()
     void *pal_res;
     RectBuf rect;
 
+    ui_.plat().video.set_truecolor_rect(0, 0, 0, 0, false);
     ui_.cursor().busy = 1;
     auto buf = ScopedAssetPtr<u8>::alloc(ui_.assets(), 0xFA0FUL);
     ui_.hud().vga_fb = buf.get();
