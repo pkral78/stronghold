@@ -10,6 +10,8 @@
  * and zero UI/input/audio/cursor dependencies.
  */
 
+#include <vector>
+
 #include "types.hpp"
 #include "plat_video.hpp"
 #include "rng.hpp"
@@ -105,6 +107,7 @@ private:
     SpriteBlitter      &blitter_;
     FontRenderer       &font_;
     SotaTerrain3D       sota_{};
+    std::vector<u8>     overlay_scratch_{};
 };
 
 /*

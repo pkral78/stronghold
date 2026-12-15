@@ -1021,6 +1021,267 @@ void test_season_change_fadeout_does_not_blacken_bitmaps()
     assert(red_after_fade > 100U);
 }
 
+void test_row0_sun_vis_and_active_pal_lut()
+{
+    TestContext ctx;
+    /* Before first render_viewport(): default sun_vis is 255 and active_pal_lut is nullptr */
+    assert(ctx.sota->active_pal_lut() == nullptr);
+    assert(ctx.sota->row0_sun_vis(-50) == 255U);
+    assert(ctx.sota->row0_sun_vis(12)  == 255U);
+    assert(ctx.sota->row0_sun_vis(117) == 255U);
+    assert(ctx.sota->row0_sun_vis(222) == 255U);
+    assert(ctx.sota->row0_sun_vis(500) == 255U);
+
+    /* Synthetic ridge heightfield: tall mountain on x <= 68, z >= 31 casts shadow over left half of row 0 */
+    ctx.engine->new_game(0x13572468U);
+    WorldState &world = ctx.engine->world_mut();
+    world.cur_season = 0U;
+    world.map_seed_y = 72;
+    world.map_seed_x = 30;
+    for (i16 my = 0; my < WorldMap::kHeight; my++) {
+        for (i16 mx = 0; mx < WorldMap::kWidth; mx++) {
+            world.map.set_flags(mx, my, 0U);
+            world.map.set_obj(mx, my, 0U);
+            const i8 e = (mx <= 68 && my >= 31) ? static_cast<i8>(45) : static_cast<i8>(10);
+            world.map.set_elev(mx, my, e);
+        }
+    }
+    world.map.bump_terrain_generation();
+
+    std::fill_n(ctx.video->truecolor_back_fb(), kScreenFbSize, 0U);
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+
+    /* Out-of-range X clamps cleanly to [12, 222] */
+    assert(ctx.sota->row0_sun_vis(-50) == ctx.sota->row0_sun_vis(12));
+    assert(ctx.sota->row0_sun_vis(500) == ctx.sota->row0_sun_vis(222));
+
+    /* Left half (mountain-shadowed) has lower sun_vis than right half (sunlit) */
+    const u8 shadowed_edge = ctx.sota->row0_sun_vis(12);
+    const u8 shadowed_col  = ctx.sota->row0_sun_vis(45);
+    const u8 sunlit_col    = ctx.sota->row0_sun_vis(200);
+    const u8 sunlit_edge   = ctx.sota->row0_sun_vis(222);
+    assert(shadowed_edge < 150U);
+    assert(shadowed_col  < 150U);
+    assert(sunlit_col == 255U);
+    assert(sunlit_edge == 255U);
+    assert(sunlit_col > shadowed_col);
+
+    /* Calling video.set_palette(all_zero_pal) must NOT blacken active_pal_lut() */
+    const u32 *lut_before = ctx.sota->active_pal_lut();
+    assert(lut_before != nullptr);
+    const u32 pal1_before = lut_before[1];
+    const u32 pal3_before = lut_before[3];
+    assert((pal1_before & 0x00FFFFFFU) != 0U);
+    assert((pal3_before & 0x00FFFFFFU) != 0U);
+
+    std::array<u8, 768> zero_pal{};
+    ctx.video->set_palette(zero_pal.data());
+    ctx.video->set_fade_scale(0U);
+
+    const u32 *lut_after = ctx.sota->active_pal_lut();
+    assert(lut_after != nullptr);
+    assert(lut_after[1] == pal1_before);
+    assert(lut_after[3] == pal3_before);
+    assert(((lut_after[1] >> 16) & 0xFFU) > 150U);
+    assert(((lut_after[3] >> 16) & 0xFFU) > 200U && (lut_after[3] & 0xFFU) > 200U);
+
+    /* Even re-rendering during hardware fadeout preserves bright active_pal_lut() */
+    ctx.sota->render_viewport(world, *ctx.hud, *ctx.assets, *ctx.blitter, *ctx.video, ctx.hud->view_rect, false);
+    const u32 *lut_rerender = ctx.sota->active_pal_lut();
+    assert(lut_rerender != nullptr);
+    assert(lut_rerender[1] == pal1_before);
+    assert(lut_rerender[3] == pal3_before);
+}
+
+void test_sota_draw_3d_overlays_writes_truecolor()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    HeadlessViewQuery view;
+    auto video  = std::make_unique<HostVideo>();
+    auto engine = std::make_unique<GameEngine>(fs, fatal, events, view);
+    auto assets = std::make_unique<AssetStore>(*video, fs, fatal);
+    auto hud    = std::make_unique<HudState>(assets.get());
+
+    std::array<u8, 768> pal{};
+    for (int i = 1; i < 256; i++) {
+        pal[static_cast<size_t>(i) * 3U + 0U] = static_cast<u8>((i * 5) & 63);
+        pal[static_cast<size_t>(i) * 3U + 1U] = static_cast<u8>((i * 3 + 11) & 63);
+        pal[static_cast<size_t>(i) * 3U + 2U] = static_cast<u8>((i * 7 + 19) & 63);
+    }
+    pal[3U * 3U + 0U] = 63U; pal[3U * 3U + 1U] = 0U; pal[3U * 3U + 2U] = 63U;
+    pal[kTrueColorSentinel * 3U + 2U] = 63U;
+    video->set_palette(pal.data());
+
+    {
+        std::vector<u8> bytes;
+        for (const char *p : { "original/STRONG.SAV/SAVE.000", "/tmp/strong_golden/SAVE.000" }) {
+            int fd = fs.open_read(p);
+            if (fd >= 0) {
+                const i32 sz = fs.size(fd);
+                if (sz > 0) {
+                    bytes.resize(static_cast<size_t>(sz));
+                    if (fs.read(fd, bytes.data(), static_cast<u32>(sz)) == sz) {
+                        fs.close(fd);
+                        break;
+                    }
+                    bytes.clear();
+                }
+                fs.close(fd);
+            }
+        }
+        assert(!bytes.empty());
+        assert(engine->saves().load_from_buffer(bytes.data(), bytes.size()) == 1U);
+    }
+
+    hud->init_view_rects(*video);
+    engine->config_mut().suppress_msgs = 1U;
+    engine->config_mut().sota_terrain_3d = 1U;
+    video->set_truecolor_enabled(true);
+
+    auto renderer = std::make_unique<GameRenderer>(*video, *assets, *hud, *engine);
+    renderer->terrain3d().build_proj_tables();
+
+    auto render_clean_sota_terrain = [&]() {
+        hud->view_rect.fb = video->scratch_fb();
+        std::memset(video->scratch_fb(), 0, kScreenFbSize);
+        std::memset(video->screen_fb(), 2U, kScreenFbSize);
+        renderer->terrain3d().calc_cam_elev();
+        renderer->terrain3d().render_terrain_and_horizon();
+        renderer->terrain3d().copy_rect(&hud->view_rect);
+        hud->view_rect.fb = video->screen_fb();
+    };
+
+    auto assert_all_view_sentinel = [&]() {
+        for (i16 y = hud->view_rect.y1; y <= hud->view_rect.y2; y++) {
+            for (i16 x = hud->view_rect.x1; x <= hud->view_rect.x2; x++) {
+                assert(video->screen_fb()[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] == kTrueColorSentinel);
+            }
+        }
+    };
+
+    auto count_color_in_view = [&](u32 target_rgb) -> size_t {
+        size_t cnt = 0U;
+        const u32 *fb = video->truecolor_back_fb();
+        for (i16 y = hud->view_rect.y1; y <= hud->view_rect.y2; y++) {
+            for (i16 x = hud->view_rect.x1; x <= hud->view_rect.x2; x++) {
+                if ((fb[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] & 0x00FFFFFFU) ==
+                    (target_rgb & 0x00FFFFFFU)) {
+                    cnt++;
+                }
+            }
+        }
+        return cnt;
+    };
+
+    WorldState &w = engine->world_mut();
+    for (i16 mx = static_cast<i16>(w.map_seed_y - 3); mx <= static_cast<i16>(w.map_seed_y + 3); mx++) {
+        w.map.set_obj(mx, w.map_seed_x, 0U);
+    }
+
+    render_clean_sota_terrain();
+    assert_all_view_sentinel();
+    const u32 *active_lut = renderer->terrain3d().sota().active_pal_lut();
+    assert(active_lut != nullptr);
+    const u32 magenta_rgb = active_lut[3];
+    assert((magenta_rgb & 0x00FFFFFFU) == 0x00FF00FFU);
+    assert(count_color_in_view(magenta_rgb) == 0U);
+
+    /* Case A: Construction scaffold on row 0 composites into truecolor_back_fb(), leaving screen_fb at sentinel */
+    std::vector<u8> scratch(kScreenFbSize, 0U);
+    for (int y = 0; y < 12; y++) {
+        for (int x = 0; x < 16; x++) {
+            scratch[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] = 3U;
+        }
+    }
+    ScopedAssetPtr<u8> scaff_spr(*assets, renderer->blitter().capture_rle(scratch.data(), 0, 0, 15, 11));
+    auto *scaff_dat = reinterpret_cast<DatEntry *>(scaff_spr.get());
+    for (auto &ptr : assets->csite_small)   { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_walk)   { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_hammer) { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_saw)    { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_climb)  { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_carry)  { ptr = scaff_dat; }
+    for (auto &ptr : assets->worker_dig)    { ptr = scaff_dat; }
+
+    w.build_queue_count = 1U;
+    w.build_queue[0].x = w.map_seed_y;
+    w.build_queue[0].y = w.map_seed_x;
+    w.build_queue[0].width_tiles = 1U;
+    w.build_queue[0].max_frames = 1U;
+    w.build_queue[0].frame = 0U;
+    w.build_queue[0].state = 1U;
+    w.build_queue[0].timer = 0U;
+    hud->view_build_slots = { -1, -1, 0, -1 };
+    hud->view_build_cont  = { 0U, 0U, 0U, 0U };
+
+    renderer->terrain3d().draw_3d_overlays(&hud->view_rect);
+    assert_all_view_sentinel();
+    assert(count_color_in_view(magenta_rgb) >= 100U);
+
+    /* Case B: Animated building on row 0 composites using active_pal_lut() even if hardware DAC faded to zero */
+    w.build_queue_count = 0U;
+    hud->view_build_slots = { -1, -1, -1, -1 };
+    for (auto &ptr : assets->csite_small)   { ptr = nullptr; }
+    for (auto &ptr : assets->worker_walk)   { ptr = nullptr; }
+    for (auto &ptr : assets->worker_hammer) { ptr = nullptr; }
+    for (auto &ptr : assets->worker_saw)    { ptr = nullptr; }
+    for (auto &ptr : assets->worker_climb)  { ptr = nullptr; }
+    for (auto &ptr : assets->worker_carry)  { ptr = nullptr; }
+    for (auto &ptr : assets->worker_dig)    { ptr = nullptr; }
+
+    render_clean_sota_terrain();
+    assert(count_color_in_view(magenta_rgb) == 0U);
+
+    std::fill(scratch.begin(), scratch.end(), 0U);
+    for (int y = 0; y < 20; y++) {
+        for (int x = 0; x < 20; x++) {
+            scratch[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] = 3U;
+        }
+    }
+    ScopedAssetPtr<u8> anim_spr(*assets, renderer->blitter().capture_anchored(scratch.data(), 0, 0, 19, 19, 0, 0));
+    assets->init_bldg_anim_frames();
+    for (auto &ptr : assets->bldg_anim_frames[1]) { ptr = anim_spr.get(); }
+    assets->bldg_anim_flags[113][1] = 2U;
+    assert(w.tile_defs.size() > 113U && w.tile_defs[113].bldg_id == 113U);
+    w.map.set_obj(w.map_seed_y, w.map_seed_x, 113U);
+
+    std::array<u8, 768> zero_pal{};
+    video->set_palette(zero_pal.data());
+    video->set_fade_scale(0U);
+
+    renderer->terrain3d().draw_3d_overlays(&hud->view_rect);
+    assert_all_view_sentinel();
+    assert(count_color_in_view(magenta_rgb) >= 200U);
+
+    /* Case C: Classic 8-bit mode writes directly to clip->fb without touching truecolor_back_fb() */
+    video->set_palette(pal.data());
+    engine->config_mut().sota_terrain_3d = 0U;
+    constexpr u32 kTcCanary = 0x00112233U;
+    std::fill_n(video->truecolor_back_fb(), kScreenFbSize, kTcCanary);
+    std::memset(video->screen_fb(), 0x10U, kScreenFbSize);
+    hud->view_rect.fb = video->screen_fb();
+    renderer->terrain3d().calc_cam_elev();
+    renderer->terrain3d().draw_3d_overlays(&hud->view_rect);
+
+    size_t idx3_in_8bit = 0U;
+    for (i16 y = hud->view_rect.y1; y <= hud->view_rect.y2; y++) {
+        for (i16 x = hud->view_rect.x1; x <= hud->view_rect.x2; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (video->screen_fb()[off] == 3U) {
+                idx3_in_8bit++;
+            }
+            assert(video->truecolor_back_fb()[off] == kTcCanary);
+        }
+    }
+    assert(idx3_in_8bit >= 200U);
+
+    assets->bldg_anim_flags[113][1] = 0U;
+    for (auto &ptr : assets->bldg_anim_frames[1]) { ptr = nullptr; }
+    w.map.set_obj(w.map_seed_y, w.map_seed_x, 0U);
+}
+
 } // namespace
 
 int main()
@@ -1036,6 +1297,8 @@ int main()
     test_terrain3d_renderer_wiring_and_clears();
     test_winter_mountain_behind_camera_no_black_blob();
     test_season_change_fadeout_does_not_blacken_bitmaps();
+    test_row0_sun_vis_and_active_pal_lut();
+    test_sota_draw_3d_overlays_writes_truecolor();
     std::printf("PASS\n");
     return 0;
 }

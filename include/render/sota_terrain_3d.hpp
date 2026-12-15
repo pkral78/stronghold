@@ -28,7 +28,7 @@ public:
     static constexpr float kWaterLevel       = 0.032f;
     static constexpr float kRiverTroughDepth = 3.5f;
 
-    SotaTerrain3D() = default;
+    SotaTerrain3D() noexcept { row0_sun_vis_.fill(255U); }
     ~SotaTerrain3D() = default;
 
     SotaTerrain3D(const SotaTerrain3D &) = delete;
@@ -53,6 +53,8 @@ public:
     /* Sample terrain bed world-Y and ray-marched shadow [0..1] at continuous world coordinates */
     [[nodiscard]] float sample_world_y(float wx, float wz) const noexcept;
     [[nodiscard]] float sample_shadow(float wx, float wz) const noexcept;
+    [[nodiscard]] u8    row0_sun_vis(i16 sx) const noexcept;
+    [[nodiscard]] const u32 *active_pal_lut() const noexcept;
 
     [[nodiscard]] u32 baked_generation() const noexcept { return baked_generation_; }
 
@@ -116,7 +118,7 @@ private:
                              AssetStore &assets, SpriteBlitter &blitter,
                              const u32 *pal_lut, u32 *rgb_fb,
                              const RectBuf &clip, i16 vw, bool is_mini);
-    void populate_row0_hud(const WorldState &world, HudState &hud) const noexcept;
+    void populate_row0_hud(const WorldState &world, HudState &hud) noexcept;
 
     [[nodiscard]] float sample_bed_bicubic(float wx, float wz) const noexcept;
     [[nodiscard]] float sample_bed_bilinear(float wx, float wz) const noexcept;
@@ -145,6 +147,8 @@ private:
     bool                 season_pal_valid_  = false;
     u8                   season_pal_season_ = 0xFFU;
     u8                   season_pal_idx_    = 0xFFU;
+    std::array<u8, 211>  row0_sun_vis_{};
+    const u32           *active_pal_lut_    = nullptr;
 };
 
 } // namespace stronghold
