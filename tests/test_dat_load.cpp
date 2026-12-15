@@ -21,7 +21,10 @@
 #include "hud_state.hpp"
 #include "data_tables.hpp"
 #include "gfx.hpp"
+#include "rgba_sprite.hpp"
 #include "game_app.hpp"
+#include "ui_controller.hpp"
+#include "unit_card_panel.hpp"
 
 using namespace stronghold;
 
@@ -736,6 +739,88 @@ static void test_scoped_asset_ptr(HostVideo &video, HostFileSystem &fs)
     assert(caught);
 }
 
+static void test_truecolor_creature_portraits()
+{
+    static constexpr u8 kMissingIds[13] = { 6, 12, 13, 15, 16, 17, 19, 20, 24, 25, 32, 33, 39 };
+
+    /* 1. Verify all 13 exported 115x104 RLE BGRA TGA portraits load cleanly via RgbaSprite::load_tga */
+    HostFileSystem port_fs;
+    port_fs.set_root("assets/portraits");
+    for (u8 uid : kMissingIds) {
+        char path[32];
+        std::snprintf(path, sizeof(path), "PORT%02u.TGA", static_cast<unsigned>(uid));
+        RgbaSprite spr;
+        const bool ok = RgbaSprite::load_tga(port_fs, path, spr);
+        assert(ok);
+        assert(spr.width == 115U && spr.height == 104U);
+        assert(spr.pixels.size() == 115U * 104U);
+        u32 nonzero_rgb = 0U;
+        for (u32 px : spr.pixels) {
+            assert(((px >> 24) & 0xFFU) == 0xFFU);
+            if ((px & 0x00FFFFFFU) != 0U) {
+                nonzero_rgb++;
+            }
+        }
+        assert(nonzero_rgb > 9000U);
+    }
+
+    /* 2. Verify UnitCardPanel::draw_portrait() renders PORT06.TGA in true-color mode,
+     *    clears cleanly when switching to an original 8-bit portrait, and stays blank in -classic. */
+    HostVideo video;
+    HostInput input;
+    HostFileSystem fs;
+    NullAudio audio;
+    video.set_mode(0x13);
+
+    /* Stage a temporary workdir with STRONG.DAT + PORTRAIT/ symlink */
+    const std::string stage = "/tmp/stronghold_portrait_unit_test";
+    (void)std::system(("rm -rf " + stage + " && mkdir -p " + stage + "/STRONG.SAV && ln -s \"$(pwd)/original/STRONG.DAT\" " + stage + "/STRONG.DAT && ln -s \"$(pwd)/assets/portraits\" " + stage + "/PORTRAIT").c_str());
+    fs.set_root(stage.c_str());
+
+    Platform plat{ video, input, fs, audio };
+    GameApp app(plat);
+    app.ui.assets().init_files();
+    app.ui.renderer().packer().init_dat(0);
+    app.ui.assets().set_dat_fd(app.ui.assets().open_file(0));
+    app.ui.hud().init_view_rects(video);
+
+    /* Skeleton [6] has no original portrait in STRONG.DAT; Orc [7] does */
+    assert(app.ui.assets().unit_rt[6].port_spr[0] == nullptr);
+    assert(app.ui.assets().unit_rt[7].port_spr[0] != nullptr);
+
+    u8 pal[768]{};
+    video.set_truecolor_enabled(true);
+    std::memset(video.screen_fb(), 0x10, kScreenFbSize);
+    app.ui.unit_card().draw_portrait(&kUnitDefs[6], 0U, pal);
+
+    /* Border 0xEC at (15, 9), sentinel 0xF9 inside (16, 10)..(130, 113), rich true-color pixels in rgb32_fb */
+    assert(video.screen_fb()[9 * 320 + 15] == 0xECU);
+    assert(video.screen_fb()[10 * 320 + 16] == kTrueColorSentinel);
+    assert(video.screen_fb()[113 * 320 + 130] == kTrueColorSentinel);
+    u32 tc_nonzero = 0U;
+    for (int y = 10; y <= 113; y++) {
+        for (int x = 16; x <= 130; x++) {
+            if ((video.rgb32_fb()[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)] & 0x00FFFFFFU) != 0U) {
+                tc_nonzero++;
+            }
+        }
+    }
+    assert(tc_nonzero > 9000U);
+
+    /* Switching to Orc [7] (original 8-bit portrait) must clear the true-color rect cleanly */
+    app.ui.unit_card().draw_portrait(&kUnitDefs[7], 0U, pal);
+    assert(video.screen_fb()[50 * 320 + 60] != kTrueColorSentinel);
+
+    /* In -classic mode (true-color disabled), Skeleton [6] must NOT activate true-color or write sentinel */
+    video.set_truecolor_enabled(false);
+    std::memset(video.screen_fb(), 0x10, kScreenFbSize);
+    app.ui.unit_card().draw_portrait(&kUnitDefs[6], 0U, pal);
+    assert(video.screen_fb()[10 * 320 + 16] == 0x10U);
+    assert(video.screen_fb()[9 * 320 + 15] == 0x10U);
+
+    (void)std::system(("rm -rf " + stage).c_str());
+}
+
 int main(void)
 {
     HostVideo video;
@@ -753,6 +838,7 @@ int main(void)
     test_raii_destruction_order(video, fs);
     test_game_app_teardown_on_game_exit();
     test_scoped_asset_ptr(video, fs);
+    test_truecolor_creature_portraits();
     printf("PASS\n");
     return 0;
 }

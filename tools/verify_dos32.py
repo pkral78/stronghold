@@ -284,6 +284,14 @@ def stage_run_dir(
     shutil.copy2(exe_src, stage_dir / "STRONG.EXE")
     shutil.copy2(ORIGINAL_DIR / "STRONG.DAT", stage_dir / "STRONG.DAT")
 
+    portraits_src = REPO_ROOT / "assets" / "portraits"
+    if portraits_src.is_dir():
+        port_dst = stage_dir / "PORTRAIT"
+        port_dst.mkdir(parents=True, exist_ok=True)
+        for tga in portraits_src.iterdir():
+            if tga.is_file() and tga.suffix.lower() == ".tga":
+                shutil.copy2(tga, port_dst / tga.name)
+
     if stage_ail32 and AIL32_DRIVERS_DIR.is_dir():
         for drv in AIL32_DRIVERS_DIR.iterdir():
             if drv.is_file() and drv.suffix.lower() in (".dll", ".opl", ".ad"):
