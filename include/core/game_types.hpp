@@ -561,6 +561,12 @@ struct DisplayEntity {
     u8             fx_frame;     /* active FX animation frame */
     u8             beam_flip;    /* beam rendering flip flag */
     u8             fx_flip;      /* status FX flip flag */
+    u8             hit_flash;    /* visual-only hit flash countdown (0..3) */
+    u8             clash_spark;  /* visual-only melee clash spark countdown (0..2) */
+    i16            clash_x;      /* visual-only melee clash midpoint screen X */
+    i16            clash_y;      /* visual-only melee clash midpoint screen Y */
+    u8             fx_spell_id;  /* visual-only hitting spell_id for fx_id==11 color */
+    u8             heal_glow;    /* visual-only SOTA heal aura countdown (0..4) */
 
     const AnimSpec *anim_spec() const noexcept
     {

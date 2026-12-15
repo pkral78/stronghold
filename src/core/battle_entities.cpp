@@ -426,7 +426,11 @@ void BattleSim::step_projectile(DisplayEntity *ent, const AnimSpec *sp, i8 frame
 void BattleSim::step_fx(DisplayEntity *ent)
 {
     const u8 fx_id = ent->fx_id;
-    if (fx_id == 0U || get_ent_spec(ent) == nullptr) {
+    if (fx_id == 0U) {
+        ent->fx_spell_id = 0U;
+        return;
+    }
+    if (get_ent_spec(ent) == nullptr) {
         return;
     }
 
@@ -442,6 +446,7 @@ void BattleSim::step_fx(DisplayEntity *ent)
     if (ent->fx_frame >= fx_spec->num_frames) {
         if (fx_spec->loop_frame == -1) {
             ent->fx_id = 0U;
+            ent->fx_spell_id = 0U;
         } else {
             ent->fx_frame = static_cast<u8>(fx_spec->loop_frame);
         }
@@ -453,6 +458,7 @@ void BattleSim::step_fx(DisplayEntity *ent)
 void BattleSim::refresh_fx(DisplayEntity *ent) noexcept
 {
     if (ent->fx_id == 0U) {
+        ent->fx_spell_id = 0U;
         const u16 flags = ent->status_flags;
         if ((flags & to_raw(EntStatus::Webbed)) != 0U) {
             ent->fx_id = 13U;

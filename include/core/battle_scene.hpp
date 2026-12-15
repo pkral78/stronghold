@@ -41,6 +41,12 @@ struct BattleEntityDrawCmd {
     i16 target_screen_x = 0;
     i16 target_screen_y = 0;
     i16 target_anchor_y = 0;
+    u8  hit_flash       = 0U;
+    u8  clash_spark     = 0U;
+    i16 clash_x         = 0;
+    i16 clash_y         = 0;
+    u8  fx_spell_id     = 0U;
+    u8  heal_glow       = 0U;
 };
 
 inline constexpr size_t kMaxBattleEntities = 48U;
