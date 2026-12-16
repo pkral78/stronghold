@@ -89,7 +89,9 @@ u8 BattleSim::find_attack_target(const DisplayEntity *ent, u8 *out_id) const
                     u8 g = battle.ent_grid_gnd.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
-                        if (te->side != side && te->state == 0U) {
+                        if (te->side != side && te->state == 0U &&
+                            (engine_.config().enhanced_combat == 0U ||
+                             !AbilitySystem::is_reviving(te))) {
                             *out_id = g;
                             if (target_nonzero(out_id) != 0U) {
                                 return *out_id;
@@ -99,7 +101,9 @@ u8 BattleSim::find_attack_target(const DisplayEntity *ent, u8 *out_id) const
                     g = battle.ent_grid_air.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
-                        if (te->side != side && te->state == 0U) {
+                        if (te->side != side && te->state == 0U &&
+                            (engine_.config().enhanced_combat == 0U ||
+                             !AbilitySystem::is_reviving(te))) {
                             *out_id = g;
                             return *out_id;
                         }
@@ -217,7 +221,9 @@ u8 BattleSim::find_nearest_enemy(const DisplayEntity *ent, i16 *dx_s, i16 *dy_s,
     *dist = 0xFFFFU;
     for (u8 i = 0U; i < battle.entity_count; i++) {
         const DisplayEntity *oe = &battle.entities[i];
-        if (oe->side != side) {
+        if (oe->side != side &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(oe))) {
             const i16 ox = oe->x;
             const i16 oy = oe->y;
             const u16 d = static_cast<u16>(std::abs(ox - ex) + std::abs(oy - ey));
@@ -842,6 +848,8 @@ u8 BattleSim::find_turn_target(DisplayEntity *ent, u8 *out_id)
         if (te->side != ent->side &&
             (te->status_flags & to_raw(EntStatus::Incapacitated)) == 0U &&
             te->state == 0U &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(te)) &&
             can_turn_undead_hd(tudef->undead_hd, unit->level) != 0U) {
             ent->status_flags |= (to_raw(EntStatus::TurnTried) | to_raw(EntStatus::TurnPending));
             *out_id = static_cast<u8>(i + 1);

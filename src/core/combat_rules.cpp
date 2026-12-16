@@ -218,7 +218,9 @@ void BattleSim::blast_spore_aoe(i16 ent_idx)
 
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
         DisplayEntity *dst = &battle.entities[i];
-        if (i != ent_idx && std::abs(static_cast<int>(src->x) - static_cast<int>(dst->x)) < 50) {
+        if (i != ent_idx && std::abs(static_cast<int>(src->x) - static_cast<int>(dst->x)) < 50 &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(dst))) {
             i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(6, 6));
             if (engine_.spells().saving_throw(dst, 1) != 0U) {
                 dmg >>= 1;
@@ -328,6 +330,8 @@ u8 BattleSim::try_turn_undead(DisplayEntity *ent)
             cand->side != ent->side &&
             (cand->status_flags & to_raw(EntStatus::Turned)) == 0U &&
             cand->state == 0U &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(cand)) &&
             (turned_cnt == 0U || static_cast<i16>(cand->unit->level) <= budget) &&
             cand->unit_def->undead_hd <= target_hd) {
 
@@ -585,6 +589,9 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
     }
 
     DisplayEntity *t = &battle.entities[target_idx];
+    if (engine_.config().enhanced_combat != 0U && AbilitySystem::is_reviving(t)) {
+        return;
+    }
     if (t->is_flying == 0U) {
         t->dx = 0;
         t->dy = 0;
@@ -644,6 +651,12 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
                             engine_.units().capitalize_temp(format_unit_title(t, atk_title)));
         engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
         engine_.events().on_sfx(0x16U, t->x);
+        return;
+    }
+
+    if (engine_.config().enhanced_combat != 0U &&
+        atk->atk_mode != 4U &&
+        engine_.abilities().try_evade_hit(t, static_cast<u8>(target_idx), false)) {
         return;
     }
 
