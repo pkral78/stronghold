@@ -599,17 +599,17 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
         }
     } else if (spell == 11U) {
         if (saving_throw(de, 3) == 0U) {
-            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp), true);
             apply_spell_fx11(de, spell);
         }
     } else if (spell == 12U) {
         if (dunit->level < 8U && saving_throw(de, 3) == 0U) {
-            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp), true);
             apply_spell_fx11(de, spell);
         }
     } else if (spell == 13U) {
         if (saving_throw(de, 3) == 0U) {
-            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp), true);
             apply_spell_fx11(de, spell);
         }
     } else if (spell == 14U) {

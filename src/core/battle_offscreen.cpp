@@ -55,6 +55,11 @@ i8 BattleSim::unit_combat_rating(i16 unit_idx) const
     if (rating < 0) {
         rating = 0;
     }
+    if (engine_.config().enhanced_combat != 0U) {
+        const i16 boosted = static_cast<i16>(rating) +
+                            static_cast<i16>(AbilitySystem::offscreen_rating_bonus(u));
+        rating = static_cast<i8>(boosted > 127 ? 127 : boosted);
+    }
     return rating;
 }
 

@@ -56,6 +56,7 @@ public:
     static i8 get_armor_bonus(const DisplayEntity *ent) noexcept;
     static u8 can_act(const DisplayEntity *ent) noexcept;
     static u8 facing_other(const DisplayEntity *other, const DisplayEntity *ent) noexcept;
+    bool move_entity_clamped(DisplayEntity *e, u8 ent_idx, i16 target_x, bool can_pass_units);
     void step_projectile(DisplayEntity *ent, const AnimSpec *spec, i8 frame_dx);
     static void step_fx(DisplayEntity *ent);
     static void refresh_fx(DisplayEntity *ent) noexcept;
@@ -87,7 +88,7 @@ public:
     u8   turn_undead_roll(u8 undead_hd, u8 cleric_lv);
     static u8 turn_undead_destroys(u8 undead_hd, u8 cleric_lv) noexcept;
     u8   try_turn_undead(DisplayEntity *ent);
-    u8   apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg);
+    u8   apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool is_instant_kill = false);
     void cast_cure_spell(DisplayEntity *caster, i16 target_idx);
     void resolve_attack(DisplayEntity *atk, i16 target_idx);
     void finish_attack(DisplayEntity *atk, i16 target_idx);

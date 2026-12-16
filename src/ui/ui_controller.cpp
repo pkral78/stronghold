@@ -572,6 +572,7 @@ void UiController::handle_key(Key key)
         if (plat_.video.supports_truecolor()) {
             EngineConfig &cfg = engine_.config_mut();
             cfg.sota_terrain_3d = (cfg.sota_terrain_3d == 0U) ? 1U : 0U;
+            cfg.enhanced_combat = cfg.sota_terrain_3d;
             if (cfg.sota_terrain_3d == 0U) {
                 plat_.video.set_truecolor_rect(0, 0, 0, 0, false);
             }
@@ -756,6 +757,7 @@ int UiController::run(int argc, char **argv)
         }
         if (std::strcmp(argv[i], "-classic") == 0) {
             config.sota_terrain_3d = 0U;
+            config.enhanced_combat = 0U;
             plat_.video.set_truecolor_enabled(false);
         } else if (boot_.argv1[0] == '\0') {
             boot_.argv1 = argv[i];
