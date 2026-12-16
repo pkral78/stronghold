@@ -601,7 +601,9 @@ void UnitFxCompositor::blit_unit_sprite(
     }
 
     /* Pass 2: selective additive emissive glow */
-    if (!glow_enabled || glow_rule == UnitGlowRule::None || alpha_256 <= 180U) {
+    if (!glow_enabled || glow_rule == UnitGlowRule::None ||
+        tone == UnitStatusTone::Petrified || tone == UnitStatusTone::AlphaDeath ||
+        alpha_256 <= 180U) {
         return;
     }
 

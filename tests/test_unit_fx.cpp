@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -320,12 +319,19 @@ void test_lighting_sun_rim_status_and_selective_glow()
     const u32 turned_px = pixel_at(ctx.fb, 100, 80);
     assert(rgb_b(turned_px) > rgb_r(turned_px));
 
-    /* 7. Glow suppressed when alpha_256 <= 180; RedStaff / FireTips / SporeGlow emit halos */
+    /* 7. Glow suppressed when alpha_256 <= 180 or status is Petrified/AlphaDeath; RedStaff / FireTips / SporeGlow emit halos */
     fill_fb(ctx.fb, neutral_bg);
     ctx.comp->decode_sprite_scratch(*ctx.blitter, blue_spr.get(), 0);
     ctx.comp->blit_unit_sprite(ctx.fb.data(), ctx.vp, ctx.pal_lut.data(),
                                100, 80, 255U, 180U, UnitStatusTone::None, 0U, UnitGlowRule::BlueWeapon, true);
     assert(pixel_at(ctx.fb, 102, 80) == neutral_bg);
+
+    fill_fb(ctx.fb, neutral_bg);
+    ctx.comp->decode_sprite_scratch(*ctx.blitter, blue_spr.get(), 0);
+    ctx.comp->blit_unit_sprite(ctx.fb.data(), ctx.vp, ctx.pal_lut.data(),
+                               100, 80, 255U, 256U, UnitStatusTone::Petrified, 0U, UnitGlowRule::BlueWeapon, true);
+    assert(pixel_at(ctx.fb, 102, 80) == neutral_bg);
+    assert(pixel_at(ctx.fb, 98, 80) == neutral_bg);
 
     fill_fb(ctx.fb, neutral_bg);
     ctx.comp->decode_sprite_scratch(*ctx.blitter, bright_red_spr.get(), 0);
@@ -684,6 +690,21 @@ void test_entity_renderer_sota_battle_no_ghosting()
         }
     }
 
+    /* Frame 4: invalid unit_type >= 42 or missing/out-of-range frame_idx leaves truecolor_back_fb()
+     * untouched (zero orphan Pass-1 shadows). */
+    BattleFrameSnapshot snap_invalid{};
+    snap_invalid.count = 3U;
+    snap_invalid.cmds[0] = make_draw_cmd(42U, 0U, 0U, 80, fighter_y, 0U, 0U);
+    snap_invalid.cmds[1] = make_draw_cmd(0U, 0U, 19U, 110, fighter_y, 0U, 0U);
+    snap_invalid.cmds[2] = make_draw_cmd(0U, 0U, 22U, 140, fighter_y, 0U, 1U);
+    h.renderer->entities().draw_battle(snap_invalid, h.renderer->terrain3d());
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+
     std::printf("  PASS test_entity_renderer_sota_battle_no_ghosting\n");
 }
 
@@ -896,6 +917,30 @@ void test_entity_renderer_fx_beams_phoenix_and_sparkle()
     }
     assert(web_or_fx_changed > 400U);
 
+    /* fx_id == 11U with fx_spell_id == 0U emits cyan-white fallback glow */
+    BattleFrameSnapshot snap_fx11_fallback{};
+    snap_fx11_fallback.count = 1U;
+    snap_fx11_fallback.cmds[0] = make_draw_cmd(7U, 0U, 0U, 75, gy, 1U, 0U);
+    h.renderer->entities().draw_battle(snap_fx11_fallback, h.renderer->terrain3d());
+    const std::vector<u32> orc_no_fx(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+
+    snap_fx11_fallback.cmds[0].fx_id = 11U;
+    snap_fx11_fallback.cmds[0].fx_spell_id = 0U;
+    h.renderer->entities().draw_battle(snap_fx11_fallback, h.renderer->terrain3d());
+    size_t cyan_glow_px = 0U;
+    for (i16 y = static_cast<i16>(gy - 20); y <= static_cast<i16>(gy + 2); y++) {
+        for (i16 x = 62; x <= 88; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            const u32 c = h.video->truecolor_back_fb()[off];
+            if (c != orc_no_fx[off] && rgb_b(c) > rgb_r(c)) {
+                cyan_glow_px++;
+            }
+        }
+    }
+    assert(cyan_glow_px >= 10U);
+
     /* 3. draw_sparkle() SOTA golden halo + frame advancement (1..4 -> 0) and Classic fallback */
     BattleFrameSnapshot snap_sp{};
     snap_sp.sparkle_active = true;
@@ -924,6 +969,20 @@ void test_entity_renderer_fx_beams_phoenix_and_sparkle()
     h.render_terrain(false);
     h.renderer->entities().capture_view_backdrop();
     constexpr u32 kTcCanary = 0x0013579BU;
+    std::fill_n(h.video->truecolor_back_fb(), kScreenFbSize, kTcCanary);
+    h.hud->sparkle_suppress = 1U;
+    h.hud->sparkle_frame = 1U;
+    h.renderer->entities().draw_sparkle(snap_sp);
+    assert(h.hud->sparkle_frame == 2U);
+    for (size_t i = 0U; i < kScreenFbSize; i++) {
+        assert(h.video->truecolor_back_fb()[i] == kTcCanary);
+    }
+
+    /* Even if sota_terrain_3d == 1U and tc_view_save_valid_ == true, supports_truecolor() == false
+     * prevents draw_sparkle() from touching truecolor_back_fb(). */
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+    h.video->set_truecolor_enabled(false);
     std::fill_n(h.video->truecolor_back_fb(), kScreenFbSize, kTcCanary);
     h.hud->sparkle_suppress = 1U;
     h.hud->sparkle_frame = 1U;

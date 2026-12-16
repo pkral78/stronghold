@@ -535,6 +535,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             engine_.battle_sim().apply_damage(atk, de, dmg);
             de->fx_id = 10U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
             de->hit_flash = 3U;
         } else {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is immune to fire.",
@@ -552,6 +553,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
             engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 7U) {
@@ -566,6 +568,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             engine_.events().on_sfx(0x1BU, de->x);
             de->fx_id = 12U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
         }
     } else if (spell == 8U) {
         if (de->is_flying == 0U && (de->status_flags & to_raw(EntStatus::Webbed)) == 0U) {
@@ -576,6 +579,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             de->fx_flip = atk->beam_flip;
             de->fx_id = 13U;
             de->fx_frame = 5U;
+            de->fx_spell_id = 0U;
             de->status_flags |= to_raw(EntStatus::Webbed);
             engine_.events().on_sfx(0x1BU, de->x);
         }
@@ -590,6 +594,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
             engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 11U) {

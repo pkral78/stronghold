@@ -4,6 +4,7 @@
  *                      & sparkle renderer (owns visual_rng_ via GameRenderer).
  */
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 
@@ -39,7 +40,9 @@ SpellFxProfile fx_id_style(const BattleEntityDrawCmd &cmd) noexcept
 {
     switch (cmd.fx_id) {
     case 10U: return spell_fx_profile(4U);               /* Fireball orange-red */
-    case 11U: return spell_fx_profile(cmd.fx_spell_id);  /* Finger of Death / Death / Disintegrate */
+    case 11U: return (cmd.fx_spell_id != 0U)               /* Finger of Death / Death / Disintegrate; cyan-white fallback */
+                         ? spell_fx_profile(cmd.fx_spell_id)
+                         : SpellFxProfile{ 110U, 210U, 255U, 10U, 130U, 256U };
     case 12U: return spell_fx_profile(7U);               /* Sleep indigo */
     case 13U: return spell_fx_profile(8U);               /* Web translucent silver */
     case 16U: return spell_fx_profile(6U);               /* Hold Person amber-gold */
@@ -351,37 +354,73 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
 
     terrain.draw_3d_overlays(&clip);
 
+    struct ResolvedUnitDraw {
+        const UnitDef       *udef    = nullptr;
+        AnimTable           *tbl     = nullptr;
+        const AnimSpec      *spec    = nullptr;
+        const UnitFxProfile *prof    = nullptr;
+        u8                  *frame   = nullptr;
+        u8                   sun_vis = 0U;
+        bool                 valid   = false;
+    };
+
     const SotaTerrain3D &sota    = terrain.sota();
     const u32           *pal_lut = sota.active_pal_lut();
     const u8             count   = std::min<u8>(snap.count, static_cast<u8>(snap.cmds.size()));
 
-    /* Pass 1: ground and altitude shadows underneath all unit sprites */
+    std::array<ResolvedUnitDraw, kMaxBattleEntities> resolved{};
     for (u8 i = 0U; i < count; i++) {
         const BattleEntityDrawCmd &cmd = snap.cmds[i];
-        const u8 sun_vis = sota.row0_sun_vis(cmd.screen_x);
+        if (cmd.unit_type >= 42U || cmd.frame_idx >= 22U) {
+            continue;
+        }
+        const UnitDef  *udef = &kUnitDefs[cmd.unit_type];
+        AnimTable      *tbl  = assets_.resolve_anim_table(cmd.unit_type, cmd.anim_variant);
+        const AnimSpec *spec = unit_anim_spec(udef, cmd.frame_idx);
+        if (tbl == nullptr || spec == nullptr || tbl->frames[cmd.frame_idx] == nullptr) {
+            continue;
+        }
+        u8 *frame = static_cast<u8 *>(assets_.get_frame(tbl->frames[cmd.frame_idx],
+                                                        static_cast<u8>(cmd.frame_num)));
+        if (frame == nullptr) {
+            continue;
+        }
+        resolved[i] = {
+            udef,
+            tbl,
+            spec,
+            &unit_fx_profile(cmd.unit_type),
+            frame,
+            sota.row0_sun_vis(cmd.screen_x),
+            true
+        };
+    }
+
+    /* Pass 1: ground and altitude shadows underneath all unit sprites */
+    for (u8 i = 0U; i < count; i++) {
+        if (!resolved[i].valid) {
+            continue;
+        }
+        const BattleEntityDrawCmd &cmd = snap.cmds[i];
         fx_compositor_.draw_unit_shadow(rgb_fb, clip, cmd,
-                                        static_cast<i16>(terrain_y(cmd.screen_x)), sun_vis);
+                                        static_cast<i16>(terrain_y(cmd.screen_x)),
+                                        resolved[i].sun_vis);
     }
 
     /* Pass 2: unit sprites, lighting/status tones, glows, combat stars, particles, FX & beams */
     for (u8 i = 0U; i < count; i++) {
-        const BattleEntityDrawCmd &cmd = snap.cmds[i];
-        if (cmd.unit_type >= 42U) {
+        const ResolvedUnitDraw &draw = resolved[i];
+        if (!draw.valid) {
             continue;
         }
-        const UnitDef       *udef = &kUnitDefs[cmd.unit_type];
-        AnimTable           *tbl  = assets_.resolve_anim_table(cmd.unit_type, cmd.anim_variant);
-        const AnimSpec      *spec = unit_anim_spec(udef, cmd.frame_idx);
-        const UnitFxProfile &prof = unit_fx_profile(cmd.unit_type);
-        if (tbl == nullptr || spec == nullptr || cmd.frame_idx >= 22U ||
-            tbl->frames[cmd.frame_idx] == nullptr) {
-            continue;
-        }
+        const BattleEntityDrawCmd &cmd   = snap.cmds[i];
+        const UnitDef             *udef  = draw.udef;
+        AnimTable                 *tbl   = draw.tbl;
+        const AnimSpec            *spec  = draw.spec;
+        const UnitFxProfile       &prof  = *draw.prof;
+        u8                        *frame = draw.frame;
 
-        u8 *frame = static_cast<u8 *>(assets_.get_frame(tbl->frames[cmd.frame_idx],
-                                                        static_cast<u8>(cmd.frame_num)));
-
-        u8 sun_vis = sota.row0_sun_vis(cmd.screen_x);
+        u8 sun_vis = draw.sun_vis;
         if (cmd.is_flying != 0U) {
             sun_vis = std::max<u8>(sun_vis, 215U);
         }
@@ -566,7 +605,7 @@ void EntityRenderer::draw_sparkle(const BattleFrameSnapshot &snap)
     if (hud_.sparkle_suppress != 0U && hud_.sparkle_frame != 0U && hud_.sparkle_frame <= 4U) {
         const i16 sx = snap.sparkle_active ? snap.sparkle_x : battle_.sel_ent_x;
         const i16 sy = snap.sparkle_active ? snap.sparkle_y : battle_.sel_ent_y;
-        if (config_.sota_terrain_3d != 0U && tc_view_save_valid_ && video_.truecolor_back_fb() != nullptr) {
+        if (config_.sota_terrain_3d != 0U && video_.supports_truecolor() && tc_view_save_valid_ && video_.truecolor_back_fb() != nullptr) {
             const RectBuf vp{ 12, 7, 222, 150, nullptr };
             fx_compositor_.draw_sparkle_tc(video_.truecolor_back_fb(), vp,
                                            static_cast<i16>(sx + 6), static_cast<i16>(sy + 4),

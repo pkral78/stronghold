@@ -915,6 +915,45 @@ void test_battle_visual_fx_cues()
         assert(orc->fx_spell_id == 0U);
 
         assert_rng_golden(engine.rng(), { 0xFAU, 0x51U, 0x94U, 0x3AU, 0x43U, 0x8FU, 0x76U, 0x45U });
+
+        /* Overwriting active fx_id == 11 with Fireball / Sleep / Web clears fx_spell_id */
+        orc->fx_id       = 11U;
+        orc->fx_spell_id = 13U;
+        orc->cur_hp      = 100U;
+        orc->state       = 0U;
+        orc->flee_state  = 0U;
+        mage->spell_id   = 4U; /* Fireball -> fx_id 10 */
+        engine.spells().resolve_hit(mage, orc_idx);
+        assert(orc->fx_id == 10U);
+        assert(orc->fx_spell_id == 0U);
+
+        orc->fx_id        = 11U;
+        orc->fx_spell_id  = 11U;
+        orc->status_flags = 0U;
+        orc->is_flying    = 0U;
+        mage->spell_id    = 7U; /* Sleep -> fx_id 12 */
+        engine.spells().resolve_hit(mage, orc_idx);
+        assert(orc->fx_id == 12U);
+        assert(orc->fx_spell_id == 0U);
+
+        orc->fx_id        = 11U;
+        orc->fx_spell_id  = 1U;
+        mage->spell_id    = 8U; /* Web -> fx_id 13 */
+        engine.spells().resolve_hit(mage, orc_idx);
+        assert(orc->fx_id == 13U);
+        assert(orc->fx_spell_id == 0U);
+
+        for (u8 hold_spell : { 6U, 9U }) {
+            orc->fx_id        = 11U;
+            orc->fx_spell_id  = 11U;
+            orc->status_flags = 0U;
+            mage->spell_id    = hold_spell; /* Hold Person -> fx_id 16 */
+            for (int tries = 0; tries < 32 && orc->fx_id == 11U; tries++) {
+                engine.spells().resolve_hit(mage, orc_idx);
+            }
+            assert(orc->fx_id == 16U);
+            assert(orc->fx_spell_id == 0U);
+        }
     }
 
     /* 4. step_entities() patches BattleFrameSnapshot immediately on hit tick,
