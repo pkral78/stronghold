@@ -420,7 +420,8 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
 
     if (dmg < static_cast<i16>(def->cur_hp)) {
         const bool suppress_flinch = enhanced && !is_instant_kill &&
-                                     (def->buff_flags & to_raw(BuffFlag::Braced)) != 0U;
+                                     ((def->buff_flags & to_raw(BuffFlag::Braced)) != 0U ||
+                                      def->ability_id != 0U);
         if (!suppress_flinch) {
             def->action_timer = 6U;
             def->state = 1U;

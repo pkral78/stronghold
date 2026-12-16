@@ -336,20 +336,21 @@ bool try_retreat_blink(BattleSim &sim, DisplayEntity *e, u8 ent_idx, i16 threat_
     return sim.move_entity_clamped(e, ent_idx, static_cast<i16>(e->x - dir_away * dist_px), true);
 }
 
-DisplayEntity *resolve_or_refresh_target(const BattleScene &battle, const DisplayEntity *self,
+DisplayEntity *resolve_or_refresh_target(BattleScene &battle, const DisplayEntity *self,
                                          u8 &tgt_idx, i16 min_dx, i16 max_dx, i16 max_dy,
                                          bool ground_only, u16 prefer_flags1,
                                          bool prefer_cr, bool prefer_unrooted,
                                          bool prefer_poisonable, i16 max_valid_dx) noexcept
 {
     if (tgt_idx < battle.entity_count && is_valid_combatant(&battle.entities[tgt_idx]) &&
+        battle.entities[tgt_idx].side != self->side &&
         abs_dx(self, &battle.entities[tgt_idx]) <= max_valid_dx &&
         abs_dy(self, &battle.entities[tgt_idx]) <= max_dy) {
-        return const_cast<DisplayEntity *>(&battle.entities[tgt_idx]);
+        return &battle.entities[tgt_idx];
     }
     if (find_best_enemy(battle, self, min_dx, max_dx, max_dy, ground_only, prefer_flags1,
                         prefer_cr, prefer_unrooted, prefer_poisonable, &tgt_idx)) {
-        return const_cast<DisplayEntity *>(&battle.entities[tgt_idx]);
+        return &battle.entities[tgt_idx];
     }
     return nullptr;
 }
@@ -920,7 +921,8 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
 
     DisplayEntity *tgt = nullptr;
     u8 tgt_idx = e->target_idx;
-    if (tgt_idx < battle.entity_count && is_valid_combatant(&battle.entities[tgt_idx])) {
+    if (tgt_idx < battle.entity_count && is_valid_combatant(&battle.entities[tgt_idx]) &&
+        battle.entities[tgt_idx].side != e->side) {
         tgt = &battle.entities[tgt_idx];
     }
 
@@ -1382,7 +1384,8 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
     }
 
     case AbilityId::SwoopInferno: {
-        const u8 cnt = collect_enemies_sorted(battle, e, 80, 16, true, 3U, targets, tgt);
+        const i16 cone_dx = (tgt != nullptr) ? 34 : 80;
+        const u8 cnt = collect_enemies_sorted(battle, e, cone_dx, 16, true, 3U, targets, tgt);
         for (u8 k = 0U; k < cnt; k++) {
             const u8 idx = targets[k];
             DisplayEntity *t = &battle.entities[idx];

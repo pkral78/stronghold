@@ -595,7 +595,7 @@ void EntityRenderer::draw_battle(const BattleFrameSnapshot &snap, Terrain3DRende
         if (static_cast<i8>(cmd.proj_frame) != -1) {
             if (cmd.spell_id == 0U || kSpells[cmd.spell_id - 1U].fx_anim != 0U) {
                 const u8 fx_anim = (cmd.spell_id == 0U) ? 6U : kSpells[cmd.spell_id - 1U].fx_anim;
-                AnimTable *fx_tbl = (tbl == nullptr || tbl->specs[fx_anim] == nullptr) ? assets_.fx_anim_table : tbl;
+                AnimTable *fx_tbl = (tbl->specs[fx_anim] == nullptr) ? assets_.fx_anim_table : tbl;
                 u8 *p_fr = static_cast<u8 *>(assets_.get_frame(fx_tbl->frames[fx_anim], cmd.proj_frame));
                 blitter_.blit(p_fr + 6, cmd.proj_x, static_cast<i16>(cmd.proj_y),
                               &clip, 0x10, static_cast<char>(cmd.proj_facing));

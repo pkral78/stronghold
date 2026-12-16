@@ -5,7 +5,6 @@
  * VFX identifiers, and unit-to-ability lookup tables. Pure Tier-1 core data.
  */
 
-#include <array>
 #include "types.hpp"
 
 namespace stronghold {

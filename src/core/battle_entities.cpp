@@ -454,7 +454,7 @@ bool BattleSim::move_entity_clamped(DisplayEntity *e, u8 ent_idx, i16 target_x, 
         dest_x = scan_x;
         found = true;
     } else {
-        static constexpr i16 kMaxSearchRadius = 14;
+        static constexpr i16 kMaxSearchRadius = 24;
         bool pos_ok = !(!can_pass_units && stopped_by_unit && clamped_target > start_x);
         bool neg_ok = !(!can_pass_units && stopped_by_unit && clamped_target < start_x);
         const bool prefer_pos = (clamped_target >= start_x);

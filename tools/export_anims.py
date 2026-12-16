@@ -180,10 +180,11 @@ def write_rle_bgra_tga(path: Path, rgba_img: Image.Image) -> int:
 
     i = 0
     while i < n_px:
-        # Check for run of identical pixels (max 128)
+        row_end = ((i // w) + 1) * w
+        # Check for run of identical pixels (max 128, strictly within current scanline)
         run = 1
         p0 = flat[i]
-        while i + run < n_px and run < 128 and np.array_equal(flat[i + run], p0):
+        while i + run < row_end and run < 128 and np.array_equal(flat[i + run], p0):
             run += 1
         if run >= 2:
             out.append(0x80 | (run - 1))
@@ -192,8 +193,8 @@ def write_rle_bgra_tga(path: Path, rgba_img: Image.Image) -> int:
         else:
             raw_start = i
             raw_len = 1
-            while i + raw_len < n_px and raw_len < 128:
-                if i + raw_len + 1 < n_px and np.array_equal(flat[i + raw_len], flat[i + raw_len + 1]):
+            while i + raw_len < row_end and raw_len < 128:
+                if i + raw_len + 1 < row_end and np.array_equal(flat[i + raw_len], flat[i + raw_len + 1]):
                     break
                 raw_len += 1
             out.append(raw_len - 1)

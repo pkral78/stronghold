@@ -7,13 +7,13 @@
  * Compiled strictly with HOST_CORE_CXXFLAGS (-Iinclude/core -Isrc/plat/fs) + -Isrc/plat/host
  * and linked ONLY against libstronghold_core.a + plat_fs_host.o.
  */
-#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include <type_traits>
+#include <utility>
 
 #include "ability_defs.hpp"
 #include "ability_system.hpp"
@@ -185,6 +185,16 @@ void test_ability_defs_and_unlock_tiers()
     assert(!AbilitySystem::unit_has_ability_unlocked(&u, AbilityId::VenomBlade));
     u.level = 10U;
     assert(AbilitySystem::unit_has_ability_unlocked(&u, AbilityId::VenomBlade));
+
+    /* Halfling T1 TumbleDodge (Lv 1) & T2 DazzlingStone (locked at Lv 3, unlocked at Lv 4) */
+    u.unit_type = 11U;
+    u.level = 1U;
+    assert(AbilitySystem::unit_has_ability_unlocked(&u, AbilityId::TumbleDodge));
+    assert(!AbilitySystem::unit_has_ability_unlocked(&u, AbilityId::DazzlingStone));
+    u.level = 3U;
+    assert(!AbilitySystem::unit_has_ability_unlocked(&u, AbilityId::DazzlingStone));
+    u.level = 4U;
+    assert(AbilitySystem::unit_has_ability_unlocked(&u, AbilityId::DazzlingStone));
 
     /* All other T3 abilities unlock strictly at level >= 10 */
     const std::array<std::pair<u8, AbilityId>, 6> t3_checks = {{
@@ -365,6 +375,75 @@ void test_move_entity_clamped_wall_water_grid()
     assert(engine.battle_sim().col_blocked(e0.x) == 0U);
     assert_exact_ground_grid(b, e0, e1, 100);
 
+    /* 5. Flying entities (is_flying == 1U) use ent_grid_air, fly over ground walls & water,
+     *    respect other airborne units, and support wide monsters via kMaxSearchRadius == 24. */
+    b.reset();
+    engine.units().block_ent_col(100U); /* ground wall at col 50 only */
+    Unit *udrag = engine.units().spawn(40, 20, 40, 20, 4U, 1U, 0U);  /* Red Dragon (half_width=26) */
+    Unit *ubat  = engine.units().spawn(40, 20, 40, 20, 16U, 1U, 1U); /* Giant Bat (half_width=5) */
+    assert(udrag != nullptr && ubat != nullptr);
+    b.entity_count = 2U;
+
+    DisplayEntity &air0 = b.entities[0];
+    air0 = DisplayEntity{};
+    air0.unit = udrag;
+    air0.unit_idx = 0;
+    air0.unit_def = &kUnitDefs[4];
+    air0.side = 0U;
+    air0.is_flying = 1U;
+    air0.frame_idx = 4U;
+    air0.x = 18;
+    air0.y = 6;
+    air0.cur_hp = 80U;
+    air0.max_hp = 80U;
+    air0.proj_frame = 0xFFU;
+    air0.target_idx = 0xFFU;
+
+    DisplayEntity &air1 = b.entities[1];
+    air1 = DisplayEntity{};
+    air1.unit = ubat;
+    air1.unit_idx = 1;
+    air1.unit_def = &kUnitDefs[16];
+    air1.side = 1U;
+    air1.is_flying = 1U;
+    air1.frame_idx = 4U;
+    air1.x = 80;
+    air1.y = 6;
+    air1.cur_hp = 20U;
+    air1.max_hp = 20U;
+    air1.proj_frame = 0xFFU;
+    air1.target_idx = 0xFFU;
+
+    engine.battle_sim().mark_ent_grid(1U, &air0);
+    engine.battle_sim().mark_ent_grid(2U, &air1);
+
+    /* Crosses water (x=40) with can_pass_units = false, stops before airborne air1 (x=80) */
+    assert(engine.battle_sim().move_entity_clamped(&air0, 0U, 130, false));
+    assert(air0.x > 40 && air0.x < 80);
+
+    /* Crosses ground wall (x=100) and resolves wide-monster overlap near air1 (target x=95, d=17 > 14) */
+    assert(engine.battle_sim().move_entity_clamped(&air0, 0U, 95, true));
+    assert(air0.x > 95);
+    assert(air0.screen_x == static_cast<i16>(air0.x + 12));
+    assert(air0.screen_y == static_cast<i16>(view.terrain_y_at(air0.x) + air0.y +
+                                               static_cast<i16>(air0.unit_def->fly_y_offset) - 22));
+    assert(engine.battle_sim().move_entity_clamped(&air0, 0U, 120, true));
+    assert(air0.x == 120);
+
+    /* Ground grid remains completely clear of flying marks while wall col 50 is untouched */
+    for (i16 r = 0; r < 10; r++) {
+        for (i16 c = 0; c < 105; c++) {
+            assert(b.ent_grid_gnd.at(c, r) == ((c == 50) ? 0xFFU : 0U));
+        }
+    }
+    const i16 air0_c1 = static_cast<i16>((air0.x - air0.anim_spec()->half_width) >> 1);
+    const i16 air0_c2 = static_cast<i16>((air0.x + air0.anim_spec()->half_width) >> 1);
+    for (i16 c = air0_c1; c <= air0_c2; c++) {
+        assert(b.ent_grid_air.at(c, 3) == 1U);
+        assert(b.ent_grid_air.at(c, 4) == 1U);
+        assert(b.ent_grid_air.at(c, 5) == 1U);
+    }
+
     std::printf("  PASS test_move_entity_clamped_wall_water_grid\n");
 }
 
@@ -413,14 +492,17 @@ void test_damage_modifiers_and_instant_kill_bypass()
     assert(dwarf->cur_hp == 45U);
     assert(dwarf->state == 1U);
 
-    /* 3. Orc BerserkRush increases incoming damage by +20% (10 -> 12) */
+    /* 3. Orc BerserkRush increases incoming damage by +20% (10 -> 12) and suppresses chip-damage flinch */
     orc->max_hp = 50U;
     orc->cur_hp = 50U;
     orc->state  = 0U;
+    orc->action_timer = 0U;
     orc->buff_flags = 0U;
     orc->ability_id = static_cast<u8>(AbilityId::BerserkRush);
     assert(engine.battle_sim().apply_damage(dwarf, orc, 10, false) == 0U);
     assert(orc->cur_hp == 38U);
+    assert(orc->state == 0U);
+    assert(orc->action_timer == 0U);
     orc->ability_id = 0U;
 
     /* 4. Classic isolation (enhanced_combat == 0U): Braced/Sanctuary do not reduce damage or suppress flinch */
@@ -1552,6 +1634,19 @@ void test_dnd_immunities_and_classic_rng_parity()
     assert(cleric->ability_id == 0U);
     assert(mage->ability_id == 0U);
     assert(skel->cur_hp == 3U);
+
+    /* 3b. Cached target_idx re-checks side before impact (charmed ally is never struck) */
+    reset_battle_for_test(engine);
+    ftr = setup_battle_entity(engine, 0U, 4U, 0U, 50, 6, 0U, 50U, 1U);
+    DisplayEntity *orc_c = setup_battle_entity(engine, 7U, 1U, 1U, 80, 6, 1U, 50U);
+    engine.battle_sim().step_entities();
+    assert(ftr->ability_id == static_cast<u8>(AbilityId::ShieldCharge));
+    assert(ftr->target_idx == 1U);
+    orc_c->side = 0U;
+    for (int t = 0; t < 8; t++) {
+        engine.battle_sim().step_entities();
+    }
+    assert(orc_c->cur_hp == 50U);
 
     /* 4. Classic parity (enhanced_combat == 0U): zero ability triggers, zero RNG calls from AbilitySystem */
     GameEngine eng_a(fs, fatal, events, view);

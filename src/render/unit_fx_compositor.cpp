@@ -12,7 +12,6 @@
 #include <cstring>
 
 #include "ability_defs.hpp"
-#include "world_map.hpp"
 
 namespace stronghold {
 
@@ -411,39 +410,28 @@ void draw_parabolic_arc(
 template <typename Fn>
 void step_beam_line(i16 x1, i16 y1, i16 x2, i16 y2, Fn &&per_step) noexcept
 {
-    if (x1 == x2) {
-        const i16 ya = (y1 <= y2) ? y1 : y2;
-        const i16 yb = (y1 <= y2) ? y2 : y1;
-        u16 step = 0U;
-        for (i16 y = ya; y <= yb; y++) {
-            per_step(x1, y, step);
-            step++;
+    const i32 dx    = std::abs(static_cast<i32>(x2) - static_cast<i32>(x1));
+    const i32 dy    = std::abs(static_cast<i32>(y2) - static_cast<i32>(y1));
+    const i16 sx    = (x1 < x2) ? 1 : -1;
+    const i16 sy    = (y1 < y2) ? 1 : -1;
+    const i32 steps = (dx >= dy) ? dx : dy;
+    i32 err         = dx - dy;
+    i16 cx          = x1;
+    i16 cy          = y1;
+
+    for (i32 i = 0; i <= steps; i++) {
+        per_step(cx, cy, static_cast<u16>(i));
+        if (cx == x2 && cy == y2) {
+            break;
         }
-        return;
-    }
-
-    if (x2 < x1) {
-        std::swap(x1, x2);
-        std::swap(y1, y2);
-    }
-
-    const i16 dx     = static_cast<i16>(x2 - x1);
-    const i16 dy     = static_cast<i16>(y2 - y1);
-    const i16 step_y = static_cast<i16>(dy / dx);
-    const i16 rem_y  = static_cast<i16>(std::abs(static_cast<int>(dy) % static_cast<int>(dx)));
-    const i16 sgn_y  = geom_sign_i16(dy);
-    i16 err          = static_cast<i16>(dx >> 1);
-    i16 cur_y        = y1;
-    u16 step         = 0U;
-
-    for (i16 x = x1; x <= x2; x++) {
-        per_step(x, cur_y, step);
-        step++;
-        cur_y = static_cast<i16>(cur_y + step_y);
-        err   = static_cast<i16>(err + rem_y);
-        if (err >= dx) {
-            cur_y = static_cast<i16>(cur_y + sgn_y);
-            err   = static_cast<i16>(err - dx);
+        const i32 e2 = err * 2;
+        if (e2 > -dy) {
+            err -= dy;
+            cx = static_cast<i16>(cx + sx);
+        }
+        if (e2 < dx) {
+            err += dx;
+            cy = static_cast<i16>(cy + sy);
         }
     }
 }
@@ -1397,8 +1385,10 @@ void UnitFxCompositor::draw_ability_vfx(
         break;
     }
     case AbilityVfxKind::FireCone: {
+        const i16 sx0 = static_cast<i16>(cmd.screen_x + ((cmd.facing == 0U) ? 16 : -16));
+        const i16 sy0 = static_cast<i16>(cmd.screen_y - 12);
         for (u8 k = 0U; k < pt_cnt; k++) {
-            step_beam_line(cmd.screen_x, static_cast<i16>(cmd.screen_y - 4),
+            step_beam_line(sx0, sy0,
                            px[k], static_cast<i16>(py[k] - 6),
                            [&](i16 x, i16 y, u16 step) {
                                add_clipped_pixel(rgb_fb, cvp, x, y, 255, 220, 90);

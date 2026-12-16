@@ -419,6 +419,20 @@ void test_lightning_web_and_edge_clipping()
     }
     assert(saw_web);
 
+    /* 2b. Steep vertical/diagonal beam renders continuous pixels across every scanline */
+    fill_fb(ctx.fb, mid_bg);
+    ctx.comp->draw_web_beam_tc(ctx.fb.data(), ctx.vp, 100, 40, 104, 120, 1U);
+    for (i16 y = 40; y <= 120; y++) {
+        bool row_lit = false;
+        for (i16 x = 98; x <= 106; x++) {
+            if (pixel_at(ctx.fb, x, y) != mid_bg) {
+                row_lit = true;
+                break;
+            }
+        }
+        assert(row_lit);
+    }
+
     /* 3. Strict viewport clipping at all extreme edges */
     const u32 sentinel = 0x00123456U;
     fill_fb(ctx.fb, sentinel);
@@ -1062,9 +1076,10 @@ bool write_rle_bgra_tga(const std::filesystem::path &path, const RgbaSprite &spr
     const size_t total = spr.pixels.size();
     size_t idx = 0U;
     while (idx < total) {
+        const size_t row_end = std::min(total, ((idx / spr.width) + 1U) * spr.width);
         const u32 argb = spr.pixels[idx];
         size_t run = 1U;
-        while (idx + run < total && run < 128U && spr.pixels[idx + run] == argb) {
+        while (idx + run < row_end && run < 128U && spr.pixels[idx + run] == argb) {
             run++;
         }
         out.push_back(static_cast<u8>(0x80U | (run - 1U)));
@@ -1267,12 +1282,13 @@ void test_ability_vfx_and_buff_overlays()
         assert(inside_changed >= 8U);
     }
 
-    const std::array<u8, 6> buff_cases = {{
+    const std::array<u8, 7> buff_cases = {{
         to_raw(BuffFlag::Braced),
         to_raw(BuffFlag::Sanctuary),
         to_raw(BuffFlag::Chilled),
         to_raw(BuffFlag::Rooted),
         to_raw(BuffFlag::Poisoned),
+        to_raw(BuffFlag::Reviving),
         static_cast<u8>(to_raw(BuffFlag::Braced) | to_raw(BuffFlag::Chilled) | to_raw(BuffFlag::Poisoned))
     }};
 
