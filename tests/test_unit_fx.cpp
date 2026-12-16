@@ -1560,7 +1560,7 @@ void test_entity_renderer_ability_strip_and_missing_fallback()
     std::printf("  PASS test_entity_renderer_ability_strip_and_missing_fallback\n");
 }
 
-void test_all_27_wave1_tga_strips_valid()
+void test_all_55_tga_strips_valid()
 {
     HostFileSystem fs;
     fs.set_root(".");
@@ -1568,7 +1568,7 @@ void test_all_27_wave1_tga_strips_valid()
     TestFatalHandler fatal;
     AssetStore assets(video, fs, fatal);
 
-    for (u8 aid = 1U; aid <= 27U; aid++) {
+    for (u8 aid = 1U; aid <= 55U; aid++) {
         const RgbaSprite *strip = assets.get_ability_strip(aid);
         assert(strip != nullptr);
         assert(!strip->empty());
@@ -1597,7 +1597,7 @@ void test_all_27_wave1_tga_strips_valid()
             assert(opaque_count >= 20U);
         }
     }
-    std::printf("  PASS test_all_27_wave1_tga_strips_valid\n");
+    std::printf("  PASS test_all_55_tga_strips_valid\n");
 }
 
 } // namespace
@@ -1617,7 +1617,7 @@ int main()
     test_rgba_unit_sprite_flip_clip_lighting_and_status();
     test_ability_vfx_and_buff_overlays();
     test_entity_renderer_ability_strip_and_missing_fallback();
-    test_all_27_wave1_tga_strips_valid();
+    test_all_55_tga_strips_valid();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }
