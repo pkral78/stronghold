@@ -112,6 +112,16 @@ if [[ -d "$ROOT/assets/portraits" ]]; then
     shopt -u nullglob nocaseglob
 fi
 
+# Stage Wave-1 32-bit RGBA ability animation strips (strict DOS 8.3 ANIM/ANMxx.TGA)
+if [[ -d "$ROOT/assets/anims" ]]; then
+    mkdir -p "$STAGE/ANIM"
+    shopt -s nullglob nocaseglob
+    for tga in "$ROOT/assets/anims/"*.tga; do
+        cp -f "$tga" "$STAGE/ANIM/"
+    done
+    shopt -u nullglob nocaseglob
+fi
+
 # Stage STRONG.SAV copy
 if [[ "$RESET_SAVE" -eq 1 ]]; then
     rm -rf "$STAGE/STRONG.SAV"

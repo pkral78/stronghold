@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "ability_defs.hpp"
 #include "world_map.hpp"
 
 namespace stronghold {
@@ -239,6 +240,172 @@ inline u32 fx_hash(u32 v) noexcept
     v *= 0x846CA68BU;
     v ^= v >> 16;
     return v;
+}
+
+struct UnitShadeParams {
+    i32            lit_256;
+    i32            shade_inv;
+    bool           sun_rim;
+    i32            flash_w;
+    UnitStatusTone tone;
+};
+
+inline UnitShadeParams make_unit_shade_params(
+    u8 sun_vis_255, UnitStatusTone tone, u8 hit_flash) noexcept
+{
+    return {
+        158 + ((108 * static_cast<i32>(sun_vis_255)) >> 8),
+        255 - static_cast<i32>(sun_vis_255),
+        (sun_vis_255 > 165U) &&
+            (tone != UnitStatusTone::Petrified) &&
+            (tone != UnitStatusTone::AlphaDeath),
+        (hit_flash > 0U) ? std::min<i32>(static_cast<i32>(hit_flash) * 48, 256) : 0,
+        tone
+    };
+}
+
+inline void shade_and_blend_unit_pixel(
+    u32 &dst_px, u32 raw_rgb, const UnitShadeParams &sp,
+    bool is_edge, u32 eff_alpha) noexcept
+{
+    i32 r = (static_cast<i32>((raw_rgb >> 16) & 0xFFU) * sp.lit_256) >> 8;
+    i32 g = (static_cast<i32>((raw_rgb >> 8)  & 0xFFU) * sp.lit_256) >> 8;
+    i32 b = (static_cast<i32>(raw_rgb         & 0xFFU) * sp.lit_256) >> 8;
+    b += (sp.shade_inv * std::min<i32>(b, 128)) >> 11;
+
+    if (sp.sun_rim && is_edge) {
+        r += 28;
+        g += 22;
+        b += 6;
+    }
+
+    apply_status_tone(r, g, b, sp.tone, is_edge);
+
+    if (sp.flash_w > 0) {
+        blend_toward(r, g, b, 255, 70, 50, sp.flash_w);
+    }
+
+    alpha_blend_pixel(dst_px, r, g, b, eff_alpha);
+}
+
+inline bool should_emit_unit_glow(
+    bool glow_enabled, UnitGlowRule glow_rule,
+    UnitStatusTone tone, u16 alpha_256) noexcept
+{
+    return glow_enabled &&
+           glow_rule != UnitGlowRule::None &&
+           tone != UnitStatusTone::Petrified &&
+           tone != UnitStatusTone::AlphaDeath &&
+           alpha_256 > 180U;
+}
+
+void draw_ellipse_ring_glow(
+    u32 *rgb_fb, const ClippedVp &cvp,
+    i16 cx, i16 cy, i16 rx, i16 ry,
+    u8 gr, u8 gg, u8 gb, u8 intensity_256) noexcept
+{
+    if (rx <= 1 || ry <= 1 || intensity_256 == 0U) {
+        return;
+    }
+    const i32 y1 = std::max<i32>(cvp.y1, static_cast<i32>(cy) - static_cast<i32>(ry));
+    const i32 y2 = std::min<i32>(cvp.y2, static_cast<i32>(cy) + static_cast<i32>(ry));
+    const i32 x1 = std::max<i32>(cvp.x1, static_cast<i32>(cx) - static_cast<i32>(rx));
+    const i32 x2 = std::min<i32>(cvp.x2, static_cast<i32>(cx) + static_cast<i32>(rx));
+    if (y1 > y2 || x1 > x2) {
+        return;
+    }
+
+    const i32 rx2   = static_cast<i32>(rx) * static_cast<i32>(rx);
+    const i32 ry2   = static_cast<i32>(ry) * static_cast<i32>(ry);
+    const i32 inten = static_cast<i32>(intensity_256);
+
+    for (i32 y = y1; y <= y2; y++) {
+        const i32 dy      = y - static_cast<i32>(cy);
+        const i32 ry_term = (dy * dy * 256) / ry2;
+        if (ry_term > 268) {
+            continue;
+        }
+        u32 *row = rgb_fb + static_cast<size_t>(y) * static_cast<size_t>(kFbWidth);
+        for (i32 x = x1; x <= x2; x++) {
+            const i32 dx = x - static_cast<i32>(cx);
+            const i32 d2 = (dx * dx * 256) / rx2 + ry_term;
+            if (d2 < 128 || d2 > 268) {
+                continue;
+            }
+            const i32 dist = std::abs(d2 - 200);
+            const i32 band = std::max<i32>(0, 72 - dist);
+            const i32 w    = (band * inten) / 72;
+            if (w <= 0) {
+                continue;
+            }
+            add_rgb_pixel(row[x],
+                          (static_cast<i32>(gr) * w) >> 8,
+                          (static_cast<i32>(gg) * w) >> 8,
+                          (static_cast<i32>(gb) * w) >> 8);
+        }
+    }
+}
+
+void draw_dome_overlay(
+    u32 *rgb_fb, const ClippedVp &cvp,
+    i16 cx, i16 cy, i16 rx, i16 ry,
+    u8 r, u8 g, u8 b, u32 fill_alpha, u32 rim_alpha) noexcept
+{
+    if (rx <= 1 || ry <= 1) {
+        return;
+    }
+    const i32 y1 = std::max<i32>(cvp.y1, static_cast<i32>(cy) - static_cast<i32>(ry));
+    const i32 y2 = std::min<i32>(cvp.y2, static_cast<i32>(cy) + 4);
+    const i32 x1 = std::max<i32>(cvp.x1, static_cast<i32>(cx) - static_cast<i32>(rx));
+    const i32 x2 = std::min<i32>(cvp.x2, static_cast<i32>(cx) + static_cast<i32>(rx));
+    if (y1 > y2 || x1 > x2) {
+        return;
+    }
+
+    const i32 rx2 = static_cast<i32>(rx) * static_cast<i32>(rx);
+    const i32 ry2 = static_cast<i32>(ry) * static_cast<i32>(ry);
+
+    for (i32 y = y1; y <= y2; y++) {
+        const i32 dy      = y - static_cast<i32>(cy);
+        const i32 ry_term = (dy * dy * 256) / ry2;
+        if (ry_term > 256) {
+            continue;
+        }
+        u32 *row = rgb_fb + static_cast<size_t>(y) * static_cast<size_t>(kFbWidth);
+        for (i32 x = x1; x <= x2; x++) {
+            const i32 dx = x - static_cast<i32>(cx);
+            const i32 d2 = (dx * dx * 256) / rx2 + ry_term;
+            if (d2 > 256) {
+                continue;
+            }
+            const u32 alpha = (d2 >= 164) ? rim_alpha : fill_alpha;
+            if (alpha != 0U) {
+                alpha_blend_pixel(row[x], r, g, b, alpha);
+            }
+        }
+    }
+}
+
+void draw_parabolic_arc(
+    const UnitFxCompositor &comp, u32 *rgb_fb, const RectBuf &vp, const ClippedVp &cvp,
+    i16 x1, i16 y1, i16 x2, i16 y2, i16 arc_lift,
+    u8 r, u8 g, u8 b, u8 inten) noexcept
+{
+    constexpr i32 kSteps = 16;
+    for (i32 i = 0; i <= kSteps; i++) {
+        const i32 px    = static_cast<i32>(x1) + ((static_cast<i32>(x2) - static_cast<i32>(x1)) * i) / kSteps;
+        const i32 lin_y = static_cast<i32>(y1) + ((static_cast<i32>(y2) - static_cast<i32>(y1)) * i) / kSteps;
+        const i32 lift  = (i * (kSteps - i) * static_cast<i32>(arc_lift)) >> 6;
+        const i32 py    = lin_y - lift;
+        if ((i & 3) == 0) {
+            comp.draw_radial_glow(rgb_fb, vp, static_cast<i16>(px), static_cast<i16>(py),
+                                  3, r, g, b, inten);
+        }
+        add_clipped_pixel(rgb_fb, cvp, px, py,
+                          (static_cast<i32>(r) * static_cast<i32>(inten)) >> 8,
+                          (static_cast<i32>(g) * static_cast<i32>(inten)) >> 8,
+                          (static_cast<i32>(b) * static_cast<i32>(inten)) >> 8);
+    }
 }
 
 template <typename Fn>
@@ -558,13 +725,8 @@ void UnitFxCompositor::blit_unit_sprite(
         return;
     }
 
-    const i32 lit_256   = 158 + ((108 * static_cast<i32>(sun_vis_255)) >> 8);
-    const i32 shade_inv = 255 - static_cast<i32>(sun_vis_255);
-    const bool sun_rim  = (sun_vis_255 > 165U) &&
-                          (tone != UnitStatusTone::Petrified) &&
-                          (tone != UnitStatusTone::AlphaDeath);
-    const i32 flash_w   = (hit_flash > 0U) ? std::min<i32>(static_cast<i32>(hit_flash) * 48, 256) : 0;
-    const u8 *scratch   = decode_scratch_.data();
+    const UnitShadeParams sp = make_unit_shade_params(sun_vis_255, tone, hit_flash);
+    const u8 *scratch        = decode_scratch_.data();
 
     /* Pass 1: directional sunlight, cool shadow ambient, sun-rim, status shading, hit-flash & alpha */
     for (i32 sy = win.sy1; sy <= win.sy2; sy++) {
@@ -576,34 +738,14 @@ void UnitFxCompositor::blit_unit_sprite(
                 continue;
             }
 
-            const u32 raw = pal_lut[idx];
-            i32 r = (static_cast<i32>((raw >> 16) & 0xFFU) * lit_256) >> 8;
-            i32 g = (static_cast<i32>((raw >> 8)  & 0xFFU) * lit_256) >> 8;
-            i32 b = (static_cast<i32>(raw         & 0xFFU) * lit_256) >> 8;
-            b += (shade_inv * std::min<i32>(b, 128)) >> 11;
-
             const bool is_edge = (sx == 0 || scratch[s_row + static_cast<size_t>(sx - 1)] == 0U) ||
                                  (sy == 0 || scratch[s_row - static_cast<size_t>(kScratchStride) + static_cast<size_t>(sx)] == 0U);
-            if (sun_rim && is_edge) {
-                r += 28;
-                g += 22;
-                b += 6;
-            }
-
-            apply_status_tone(r, g, b, tone, is_edge);
-
-            if (flash_w > 0) {
-                blend_toward(r, g, b, 255, 70, 50, flash_w);
-            }
-
-            alpha_blend_pixel(dst_row[win.base_x + sx], r, g, b, alpha_256);
+            shade_and_blend_unit_pixel(dst_row[win.base_x + sx], pal_lut[idx], sp, is_edge, alpha_256);
         }
     }
 
     /* Pass 2: selective additive emissive glow */
-    if (!glow_enabled || glow_rule == UnitGlowRule::None ||
-        tone == UnitStatusTone::Petrified || tone == UnitStatusTone::AlphaDeath ||
-        alpha_256 <= 180U) {
+    if (!should_emit_unit_glow(glow_enabled, glow_rule, tone, alpha_256)) {
         return;
     }
 
@@ -627,6 +769,111 @@ void UnitFxCompositor::blit_unit_sprite(
             u8 gr = 0U, gg = 0U, gb = 0U, inten = 0U;
             if (eval_unit_glow(glow_rule, raw_r, raw_g, raw_b, is_edge, rad, gr, gg, gb, inten)) {
                 draw_radial_glow(rgb_fb, vp, static_cast<i16>(win.base_x + sx), dst_y,
+                                 rad, gr, gg, gb, inten);
+            }
+        }
+    }
+}
+
+void UnitFxCompositor::blit_rgba_unit_sprite(
+    u32 *rgb_fb, const RectBuf &vp, const RgbaSprite &strip,
+    u8 frame_idx, u8 frame_count, bool flip_x,
+    i16 dst_ax, i16 dst_ay, u8 sun_vis_255, u16 alpha_256,
+    UnitStatusTone tone, u8 hit_flash,
+    UnitGlowRule glow_rule, bool glow_enabled) const noexcept
+{
+    if (rgb_fb == nullptr || alpha_256 == 0U || strip.empty() ||
+        frame_count == 0U || frame_idx >= frame_count) {
+        return;
+    }
+    const size_t min_px = static_cast<size_t>(strip.width) * static_cast<size_t>(strip.height);
+    if (strip.pixels.size() < min_px) {
+        return;
+    }
+    const u16 cell_w = static_cast<u16>(strip.width / frame_count);
+    const u16 cell_h = strip.height;
+    if (cell_w == 0U || cell_h == 0U) {
+        return;
+    }
+    const ClippedVp cvp = clamp_vp(vp);
+    if (!cvp.valid) {
+        return;
+    }
+
+    const i16 anchor_x = static_cast<i16>(cell_w >> 1);
+    const i16 anchor_y = static_cast<i16>(static_cast<i32>(cell_h) - 4);
+    const i16 eff_ax   = flip_x ? static_cast<i16>(static_cast<i32>(cell_w) - 1 - anchor_x) : anchor_x;
+    const i32 base_x   = static_cast<i32>(dst_ax) - static_cast<i32>(eff_ax);
+    const i32 base_y   = static_cast<i32>(dst_ay) - static_cast<i32>(anchor_y);
+    const i32 lx1      = std::max<i32>(0, static_cast<i32>(cvp.x1) - base_x);
+    const i32 ly1      = std::max<i32>(0, static_cast<i32>(cvp.y1) - base_y);
+    const i32 lx2      = std::min<i32>(static_cast<i32>(cell_w) - 1, static_cast<i32>(cvp.x2) - base_x);
+    const i32 ly2      = std::min<i32>(static_cast<i32>(cell_h) - 1, static_cast<i32>(cvp.y2) - base_y);
+    if (lx1 > lx2 || ly1 > ly2) {
+        return;
+    }
+
+    const UnitShadeParams sp = make_unit_shade_params(sun_vis_255, tone, hit_flash);
+    const size_t stride      = static_cast<size_t>(strip.width);
+    const size_t frame_off_x = static_cast<size_t>(frame_idx) * static_cast<size_t>(cell_w);
+    const u32 *pixels        = strip.pixels.data();
+
+    auto is_cell_edge = [&](i32 lx, i32 ly, size_t row_off, size_t src_x) noexcept -> bool {
+        if (lx == 0 || ly == 0) {
+            return true;
+        }
+        const size_t left_sx = flip_x ? (src_x + 1U) : (src_x - 1U);
+        const u32 left_px    = pixels[row_off + frame_off_x + left_sx];
+        const u32 top_px     = pixels[(row_off - stride) + frame_off_x + src_x];
+        return ((left_px >> 24) & 0xFFU) == 0U || ((top_px >> 24) & 0xFFU) == 0U;
+    };
+
+    /* Pass 1: lighting, cool shadow ambient, sun-rim, status tones, hit-flash & straight alpha */
+    for (i32 ly = ly1; ly <= ly2; ly++) {
+        const size_t row_off = static_cast<size_t>(ly) * stride;
+        u32 *dst_row         = rgb_fb + static_cast<size_t>(base_y + ly) * static_cast<size_t>(kFbWidth);
+        for (i32 lx = lx1; lx <= lx2; lx++) {
+            const size_t src_x = flip_x
+                ? static_cast<size_t>(static_cast<i32>(cell_w) - 1 - lx)
+                : static_cast<size_t>(lx);
+            const u32 argb = pixels[row_off + frame_off_x + src_x];
+            const u32 px_a = (argb >> 24) & 0xFFU;
+            if (px_a == 0U) {
+                continue;
+            }
+            const bool is_edge   = is_cell_edge(lx, ly, row_off, src_x);
+            const u32 eff_alpha  = ((px_a + (px_a >> 7)) * static_cast<u32>(alpha_256)) >> 8;
+            shade_and_blend_unit_pixel(dst_row[base_x + lx], argb, sp, is_edge, eff_alpha);
+        }
+    }
+
+    /* Pass 2: selective additive emissive glow (suppressed when Petrified, AlphaDeath, or alpha <= 180) */
+    if (!should_emit_unit_glow(glow_enabled, glow_rule, tone, alpha_256)) {
+        return;
+    }
+
+    for (i32 ly = ly1; ly <= ly2; ly++) {
+        const size_t row_off = static_cast<size_t>(ly) * stride;
+        const i16 dst_y      = static_cast<i16>(base_y + ly);
+        for (i32 lx = lx1; lx <= lx2; lx++) {
+            const size_t src_x = flip_x
+                ? static_cast<size_t>(static_cast<i32>(cell_w) - 1 - lx)
+                : static_cast<size_t>(lx);
+            const u32 argb = pixels[row_off + frame_off_x + src_x];
+            const u32 px_a = (argb >> 24) & 0xFFU;
+            if (px_a <= 180U) {
+                continue;
+            }
+            const i32 raw_r = static_cast<i32>((argb >> 16) & 0xFFU);
+            const i32 raw_g = static_cast<i32>((argb >> 8)  & 0xFFU);
+            const i32 raw_b = static_cast<i32>(argb         & 0xFFU);
+            const bool is_edge = (glow_rule == UnitGlowRule::UndeadCold) &&
+                                 is_cell_edge(lx, ly, row_off, src_x);
+
+            i16 rad = 0;
+            u8 gr = 0U, gg = 0U, gb = 0U, inten = 0U;
+            if (eval_unit_glow(glow_rule, raw_r, raw_g, raw_b, is_edge, rad, gr, gg, gb, inten)) {
+                draw_radial_glow(rgb_fb, vp, static_cast<i16>(base_x + lx), dst_y,
                                  rad, gr, gg, gb, inten);
             }
         }
@@ -966,6 +1213,346 @@ void UnitFxCompositor::draw_sparkle_tc(
         add_clipped_pixel(rgb_fb, cvp, cx + d, cy, ar, ag, ab);
         add_clipped_pixel(rgb_fb, cvp, cx, cy - d, ar, ag, ab);
         add_clipped_pixel(rgb_fb, cvp, cx, cy + d, ar, ag, ab);
+    }
+}
+
+void UnitFxCompositor::draw_ability_vfx(
+    u32 *rgb_fb, const RectBuf &vp,
+    const BattleEntityDrawCmd &cmd, u32 anim_tick) const noexcept
+{
+    if (rgb_fb == nullptr || cmd.ability_vfx == 0U || cmd.ability_vfx_timer == 0U) {
+        return;
+    }
+    const ClippedVp cvp = clamp_vp(vp);
+    if (!cvp.valid) {
+        return;
+    }
+
+    const AbilityVfxKind kind = static_cast<AbilityVfxKind>(cmd.ability_vfx);
+    const i32 t       = std::clamp<i32>(static_cast<i32>(cmd.ability_vfx_timer), 1, 6);
+    const i32 elapsed = 6 - t;
+    const u8 fade_int = clamp_u8(70 + t * 24);
+
+    u8 pt_cnt = std::min<u8>(cmd.ability_vfx_count, 3U);
+    std::array<i16, 3> px = { cmd.ability_vfx_x[0], cmd.ability_vfx_x[1], cmd.ability_vfx_x[2] };
+    std::array<i16, 3> py = { cmd.ability_vfx_y[0], cmd.ability_vfx_y[1], cmd.ability_vfx_y[2] };
+    if (pt_cnt == 0U) {
+        pt_cnt = 1U;
+        px[0]  = cmd.screen_x;
+        py[0]  = cmd.screen_y;
+    }
+
+    switch (kind) {
+    case AbilityVfxKind::FrostNova: {
+        const i16 rx = static_cast<i16>(12 + elapsed * 4);
+        const i16 ry = static_cast<i16>(5 + elapsed * 2);
+        draw_ellipse_ring_glow(rgb_fb, cvp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 4),
+                               rx, ry, 105U, 215U, 255U, fade_int);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 8),
+                             8, 125U, 225U, 255U, fade_int);
+            add_clipped_pixel(rgb_fb, cvp, px[k], static_cast<i32>(py[k]) - 9, 210, 245, 255);
+        }
+        break;
+    }
+    case AbilityVfxKind::RadiantSmite: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 tx = px[k];
+            const i16 ty = py[k];
+            draw_radial_glow(rgb_fb, vp, tx, static_cast<i16>(ty - 6),
+                             14, 255U, 230U, 110U, fade_int);
+            for (i32 y = static_cast<i32>(ty) - 38; y <= static_cast<i32>(ty); y++) {
+                add_clipped_pixel(rgb_fb, cvp, tx, y, fade_int, (fade_int * 240) >> 8, (fade_int * 150) >> 8);
+                add_clipped_pixel(rgb_fb, cvp, tx - 1, y, fade_int >> 1, (fade_int * 200) >> 9, (fade_int * 80) >> 9);
+                add_clipped_pixel(rgb_fb, cvp, tx + 1, y, fade_int >> 1, (fade_int * 200) >> 9, (fade_int * 80) >> 9);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::SanctuaryDome: {
+        const u32 fill_a = static_cast<u32>(16 + t * 5);
+        const u32 rim_a  = static_cast<u32>(56 + t * 14);
+        draw_dome_overlay(rgb_fb, cvp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 8),
+                          12, 13, 255U, 220U, 105U, fill_a, rim_a);
+        draw_radial_glow(rgb_fb, vp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 9),
+                         11, 255U, 215U, 95U, static_cast<u8>(fade_int >> 1));
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            if (px[k] != cmd.screen_x || py[k] != cmd.screen_y) {
+                draw_dome_overlay(rgb_fb, cvp, px[k], static_cast<i16>(py[k] - 8),
+                                  11, 12, 255U, 220U, 105U, fill_a, rim_a);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::ChainFork: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_lightning_tc(rgb_fb, vp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 10),
+                              px[k], static_cast<i16>(py[k] - 8),
+                              static_cast<u8>((anim_tick + k) & 0x0FU), true);
+        }
+        break;
+    }
+    case AbilityVfxKind::SmokePuff: {
+        const bool bat_swarm = (cmd.unit_type == 40U);
+        const i32 sr         = bat_swarm ? 150 : 160;
+        const i32 sg         = bat_swarm ? 70 : 165;
+        const i32 sb         = bat_swarm ? 115 : 180;
+        const u32 alpha      = static_cast<u32>(45 + t * 20);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            for (u32 p = 0U; p < 6U; p++) {
+                const u32 h  = fx_hash(static_cast<u32>(k) * 53U + p * 37U + static_cast<u32>(elapsed) * 11U);
+                const i32 dx = static_cast<i32>((h % 13U)) - 6;
+                const i32 dy = static_cast<i32>(((h >> 4) % 9U)) - 4 - elapsed;
+                const i32 cx = static_cast<i32>(px[k]) + dx;
+                const i32 cy = static_cast<i32>(py[k]) - 8 + dy;
+                for (i32 oy = -2; oy <= 2; oy++) {
+                    for (i32 ox = -2; ox <= 2; ox++) {
+                        if (ox * ox + oy * oy <= 4) {
+                            alpha_blend_clipped(rgb_fb, cvp, cx + ox, cy + oy, sr, sg, sb, alpha);
+                        }
+                    }
+                }
+            }
+            if (bat_swarm) {
+                draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 8),
+                                 7, 220U, 45U, 80U, static_cast<u8>(fade_int >> 1));
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::MultiArrows: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            step_beam_line(cmd.screen_x, static_cast<i16>(cmd.screen_y - 10),
+                           px[k], static_cast<i16>(py[k] - 9),
+                           [&](i16 x, i16 y, u16 step) {
+                               if ((step & 1U) == 0U || step < 6U) {
+                                   add_clipped_pixel(rgb_fb, cvp, x, y, 220, 210, 175);
+                               }
+                           });
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 9),
+                             4, 240U, 215U, 145U, static_cast<u8>(fade_int >> 1));
+        }
+        break;
+    }
+    case AbilityVfxKind::StarfallArrows: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 sx0 = static_cast<i16>(px[k] + ((cmd.facing == 0U) ? -14 : 14));
+            const i16 sy0 = static_cast<i16>(py[k] - 26);
+            step_beam_line(sx0, sy0, px[k], static_cast<i16>(py[k] - 8),
+                           [&](i16 x, i16 y, u16 step) {
+                               add_clipped_pixel(rgb_fb, cvp, x, y, 165, 225, 255);
+                               if ((step & 3U) == 0U) {
+                                   draw_radial_glow(rgb_fb, vp, x, y, 3, 130U, 200U, 255U, 55U);
+                               }
+                           });
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 8),
+                             7, 155U, 220U, 255U, fade_int);
+        }
+        break;
+    }
+    case AbilityVfxKind::Shockwave: {
+        const i16 rx = static_cast<i16>(11 + elapsed * 4);
+        const i16 ry = static_cast<i16>(4 + elapsed);
+        draw_ellipse_ring_glow(rgb_fb, cvp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 1),
+                               rx, ry, 215U, 170U, 95U, fade_int);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 3),
+                             8, 225U, 180U, 100U, static_cast<u8>(fade_int >> 1));
+            alpha_blend_clipped(rgb_fb, cvp, px[k] - 2, py[k] - 2, 165, 135, 95, 140U);
+            alpha_blend_clipped(rgb_fb, cvp, px[k] + 2, py[k] - 3, 175, 145, 105, 140U);
+        }
+        break;
+    }
+    case AbilityVfxKind::RicochetArc: {
+        draw_parabolic_arc(*this, rgb_fb, vp, cvp,
+                           cmd.screen_x, static_cast<i16>(cmd.screen_y - 9),
+                           px[0], static_cast<i16>(py[0] - 9),
+                           8, 255U, 220U, 95U, fade_int);
+        draw_radial_glow(rgb_fb, vp, px[0], static_cast<i16>(py[0] - 9),
+                         7, 255U, 230U, 110U, fade_int);
+        if (pt_cnt >= 2U) {
+            draw_parabolic_arc(*this, rgb_fb, vp, cvp,
+                               px[0], static_cast<i16>(py[0] - 9),
+                               px[1], static_cast<i16>(py[1] - 9),
+                               10, 255U, 235U, 130U, fade_int);
+            draw_radial_glow(rgb_fb, vp, px[1], static_cast<i16>(py[1] - 9),
+                             7, 255U, 225U, 105U, fade_int);
+        }
+        break;
+    }
+    case AbilityVfxKind::WingGust: {
+        const i32 dir = (cmd.facing == 0U) ? 1 : -1;
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            for (i32 s = -1; s <= 1; s++) {
+                const i32 sy = static_cast<i32>(py[k]) - 6 + s * 4;
+                for (i32 d = 0; d < 12; d++) {
+                    const i32 wx = static_cast<i32>(px[k]) + dir * (d - 6 + elapsed * 2);
+                    alpha_blend_clipped(rgb_fb, cvp, wx, sy, 200, 232, 248,
+                                        static_cast<u32>(65 + t * 18));
+                }
+            }
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 6),
+                             6, 175U, 220U, 245U, static_cast<u8>(fade_int >> 1));
+        }
+        break;
+    }
+    case AbilityVfxKind::FireCone: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            step_beam_line(cmd.screen_x, static_cast<i16>(cmd.screen_y - 4),
+                           px[k], static_cast<i16>(py[k] - 6),
+                           [&](i16 x, i16 y, u16 step) {
+                               add_clipped_pixel(rgb_fb, cvp, x, y, 255, 220, 90);
+                               if ((step & 3U) == 0U) {
+                                   draw_radial_glow(rgb_fb, vp, x, y, 7, 255U, 130U, 25U, 85U);
+                               }
+                           });
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 6),
+                             11, 255U, 145U, 35U, fade_int);
+        }
+        break;
+    }
+    case AbilityVfxKind::DarkRift: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_dome_overlay(rgb_fb, cvp, px[k], static_cast<i16>(py[k] - 9),
+                              8, 10, 40U, 18U, 70U, 110U, 0U);
+            draw_ellipse_ring_glow(rgb_fb, cvp, px[k], static_cast<i16>(py[k] - 9),
+                                   10, 12, 165U, 70U, 240U, fade_int);
+        }
+        draw_radial_glow(rgb_fb, vp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 9),
+                         8, 150U, 70U, 230U, static_cast<u8>(fade_int >> 1));
+        break;
+    }
+    case AbilityVfxKind::VoidNova: {
+        const i16 rx = static_cast<i16>(11 + elapsed * 5);
+        const i16 ry = static_cast<i16>(5 + elapsed * 2);
+        draw_ellipse_ring_glow(rgb_fb, cvp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 4),
+                               rx, ry, 180U, 75U, 255U, fade_int);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 8),
+                             8, 195U, 95U, 255U, fade_int);
+        }
+        break;
+    }
+    case AbilityVfxKind::RegenPulse: {
+        draw_radial_glow(rgb_fb, vp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 10),
+                         static_cast<i16>(10 + t), 70U, 245U, 110U, fade_int);
+        for (i32 p = 0; p < 4; p++) {
+            const i32 rx = static_cast<i32>(cmd.screen_x) + ((p & 1) != 0 ? 4 : -4);
+            const i32 ry = static_cast<i32>(cmd.screen_y) - 4 - elapsed * 2 - p * 2;
+            add_clipped_pixel(rgb_fb, cvp, rx, ry, 110, 255, 130);
+        }
+        break;
+    }
+    case AbilityVfxKind::ShieldBashArc: {
+        const i32 dir = (cmd.facing == 0U) ? 1 : -1;
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 8),
+                             9, 255U, 220U, 115U, fade_int);
+            for (i32 dy = -6; dy <= 6; dy++) {
+                const i32 arc_x = static_cast<i32>(px[k]) + dir * (4 - ((dy * dy) >> 3));
+                const i32 arc_y = static_cast<i32>(py[k]) - 8 + dy;
+                add_clipped_pixel(rgb_fb, cvp, arc_x, arc_y, 255, 230, 145);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::WhirlwindArc: {
+        draw_ellipse_ring_glow(rgb_fb, cvp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 8),
+                               16, 7, 215U, 235U, 255U, fade_int);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 8),
+                             7, 220U, 240U, 255U, fade_int);
+        }
+        break;
+    }
+    case AbilityVfxKind::RageTrail: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            step_beam_line(cmd.screen_x, static_cast<i16>(cmd.screen_y - 8),
+                           px[k], static_cast<i16>(py[k] - 8),
+                           [&](i16 x, i16 y, u16 step) {
+                               add_clipped_pixel(rgb_fb, cvp, x, y, 255, 75, 50);
+                               if ((step & 3U) == 0U) {
+                                   draw_radial_glow(rgb_fb, vp, x, y, 5, 255U, 65U, 45U, 80U);
+                               }
+                           });
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 8),
+                             8, 255U, 65U, 45U, fade_int);
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void UnitFxCompositor::draw_buff_overlay(
+    u32 *rgb_fb, const RectBuf &vp,
+    const BattleEntityDrawCmd &cmd, u32 anim_tick) const noexcept
+{
+    if (rgb_fb == nullptr || cmd.buff_flags == 0U ||
+        cmd.state == 2U || cmd.flee_state == 2U) {
+        return;
+    }
+    const ClippedVp cvp = clamp_vp(vp);
+    if (!cvp.valid) {
+        return;
+    }
+
+    const i16 cx = cmd.screen_x;
+    const i16 cy = cmd.screen_y;
+
+    if ((cmd.buff_flags & to_raw(BuffFlag::Braced)) != 0U) {
+        draw_ellipse_ring_glow(rgb_fb, cvp, cx, static_cast<i16>(cy - 8),
+                               9, 10, 235U, 210U, 130U, 75U);
+        const i32 glint_dx = ((anim_tick & 3U) < 2U) ? -5 : 5;
+        add_clipped_pixel(rgb_fb, cvp, static_cast<i32>(cx) + glint_dx, static_cast<i32>(cy) - 10,
+                          245, 235, 190);
+    }
+
+    if ((cmd.buff_flags & to_raw(BuffFlag::Sanctuary)) != 0U) {
+        draw_dome_overlay(rgb_fb, cvp, cx, static_cast<i16>(cy - 8),
+                          11, 12, 255U, 220U, 105U, 22U, 68U);
+        draw_radial_glow(rgb_fb, vp, cx, static_cast<i16>(cy - 8),
+                         11, 255U, 220U, 105U, 42U);
+    }
+
+    if ((cmd.buff_flags & to_raw(BuffFlag::Chilled)) != 0U) {
+        draw_radial_glow(rgb_fb, vp, cx, static_cast<i16>(cy - 8),
+                         10, 85U, 195U, 255U, 58U);
+        for (u32 p = 0U; p < 3U; p++) {
+            const u32 phase = (anim_tick + p * 5U) & 7U;
+            const i32 fx    = static_cast<i32>(cx) + static_cast<i32>(phase) - 4;
+            const i32 fy    = static_cast<i32>(cy) - 4 - static_cast<i32>(p * 4U);
+            add_clipped_pixel(rgb_fb, cvp, fx, fy, 175, 235, 255);
+        }
+    }
+
+    if ((cmd.buff_flags & to_raw(BuffFlag::Rooted)) != 0U) {
+        for (i32 dx = -7; dx <= 7; dx++) {
+            const i32 snare_y = static_cast<i32>(cy) - 1 - ((std::abs(dx) + 1) & 1);
+            alpha_blend_clipped(rgb_fb, cvp, static_cast<i32>(cx) + dx, snare_y,
+                                145, 105, 65, 210U);
+            if ((std::abs(dx) & 3) == 1) {
+                alpha_blend_clipped(rgb_fb, cvp, static_cast<i32>(cx) + dx, snare_y - 1,
+                                    195, 200, 185, 190U);
+            }
+        }
+    }
+
+    if ((cmd.buff_flags & to_raw(BuffFlag::Poisoned)) != 0U) {
+        for (u32 p = 0U; p < 3U; p++) {
+            const u32 cyc = (anim_tick + p * 4U) & 7U;
+            const i32 vx  = static_cast<i32>(cx) + ((p == 0U) ? -4 : ((p == 1U) ? 4 : 0));
+            const i32 vy  = static_cast<i32>(cy) - 4 - static_cast<i32>(cyc);
+            draw_radial_glow(rgb_fb, vp, static_cast<i16>(vx), static_cast<i16>(vy),
+                             2, 95U, 235U, 70U, 120U);
+            add_clipped_pixel(rgb_fb, cvp, vx, vy, 125, 250, 90);
+        }
+    }
+
+    if ((cmd.buff_flags & to_raw(BuffFlag::Reviving)) != 0U) {
+        draw_radial_glow(rgb_fb, vp, cx, static_cast<i16>(cy - 5),
+                         9, 150U, 135U, 225U, 75U);
     }
 }
 

@@ -11,12 +11,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <vector>
 
 #include "types.hpp"
 #include "plat_video.hpp"
 #include "host/plat_host.hpp"
+#include "ability_defs.hpp"
 #include "asset_types.hpp"
 #include "asset_store.hpp"
 #include "battle_scene.hpp"
@@ -477,7 +480,7 @@ struct RealRenderHarness {
     std::unique_ptr<HudState> hud{ std::make_unique<HudState>(assets.get()) };
     std::unique_ptr<GameRenderer> renderer;
 
-    RealRenderHarness()
+    explicit RealRenderHarness(const char *data_root = "original")
     {
         std::vector<u8> save_bytes;
         for (const char *p : { "original/STRONG.SAV/SAVE.000", "/tmp/strong_golden/SAVE.000" }) {
@@ -497,7 +500,7 @@ struct RealRenderHarness {
         }
         assert(!save_bytes.empty());
 
-        fs.set_root("original");
+        fs.set_root(data_root);
         assets->init_files();
         renderer = std::make_unique<GameRenderer>(*video, *assets, *hud, *engine);
         renderer->packer().init_dat(0);
@@ -995,6 +998,481 @@ void test_entity_renderer_fx_beams_phoenix_and_sparkle()
     std::printf("  PASS test_entity_renderer_fx_beams_phoenix_and_sparkle\n");
 }
 
+RgbaSprite make_synthetic_4frame_strip()
+{
+    RgbaSprite strip;
+    strip.width  = 160U;
+    strip.height = 32U;
+    strip.pixels.assign(static_cast<size_t>(strip.width) * static_cast<size_t>(strip.height), 0U);
+
+    const std::array<u32, 4> frame_colors = {
+        0xFFDC2814U, /* frame 0: crimson red */
+        0xFF28C83CU, /* frame 1: emerald green */
+        0xFF2878F0U, /* frame 2: bright blue (triggers BlueWeapon glow) */
+        0xFFEBE620U  /* frame 3: gold */
+    };
+    const std::array<u32, 4> marker_colors = {
+        0xFF00FFFFU, /* frame 0 marker: cyan */
+        0xFFFF8800U, /* frame 1 marker: orange */
+        0xFFFF00FFU, /* frame 2 marker: magenta */
+        0xFF88FF00U  /* frame 3 marker: lime */
+    };
+
+    for (u16 f = 0U; f < 4U; f++) {
+        const u16 x_off = static_cast<u16>(f * 40U);
+        const u32 body_col = (f == 2U) ? 0xFF2060A8U : frame_colors[f];
+        for (u16 ly = 18U; ly <= 27U; ly++) {
+            for (u16 lx = 15U; lx <= 24U; lx++) {
+                strip.pixels[static_cast<size_t>(ly) * strip.width + x_off + lx] = body_col;
+            }
+        }
+        if (f == 2U) {
+            /* Bright blue blade edge (triggers BlueWeapon glow without 100-pixel whiteout) */
+            for (u16 ly = 19U; ly <= 25U; ly++) {
+                for (u16 lx = 23U; lx <= 24U; lx++) {
+                    strip.pixels[static_cast<size_t>(ly) * strip.width + x_off + lx] = frame_colors[2];
+                }
+            }
+        }
+        /* Asymmetric marker pixel at cell (5, 22) */
+        strip.pixels[22U * strip.width + x_off + 5U] = marker_colors[f];
+    }
+    return strip;
+}
+
+bool write_rle_bgra_tga(const std::filesystem::path &path, const RgbaSprite &spr)
+{
+    std::vector<u8> out;
+    out.reserve(18U + spr.pixels.size() * 5U);
+    out.push_back(0U); /* id length */
+    out.push_back(0U); /* color map type */
+    out.push_back(10U); /* RLE true-color */
+    for (int i = 0; i < 5; i++) {
+        out.push_back(0U);
+    }
+    out.push_back(0U); out.push_back(0U); /* x_origin */
+    out.push_back(0U); out.push_back(0U); /* y_origin */
+    out.push_back(static_cast<u8>(spr.width & 0xFFU));
+    out.push_back(static_cast<u8>((spr.width >> 8) & 0xFFU));
+    out.push_back(static_cast<u8>(spr.height & 0xFFU));
+    out.push_back(static_cast<u8>((spr.height >> 8) & 0xFFU));
+    out.push_back(32U);   /* 32-bit BGRA */
+    out.push_back(0x28U); /* top-down, 8 alpha bits */
+
+    const size_t total = spr.pixels.size();
+    size_t idx = 0U;
+    while (idx < total) {
+        const u32 argb = spr.pixels[idx];
+        size_t run = 1U;
+        while (idx + run < total && run < 128U && spr.pixels[idx + run] == argb) {
+            run++;
+        }
+        out.push_back(static_cast<u8>(0x80U | (run - 1U)));
+        out.push_back(static_cast<u8>(argb & 0xFFU));
+        out.push_back(static_cast<u8>((argb >> 8) & 0xFFU));
+        out.push_back(static_cast<u8>((argb >> 16) & 0xFFU));
+        out.push_back(static_cast<u8>((argb >> 24) & 0xFFU));
+        idx += run;
+    }
+
+    std::ofstream ofs(path, std::ios::binary);
+    if (!ofs) {
+        return false;
+    }
+    ofs.write(reinterpret_cast<const char *>(out.data()), static_cast<std::streamsize>(out.size()));
+    return ofs.good();
+}
+
+void test_rgba_unit_sprite_flip_clip_lighting_and_status()
+{
+    FxTestCtx ctx;
+    const RgbaSprite strip = make_synthetic_4frame_strip();
+    const u32 bg = pack_rgb(40U, 160U, 80U);
+
+    /* 1. Frame selection (frame 2 = blue block + magenta marker at cell (5, 22))
+     *    Anchor is (cell_w / 2, cell_h - 4) = (20, 28).
+     *    Drawing at (100, 100): cell (20, 23) -> (100, 95); cell (5, 22) -> (85, 94). */
+    fill_fb(ctx.fb, bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 2U, 4U, false,
+                                    100, 100, 255U, 256U, UnitStatusTone::None, 0U,
+                                    UnitGlowRule::None, false);
+    const u32 f2_center = pixel_at(ctx.fb, 100, 95);
+    assert(rgb_b(f2_center) > rgb_r(f2_center) + 100);
+    assert(rgb_b(f2_center) > rgb_g(f2_center) + 60);
+    const u32 f2_marker = pixel_at(ctx.fb, 85, 94);
+    assert(rgb_r(f2_marker) > 150U && rgb_b(f2_marker) > 150U && rgb_g(f2_marker) < 60U);
+    assert(pixel_at(ctx.fb, 115, 94) == bg);
+
+    /* 2. Horizontal mirroring (flip_x == true) mirrors marker cleanly around dst_ax=100 */
+    fill_fb(ctx.fb, bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 2U, 4U, true,
+                                    100, 100, 255U, 256U, UnitStatusTone::None, 0U,
+                                    UnitGlowRule::None, false);
+    const u32 flipped_marker = pixel_at(ctx.fb, 115, 94);
+    assert(rgb_r(flipped_marker) > 150U && rgb_b(flipped_marker) > 150U && rgb_g(flipped_marker) < 60U);
+    assert(pixel_at(ctx.fb, 85, 94) == bg);
+    /* Top-left screen edge of flipped 10x10 block at (96, 90) receives warm sun-rim vs interior (100, 95) */
+    const u32 flipped_edge     = pixel_at(ctx.fb, 96, 90);
+    const u32 flipped_interior = pixel_at(ctx.fb, 100, 95);
+    assert(rgb_r(flipped_edge) > rgb_r(flipped_interior));
+    assert(rgb_g(flipped_edge) > rgb_g(flipped_interior));
+
+    /* 3. Sun visibility + top-left warm sun-rim */
+    fill_fb(ctx.fb, bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 0U, 4U, false,
+                                    100, 100, 255U, 256U, UnitStatusTone::None, 0U,
+                                    UnitGlowRule::None, false);
+    const u32 lit_int  = pixel_at(ctx.fb, 100, 95);
+    const u32 lit_edge = pixel_at(ctx.fb, 95, 90);
+
+    fill_fb(ctx.fb, bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 0U, 4U, false,
+                                    100, 100, 80U, 256U, UnitStatusTone::None, 0U,
+                                    UnitGlowRule::None, false);
+    const u32 shade_int = pixel_at(ctx.fb, 100, 95);
+    assert(rgb_r(lit_int) > rgb_r(shade_int));
+    assert(rgb_r(lit_edge) > rgb_r(lit_int));
+    assert(rgb_g(lit_edge) > rgb_g(lit_int));
+
+    /* 4. Hit flash shifts sprite toward warm red (255, 70, 50) */
+    fill_fb(ctx.fb, bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 1U, 4U, false,
+                                    100, 100, 200U, 256U, UnitStatusTone::None, 3U,
+                                    UnitGlowRule::None, false);
+    const u32 flash_px = pixel_at(ctx.fb, 100, 95);
+    assert(rgb_r(flash_px) > 120U);
+    assert(rgb_r(flash_px) > rgb_b(flash_px) + 50);
+
+    /* 5. Petrified converts colored sprite to carved limestone AND suppresses Pass-2 glow */
+    const u32 neutral_bg = pack_rgb(30U, 40U, 50U);
+    fill_fb(ctx.fb, neutral_bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 2U, 4U, false,
+                                    100, 100, 255U, 256U, UnitStatusTone::Petrified, 0U,
+                                    UnitGlowRule::BlueWeapon, true);
+    const u32 stone_int  = pixel_at(ctx.fb, 100, 95);
+    const u32 stone_edge = pixel_at(ctx.fb, 95, 90);
+    assert(std::abs(static_cast<int>(rgb_r(stone_int)) - static_cast<int>(rgb_g(stone_int))) <= 4);
+    assert(std::abs(static_cast<int>(rgb_r(stone_edge)) - static_cast<int>(rgb_g(stone_edge))) <= 4);
+    assert(rgb_r(stone_edge) > rgb_r(stone_int));
+    assert(pixel_at(ctx.fb, 107, 95) == neutral_bg);
+
+    /* 6. AlphaDeath blends smoothly and suppresses Pass-2 glow; alpha_256 = 180 suppresses glow;
+     *    alpha_256 = 256 with BlueWeapon emits blue halo onto neighbor pixels. */
+    fill_fb(ctx.fb, bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 0U, 4U, false,
+                                    100, 100, 220U, 128U, UnitStatusTone::AlphaDeath, 0U,
+                                    UnitGlowRule::BlueWeapon, true);
+    const u32 death_px = pixel_at(ctx.fb, 100, 95);
+    assert(rgb_r(death_px) > 90U && rgb_r(death_px) < 170U);
+    assert(rgb_g(death_px) > 80U && rgb_g(death_px) < 130U);
+
+    fill_fb(ctx.fb, neutral_bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 2U, 4U, false,
+                                    100, 100, 255U, 128U, UnitStatusTone::AlphaDeath, 0U,
+                                    UnitGlowRule::BlueWeapon, true);
+    assert(pixel_at(ctx.fb, 107, 95) == neutral_bg);
+
+    fill_fb(ctx.fb, neutral_bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 2U, 4U, false,
+                                    100, 100, 255U, 180U, UnitStatusTone::None, 0U,
+                                    UnitGlowRule::BlueWeapon, true);
+    assert(pixel_at(ctx.fb, 107, 95) == neutral_bg);
+
+    fill_fb(ctx.fb, neutral_bg);
+    ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip, 2U, 4U, false,
+                                    100, 100, 255U, 256U, UnitStatusTone::None, 0U,
+                                    UnitGlowRule::BlueWeapon, true);
+    const u32 glow_nbr = pixel_at(ctx.fb, 107, 95);
+    assert(rgb_b(glow_nbr) > 50U);
+    assert(rgb_b(glow_nbr) - 50 > rgb_r(glow_nbr) - 30);
+
+    /* 7. Strict viewport clipping to (12, 7)..(222, 150) on both flip_x=false and flip_x=true */
+    const u32 sentinel = 0x00123456U;
+    fill_fb(ctx.fb, sentinel);
+    const std::array<std::pair<i16, i16>, 8> edge_pts = {{
+        { 5, 2 }, { 228, 2 }, { 5, 155 }, { 228, 155 },
+        { 12, 7 }, { 222, 150 }, { -5, 80 }, { 240, 80 }
+    }};
+    for (size_t i = 0U; i < edge_pts.size(); i++) {
+        const bool flip = (i & 1U) != 0U;
+        ctx.comp->blit_rgba_unit_sprite(ctx.fb.data(), ctx.vp, strip,
+                                        static_cast<u8>(i & 3U), 4U, flip,
+                                        edge_pts[i].first, edge_pts[i].second,
+                                        255U, 256U, UnitStatusTone::None, 0U,
+                                        UnitGlowRule::BlueWeapon, true);
+    }
+    for (i16 y = 0; y < 200; y++) {
+        for (i16 x = 0; x < 320; x++) {
+            const bool inside = (x >= 12 && x <= 222 && y >= 7 && y <= 150);
+            if (!inside) {
+                assert(pixel_at(ctx.fb, x, y) == sentinel);
+            }
+        }
+    }
+
+    std::printf("  PASS test_rgba_unit_sprite_flip_clip_lighting_and_status\n");
+}
+
+void test_ability_vfx_and_buff_overlays()
+{
+    FxTestCtx ctx;
+    const u32 bg = pack_rgb(48U, 48U, 48U);
+
+    const std::array<AbilityVfxKind, 17> all_vfx = {{
+        AbilityVfxKind::FrostNova,
+        AbilityVfxKind::RadiantSmite,
+        AbilityVfxKind::SanctuaryDome,
+        AbilityVfxKind::ChainFork,
+        AbilityVfxKind::SmokePuff,
+        AbilityVfxKind::MultiArrows,
+        AbilityVfxKind::StarfallArrows,
+        AbilityVfxKind::Shockwave,
+        AbilityVfxKind::RicochetArc,
+        AbilityVfxKind::WingGust,
+        AbilityVfxKind::FireCone,
+        AbilityVfxKind::DarkRift,
+        AbilityVfxKind::VoidNova,
+        AbilityVfxKind::RegenPulse,
+        AbilityVfxKind::ShieldBashArc,
+        AbilityVfxKind::WhirlwindArc,
+        AbilityVfxKind::RageTrail
+    }};
+
+    for (AbilityVfxKind kind : all_vfx) {
+        fill_fb(ctx.fb, bg);
+        BattleEntityDrawCmd cmd{};
+        cmd.unit_type         = (kind == AbilityVfxKind::SmokePuff) ? 3U : 0U;
+        cmd.screen_x          = 95;
+        cmd.screen_y          = 90;
+        cmd.facing            = 0U;
+        cmd.ability_vfx       = static_cast<u8>(kind);
+        cmd.ability_vfx_timer = 5U;
+        cmd.ability_vfx_count = 3U;
+        cmd.ability_vfx_x[0]  = 125; cmd.ability_vfx_y[0] = 90;
+        cmd.ability_vfx_x[1]  = 75;  cmd.ability_vfx_y[1] = 92;
+        cmd.ability_vfx_x[2]  = 112; cmd.ability_vfx_y[2] = 84;
+
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, cmd, 7U);
+
+        size_t inside_changed = 0U;
+        for (i16 y = 0; y < 200; y++) {
+            for (i16 x = 0; x < 320; x++) {
+                const bool inside = (x >= 12 && x <= 222 && y >= 7 && y <= 150);
+                if (pixel_at(ctx.fb, x, y) != bg) {
+                    assert(inside);
+                    inside_changed++;
+                }
+            }
+        }
+        assert(inside_changed >= 8U);
+    }
+
+    const std::array<u8, 6> buff_cases = {{
+        to_raw(BuffFlag::Braced),
+        to_raw(BuffFlag::Sanctuary),
+        to_raw(BuffFlag::Chilled),
+        to_raw(BuffFlag::Rooted),
+        to_raw(BuffFlag::Poisoned),
+        static_cast<u8>(to_raw(BuffFlag::Braced) | to_raw(BuffFlag::Chilled) | to_raw(BuffFlag::Poisoned))
+    }};
+
+    for (u8 bflags : buff_cases) {
+        fill_fb(ctx.fb, bg);
+        BattleEntityDrawCmd cmd{};
+        cmd.unit_type  = 10U;
+        cmd.screen_x   = 110;
+        cmd.screen_y   = 96;
+        cmd.buff_flags = bflags;
+        ctx.comp->draw_buff_overlay(ctx.fb.data(), ctx.vp, cmd, 5U);
+
+        size_t inside_changed = 0U;
+        for (i16 y = 0; y < 200; y++) {
+            for (i16 x = 0; x < 320; x++) {
+                const bool inside = (x >= 12 && x <= 222 && y >= 7 && y <= 150);
+                if (pixel_at(ctx.fb, x, y) != bg) {
+                    assert(inside);
+                    inside_changed++;
+                }
+            }
+        }
+        assert(inside_changed >= 6U);
+    }
+
+    /* Extreme edge coordinates: zero out-of-bounds writes outside (12, 7)..(222, 150) */
+    const u32 sentinel = 0x00123456U;
+    fill_fb(ctx.fb, sentinel);
+    const std::array<std::pair<i16, i16>, 6> extreme_pts = {{
+        { -10, 5 }, { 5, 2 }, { 228, 2 }, { 5, 155 }, { 228, 155 }, { 240, 160 }
+    }};
+    for (size_t e = 0U; e < extreme_pts.size(); e++) {
+        for (AbilityVfxKind kind : all_vfx) {
+            BattleEntityDrawCmd cmd{};
+            cmd.screen_x          = extreme_pts[e].first;
+            cmd.screen_y          = extreme_pts[e].second;
+            cmd.ability_vfx       = static_cast<u8>(kind);
+            cmd.ability_vfx_timer = static_cast<u8>(1U + (e % 6U));
+            cmd.ability_vfx_count = 3U;
+            cmd.ability_vfx_x[0]  = static_cast<i16>(extreme_pts[e].first + 18);
+            cmd.ability_vfx_y[0]  = extreme_pts[e].second;
+            cmd.ability_vfx_x[1]  = static_cast<i16>(extreme_pts[e].first - 18);
+            cmd.ability_vfx_y[1]  = static_cast<i16>(extreme_pts[e].second + 10);
+            cmd.ability_vfx_x[2]  = extreme_pts[e].first;
+            cmd.ability_vfx_y[2]  = static_cast<i16>(extreme_pts[e].second - 15);
+            cmd.buff_flags        = static_cast<u8>(to_raw(BuffFlag::Braced) |
+                                                    to_raw(BuffFlag::Sanctuary) |
+                                                    to_raw(BuffFlag::Chilled) |
+                                                    to_raw(BuffFlag::Rooted) |
+                                                    to_raw(BuffFlag::Poisoned));
+            ctx.comp->draw_buff_overlay(ctx.fb.data(), ctx.vp, cmd, static_cast<u32>(e));
+            ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, cmd, static_cast<u32>(e));
+        }
+    }
+    for (i16 y = 0; y < 200; y++) {
+        for (i16 x = 0; x < 320; x++) {
+            const bool inside = (x >= 12 && x <= 222 && y >= 7 && y <= 150);
+            if (!inside) {
+                assert(pixel_at(ctx.fb, x, y) == sentinel);
+            }
+        }
+    }
+
+    std::printf("  PASS test_ability_vfx_and_buff_overlays\n");
+}
+
+void test_entity_renderer_ability_strip_and_missing_fallback()
+{
+    /* 1. Missing ANM01.TGA: get_ability_strip(1) returns nullptr and draw_battle_sota
+     *    falls back cleanly to the exact 8-bit base Fighter sprite. */
+    {
+        RealRenderHarness h_missing("original");
+        assert(h_missing.assets->get_ability_strip(1U) == nullptr);
+        assert(h_missing.assets->get_ability_strip(1U) == nullptr);
+
+        h_missing.render_terrain(true);
+        h_missing.renderer->entities().capture_view_backdrop();
+        h_missing.hud->combat_msg_fb = h_missing.video->scratch_fb();
+
+        const i16 fighter_y = static_cast<i16>(h_missing.renderer->entities().terrain_y(80) + 5);
+        BattleFrameSnapshot snap_base{};
+        snap_base.count   = 1U;
+        snap_base.cmds[0] = make_draw_cmd(0U, 1U, 0U, 80, fighter_y, 0U, 0U);
+        h_missing.renderer->entities().draw_battle(snap_base, h_missing.renderer->terrain3d());
+        const std::vector<u32> fb_base(
+            h_missing.video->truecolor_back_fb(),
+            h_missing.video->truecolor_back_fb() + kScreenFbSize);
+
+        BattleFrameSnapshot snap_fallback = snap_base;
+        snap_fallback.cmds[0].ability_id    = 1U;
+        snap_fallback.cmds[0].ability_frame = 2U;
+        h_missing.renderer->entities().draw_battle(snap_fallback, h_missing.renderer->terrain3d());
+
+        for (size_t i = 0U; i < kScreenFbSize; i++) {
+            assert(h_missing.video->truecolor_back_fb()[i] == fb_base[i]);
+        }
+    }
+
+    /* 2. Present ANIM/ANM01.TGA: AssetStore loads lazily, EntityRenderer composites
+     *    RGBA frame + Pass-1 shadow + ShieldBashArc VFX + Braced overlay cleanly. */
+    namespace fs = std::filesystem;
+    const fs::path stage_dir = "/tmp/stronghold_task3_anim_test";
+    std::error_code ec;
+    fs::remove_all(stage_dir, ec);
+    fs::create_directories(stage_dir / "ANIM", ec);
+    assert(!ec);
+    fs::create_symlink(fs::absolute("original/STRONG.DAT"), stage_dir / "STRONG.DAT", ec);
+    assert(!ec);
+
+    const RgbaSprite synthetic = make_synthetic_4frame_strip();
+    assert(write_rle_bgra_tga(stage_dir / "ANIM" / "ANM01.TGA", synthetic));
+
+    {
+        RealRenderHarness h_present(stage_dir.c_str());
+        const RgbaSprite *strip = h_present.assets->get_ability_strip(1U);
+        assert(strip != nullptr);
+        assert(strip->width == 160U && strip->height == 32U);
+        assert(h_present.assets->get_ability_strip(27U) == nullptr);
+        assert(h_present.assets->get_ability_strip(0U) == nullptr);
+        assert(h_present.assets->get_ability_strip(28U) == nullptr);
+
+        h_present.render_terrain(true);
+        h_present.renderer->entities().capture_view_backdrop();
+        h_present.hud->combat_msg_fb = h_present.video->scratch_fb();
+
+        const std::vector<u32> clean_backdrop(
+            h_present.video->truecolor_back_fb(),
+            h_present.video->truecolor_back_fb() + kScreenFbSize);
+        std::vector<u8> expected_8bit(kScreenFbSize, kTrueColorSentinel);
+        RectBuf wall_clip = { 12, 7, 222, 150, expected_8bit.data() };
+        h_present.renderer->terrain3d().draw_front_walls(&wall_clip);
+
+        const i16 fighter_y = static_cast<i16>(h_present.renderer->entities().terrain_y(80) + 5);
+        BattleFrameSnapshot snap_rgba{};
+        snap_rgba.count = 1U;
+        snap_rgba.cmds[0] = make_draw_cmd(0U, 1U, 0U, 80, fighter_y, 0U, 0U);
+        snap_rgba.cmds[0].ability_id        = 1U;
+        snap_rgba.cmds[0].ability_frame     = 2U; /* blue 10x10 block */
+        snap_rgba.cmds[0].buff_flags        = to_raw(BuffFlag::Braced);
+        snap_rgba.cmds[0].ability_vfx       = static_cast<u8>(AbilityVfxKind::ShieldBashArc);
+        snap_rgba.cmds[0].ability_vfx_timer = 5U;
+        snap_rgba.cmds[0].ability_vfx_count = 1U;
+        snap_rgba.cmds[0].ability_vfx_x[0]  = 115;
+        snap_rgba.cmds[0].ability_vfx_y[0]  = fighter_y;
+
+        h_present.renderer->entities().draw_battle(snap_rgba, h_present.renderer->terrain3d());
+
+        for (i16 y = 7; y <= 150; y++) {
+            for (i16 x = 12; x <= 222; x++) {
+                const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+                assert(h_present.hud->combat_msg_fb[off] == expected_8bit[off]);
+            }
+        }
+
+        const u32 *tc_fb = h_present.video->truecolor_back_fb();
+        /* Frame 2 blue pixels rendered around (80, fighter_y - 5) */
+        size_t blue_sprite_px = 0U;
+        for (i16 y = static_cast<i16>(fighter_y - 10); y <= static_cast<i16>(fighter_y - 1); y++) {
+            for (i16 x = 75; x <= 84; x++) {
+                const u32 c = tc_fb[static_cast<size_t>(y) * 320U + static_cast<size_t>(x)];
+                if (rgb_b(c) > rgb_r(c) + 80) {
+                    blue_sprite_px++;
+                }
+            }
+        }
+        assert(blue_sprite_px >= 40U);
+
+        /* Pass-1 shadow darkened pixels below feet */
+        size_t shadow_px = 0U;
+        for (i16 x = 74; x <= 86; x++) {
+            const size_t off = static_cast<size_t>(fighter_y + 2) * 320U + static_cast<size_t>(x);
+            if (rgb_g(tc_fb[off]) < rgb_g(clean_backdrop[off])) {
+                shadow_px++;
+            }
+        }
+        assert(shadow_px >= 3U);
+
+        /* ShieldBashArc VFX brightened near target (115, fighter_y - 8) */
+        size_t vfx_bright_px = 0U;
+        for (i16 y = static_cast<i16>(fighter_y - 18); y <= static_cast<i16>(fighter_y); y++) {
+            for (i16 x = 105; x <= 125; x++) {
+                const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+                if (rgb_r(tc_fb[off]) > rgb_r(clean_backdrop[off]) + 20) {
+                    vfx_bright_px++;
+                }
+            }
+        }
+        assert(vfx_bright_px >= 10U);
+
+        /* Left-facing (facing = 1 -> flip_x = true) renders cleanly */
+        snap_rgba.cmds[0].facing = 1U;
+        h_present.renderer->entities().draw_battle(snap_rgba, h_present.renderer->terrain3d());
+        const size_t flipped_marker_off = static_cast<size_t>(fighter_y - 6) * 320U + 95U;
+        assert(tc_fb[flipped_marker_off] != clean_backdrop[flipped_marker_off]);
+    }
+
+    fs::remove_all(stage_dir, ec);
+    std::printf("  PASS test_entity_renderer_ability_strip_and_missing_fallback\n");
+}
+
 } // namespace
 
 int main()
@@ -1009,6 +1487,9 @@ int main()
     test_entity_renderer_season_fade_resilience();
     test_entity_renderer_classic_8bit_unchanged();
     test_entity_renderer_fx_beams_phoenix_and_sparkle();
+    test_rgba_unit_sprite_flip_clip_lighting_and_status();
+    test_ability_vfx_and_buff_overlays();
+    test_entity_renderer_ability_strip_and_missing_fallback();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }
