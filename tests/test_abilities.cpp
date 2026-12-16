@@ -442,6 +442,22 @@ void test_damage_modifiers_and_instant_kill_bypass()
     assert(dwarf->cur_hp == 0U);
     assert(uf->count == 0U);
 
+    /* 5b. EntStatus::Asleep coup-de-grace still kills cleanly despite Braced + Sanctuary */
+    uf->count = 1U;
+    dwarf->state = 0U;
+    dwarf->flee_state = 0U;
+    dwarf->status_flags = 0U;
+    dwarf->max_hp = 20U;
+    dwarf->cur_hp = 20U;
+    engine.battle_sim().dec_if_active(dwarf);
+    dwarf->status_flags = to_raw(EntStatus::Asleep);
+    dwarf->buff_flags = to_raw(BuffFlag::Braced) | to_raw(BuffFlag::Sanctuary);
+    assert(engine.battle_sim().apply_damage(orc, dwarf, 1, false) == 1U);
+    assert(dwarf->state == 2U);
+    assert(dwarf->cur_hp == 0U);
+    assert(uf->count == 0U);
+    dwarf->status_flags = 0U;
+
     /* 6. SpellSystem Finger of Death (11) / Death (12) / Disintegrate (13) bypass DR */
     Unit mage_unit = *uf;
     mage_unit.unit_type = 1U;
@@ -592,6 +608,99 @@ void test_skeleton_bone_reassemble_final_troop_only()
     assert(engine.battle_sim().apply_damage(fighter, skel, 20, false) == 1U);
     assert(skel->state == 2U);
     assert((skel->buff_flags & to_raw(BuffFlag::Reassembled)) == 0U);
+
+    /* 7. resolve_attack() must not apply hit_flash, Poison, Disease, or Energy Drain to Reviving Skeleton */
+    engine.config_mut().enhanced_combat = 1U;
+
+    Unit scorp_unit = *us;
+    scorp_unit.unit_type = 24U; /* giant scorpion: UDEF2_POISON, 1d10 melee */
+    scorp_unit.count = 1U;
+    scorp_unit.equip_packed = 0U;
+    DisplayEntity scorp_ent{};
+    scorp_ent.unit = &scorp_unit;
+    scorp_ent.unit_def = &kUnitDefs[24];
+    scorp_ent.side = 0U;
+    scorp_ent.atk_mode = 0U;
+
+    /* Find a deterministic seed where 1d10 >= 1, Reassemble procs (<45), and poison save would fail */
+    u32 poison_reassemble_seed = 0U;
+    for (u32 s = 1U; s < 1000U; s++) {
+        GameEngine probe(fs, fatal, events, view);
+        init_test_engine(probe, s);
+        Unit *ps = probe.units().spawn(40, 20, 40, 20, 6U, 1U, 1U);
+        DisplayEntity pe{};
+        pe.unit = ps;
+        pe.unit_def = &kUnitDefs[6];
+        pe.side = 1U;
+        probe.rng().seed(s);
+        const u16 roll_dmg = probe.kingdom().roll_dice(1, 10);
+        const u16 roll_re  = probe.rand_range(100);
+        const u8  save_ok  = probe.spells().saving_throw(&pe, 0);
+        if (roll_dmg >= 1U && roll_re < 45U && save_ok == 0U) {
+            poison_reassemble_seed = s;
+            break;
+        }
+    }
+    assert(poison_reassemble_seed != 0U);
+
+    /* 7a. On-trigger lethal Poison melee hit: Reassemble fires and Poison + hit_flash are suppressed */
+    us->count = 1U;
+    us->level = 5U;
+    us->status_flags = 0U;
+    skel->state = 0U;
+    skel->flee_state = 0U;
+    skel->status_flags = 0U;
+    skel->max_hp = 10U;
+    skel->cur_hp = 1U;
+    skel->buff_flags = 0U;
+    skel->ability_id = 0U;
+    skel->hit_flash = 0U;
+    engine.rng().seed(poison_reassemble_seed);
+    engine.battle_sim().resolve_attack(&scorp_ent, skel_idx);
+    assert(skel->state == 0U);
+    assert(skel->cur_hp == 3U);
+    assert(us->count == 1U);
+    assert((skel->buff_flags & to_raw(BuffFlag::Reviving)) != 0U);
+    assert((skel->buff_flags & to_raw(BuffFlag::Reassembled)) != 0U);
+    assert(skel->hit_flash == 0U);
+
+    /* 7b. Already-Reviving Skeleton resists hit_flash, Poison, Disease, and Drain across multiple seeds */
+    Unit spore_unit = scorp_unit;
+    spore_unit.unit_type = 17U; /* blast spore: UDEF2_DISEASE */
+    DisplayEntity spore_ent{};
+    spore_ent.unit = &spore_unit;
+    spore_ent.unit_def = &kUnitDefs[17];
+    spore_ent.side = 0U;
+    spore_ent.atk_mode = 0U;
+
+    Unit vamp_unit = scorp_unit;
+    vamp_unit.unit_type = 40U; /* vampire: UDEF2_DRAIN_2_LVL */
+    DisplayEntity vamp_ent{};
+    vamp_ent.unit = &vamp_unit;
+    vamp_ent.unit_def = &kUnitDefs[40];
+    vamp_ent.side = 0U;
+    vamp_ent.atk_mode = 0U;
+
+    for (u32 s = 1U; s <= 32U; s++) {
+        engine.rng().seed(s);
+        engine.battle_sim().resolve_attack(&scorp_ent, skel_idx);
+        assert(skel->state == 0U);
+        assert(skel->cur_hp == 3U);
+        assert(us->count == 1U);
+        assert(skel->hit_flash == 0U);
+
+        engine.rng().seed(s);
+        engine.battle_sim().resolve_attack(&spore_ent, skel_idx);
+        assert(skel->hit_flash == 0U);
+        assert((us->status_flags & to_raw(UnitStatus::Diseased)) == 0U);
+
+        engine.rng().seed(s);
+        engine.battle_sim().resolve_attack(&vamp_ent, skel_idx);
+        assert(skel->hit_flash == 0U);
+        assert(us->level == 5U);
+        assert(skel->state == 0U);
+        assert(us->count == 1U);
+    }
 
     std::printf("  PASS test_skeleton_bone_reassemble_final_troop_only\n");
 }

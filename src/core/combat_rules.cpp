@@ -399,10 +399,6 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
         return 0U;
     }
 
-    if ((def->status_flags & to_raw(EntStatus::Asleep)) != 0U) {
-        dmg = static_cast<i16>(def->cur_hp);
-    }
-
     if (enhanced && !is_instant_kill && dmg > 0) {
         if (def->ability_id == static_cast<u8>(AbilityId::BerserkRush)) {
             const i32 boosted = (static_cast<i32>(dmg) * 6 + 2) / 5;
@@ -412,6 +408,10 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
             const i16 halved = static_cast<i16>(dmg >> 1);
             dmg = (halved < 1) ? 1 : halved;
         }
+    }
+
+    if ((def->status_flags & to_raw(EntStatus::Asleep)) != 0U) {
+        dmg = static_cast<i16>(def->cur_hp);
     }
 
     if (dmg < static_cast<i16>(def->cur_hp)) {
@@ -648,13 +648,19 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
     }
 
     u8 killed = apply_damage(atk, t, dmg);
-    if (dmg > 0 || killed != 0U) {
+    const bool target_reviving = (engine_.config().enhanced_combat != 0U) &&
+                                 ((t->buff_flags & to_raw(BuffFlag::Reviving)) != 0U);
+    if (!target_reviving && (dmg > 0 || killed != 0U)) {
         t->hit_flash = 3U;
         if (atk->atk_mode == 0U) {
             atk->clash_spark = 2U;
             atk->clash_x = static_cast<i16>((atk->screen_x + t->screen_x) / 2);
             atk->clash_y = static_cast<i16>((atk->screen_y + t->screen_y) / 2 - 10);
         }
+    }
+
+    if (target_reviving) {
+        return;
     }
 
     /* Poison */
