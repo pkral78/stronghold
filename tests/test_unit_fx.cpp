@@ -1473,6 +1473,46 @@ void test_entity_renderer_ability_strip_and_missing_fallback()
     std::printf("  PASS test_entity_renderer_ability_strip_and_missing_fallback\n");
 }
 
+void test_all_27_wave1_tga_strips_valid()
+{
+    HostFileSystem fs;
+    fs.set_root(".");
+    HostVideo video;
+    TestFatalHandler fatal;
+    AssetStore assets(video, fs, fatal);
+
+    for (u8 aid = 1U; aid <= 27U; aid++) {
+        const RgbaSprite *strip = assets.get_ability_strip(aid);
+        assert(strip != nullptr);
+        assert(!strip->empty());
+        assert((strip->width % 4U) == 0U);
+        assert(strip->width >= 120U);
+        assert(strip->height >= 28U);
+        const u16 cell_w = static_cast<u16>(strip->width / 4U);
+        for (u8 f = 0U; f < 4U; f++) {
+            size_t opaque_count = 0U;
+            for (u16 y = 0U; y < strip->height; y++) {
+                for (u16 lx = 0U; lx < cell_w; lx++) {
+                    const u16 sx = static_cast<u16>(static_cast<u16>(f) * cell_w + lx);
+                    const u32 px = strip->pixels[static_cast<size_t>(y) * strip->width + sx];
+                    const u8 a = static_cast<u8>((px >> 24) & 0xFFU);
+                    if (a == 255U) {
+                        opaque_count++;
+                        const u8 r = static_cast<u8>((px >> 16) & 0xFFU);
+                        const u8 g = static_cast<u8>((px >> 8)  & 0xFFU);
+                        const u8 b = static_cast<u8>(px & 0xFFU);
+                        /* Zero raw chroma-key green or chroma-key magenta leaks */
+                        assert(!(g > 220U && r < 40U && b < 40U));
+                        assert(!(r > 220U && b > 220U && g < 40U));
+                    }
+                }
+            }
+            assert(opaque_count >= 20U);
+        }
+    }
+    std::printf("  PASS test_all_27_wave1_tga_strips_valid\n");
+}
+
 } // namespace
 
 int main()
@@ -1490,6 +1530,7 @@ int main()
     test_rgba_unit_sprite_flip_clip_lighting_and_status();
     test_ability_vfx_and_buff_overlays();
     test_entity_renderer_ability_strip_and_missing_fallback();
+    test_all_27_wave1_tga_strips_valid();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }
