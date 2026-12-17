@@ -28,8 +28,11 @@ public:
     AbilitySystem(AbilitySystem &&) = delete;
     AbilitySystem &operator=(AbilitySystem &&) = delete;
 
+    static constexpr u8 kEnemyGlobalCooldownTicks = 24U;
+
     static i8   offscreen_rating_bonus(const Unit *u) noexcept;
     static bool unit_has_ability_unlocked(const Unit *u, AbilityId id) noexcept;
+    static void init_entity_cooldowns(DisplayEntity *e, u8 spawn_ordinal) noexcept;
     static bool is_reviving(const DisplayEntity *e) noexcept
     {
         return e != nullptr && (e->buff_flags & to_raw(BuffFlag::Reviving)) != 0U;
@@ -41,6 +44,7 @@ public:
     bool try_evade_hit(DisplayEntity *def, u8 def_idx, bool is_aoe);
     void on_lightning_bolt_hit(DisplayEntity *caster, DisplayEntity *primary, i16 primary_dmg = 0);
     void tick_entity_timers(u8 ent_idx);
+    void tick_battle_timers() noexcept;
 
 private:
     bool try_trigger_slot(DisplayEntity *e, u8 ent_idx, u8 slot);
