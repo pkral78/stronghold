@@ -125,6 +125,11 @@ void AssetStore::clear_named_handles()
     std::memset(bldg_anim_flags, 0, sizeof(bldg_anim_flags));
     std::memset(bldg_sprites_a, 0, sizeof(bldg_sprites_a));
     std::memset(bldg_sprites_b, 0, sizeof(bldg_sprites_b));
+
+    for (auto &strip : ability_strips_) {
+        strip = RgbaSprite{};
+    }
+    ability_strip_state_.fill(0U);
 }
 
 int AssetStore::open_file(i16 file_id)
@@ -610,6 +615,37 @@ void *AssetStore::get_frame(void *entry_or_list, u16 idx)
 void AssetStore::evict_all()
 {
     /* No-op: STRONG.DAT stays resident in flat RAM with no LRU eviction. */
+}
+
+const RgbaSprite *AssetStore::get_ability_strip(u8 ability_id)
+{
+    if (ability_id == 0U || ability_id >= kAbilityStripCount) {
+        return nullptr;
+    }
+    const size_t idx = static_cast<size_t>(ability_id);
+    if (ability_strip_state_[idx] == 1U) {
+        return &ability_strips_[idx];
+    }
+    if (ability_strip_state_[idx] == 2U) {
+        return nullptr;
+    }
+
+    char path[64];
+    std::snprintf(path, sizeof(path), "ANIM/ANM%02u.TGA", static_cast<unsigned>(ability_id));
+    RgbaSprite loaded;
+    bool ok = RgbaSprite::load_tga(fs_, path, loaded);
+    if (!ok) {
+        std::snprintf(path, sizeof(path), "assets/anims/ANM%02u.TGA", static_cast<unsigned>(ability_id));
+        ok = RgbaSprite::load_tga(fs_, path, loaded);
+    }
+    if (!ok || loaded.empty()) {
+        ability_strip_state_[idx] = 2U;
+        return nullptr;
+    }
+
+    ability_strips_[idx]      = std::move(loaded);
+    ability_strip_state_[idx] = 1U;
+    return &ability_strips_[idx];
 }
 
 } // namespace stronghold

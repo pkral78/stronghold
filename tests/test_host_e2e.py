@@ -65,6 +65,9 @@ def stage_workdir(stage_dir: Path) -> tuple[Path, Path]:
     portraits_src = REPO_ROOT / "assets" / "portraits"
     if portraits_src.is_dir():
         os.symlink(portraits_src.resolve(), stage_dir / "PORTRAIT")
+    anims_src = REPO_ROOT / "assets" / "anims"
+    if anims_src.is_dir():
+        os.symlink(anims_src.resolve(), stage_dir / "ANIM")
     for item in (ORIGINAL_DIR / "STRONG.SAV").iterdir():
         if item.is_file():
             shutil.copy2(item, sav_dir / item.name)

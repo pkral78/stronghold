@@ -1312,7 +1312,7 @@ const u32 *SotaTerrain3D::resolve_season_pal_lut(const WorldState &world, AssetS
         std::memcpy(season_pal_lut_.data(), v_lut, 256U * sizeof(u32));
         season_pal_valid_  = true;
         season_pal_season_ = 0xFFU;
-        return v_lut;
+        return season_pal_lut_.data();
     }
     return season_pal_valid_ ? season_pal_lut_.data() : v_lut;
 }
@@ -1541,6 +1541,17 @@ float SotaTerrain3D::sample_elev_bilinear(const WorldMap &map, float wx, float w
 float SotaTerrain3D::sample_shadow(float wx, float wz) const noexcept
 {
     return sample_grid_bilinear(shadow_, 1.0f, wx, wz);
+}
+
+u8 SotaTerrain3D::row0_sun_vis(i16 sx) const noexcept
+{
+    const i32 clamped = std::clamp<i32>(static_cast<i32>(sx), 12, 222);
+    return row0_sun_vis_[static_cast<size_t>(clamped - 12)];
+}
+
+const u32 *SotaTerrain3D::active_pal_lut() const noexcept
+{
+    return active_pal_lut_;
 }
 
 float SotaTerrain3D::sample_ao(float wx, float wz) const noexcept
@@ -2416,7 +2427,7 @@ void SotaTerrain3D::render_objects_pass(const WorldState &world, HudState &hud,
     }
 }
 
-void SotaTerrain3D::populate_row0_hud(const WorldState &world, HudState &hud) const noexcept
+void SotaTerrain3D::populate_row0_hud(const WorldState &world, HudState &hud) noexcept
 {
     const WorldMap &map = world.map;
     const float wz = static_cast<float>(cam_z_) + 1.0f;
@@ -2424,6 +2435,7 @@ void SotaTerrain3D::populate_row0_hud(const WorldState &world, HudState &hud) co
     hud.terrain_y.fill(134U);
     hud.terrain_slope.fill(0);
     hud.terrain_land.fill(1U);
+    row0_sun_vis_.fill(255U);
 
     for (i16 col = -4; col <= 4; col++) {
         const i16 mx = static_cast<i16>(cam_x_ + col);
@@ -2457,6 +2469,8 @@ void SotaTerrain3D::populate_row0_hud(const WorldState &world, HudState &hud) co
                 hud.terrain_y[hi]     = static_cast<u16>(std::clamp<i32>(raw_sy, 36, 148));
                 hud.terrain_slope[hi] = slope_val;
                 hud.terrain_land[hi]  = land_flag;
+                const float sv = sample_shadow(static_cast<float>(mx) + t, wz);
+                row0_sun_vis_[hi] = static_cast<u8>(std::clamp<i32>(fast_round_i32(sv * 255.0f), 0, 255));
             }
         }
     }
@@ -2491,6 +2505,7 @@ void SotaTerrain3D::render_viewport(const WorldState &world, HudState &hud, Asse
     setup_camera(world, vp, is_mini);
 
     const u32 *pal_lut = resolve_season_pal_lut(world, assets, video);
+    active_pal_lut_ = pal_lut;
 
     render_sky_and_horizon(world, assets, pal_lut, rgb_fb, vp, is_mini);
     render_terrain_pass(world, rgb_fb, vp, vw, is_mini);

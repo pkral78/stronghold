@@ -14,18 +14,21 @@
 #include <vector>
 
 #include "types.hpp"
+#include "ability_defs.hpp"
 #include "game_types.hpp"
 #include "asset_types.hpp"
 #include "platform.hpp"
+#include "rgba_sprite.hpp"
 
 namespace stronghold {
 
 class AssetStore {
 public:
-    static constexpr size_t kFileTableCount = 544U;
-    static constexpr size_t kTempStrSlots   = 8U;
-    static constexpr size_t kMaxAnimTables  = 79U;
-    static constexpr size_t kSoundCount     = 138U;
+    static constexpr size_t kFileTableCount    = 544U;
+    static constexpr size_t kTempStrSlots      = 8U;
+    static constexpr size_t kMaxAnimTables     = 79U;
+    static constexpr size_t kSoundCount        = 138U;
+    static constexpr size_t kAbilityStripCount = static_cast<size_t>(AbilityId::Count);
 
     static constexpr std::array<u8, 3> kBldgAnimFrameCounts = { 5U, 7U, 7U };
 
@@ -99,6 +102,9 @@ public:
     void *load_copy(DatEntry *entry);
     void *get_frame(void *entry_or_list, u16 idx);
     void  evict_all();
+
+    /* Lazy external 32-bit RGBA ability animation strip cache (ANIM/ANM01.TGA..ANM55.TGA) */
+    const RgbaSprite *get_ability_strip(u8 ability_id);
 
     /* Resolve unit animation table from pure (unit_type, anim_variant) pair */
     AnimTable *resolve_anim_table(u8 unit_type, u8 anim_variant) const noexcept
@@ -248,6 +254,9 @@ private:
 
     std::array<std::string, kTempStrSlots> temp_strs_{};
     u8                                     temp_str_idx_ = 0U;
+
+    std::array<RgbaSprite, kAbilityStripCount> ability_strips_{};
+    std::array<u8, kAbilityStripCount>         ability_strip_state_{};
 };
 
 /*

@@ -292,6 +292,14 @@ def stage_run_dir(
             if tga.is_file() and tga.suffix.lower() == ".tga":
                 shutil.copy2(tga, port_dst / tga.name)
 
+    anims_src = REPO_ROOT / "assets" / "anims"
+    if anims_src.is_dir():
+        anim_dst = stage_dir / "ANIM"
+        anim_dst.mkdir(parents=True, exist_ok=True)
+        for tga in anims_src.iterdir():
+            if tga.is_file() and tga.suffix.lower() == ".tga":
+                shutil.copy2(tga, anim_dst / tga.name)
+
     if stage_ail32 and AIL32_DRIVERS_DIR.is_dir():
         for drv in AIL32_DRIVERS_DIR.iterdir():
             if drv.is_file() and drv.suffix.lower() in (".dll", ".opl", ".ad"):

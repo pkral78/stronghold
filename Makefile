@@ -81,6 +81,7 @@ CORE_SRCS := \
 	src/core/battle_entities.cpp \
 	src/core/battle_ai.cpp \
 	src/core/battle_offscreen.cpp \
+	src/core/ability_system.cpp \
 	src/core/spells.cpp \
 	src/core/unit_mgr.cpp \
 	src/core/unit_commands.cpp \
@@ -109,6 +110,7 @@ RENDER_SRCS := \
 	src/render/map_2d_renderer.cpp \
 	src/render/render_bldg.cpp \
 	src/render/entity_renderer.cpp \
+	src/render/unit_fx_compositor.cpp \
 	src/render/hud_renderer.cpp \
 	src/render/game_renderer.cpp
 
@@ -260,15 +262,17 @@ build/dos32/STRONG.EXE: $(DOS_OBJS) $(DOS_CORE_LIB) $(DOS_STUB)
 
 # --- Host C++26 unit tests ---
 
-test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync build/tests/test_core_sim build/tests/test_sota_worldgen build/tests/test_video_composite build/tests/test_sota_terrain_3d
+test: build/tests/test_plat build/tests/test_gfx_rng build/tests/test_dat_load build/tests/test_cursor_sync build/tests/test_core_sim build/tests/test_sota_worldgen build/tests/test_abilities build/tests/test_video_composite build/tests/test_sota_terrain_3d build/tests/test_unit_fx
 	build/tests/test_plat
 	build/tests/test_gfx_rng
 	build/tests/test_dat_load
 	build/tests/test_cursor_sync
 	build/tests/test_core_sim
 	build/tests/test_sota_worldgen
+	build/tests/test_abilities
 	build/tests/test_video_composite
 	build/tests/test_sota_terrain_3d
+	build/tests/test_unit_fx
 
 verify32: dos32
 	python3 tools/verify_dos32.py
@@ -330,6 +334,13 @@ build/tests/test_sota_worldgen: tests/test_sota_worldgen.cpp build/tests/obj/pla
 		build/tests/obj/plat_fs_host.o \
 		$(HOST_CORE_LIB)
 
+build/tests/test_abilities: tests/test_abilities.cpp build/tests/obj/plat_fs_host.o $(HOST_CORE_LIB) $(CORE_HEADERS) src/plat/host/plat_fs_host.hpp
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_CORE_CXXFLAGS) -Isrc/plat/host -o $@ \
+		tests/test_abilities.cpp \
+		build/tests/obj/plat_fs_host.o \
+		$(HOST_CORE_LIB)
+
 build/tests/test_video_composite: tests/test_video_composite.cpp \
 		build/host/obj/src/render/palette_fade.o \
 		build/host/obj/src/render/rgba_sprite.o \
@@ -363,6 +374,17 @@ build/tests/test_sota_terrain_3d: tests/test_sota_terrain_3d.cpp \
 		$(HOST_RENDER_OBJS) \
 		build/host/obj/src/plat/host/plat_video_host.o \
 		build/host/obj/src/plat/host/plat_fs_host.o \
+		$(HOST_CORE_LIB)
+
+build/tests/test_unit_fx: tests/test_unit_fx.cpp \
+		$(HOST_RENDER_OBJS) \
+		$(HOST_PLAT_OBJS) \
+		$(HOST_CORE_LIB) $(RENDER_HEADERS) src/plat/host/plat_host.hpp src/plat/host/plat_fs_host.hpp
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(HOST_RENDER_CXXFLAGS) -Isrc/plat/host -o $@ \
+		tests/test_unit_fx.cpp \
+		$(HOST_RENDER_OBJS) \
+		$(HOST_PLAT_OBJS) \
 		$(HOST_CORE_LIB)
 
 clean:

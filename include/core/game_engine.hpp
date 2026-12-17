@@ -30,6 +30,7 @@
 #include "kingdom_ai.hpp"
 #include "spell_system.hpp"
 #include "battle_sim.hpp"
+#include "ability_system.hpp"
 #include "order_system.hpp"
 #include "season_victory_sim.hpp"
 
@@ -80,6 +81,8 @@ public:
     const SpellSystem     &spells() const noexcept { return spells_; }
     BattleSim             &battle_sim() noexcept { return battle_sim_; }
     const BattleSim       &battle_sim() const noexcept { return battle_sim_; }
+    AbilitySystem         &abilities() noexcept { return abilities_; }
+    const AbilitySystem   &abilities() const noexcept { return abilities_; }
     OrderSystem           &orders() noexcept { return orders_; }
     const OrderSystem     &orders() const noexcept { return orders_; }
     SeasonVictorySim      &seasons() noexcept { return seasons_; }
@@ -142,6 +145,7 @@ private:
     KingdomAI           ai_{*this};
     SpellSystem         spells_{*this};
     BattleSim           battle_sim_{*this};
+    AbilitySystem       abilities_{*this};
     OrderSystem         orders_{*this};
     SeasonVictorySim    seasons_{*this};
 };

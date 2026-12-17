@@ -41,6 +41,20 @@ struct BattleEntityDrawCmd {
     i16 target_screen_x = 0;
     i16 target_screen_y = 0;
     i16 target_anchor_y = 0;
+    u8  hit_flash       = 0U;
+    u8  clash_spark     = 0U;
+    i16 clash_x         = 0;
+    i16 clash_y         = 0;
+    u8  fx_spell_id       = 0U;
+    u8  heal_glow         = 0U;
+    u8  ability_id        = 0U;
+    u8  ability_frame     = 0U;
+    u8  buff_flags        = 0U;
+    u8  ability_vfx       = 0U;
+    u8  ability_vfx_timer = 0U;
+    u8  ability_vfx_count = 0U;
+    i16 ability_vfx_x[3]  = { 0, 0, 0 };
+    i16 ability_vfx_y[3]  = { 0, 0, 0 };
 };
 
 inline constexpr size_t kMaxBattleEntities = 48U;
@@ -92,6 +106,7 @@ public:
         sel_entity         = 0U;
         sel_ent_x          = 0;
         sel_ent_y          = 0;
+        enemy_ability_global_cd = 0U;
     }
 
     std::array<DisplayEntity, kMaxEntities>     entities{};
@@ -104,6 +119,7 @@ public:
     u8                                               ent_step_flag      = 0U;
     u8                                               ent_frame_skip     = 0U;
     u8                                               view_ents_synced   = 0U;
+    u8                                               enemy_ability_global_cd = 0U;
     u8                                               clear_ents_on_draw = 0U;
     u8                                               battle_both_sides  = 0U;
     u8                                               combat_dirty       = 0U;

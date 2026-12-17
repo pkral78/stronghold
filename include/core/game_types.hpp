@@ -561,6 +561,28 @@ struct DisplayEntity {
     u8             fx_frame;     /* active FX animation frame */
     u8             beam_flip;    /* beam rendering flip flag */
     u8             fx_flip;      /* status FX flip flag */
+    u8             hit_flash;    /* visual-only hit flash countdown (0..3) */
+    u8             clash_spark;  /* visual-only melee clash spark countdown (0..2) */
+    i16            clash_x;      /* visual-only melee clash midpoint screen X */
+    i16            clash_y;      /* visual-only melee clash midpoint screen Y */
+    u8             fx_spell_id;  /* visual-only hitting spell_id for fx_id==11 color */
+    u8             heal_glow;    /* visual-only SOTA heal aura countdown (0..4) */
+    u8             ability_id;        /* active Wave-1 AbilityId (0 = none, 1..27) */
+    u8             ability_frame;     /* 0..3 animation frame inside 4-frame strip */
+    u8             ability_subtick;   /* 0..1 tick counter per ability frame */
+    u8             ability_cd[3];     /* per-slot cooldown ticks remaining */
+    u8             buff_flags;        /* BuffFlag bitmask */
+    u8             brace_timer;       /* Braced ticks remaining */
+    u8             sanctuary_timer;   /* Sanctuary ticks remaining */
+    u8             chill_timer;       /* Chilled ticks remaining */
+    u8             root_timer;        /* Rooted ticks remaining */
+    u8             poison_ticks;      /* remaining Poisoned damage ticks */
+    u8             poison_subtick;    /* ticks until next Poisoned pulse */
+    u8             ability_vfx;       /* active AbilityVfxKind (0 = none) */
+    u8             ability_vfx_timer; /* ability VFX countdown ticks */
+    u8             ability_vfx_count; /* active multi-target VFX endpoints (0..3) */
+    i16            ability_vfx_x[3];  /* target screen X coordinates for VFX */
+    i16            ability_vfx_y[3];  /* target screen Y coordinates for VFX */
 
     const AnimSpec *anim_spec() const noexcept
     {
@@ -573,6 +595,7 @@ struct DisplayEntity {
     void set_status(EntStatus f) noexcept { status_flags = static_cast<u16>(status_flags | to_raw(f)); }
     void clear_status(EntStatus f) noexcept { status_flags = static_cast<u16>(status_flags & static_cast<u16>(~to_raw(f))); }
 };
+static_assert(std::is_trivially_copyable_v<DisplayEntity>, "DisplayEntity must stay trivially copyable");
 
 /* Spell definition (15 entries in data_rules.cpp) */
 typedef struct {

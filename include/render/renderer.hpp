@@ -10,6 +10,8 @@
  * and zero UI/input/audio/cursor dependencies.
  */
 
+#include <vector>
+
 #include "types.hpp"
 #include "plat_video.hpp"
 #include "rng.hpp"
@@ -25,6 +27,7 @@
 #include "palette_fader.hpp"
 #include "asset_packer.hpp"
 #include "sota_terrain_3d.hpp"
+#include "unit_fx_compositor.hpp"
 
 namespace stronghold {
 
@@ -105,6 +108,7 @@ private:
     SpriteBlitter      &blitter_;
     FontRenderer       &font_;
     SotaTerrain3D       sota_{};
+    std::vector<u8>     overlay_scratch_{};
 };
 
 /*
@@ -197,6 +201,14 @@ public:
 private:
     void draw_fx_cmd(const BattleEntityDrawCmd &cmd, AnimTable *unit_tbl,
                      const AnimSpec *base_spr, RectBuf *clip);
+    void draw_fx_cmd_sota(const BattleEntityDrawCmd &cmd, AnimTable *unit_tbl,
+                          const AnimSpec *base_spr, u32 *rgb_fb,
+                          const RectBuf &clip, const u32 *pal_lut);
+    void draw_projectile_sota(const BattleEntityDrawCmd &cmd, const UnitDef *udef,
+                              AnimTable *tbl, const UnitFxProfile &prof,
+                              u32 *rgb_fb, const RectBuf &clip, const u32 *pal_lut);
+    void draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3DRenderer &terrain,
+                          RectBuf &clip);
 
     const WorldState   &world_;
     const BattleScene  &battle_;
@@ -206,6 +218,10 @@ private:
     IVideo             &video_;
     Rng                &visual_rng_;
     SpriteBlitter      &blitter_;
+    UnitFxCompositor    fx_compositor_{};
+    std::vector<u32>    tc_view_save_{};
+    bool                tc_view_save_valid_ = false;
+    u32                 anim_tick_ = 0U;
 };
 
 /*

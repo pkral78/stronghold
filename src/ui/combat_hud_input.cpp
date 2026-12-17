@@ -334,6 +334,7 @@ void ViewInputController::ent_step_all()
 
             ui_.cursor().show(&view_clip);
             gfx_blit_rect(12, 7, 222, 150, ui_.hud().combat_msg_fb, ui_.screen_fb());
+            ui_.plat().video.commit_truecolor_rect(12, 7, 222, 150);
             ui_.plat().video.present_rect(12, 7, 222, 150);
             ui_.cursor().flush();
             combat_buf.reset();
