@@ -2096,6 +2096,169 @@ void test_cast_effect_shadow_and_flame_wisps()
     std::printf("  PASS test_cast_effect_shadow_and_flame_wisps\n");
 }
 
+void test_entity_renderer_vfx_pool_shadows_decals_and_uid_tracking()
+{
+    RealRenderHarness h;
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+
+    const std::vector<u32> clean_backdrop(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+    h.hud->combat_msg_fb = h.video->scratch_fb();
+    const u32 *tc_fb = h.video->truecolor_back_fb();
+
+    /* Pick a sunlit column for the flying projectile shadow test (x in 155..200) */
+    i16 proj_x = 180;
+    for (i16 cand = 155; cand <= 200; cand++) {
+        if (h.renderer->terrain3d().sota().row0_sun_vis(static_cast<i16>(cand + 4)) > 120U) {
+            proj_x = cand;
+            break;
+        }
+    }
+    const i16 proj_gy = static_cast<i16>(h.renderer->entities().terrain_y(proj_x));
+    const i16 proj_y  = static_cast<i16>(proj_gy - 18);
+    assert(proj_y >= 15 && proj_gy <= 145);
+
+    const i16 fighter_x = 68;
+    const i16 fighter_y = static_cast<i16>(h.renderer->entities().terrain_y(fighter_x) + 5);
+    const i16 hit_x     = 108;
+    const i16 hit_gy    = static_cast<i16>(h.renderer->entities().terrain_y(hit_x));
+    const i16 hit_y     = static_cast<i16>(hit_gy + 5);
+    const i16 orc_x     = 138;
+    const i16 orc_y     = static_cast<i16>(h.renderer->entities().terrain_y(orc_x) + 5);
+    const i16 archer_x  = 34;
+    const i16 archer_y  = static_cast<i16>(h.renderer->entities().terrain_y(archer_x) + 5);
+
+    /* 1. Frame 1: active FireCone hit (vfx_uid=10) + flying Fireball projectile (proj_frame=2) */
+    BattleFrameSnapshot snap1{};
+    snap1.count = 3U;
+    snap1.cmds[0] = make_draw_cmd(0U, 2U, 0U, fighter_x, fighter_y, 0U, 0U);
+    snap1.cmds[0].vfx_uid           = 10U;
+    snap1.cmds[0].ability_vfx       = static_cast<u8>(AbilityVfxKind::FireCone);
+    snap1.cmds[0].ability_vfx_timer = 6U;
+    snap1.cmds[0].ability_vfx_count = 1U;
+    snap1.cmds[0].ability_vfx_x[0]  = hit_x;
+    snap1.cmds[0].ability_vfx_y[0]  = hit_y;
+
+    snap1.cmds[1] = make_draw_cmd(7U, 0U, 0U, orc_x, orc_y, 1U, 0U);
+    snap1.cmds[1].vfx_uid = 20U;
+
+    snap1.cmds[2] = make_draw_cmd(5U, 0U, 0U, archer_x, archer_y, 0U, 0U);
+    snap1.cmds[2].vfx_uid    = 12U;
+    snap1.cmds[2].spell_id   = 4U; /* Fireball flying projectile */
+    snap1.cmds[2].proj_frame = 2U;
+    snap1.cmds[2].proj_x     = proj_x;
+    snap1.cmds[2].proj_y     = static_cast<u8>(proj_y);
+
+    h.renderer->entities().draw_battle(snap1, h.renderer->terrain3d());
+
+    /* Pass-1b flying projectile cast shadow shifted down-right by alt >> 2 = 4 px */
+    const i16 shadow_cx = static_cast<i16>(proj_x + ((proj_gy - proj_y) >> 2));
+    size_t proj_shadow_dark = 0U;
+    for (i16 y = static_cast<i16>(proj_gy - 2); y <= static_cast<i16>(proj_gy + 2); y++) {
+        for (i16 x = static_cast<i16>(shadow_cx - 6); x <= static_cast<i16>(shadow_cx + 6); x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (rgb_r(tc_fb[off]) < rgb_r(clean_backdrop[off]) &&
+                rgb_g(tc_fb[off]) < rgb_g(clean_backdrop[off])) {
+                proj_shadow_dark++;
+            }
+        }
+    }
+    assert(proj_shadow_dark >= 6U);
+
+    /* 2. Frame 2: turn off ability strip and move units far away; Scorch decal & debris must persist */
+    BattleFrameSnapshot snap_after{};
+    snap_after.count = 1U;
+    snap_after.cmds[0] = make_draw_cmd(5U, 0U, 0U, 30, archer_y, 0U, 0U);
+    snap_after.cmds[0].vfx_uid = 12U;
+
+    h.renderer->entities().draw_battle(snap_after, h.renderer->terrain3d());
+    size_t decal_or_debris_px = 0U;
+    for (i16 y = static_cast<i16>(hit_gy - 20); y <= static_cast<i16>(hit_gy + 4); y++) {
+        for (i16 x = static_cast<i16>(hit_x - 14); x <= static_cast<i16>(hit_x + 14); x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (tc_fb[off] != clean_backdrop[off]) {
+                decal_or_debris_px++;
+            }
+        }
+    }
+    assert(decal_or_debris_px >= 6U);
+
+    /* 3. Frame 3: snap_empty (count == 0U) immediately clears pool & restores clean_backdrop bit-for-bit */
+    BattleFrameSnapshot snap_empty{};
+    h.renderer->entities().draw_battle(snap_empty, h.renderer->terrain3d());
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+
+    /* 4. capture_view_backdrop() clears pool even when count > 0 on the next frame */
+    h.renderer->entities().draw_battle(snap1, h.renderer->terrain3d());
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+    h.renderer->entities().draw_battle(snap_after, h.renderer->terrain3d());
+    for (i16 y = static_cast<i16>(hit_gy - 12); y <= static_cast<i16>(hit_gy + 4); y++) {
+        for (i16 x = static_cast<i16>(hit_x - 12); x <= static_cast<i16>(hit_x + 12); x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+
+    /* 5. vfx_uid-keyed rising-edge tracking: reordering snapshot entries (simulating sort_depth())
+     *    while keeping vfx_uid=10 and decrementing ability_vfx_timer 6 -> 5 must NOT spawn a phantom
+     *    second burst; frame output must be bit-identical to the non-reordered control run. */
+    RealRenderHarness h_ctrl;
+    h_ctrl.render_terrain(true);
+    h_ctrl.renderer->entities().capture_view_backdrop();
+    h_ctrl.hud->combat_msg_fb = h_ctrl.video->scratch_fb();
+
+    RealRenderHarness h_swap;
+    h_swap.render_terrain(true);
+    h_swap.renderer->entities().capture_view_backdrop();
+    h_swap.hud->combat_msg_fb = h_swap.video->scratch_fb();
+
+    BattleFrameSnapshot s_t6{};
+    s_t6.count = 2U;
+    s_t6.cmds[0] = make_draw_cmd(0U, 2U, 0U, fighter_x, fighter_y, 0U, 0U);
+    s_t6.cmds[0].vfx_uid           = 10U;
+    s_t6.cmds[0].ability_vfx       = static_cast<u8>(AbilityVfxKind::Shockwave);
+    s_t6.cmds[0].ability_vfx_timer = 6U;
+    s_t6.cmds[0].ability_vfx_count = 1U;
+    s_t6.cmds[0].ability_vfx_x[0]  = hit_x;
+    s_t6.cmds[0].ability_vfx_y[0]  = hit_y;
+
+    s_t6.cmds[1] = make_draw_cmd(7U, 0U, 0U, 175, static_cast<i16>(h_ctrl.renderer->entities().terrain_y(175) + 5), 1U, 0U);
+    s_t6.cmds[1].vfx_uid = 20U;
+
+    h_ctrl.renderer->entities().draw_battle(s_t6, h_ctrl.renderer->terrain3d());
+    h_swap.renderer->entities().draw_battle(s_t6, h_swap.renderer->terrain3d());
+
+    BattleFrameSnapshot s_t5_ctrl = s_t6;
+    s_t5_ctrl.cmds[0].ability_vfx_timer = 5U;
+
+    BattleFrameSnapshot s_t5_swap{};
+    s_t5_swap.count   = 2U;
+    s_t5_swap.cmds[0] = s_t5_ctrl.cmds[1]; /* uid=20 moved to slot 0 */
+    s_t5_swap.cmds[1] = s_t5_ctrl.cmds[0]; /* uid=10 moved to slot 1 */
+
+    h_ctrl.renderer->entities().draw_battle(s_t5_ctrl, h_ctrl.renderer->terrain3d());
+    h_swap.renderer->entities().draw_battle(s_t5_swap, h_swap.renderer->terrain3d());
+
+    const u32 *ctrl_fb = h_ctrl.video->truecolor_back_fb();
+    const u32 *swap_fb = h_swap.video->truecolor_back_fb();
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(swap_fb[off] == ctrl_fb[off]);
+        }
+    }
+
+    std::printf("  PASS test_entity_renderer_vfx_pool_shadows_decals_and_uid_tracking\n");
+}
+
 } // namespace
 
 int main()
@@ -2118,6 +2281,7 @@ int main()
     test_ability_vfx_hit_only_and_oob_noop();
     test_ability_vfx_organic_variation();
     test_cast_effect_shadow_and_flame_wisps();
+    test_entity_renderer_vfx_pool_shadows_decals_and_uid_tracking();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }

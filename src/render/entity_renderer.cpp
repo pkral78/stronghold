@@ -50,6 +50,37 @@ SpellFxProfile fx_id_style(const BattleEntityDrawCmd &cmd) noexcept
     }
 }
 
+u32 mix_vfx_seed(u32 v) noexcept
+{
+    v ^= v >> 16;
+    v *= 0x7FEB352DU;
+    v ^= v >> 15;
+    v *= 0x846CA68BU;
+    v ^= v >> 16;
+    return v;
+}
+
+bool ability_casts_effect_shadow(AbilityVfxKind kind) noexcept
+{
+    switch (kind) {
+    case AbilityVfxKind::FireCone:
+    case AbilityVfxKind::LightningCone:
+    case AbilityVfxKind::SolarNova:
+    case AbilityVfxKind::RadiantSmite:
+    case AbilityVfxKind::StarfallArrows:
+    case AbilityVfxKind::RicochetArc:
+    case AbilityVfxKind::TongueWhip:
+        return true;
+    default:
+        return false;
+    }
+}
+
+u8 sample_sun_vis_clamped(const std::array<u8, 211> &sun_vis_lut, i32 x) noexcept
+{
+    return sun_vis_lut[static_cast<size_t>(std::clamp<i32>(x - 12, 0, 210))];
+}
+
 } // namespace
 
 u16 EntityRenderer::terrain_y(i16 x) const noexcept
@@ -191,8 +222,100 @@ void EntityRenderer::draw_fx_cmd(const BattleEntityDrawCmd &cmd, AnimTable *unit
     blitter_.blit(frame_hdr + 6, cmd.screen_x, sy, clip, 16, static_cast<char>(cmd.fx_flip));
 }
 
+void EntityRenderer::reset_battle_vfx() noexcept
+{
+    vfx_pool_.clear();
+    prev_vfx_track_.fill(EntityVfxTrack{});
+}
+
+void EntityRenderer::ingest_battle_vfx_events(
+    const BattleFrameSnapshot &snap,
+    const std::array<bool, kMaxBattleEntities> &valid_mask) noexcept
+{
+    const u8 count = std::min<u8>(snap.count, static_cast<u8>(snap.cmds.size()));
+    std::array<EntityVfxTrack, kMaxBattleEntities> next_track{};
+
+    for (u8 i = 0U; i < count; i++) {
+        if (!valid_mask[i]) {
+            continue;
+        }
+        const BattleEntityDrawCmd &cmd = snap.cmds[i];
+        const u32 key = (cmd.vfx_uid != 0U)
+            ? static_cast<u32>(cmd.vfx_uid)
+            : (0x10000U | static_cast<u32>(i));
+
+        const EntityVfxTrack *prev = nullptr;
+        for (size_t p = 0U; p < prev_vfx_track_.size(); p++) {
+            if (prev_vfx_track_[p].valid && prev_vfx_track_[p].track_key == key) {
+                prev = &prev_vfx_track_[p];
+                break;
+            }
+        }
+
+        const u8 prev_vfx       = (prev != nullptr) ? prev->ability_vfx : 0U;
+        const u8 prev_vfx_timer = (prev != nullptr) ? prev->ability_vfx_timer : 0U;
+        const u8 prev_hit_flash = (prev != nullptr) ? prev->hit_flash : 0U;
+        const u8 prev_clash     = (prev != nullptr) ? prev->clash_spark : 0U;
+
+        if (cmd.clash_spark > prev_clash) {
+            const u32 seed = mix_vfx_seed(
+                (key * 97U) ^
+                (static_cast<u32>(static_cast<u16>(cmd.clash_x)) * 37U) ^
+                (static_cast<u32>(static_cast<u16>(cmd.clash_y)) * 73U) ^
+                (anim_tick_ * 17U));
+            vfx_pool_.spawn_clash_sparks(cmd.clash_x, cmd.clash_y,
+                                         static_cast<i16>(terrain_y(cmd.clash_x)), seed);
+        }
+
+        if (cmd.hit_flash > prev_hit_flash) {
+            const u32 seed = mix_vfx_seed(
+                (key * 131U) ^
+                (static_cast<u32>(static_cast<u16>(cmd.screen_x)) * 41U) ^
+                (static_cast<u32>(static_cast<u16>(cmd.screen_y)) * 89U) ^
+                (anim_tick_ * 29U));
+            vfx_pool_.spawn_hit_sparks(cmd.screen_x, static_cast<i16>(cmd.screen_y - 8),
+                                       static_cast<i16>(terrain_y(cmd.screen_x)),
+                                       static_cast<u8>(cmd.facing ^ 1U), seed);
+        }
+
+        if (cmd.ability_vfx != 0U &&
+            cmd.ability_vfx < static_cast<u8>(AbilityVfxKind::Count) &&
+            cmd.ability_vfx_timer > 0U &&
+            cmd.ability_vfx_count > 0U &&
+            (cmd.ability_vfx != prev_vfx || cmd.ability_vfx_timer > prev_vfx_timer)) {
+            const u8 pt_cnt = std::min<u8>(cmd.ability_vfx_count, 3U);
+            const AbilityVfxKind kind = static_cast<AbilityVfxKind>(cmd.ability_vfx);
+            for (u8 k = 0U; k < pt_cnt; k++) {
+                const i16 hx = cmd.ability_vfx_x[k];
+                const i16 hy = cmd.ability_vfx_y[k];
+                const i16 gy = static_cast<i16>(terrain_y(hx));
+                const u32 seed = mix_vfx_seed(
+                    (key * 193U) ^
+                    (static_cast<u32>(cmd.ability_vfx) * 97U) ^
+                    (static_cast<u32>(static_cast<u16>(hx)) * 37U) ^
+                    (static_cast<u32>(static_cast<u16>(hy)) * 73U) ^
+                    (static_cast<u32>(k) * 311U));
+                vfx_pool_.spawn_ability_burst(kind, cmd.screen_x, static_cast<i16>(cmd.screen_y - 10),
+                                              hx, static_cast<i16>(hy - 8), gy, seed);
+            }
+        }
+
+        next_track[i] = {
+            key,
+            cmd.ability_vfx,
+            cmd.ability_vfx_timer,
+            cmd.hit_flash,
+            cmd.clash_spark,
+            true
+        };
+    }
+
+    prev_vfx_track_ = next_track;
+}
+
 void EntityRenderer::capture_view_backdrop()
 {
+    reset_battle_vfx();
     hud_.view_save_top.reset();
     hud_.view_save_bot.reset();
     hud_.view_save_top.reset(assets_, blitter_.capture_rle(hud_.view_rect.fb, 12, 7, 222, 77));
@@ -368,8 +491,15 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
     const SotaTerrain3D &sota    = terrain.sota();
     const u32           *pal_lut = sota.active_pal_lut();
     const u8             count   = std::min<u8>(snap.count, static_cast<u8>(snap.cmds.size()));
+    if (count == 0U) {
+        reset_battle_vfx();
+        terrain.draw_front_walls(&clip);
+        HudRenderer::draw_debug_grids(battle_, config_, video_);
+        return;
+    }
 
     std::array<ResolvedUnitDraw, kMaxBattleEntities> resolved{};
+    std::array<bool, kMaxBattleEntities>             valid_mask{};
     for (u8 i = 0U; i < count; i++) {
         const BattleEntityDrawCmd &cmd = snap.cmds[i];
         if (cmd.unit_type >= 42U || cmd.frame_idx >= 22U) {
@@ -412,9 +542,17 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
             sota.row0_sun_vis(cmd.screen_x),
             true
         };
+        valid_mask[i] = true;
     }
 
-    /* Pass 1: ground and altitude shadows underneath all unit sprites */
+    ingest_battle_vfx_events(snap, valid_mask);
+
+    std::array<u8, 211> sun_vis_lut{};
+    for (i16 x = 12; x <= 222; x++) {
+        sun_vis_lut[static_cast<size_t>(x - 12)] = sota.row0_sun_vis(x);
+    }
+
+    /* Pass 1a: ground and altitude shadows underneath all unit sprites */
     for (u8 i = 0U; i < count; i++) {
         if (!resolved[i].valid) {
             continue;
@@ -423,6 +561,61 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
         fx_compositor_.draw_unit_shadow(rgb_fb, clip, cmd,
                                         static_cast<i16>(terrain_y(cmd.screen_x)),
                                         resolved[i].sun_vis);
+    }
+
+    /* Pass 1b: terrain-aligned decals + effect-cast ground shadows */
+    vfx_pool_.draw_decals(rgb_fb, clip);
+    vfx_pool_.draw_particle_shadows(rgb_fb, clip, sun_vis_lut.data());
+
+    for (u8 i = 0U; i < count; i++) {
+        if (!resolved[i].valid) {
+            continue;
+        }
+        const BattleEntityDrawCmd &cmd = snap.cmds[i];
+
+        if (static_cast<i8>(cmd.proj_frame) != -1 && cmd.spell_id <= 15U &&
+            (cmd.spell_id == 0U || kSpells[cmd.spell_id - 1U].fx_anim != 0U)) {
+            const i16 px    = cmd.proj_x;
+            const i16 py    = static_cast<i16>(cmd.proj_y);
+            const i16 pgy   = static_cast<i16>(terrain_y(px));
+            const i32 p_alt = std::max<i32>(0, static_cast<i32>(pgy) - static_cast<i32>(py));
+            const i32 p_sx  = static_cast<i32>(px) + (p_alt >> 2);
+            const bool magic = (cmd.spell_id != 0U || resolved[i].prof->proj_glow_rad > 0U);
+            fx_compositor_.draw_cast_effect_shadow(
+                rgb_fb, clip, px, py, pgy, magic ? 6 : 3,
+                sample_sun_vis_clamped(sun_vis_lut, p_sx),
+                magic ? 112U : 88U);
+        }
+
+        if (cmd.ability_vfx != 0U && cmd.ability_vfx_timer > 0U && cmd.ability_vfx_count > 0U &&
+            ability_casts_effect_shadow(static_cast<AbilityVfxKind>(cmd.ability_vfx))) {
+            const u8 pt_cnt = std::min<u8>(cmd.ability_vfx_count, 3U);
+            const i32 fade_dark = std::clamp<i32>(48 + static_cast<i32>(cmd.ability_vfx_timer) * 10, 48, 108);
+            const AbilityVfxKind kind = static_cast<AbilityVfxKind>(cmd.ability_vfx);
+            const bool span_shadow = (kind == AbilityVfxKind::FireCone ||
+                                      kind == AbilityVfxKind::LightningCone ||
+                                      kind == AbilityVfxKind::TongueWhip);
+            for (u8 k = 0U; k < pt_cnt; k++) {
+                const i16 hx    = cmd.ability_vfx_x[k];
+                const i16 hy    = static_cast<i16>(cmd.ability_vfx_y[k] - 10);
+                const i16 hgy   = static_cast<i16>(terrain_y(hx));
+                const i32 h_alt = std::max<i32>(0, static_cast<i32>(hgy) - static_cast<i32>(hy));
+                fx_compositor_.draw_cast_effect_shadow(
+                    rgb_fb, clip, hx, hy, hgy, 7,
+                    sample_sun_vis_clamped(sun_vis_lut, static_cast<i32>(hx) + (h_alt >> 2)),
+                    static_cast<u8>(fade_dark));
+                if (span_shadow) {
+                    const i16 mx    = static_cast<i16>((cmd.screen_x + hx) >> 1);
+                    const i16 my    = static_cast<i16>(((cmd.screen_y - 10) + (cmd.ability_vfx_y[k] - 8)) >> 1);
+                    const i16 mgy   = static_cast<i16>(terrain_y(mx));
+                    const i32 m_alt = std::max<i32>(0, static_cast<i32>(mgy) - static_cast<i32>(my));
+                    fx_compositor_.draw_cast_effect_shadow(
+                        rgb_fb, clip, mx, my, mgy, 5,
+                        sample_sun_vis_clamped(sun_vis_lut, static_cast<i32>(mx) + (m_alt >> 2)),
+                        static_cast<u8>((fade_dark * 3) >> 2));
+                }
+            }
+        }
     }
 
     /* Pass 2: unit sprites, lighting/status tones, glows, combat stars, particles, FX & beams */
@@ -452,11 +645,14 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
         const bool glow_enabled = !stone_or_dying &&
                                   UnitFxCompositor::is_glow_enabled(prof, cmd.anim_variant);
 
-        /* Lesser Phoenix (37) warm backlight halo suppressed when petrified or dying */
+        /* Lesser Phoenix (37) asymmetric flickering flame wisps suppressed when petrified or dying */
         if (cmd.unit_type == 37U && !stone_or_dying) {
-            fx_compositor_.draw_radial_glow(rgb_fb, clip, cmd.screen_x,
+            const u32 phoenix_seed = (cmd.vfx_uid != 0U)
+                ? static_cast<u32>(cmd.vfx_uid)
+                : (static_cast<u32>(i) + 1U);
+            fx_compositor_.draw_flame_wisps(rgb_fb, clip, cmd.screen_x,
                                             static_cast<i16>(cmd.screen_y - (spec->anchor_y >> 1)),
-                                            16, 255U, 130U, 35U, 84U);
+                                            phoenix_seed ^ 0x37F1A3U, anim_tick_);
         }
 
         if (draw.strip != nullptr) {
@@ -514,16 +710,18 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
         draw_projectile_sota(cmd, udef, tbl, prof, rgb_fb, clip, pal_lut);
     }
 
-    /* Pass 3: Wave-1 autonomous ability VFX overlays */
+    /* Pass 3: Hit-only organic ability VFX overlays + ballistic particle layer */
     for (u8 i = 0U; i < count; i++) {
         if (!resolved[i].valid) {
             continue;
         }
         const BattleEntityDrawCmd &cmd = snap.cmds[i];
         if (cmd.ability_vfx != 0U && cmd.ability_vfx_timer != 0U) {
-            fx_compositor_.draw_ability_vfx(rgb_fb, clip, cmd, anim_tick_);
+            fx_compositor_.draw_ability_vfx(rgb_fb, clip, cmd, anim_tick_, hud_.terrain_y.data());
         }
     }
+    vfx_pool_.draw_particles(rgb_fb, clip);
+    vfx_pool_.step();
 
     terrain.draw_front_walls(&clip);
     HudRenderer::draw_debug_grids(battle_, config_, video_);
