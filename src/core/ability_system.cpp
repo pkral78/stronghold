@@ -517,40 +517,49 @@ void execute_two_arrow_volley(GameEngine &engine, BattleScene &battle, DisplayEn
     const u8 sec_idx = find_secondary_enemy_near(battle, e, tgt, tgt_idx, sec_dx, 14);
     std::array<i16, 3> vfx_x{};
     std::array<i16, 3> vfx_y{};
+    u8 vfx_cnt = 0U;
     const i32 pct = (sec_idx != 0xFFU) ? two_pct : single_pct;
 
     const i16 d1 = scale_pct(roll_base_physical_dmg(engine, e), pct, 100);
     bool k1 = false;
-    if (resolve_physical_strike(engine, e, tgt, tgt_idx, d1, true, -10, true, false, &k1) &&
-        apply_poison && !k1) {
-        apply_poison_debuff(tgt);
+    if (resolve_physical_strike(engine, e, tgt, tgt_idx, d1, true, -10, true, false, &k1)) {
+        if (apply_poison && !k1) {
+            apply_poison_debuff(tgt);
+        }
+        vfx_x[vfx_cnt] = tgt->screen_x;
+        vfx_y[vfx_cnt] = tgt->screen_y;
+        vfx_cnt++;
     }
-    vfx_x[0] = tgt->screen_x;
-    vfx_y[0] = tgt->screen_y;
 
     if (sec_idx != 0xFFU) {
         DisplayEntity *t2 = &battle.entities[sec_idx];
         const i16 d2 = scale_pct(roll_base_physical_dmg(engine, e), pct, 100);
         bool k2 = false;
-        if (resolve_physical_strike(engine, e, t2, sec_idx, d2, true, -10, true, false, &k2) &&
-            apply_poison && !k2) {
-            apply_poison_debuff(t2);
+        if (resolve_physical_strike(engine, e, t2, sec_idx, d2, true, -10, true, false, &k2)) {
+            if (apply_poison && !k2) {
+                apply_poison_debuff(t2);
+            }
+            vfx_x[vfx_cnt] = t2->screen_x;
+            vfx_y[vfx_cnt] = t2->screen_y;
+            vfx_cnt++;
         }
-        vfx_x[1] = t2->screen_x;
-        vfx_y[1] = t2->screen_y;
     } else {
         if (is_valid_combatant(tgt)) {
             const i16 d2 = scale_pct(roll_base_physical_dmg(engine, e), pct, 100);
             bool k2 = false;
-            if (resolve_physical_strike(engine, e, tgt, tgt_idx, d2, true, -10, true, false, &k2) &&
-                apply_poison && !k2) {
-                apply_poison_debuff(tgt);
+            if (resolve_physical_strike(engine, e, tgt, tgt_idx, d2, true, -10, true, false, &k2)) {
+                if (apply_poison && !k2) {
+                    apply_poison_debuff(tgt);
+                }
+                vfx_x[vfx_cnt] = tgt->screen_x;
+                vfx_y[vfx_cnt] = static_cast<i16>(tgt->screen_y - 3);
+                vfx_cnt++;
             }
         }
-        vfx_x[1] = tgt->screen_x;
-        vfx_y[1] = static_cast<i16>(tgt->screen_y - 3);
     }
-    set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, 2U, vfx_x.data(), vfx_y.data());
+    if (vfx_cnt > 0U) {
+        set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, vfx_cnt, vfx_x.data(), vfx_y.data());
+    }
     engine.events().on_sfx(0x02U, e->x);
 }
 
@@ -1409,10 +1418,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     apply_ability_knockback(sim, e, tgt, tgt_idx, 14);
                     apply_ability_stun(sim, tgt, 6U);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x03U, e->x);
         }
         break;
@@ -1424,10 +1433,12 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             const u8 idx = targets[k];
             DisplayEntity *t = &battle.entities[idx];
             const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 125, 100);
-            (void)resolve_physical_strike(engine_, e, t, idx, dmg, false, -10, false, true);
-            vfx_x[vfx_cnt] = t->screen_x;
-            vfx_y[vfx_cnt] = t->screen_y;
-            vfx_cnt++;
+            if (resolve_physical_strike(engine_, e, t, idx, dmg, false, -10, false, true) &&
+                vfx_cnt < 3U) {
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
+            }
         }
         if (vfx_cnt > 0U) {
             set_ability_vfx(e, AbilityVfxKind::WhirlwindArc, 5U, vfx_cnt, vfx_x.data(), vfx_y.data());
@@ -1456,19 +1467,16 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     t->buff_flags |= to_raw(BuffFlag::Chilled);
                     t->chill_timer = 18U;
                 }
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+                if (vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
-        if (vfx_cnt == 0U) {
-            vfx_x[0] = e->screen_x;
-            vfx_y[0] = e->screen_y;
-            vfx_cnt = 1U;
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::FrostNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         }
-        set_ability_vfx(e, AbilityVfxKind::FrostNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         engine_.events().on_sfx(0x3BU, e->x);
         break;
     }
@@ -1496,10 +1504,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             (void)sim.apply_damage(e, tgt, dmg, false);
             if (!is_reviving(tgt)) {
                 tgt->hit_flash = 3U;
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::RadiantSmite, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::RadiantSmite, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x3BU, e->x);
         }
         break;
@@ -1587,10 +1595,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     tgt->dx = 0;
                     tgt->dy = 0;
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x02U, e->x);
         }
         break;
@@ -1609,10 +1617,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             if (tgt != nullptr) {
                 e->facing = (tgt->x < e->x) ? 1U : 0U;
                 const i16 dmg = roll_base_physical_dmg(engine_, e);
-                (void)resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, true, -10, true, false);
-                vfx_x[0] = tgt->screen_x;
-                vfx_y[0] = tgt->screen_y;
-                set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, 1U, vfx_x.data(), vfx_y.data());
+                if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, true, -10, true, false)) {
+                    vfx_x[0] = tgt->screen_x;
+                    vfx_y[0] = tgt->screen_y;
+                    set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, 1U, vfx_x.data(), vfx_y.data());
+                }
             }
             engine_.events().on_sfx(0x02U, e->x);
         }
@@ -1628,12 +1637,17 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (is_valid_combatant(t)) {
                     const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 65, 100);
                     /* Counts as +2 magical missile */
-                    (void)resolve_physical_strike(engine_, e, t, idx, dmg, true, 2, false, false);
+                    if (resolve_physical_strike(engine_, e, t, idx, dmg, true, 2, false, false) &&
+                        vfx_cnt < 3U) {
+                        vfx_x[vfx_cnt] = t->screen_x;
+                        vfx_y[vfx_cnt] = t->screen_y;
+                        vfx_cnt++;
+                    }
                 }
-                vfx_x[shot] = t->screen_x;
-                vfx_y[shot] = t->screen_y;
             }
-            set_ability_vfx(e, AbilityVfxKind::StarfallArrows, 6U, 3U, vfx_x.data(), vfx_y.data());
+            if (vfx_cnt > 0U) {
+                set_ability_vfx(e, AbilityVfxKind::StarfallArrows, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            }
             engine_.events().on_sfx(0x02U, e->x);
         }
         break;
@@ -1642,9 +1656,7 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
     case AbilityId::ShieldWallBrace: {
         e->buff_flags |= to_raw(BuffFlag::Braced);
         e->brace_timer = 18U;
-        vfx_x[0] = e->screen_x;
-        vfx_y[0] = e->screen_y;
-        set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
+        e->heal_glow = 4U;
         engine_.events().on_sfx(0x14U, e->x);
         break;
     }
@@ -1664,17 +1676,14 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (!killed) {
                     apply_ability_stun(sim, t, 8U);
                 }
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
             }
-            vfx_x[vfx_cnt] = t->screen_x;
-            vfx_y[vfx_cnt] = t->screen_y;
-            vfx_cnt++;
         }
-        if (vfx_cnt == 0U) {
-            vfx_x[0] = static_cast<i16>(e->screen_x + ((e->facing == 0U) ? 24 : -24));
-            vfx_y[0] = e->screen_y;
-            vfx_cnt = 1U;
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         }
-        set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         engine_.events().on_sfx(0x03U, e->x);
         break;
     }
@@ -1689,23 +1698,27 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (!k1) {
                     apply_ability_stun(sim, tgt, 7U);
                 }
+                vfx_x[vfx_cnt] = tgt->screen_x;
+                vfx_y[vfx_cnt] = tgt->screen_y;
+                vfx_cnt++;
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            vfx_cnt = 1U;
 
             if (e->unit->level >= 10U) {
                 const u8 sec_idx = find_secondary_enemy_near(battle, e, tgt, tgt_idx, 44, 14);
                 if (sec_idx != 0xFFU) {
                     DisplayEntity *t2 = &battle.entities[sec_idx];
                     const i16 dmg2 = scale_pct(roll_base_physical_dmg(engine_, e), 80, 100);
-                    (void)resolve_physical_strike(engine_, e, t2, sec_idx, dmg2, true, -10, true, false);
-                    vfx_x[1] = t2->screen_x;
-                    vfx_y[1] = t2->screen_y;
-                    vfx_cnt = 2U;
+                    if (resolve_physical_strike(engine_, e, t2, sec_idx, dmg2, true, -10, true, false) &&
+                        vfx_cnt < 3U) {
+                        vfx_x[vfx_cnt] = t2->screen_x;
+                        vfx_y[vfx_cnt] = t2->screen_y;
+                        vfx_cnt++;
+                    }
                 }
             }
-            set_ability_vfx(e, AbilityVfxKind::RicochetArc, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            if (vfx_cnt > 0U) {
+                set_ability_vfx(e, AbilityVfxKind::RicochetArc, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            }
             engine_.events().on_sfx(0x02U, e->x);
         }
         break;
@@ -1730,10 +1743,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                                         false, false, false, 18);
         if (tgt != nullptr) {
             const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 120, 100);
-            (void)resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true);
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::RageTrail, 5U, 1U, vfx_x.data(), vfx_y.data());
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true)) {
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::RageTrail, 5U, 1U, vfx_x.data(), vfx_y.data());
+            }
             engine_.events().on_sfx(0x03U, e->x);
         }
         break;
@@ -1750,10 +1764,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     apply_ability_knockback(sim, e, tgt, tgt_idx, 16);
                     apply_ability_stun(sim, tgt, 4U);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x03U, e->x);
         }
         break;
@@ -1770,10 +1784,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (!killed) {
                     apply_ability_stun(sim, t, 3U);
                 }
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
             }
-            vfx_x[vfx_cnt] = t->screen_x;
-            vfx_y[vfx_cnt] = t->screen_y;
-            vfx_cnt++;
         }
         if (vfx_cnt > 0U) {
             set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
@@ -1799,11 +1813,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (killed == 0U) {
                     apply_ability_knockback(sim, e, t, idx, 16);
                 }
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+                if (vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
         if (vfx_cnt > 0U) {
@@ -1822,11 +1836,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             if ((t->unit_def->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
                 const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 8) + 2);
                 apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, true);
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+                if (!is_reviving(t) && vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
         if (vfx_cnt > 0U) {
@@ -1859,19 +1873,16 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (killed == 0U) {
                     apply_ability_knockback(sim, e, t, idx, 14);
                 }
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+                if (vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
-        if (vfx_cnt == 0U) {
-            vfx_x[0] = e->screen_x;
-            vfx_y[0] = e->screen_y;
-            vfx_cnt = 1U;
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::VoidNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         }
-        set_ability_vfx(e, AbilityVfxKind::VoidNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         engine_.events().on_sfx(0x1BU, e->x);
         break;
     }
@@ -1887,10 +1898,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (!killed) {
                     apply_ability_knockback(sim, e, tgt, tgt_idx, 10);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x03U, e->x);
         }
         break;
@@ -1909,10 +1920,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     tgt->dx = 0;
                     tgt->dy = 0;
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::Shockwave, 5U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::Shockwave, 5U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x02U, e->x);
         }
         break;
@@ -1923,10 +1934,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                                         false, false, false, 18);
         if (tgt != nullptr) {
             const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 110, 100);
-            (void)resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true);
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true)) {
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
+            }
             engine_.events().on_sfx(0x03U, e->x);
         }
         break;
@@ -1951,10 +1963,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     tgt->buff_flags |= to_raw(BuffFlag::Chilled);
                     tgt->chill_timer = 8U;
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::ShadowLance, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::ShadowLance, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x3BU, e->x);
         }
         break;
@@ -1978,10 +1990,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (killed == 0U) {
                     apply_poison_debuff(tgt);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::VoidNova, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::VoidNova, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x3BU, e->x);
         }
         break;
@@ -2005,10 +2017,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     t->chill_timer = 10U;
                     apply_ability_stun(sim, t, 3U);
                 }
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
             }
-            vfx_x[vfx_cnt] = t->screen_x;
-            vfx_y[vfx_cnt] = t->screen_y;
-            vfx_cnt++;
         }
         if (vfx_cnt > 0U) {
             set_ability_vfx(e, AbilityVfxKind::AcidSplash, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
@@ -2034,10 +2046,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (killed == 0U) {
                     apply_poison_debuff(tgt);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::AcidSplash, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::AcidSplash, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x02U, e->x);
         }
         break;
@@ -2059,10 +2071,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     (t->unit_def->flags3 & UDEF3_MIND_IMMUNE) == 0U) {
                     apply_ability_stun(sim, t, 3U);
                 }
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
             }
-            vfx_x[vfx_cnt] = t->screen_x;
-            vfx_y[vfx_cnt] = t->screen_y;
-            vfx_cnt++;
         }
         if (vfx_cnt > 0U) {
             set_ability_vfx(e, AbilityVfxKind::SonicRing, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
@@ -2085,10 +2097,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     tgt->dx = 0;
                     tgt->dy = 0;
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::RageTrail, 5U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::RageTrail, 5U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x03U, e->x);
         }
         break;
@@ -2101,10 +2113,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 110, 100);
             if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true)) {
                 heal_self(e, 1U);
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::SonicRing, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::SonicRing, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x13U, e->x);
         }
         break;
@@ -2131,10 +2143,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     }
                     apply_ability_stun(sim, tgt, 3U);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::TongueWhip, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::TongueWhip, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x1EU, e->x);
         }
         break;
@@ -2155,10 +2167,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     apply_poison_debuff(tgt);
                     apply_ability_stun(sim, tgt, 3U);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::AcidSplash, 5U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::AcidSplash, 5U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x03U, e->x);
         }
         break;
@@ -2175,10 +2187,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     apply_ability_knockback(sim, e, tgt, tgt_idx, 12);
                     apply_ability_stun(sim, tgt, 3U);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::WingGust, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::WingGust, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x13U, e->x);
         }
         break;
@@ -2209,10 +2221,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                         engine_.events().on_hud_dirty(kHudDirtyBottomBar);
                     }
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::SonicRing, 5U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::SonicRing, 5U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x13U, e->x);
         }
         break;
@@ -2230,10 +2242,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (killed == 0U) {
                     apply_poison_debuff(t);
                 }
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
             }
-            vfx_x[vfx_cnt] = t->screen_x;
-            vfx_y[vfx_cnt] = t->screen_y;
-            vfx_cnt++;
         }
         if (vfx_cnt > 0U) {
             set_ability_vfx(e, AbilityVfxKind::AcidSplash, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
@@ -2255,14 +2267,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 if (!killed) {
                     apply_ability_knockback(sim, e, tgt, tgt_idx, 12);
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-        } else {
-            vfx_x[0] = e->screen_x;
-            vfx_y[0] = e->screen_y;
         }
-        set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
         engine_.events().on_sfx(0x03U, e->x);
         break;
     }
@@ -2281,10 +2290,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     t->dx = 0;
                     t->dy = 0;
                 }
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
             }
-            vfx_x[vfx_cnt] = t->screen_x;
-            vfx_y[vfx_cnt] = t->screen_y;
-            vfx_cnt++;
         }
         if (vfx_cnt > 0U) {
             set_ability_vfx(e, AbilityVfxKind::RootTendrils, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
@@ -2309,10 +2318,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     tgt->buff_flags |= to_raw(BuffFlag::Chilled);
                     tgt->chill_timer = 10U;
                 }
+                vfx_x[0] = tgt->screen_x;
+                vfx_y[0] = tgt->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::SoulChillSlash, 6U, 1U, vfx_x.data(), vfx_y.data());
             }
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::SoulChillSlash, 6U, 1U, vfx_x.data(), vfx_y.data());
             engine_.events().on_sfx(0x1CU, e->x);
         }
         break;
@@ -2326,13 +2335,15 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 6));
             u8 killed = 0U;
             apply_shock_ability_dmg(engine_, sim, e, t, raw_dmg, false, &killed);
-            if (!is_reviving(t) && killed == 0U) {
-                apply_ability_knockback(sim, e, t, idx, 16);
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+            if (!is_reviving(t)) {
+                if (killed == 0U) {
+                    apply_ability_knockback(sim, e, t, idx, 16);
+                }
+                if (vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
         if (vfx_cnt > 0U) {
@@ -2351,13 +2362,15 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 8) + 2);
             u8 killed = 0U;
             apply_shock_ability_dmg(engine_, sim, e, t, raw_dmg, true, &killed);
-            if (!is_reviving(t) && killed == 0U && t->state != 2U) {
-                apply_ability_stun(sim, t, 3U);
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+            if (!is_reviving(t)) {
+                if (killed == 0U && t->state != 2U) {
+                    apply_ability_stun(sim, t, 3U);
+                }
+                if (vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
         if (vfx_cnt > 0U) {
@@ -2386,11 +2399,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                             apply_ability_knockback(sim, e, tgt, tgt_idx, 12);
                             apply_ability_stun(sim, tgt, 4U);
                         }
+                        vfx_x[0] = tgt->screen_x;
+                        vfx_y[0] = tgt->screen_y;
+                        set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
                     }
                 }
-                vfx_x[0] = e->screen_x;
-                vfx_y[0] = e->screen_y;
-                set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
                 engine_.events().on_sfx(0x03U, e->x);
             }
         }
@@ -2411,10 +2424,10 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                     if (!killed && t->state != 2U) {
                         apply_ability_stun(sim, t, 3U);
                     }
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
                 }
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
             }
             if (vfx_cnt > 0U) {
                 set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
@@ -2432,11 +2445,11 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             if ((t->unit_def->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
                 const i16 raw_dmg = scale_pct(roll_base_physical_dmg(engine_, e), 115, 100);
                 apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, false);
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+                if (!is_reviving(t) && vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
         if (vfx_cnt > 0U) {
@@ -2456,14 +2469,16 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                 const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 8) + 2);
                 u8 killed = 0U;
                 apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, true, &killed);
-                if (!is_reviving(t) && killed == 0U) {
-                    apply_ability_knockback(sim, e, t, idx, 12);
+                if (!is_reviving(t)) {
+                    if (killed == 0U) {
+                        apply_ability_knockback(sim, e, t, idx, 12);
+                    }
+                    if (vfx_cnt < 3U) {
+                        vfx_x[vfx_cnt] = t->screen_x;
+                        vfx_y[vfx_cnt] = t->screen_y;
+                        vfx_cnt++;
+                    }
                 }
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
             }
         }
         if (vfx_cnt > 0U) {
@@ -2481,19 +2496,16 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             if ((t->unit_def->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
                 const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 6) + 2);
                 apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, true);
-            }
-            if (vfx_cnt < 3U) {
-                vfx_x[vfx_cnt] = t->screen_x;
-                vfx_y[vfx_cnt] = t->screen_y;
-                vfx_cnt++;
+                if (!is_reviving(t) && vfx_cnt < 3U) {
+                    vfx_x[vfx_cnt] = t->screen_x;
+                    vfx_y[vfx_cnt] = t->screen_y;
+                    vfx_cnt++;
+                }
             }
         }
-        if (vfx_cnt == 0U) {
-            vfx_x[0] = e->screen_x;
-            vfx_y[0] = e->screen_y;
-            vfx_cnt = 1U;
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::SolarNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         }
-        set_ability_vfx(e, AbilityVfxKind::SolarNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
         engine_.events().on_sfx(0x4CU, e->x);
         break;
     }
@@ -2686,11 +2698,10 @@ void AbilitySystem::on_lightning_bolt_hit(DisplayEntity *caster, DisplayEntity *
         sec->fx_id       = 11U;
         sec->fx_frame    = 0U;
         sec->fx_spell_id = 1U;
+        const i16 vx = sec->screen_x;
+        const i16 vy = sec->screen_y;
+        set_ability_vfx(primary, AbilityVfxKind::ChainFork, 6U, 1U, &vx, &vy);
     }
-
-    const i16 vx = sec->screen_x;
-    const i16 vy = sec->screen_y;
-    set_ability_vfx(primary, AbilityVfxKind::ChainFork, 6U, 1U, &vx, &vy);
 }
 
 /* Decrements cooldowns, VFX timer, independent buff/debuff timers, and Poisoned DoT. */

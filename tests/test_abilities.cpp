@@ -1166,7 +1166,8 @@ void test_all_17_player_abilities()
     assert(o1->cur_hp < 40U && o2->cur_hp < 40U);
     assert(saw_split_vfx);
 
-    /* 10b. Archer T2 SplitVolley: single target double hit at 0.75x each */
+    /* 10b. Archer T2 SplitVolley: single target (shot 2 skipped once shot 1 sets state=1 flinch;
+     *      strict hit-only VFX records only the 1 arrow that actually struck) */
     reset_battle_for_test(engine);
     archer = setup_battle_entity(engine, 5U, 4U, 0U, 30, 6, 0U, 40U, 1U);
     o1 = setup_battle_entity(engine, 7U, 1U, 1U, 95, 6, 1U, 40U);
@@ -1176,7 +1177,7 @@ void test_all_17_player_abilities()
     for (int t = 0; t < 8; t++) {
         engine.battle_sim().step_entities();
         if (archer->ability_vfx == static_cast<u8>(AbilityVfxKind::MultiArrows) &&
-            archer->ability_vfx_count == 2U) {
+            archer->ability_vfx_count == 1U) {
             saw_single_split = true;
         }
     }
@@ -2917,6 +2918,287 @@ void test_enemy_pacing_stagger_and_dire_wolf_balance()
     std::printf("  PASS test_enemy_pacing_stagger_and_dire_wolf_balance\n");
 }
 
+void test_hit_only_vfx_and_vfx_uid()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    HeadlessViewQuery view;
+
+    GameEngine engine(fs, fatal, events, view);
+    init_test_engine(engine, 0xA1B2C3D4U);
+
+    /* 1. sync_view_entities() assigns unique non-zero vfx_uid surviving sort_depth() and snapshot copy */
+    {
+        BattleScene &b = engine.battle_mut();
+        assert(b.next_vfx_uid == 1U);
+        b.next_vfx_uid = 65535U;
+        assert(b.alloc_vfx_uid() == 65535U);
+        assert(b.alloc_vfx_uid() == 1U);
+        assert(b.alloc_vfx_uid() == 2U);
+
+        reset_battle_for_test(engine);
+        assert(b.next_vfx_uid == 1U);
+
+        Unit *uf = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U); /* Fighter */
+        Unit *um = engine.units().spawn(40, 20, 40, 20, 1U, 1U, 0U); /* Mage */
+        Unit *uo = engine.units().spawn(40, 20, 40, 20, 7U, 1U, 1U); /* Orc */
+        assert(uf != nullptr && um != nullptr && uo != nullptr);
+        engine.units().sync_view_entities();
+        assert(b.entity_count == 3U);
+
+        const DisplayEntity *ef = find_entity_for_unit(engine, uf);
+        const DisplayEntity *em = find_entity_for_unit(engine, um);
+        const DisplayEntity *eo = find_entity_for_unit(engine, uo);
+        assert(ef != nullptr && em != nullptr && eo != nullptr);
+        const u16 uid_f = ef->vfx_uid;
+        const u16 uid_m = em->vfx_uid;
+        const u16 uid_o = eo->vfx_uid;
+        assert(uid_f != 0U && uid_m != 0U && uid_o != 0U);
+        assert(uid_f != uid_m && uid_f != uid_o && uid_m != uid_o);
+
+        /* Force known depth order then swap via sort_depth() */
+        b.entities[0].y = 14;
+        b.entities[1].y = 8;
+        b.entities[2].y = 2;
+        const u16 prev0 = b.entities[0].vfx_uid;
+        const u16 prev2 = b.entities[2].vfx_uid;
+        b.clear_grids();
+        for (u8 i = 0U; i < b.entity_count; i++) {
+            engine.battle_sim().mark_ent_grid(static_cast<u8>(i + 1U), &b.entities[i]);
+        }
+        assert(engine.battle_sim().sort_depth(0) != 0U);
+        (void)engine.battle_sim().sort_depth(1);
+        assert(b.entities[0].vfx_uid == prev2);
+        assert(b.entities[2].vfx_uid == prev0);
+
+        engine.battle_sim().step_entities();
+        const BattleFrameSnapshot &snap = engine.last_battle_snapshot();
+        assert(snap.count == 3U);
+        for (u8 i = 0U; i < snap.count; i++) {
+            assert(snap.cmds[i].vfx_uid == b.entities[i].vfx_uid);
+            assert(snap.cmds[i].vfx_uid != 0U);
+            if (snap.cmds[i].unit_type == 0U) assert(snap.cmds[i].vfx_uid == uid_f);
+            if (snap.cmds[i].unit_type == 1U) assert(snap.cmds[i].vfx_uid == uid_m);
+            if (snap.cmds[i].unit_type == 7U) assert(snap.cmds[i].vfx_uid == uid_o);
+        }
+    }
+
+    /* 2. Weapon-immune target (Wight hit by +0 ShieldCharge) emits zero VFX */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *ftr = setup_battle_entity(engine, 0U, 4U, 0U, 50, 6, 0U, 50U, 0U);
+        DisplayEntity *wight = setup_battle_entity(engine, 30U, 3U, 1U, 80, 6, 1U, 40U);
+        wight->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(ftr->ability_id == static_cast<u8>(AbilityId::ShieldCharge));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(ftr->ability_vfx == 0U && ftr->ability_vfx_count == 0U);
+        }
+        assert(wight->cur_hp == 40U);
+    }
+
+    /* 3. Fire-immune target (Lesser Phoenix) receives zero VFX on all 4 fire abilities */
+    {
+        /* SwoopInferno (ground_only=true -> grounded FIRE_IMMUNE Fire Giant) */
+        reset_battle_for_test(engine);
+        DisplayEntity *dragon = setup_battle_entity(engine, 4U, 10U, 1U, 60, 6, 0U, 120U, 0U, 1U);
+        dragon->ability_cd[0] = 20U;
+        DisplayEntity *fgiant = setup_battle_entity(engine, 36U, 11U, 0U, 105, 6, 1U, 80U, 0U, 0U);
+        assert((fgiant->unit_def->flags3 & UDEF3_FIRE_IMMUNE) != 0U);
+        fgiant->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(dragon->ability_id == static_cast<u8>(AbilityId::SwoopInferno));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(dragon->ability_vfx == 0U && dragon->ability_vfx_count == 0U);
+        }
+        assert(fgiant->cur_hp == 80U);
+
+        /* MagmaCleave */
+        reset_battle_for_test(engine);
+        DisplayEntity *fg = setup_battle_entity(engine, 36U, 11U, 1U, 60, 6, 0U, 120U);
+        DisplayEntity *phx = setup_battle_entity(engine, 37U, 9U, 0U, 78, 6, 1U, 80U, 0U, 1U);
+        phx->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(fg->ability_id == static_cast<u8>(AbilityId::MagmaCleave));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(fg->ability_vfx == 0U && fg->ability_vfx_count == 0U);
+        }
+        assert(phx->cur_hp == 80U);
+
+        /* SolarDive */
+        reset_battle_for_test(engine);
+        DisplayEntity *phx_atk = setup_battle_entity(engine, 37U, 9U, 1U, 40, 6, 0U, 100U, 0U, 1U);
+        DisplayEntity *phx_def = setup_battle_entity(engine, 37U, 9U, 0U, 90, 6, 1U, 100U, 0U, 1U);
+        phx_def->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(phx_atk->ability_id == static_cast<u8>(AbilityId::SolarDive));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(phx_atk->ability_vfx == 0U && phx_atk->ability_vfx_count == 0U);
+        }
+        assert(phx_def->cur_hp == 100U);
+
+        /* RebirthFlare vs only FIRE_IMMUNE foe */
+        reset_battle_for_test(engine);
+        phx_atk = setup_battle_entity(engine, 37U, 9U, 1U, 60, 6, 0U, 40U, 0U, 1U);
+        phx_def = setup_battle_entity(engine, 37U, 9U, 0U, 88, 6, 1U, 80U, 0U, 1U);
+        phx_def->ability_cd[0] = 20U;
+        assert(engine.battle_sim().apply_damage(phx_def, phx_atk, 50, false) == 0U);
+        assert(phx_atk->ability_id == static_cast<u8>(AbilityId::RebirthFlare));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(phx_atk->ability_vfx == 0U && phx_atk->ability_vfx_count == 0U);
+        }
+        assert(phx_def->cur_hp == 80U);
+    }
+
+    /* 4. Evaded physical ability leaves ability_vfx == 0U and ability_vfx_count == 0U */
+    {
+        bool tested_evade = false;
+        for (u32 s = 1U; s < 200U && !tested_evade; s++) {
+            engine.rng().seed(s);
+            reset_battle_for_test(engine);
+            DisplayEntity *ftr = setup_battle_entity(engine, 0U, 4U, 0U, 50, 6, 0U, 50U, 1U);
+            DisplayEntity *thief = setup_battle_entity(engine, 3U, 1U, 1U, 72, 6, 1U, 40U);
+            ftr->ability_id = static_cast<u8>(AbilityId::ShieldCharge);
+            ftr->ability_frame = ability_def(AbilityId::ShieldCharge)->impact_frame;
+            ftr->ability_subtick = 0U;
+            ftr->target_idx = 1U;
+            engine.abilities().step_active_ability(0U);
+            if (thief->ability_id == static_cast<u8>(AbilityId::NimbleEvade)) {
+                tested_evade = true;
+                assert(thief->cur_hp == 40U);
+                assert(ftr->ability_vfx == 0U && ftr->ability_vfx_count == 0U);
+            }
+        }
+        assert(tested_evade);
+    }
+
+    /* 5. Empty-range AoE (FrostNova, VoidNova, HammerShockwave, ObsidianJuggernaut, RebirthFlare) */
+    {
+        for (const auto &[uid, aid] : std::array<std::pair<u8, AbilityId>, 5>{{
+                 { 1U, AbilityId::FrostNova },
+                 { 41U, AbilityId::VoidNova },
+                 { 10U, AbilityId::HammerShockwave },
+                 { 19U, AbilityId::ObsidianJuggernaut },
+                 { 37U, AbilityId::RebirthFlare }
+             }}) {
+            reset_battle_for_test(engine);
+            const u8 flying = (uid == 37U) ? 1U : 0U;
+            DisplayEntity *caster = setup_battle_entity(engine, uid, 10U, 0U, 40, 6, 0U, 60U, 0U, flying);
+            (void)setup_battle_entity(engine, 7U, 1U, 1U, 190, 6, 1U, 40U);
+            caster->ability_id = static_cast<u8>(aid);
+            caster->ability_frame = ability_def(aid)->impact_frame;
+            caster->ability_subtick = 0U;
+            engine.abilities().step_active_ability(0U);
+            assert(caster->ability_vfx == 0U && caster->ability_vfx_count == 0U);
+        }
+    }
+
+    /* 6. Blocked BurrowAmbush leaves ability_vfx == 0U and ability_vfx_count == 0U */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *worm = setup_battle_entity(engine, 32U, 15U, 1U, 40, 6, 0U, 120U);
+        DisplayEntity *f1 = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 1U, 100U);
+        f1->ability_cd[0] = 20U;
+        const Unit *u_worm = worm->unit;
+        const Unit *u_f1 = f1->unit;
+        engine.units().block_ent_col(70U);
+        engine.battle_sim().step_entities();
+        worm = find_entity_for_unit(engine, u_worm);
+        assert(worm != nullptr && worm->ability_id == static_cast<u8>(AbilityId::BurrowAmbush));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            worm = find_entity_for_unit(engine, u_worm);
+            assert(worm->ability_vfx == 0U && worm->ability_vfx_count == 0U);
+        }
+        f1 = find_entity_for_unit(engine, u_f1);
+        assert(worm->x < 70);
+        assert(f1->cur_hp == 100U);
+    }
+
+    /* 7. Pure self-buff ShieldWallBrace leaves ability_vfx == 0U and uses Braced + heal_glow */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *dwarf = setup_battle_entity(engine, 10U, 4U, 0U, 60, 6, 0U, 40U);
+        dwarf->cur_hp = 15U;
+        DisplayEntity *orc = setup_battle_entity(engine, 7U, 1U, 1U, 74, 6, 1U, 40U);
+        orc->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(dwarf->ability_id == static_cast<u8>(AbilityId::ShieldWallBrace));
+        bool saw_glow = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            if (dwarf->heal_glow > 0U) {
+                saw_glow = true;
+            }
+            assert(dwarf->ability_vfx == 0U && dwarf->ability_vfx_count == 0U);
+        }
+        assert((dwarf->buff_flags & to_raw(BuffFlag::Braced)) != 0U);
+        assert(saw_glow);
+    }
+
+    /* 8. Multi-target MagmaCleave (1 vulnerable Fighter + 1 FIRE_IMMUNE Phoenix) records count == 1 at Fighter only */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *fg = setup_battle_entity(engine, 36U, 11U, 1U, 60, 6, 0U, 120U);
+        DisplayEntity *f1 = setup_battle_entity(engine, 0U, 4U, 0U, 82, 6, 1U, 120U);
+        DisplayEntity *phx = setup_battle_entity(engine, 37U, 9U, 0U, 72, 8, 1U, 120U, 0U, 1U);
+        f1->ability_cd[0] = 20U;
+        f1->buff_flags = to_raw(BuffFlag::Rooted);
+        f1->root_timer = 20U;
+        phx->ability_cd[0] = 20U;
+        const Unit *u_fg = fg->unit;
+        const Unit *u_f1 = f1->unit;
+        const Unit *u_phx = phx->unit;
+        engine.battle_sim().step_entities();
+        fg = find_entity_for_unit(engine, u_fg);
+        assert(fg != nullptr && fg->ability_id == static_cast<u8>(AbilityId::MagmaCleave));
+        bool saw_fire = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            fg = find_entity_for_unit(engine, u_fg);
+            f1 = find_entity_for_unit(engine, u_f1);
+            phx = find_entity_for_unit(engine, u_phx);
+            if (!saw_fire && fg->ability_vfx == static_cast<u8>(AbilityVfxKind::FireCone)) {
+                saw_fire = true;
+                assert(fg->ability_vfx_count == 1U);
+                assert(fg->ability_vfx_x[0] == f1->screen_x && fg->ability_vfx_y[0] == f1->screen_y);
+                assert(fg->ability_vfx_x[0] != phx->screen_x || fg->ability_vfx_y[0] != phx->screen_y);
+            }
+        }
+        assert(saw_fire);
+        assert(f1->cur_hp < 120U);
+        assert(phx->cur_hp == 120U);
+    }
+
+    /* 9. Missile-immune Wood Golem receives zero VFX from SplitVolley, DazzlingStone, StarfallBarrage */
+    {
+        for (const auto &[uid, aid] : std::array<std::pair<u8, AbilityId>, 3>{{
+                 { 5U, AbilityId::SplitVolley },
+                 { 11U, AbilityId::DazzlingStone },
+                 { 8U, AbilityId::StarfallBarrage }
+             }}) {
+            reset_battle_for_test(engine);
+            DisplayEntity *atk = setup_battle_entity(engine, uid, 10U, 0U, 30, 6, 0U, 40U, 2U);
+            DisplayEntity *wg = setup_battle_entity(engine, 25U, 2U, 1U, 90, 6, 1U, 50U);
+            atk->ability_id = static_cast<u8>(aid);
+            atk->ability_frame = ability_def(aid)->impact_frame;
+            atk->ability_subtick = 0U;
+            atk->target_idx = 1U;
+            engine.abilities().step_active_ability(0U);
+            assert(wg->cur_hp == 50U);
+            assert(atk->ability_vfx == 0U && atk->ability_vfx_count == 0U);
+        }
+    }
+
+    std::printf("  PASS test_hit_only_vfx_and_vfx_uid\n");
+}
+
 } // namespace
 
 int main()
@@ -2935,6 +3217,7 @@ int main()
     test_wave2_beasts_flyers_34_to_43();
     test_wave2_high_tier_44_to_55();
     test_enemy_pacing_stagger_and_dire_wolf_balance();
+    test_hit_only_vfx_and_vfx_uid();
     std::printf("PASS\n");
     return 0;
 }

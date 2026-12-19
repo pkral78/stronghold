@@ -859,6 +859,7 @@ void BattleSim::step_entities()
             ent_to_snap[static_cast<size_t>(i)] = static_cast<i8>(snap_idx);
             cmd = &snap.cmds[snap_idx];
             *cmd = BattleEntityDrawCmd{};
+            cmd->vfx_uid      = e->vfx_uid;
             cmd->unit_type    = e->unit_def->unit_id;
             cmd->anim_variant = e->anim_variant;
             cmd->frame_idx    = anim_id;
