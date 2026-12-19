@@ -3196,6 +3196,27 @@ void test_hit_only_vfx_and_vfx_uid()
         }
     }
 
+    /* 10. Weapon-immune Wight hit by +0 BerserkRush leaves zero VFX across dash & impact frames */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *orc = setup_battle_entity(engine, 7U, 1U, 1U, 50, 6, 0U, 40U, 0U);
+        DisplayEntity *wight = setup_battle_entity(engine, 30U, 3U, 0U, 82, 6, 1U, 40U);
+        wight->ability_cd[0] = 20U;
+        const Unit *u_orc = orc->unit;
+        const Unit *u_wight = wight->unit;
+        engine.battle_sim().step_entities();
+        orc = find_entity_for_unit(engine, u_orc);
+        assert(orc != nullptr && orc->ability_id == static_cast<u8>(AbilityId::BerserkRush));
+        assert(orc->ability_vfx == 0U && orc->ability_vfx_count == 0U);
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            orc = find_entity_for_unit(engine, u_orc);
+            assert(orc->ability_vfx == 0U && orc->ability_vfx_count == 0U);
+        }
+        wight = find_entity_for_unit(engine, u_wight);
+        assert(wight->cur_hp == 40U);
+    }
+
     std::printf("  PASS test_hit_only_vfx_and_vfx_uid\n");
 }
 

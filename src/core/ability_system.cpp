@@ -2575,11 +2575,6 @@ void AbilitySystem::step_active_ability(u8 ent_idx)
             }
         }
         (void)engine_.battle_sim().move_entity_clamped(e, ent_idx, target_x, false);
-        if (id == AbilityId::BerserkRush) {
-            const i16 vx = e->screen_x;
-            const i16 vy = e->screen_y;
-            set_ability_vfx(e, AbilityVfxKind::RageTrail, 3U, 1U, &vx, &vy);
-        }
     }
 
     if (e->ability_frame == def->impact_frame && e->ability_subtick == 0U) {
