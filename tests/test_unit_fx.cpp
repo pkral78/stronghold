@@ -2167,23 +2167,79 @@ void test_entity_renderer_vfx_pool_shadows_decals_and_uid_tracking()
     }
     assert(proj_shadow_dark >= 6U);
 
-    /* 2. Frame 2: turn off ability strip and move units far away; Scorch decal & debris must persist */
+    /* 2. Frame 2..12: turn off ability strip and move unit far away (x=30).
+     *    FireCone particles expire at max_age 7..11, while Scorch decal lives 16..24 ticks.
+     *    Checking darkened soot pixels strictly in [hit_gy-2..hit_gy+2] at age=11 directly
+     *    isolates vfx_pool_.draw_decals() with zero live particles or strips. */
     BattleFrameSnapshot snap_after{};
     snap_after.count = 1U;
     snap_after.cmds[0] = make_draw_cmd(5U, 0U, 0U, 30, archer_y, 0U, 0U);
     snap_after.cmds[0].vfx_uid = 12U;
 
-    h.renderer->entities().draw_battle(snap_after, h.renderer->terrain3d());
-    size_t decal_or_debris_px = 0U;
-    for (i16 y = static_cast<i16>(hit_gy - 20); y <= static_cast<i16>(hit_gy + 4); y++) {
+    for (int step = 0; step < 11; step++) {
+        h.renderer->entities().draw_battle(snap_after, h.renderer->terrain3d());
+    }
+    size_t decal_dark_px = 0U;
+    for (i16 y = static_cast<i16>(hit_gy - 2); y <= static_cast<i16>(hit_gy + 2); y++) {
         for (i16 x = static_cast<i16>(hit_x - 14); x <= static_cast<i16>(hit_x + 14); x++) {
             const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
-            if (tc_fb[off] != clean_backdrop[off]) {
-                decal_or_debris_px++;
+            if (rgb_r(tc_fb[off]) < rgb_r(clean_backdrop[off]) &&
+                rgb_g(tc_fb[off]) < rgb_g(clean_backdrop[off])) {
+                decal_dark_px++;
             }
         }
     }
-    assert(decal_or_debris_px >= 6U);
+    assert(decal_dark_px >= 3U);
+
+    /* 2b. Isolate vfx_pool_.draw_particle_shadows():
+     *     Clash sparks are purely additive (never darken pixels) and emit ZERO decals.
+     *     Spawn them airborne above a sunlit column with no projectile/ability strip, then
+     *     move the lone unit far away so any darkened pixel on y == clash_gy can ONLY come
+     *     from vfx_pool_.draw_particle_shadows(). */
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+    i16 clash_x = 175;
+    size_t best_sun_cols = 0U;
+    for (i16 cand = 115; cand <= 195; cand++) {
+        size_t sun_cols = 0U;
+        for (i16 sx = static_cast<i16>(cand - 10); sx <= static_cast<i16>(cand + 14); sx++) {
+            if (h.renderer->terrain3d().sota().row0_sun_vis(sx) > 120U) {
+                sun_cols++;
+            }
+        }
+        if (sun_cols > best_sun_cols) {
+            best_sun_cols = sun_cols;
+            clash_x = cand;
+        }
+    }
+    assert(best_sun_cols >= 18U);
+    const i16 clash_gy = static_cast<i16>(h.renderer->entities().terrain_y(clash_x));
+
+    BattleFrameSnapshot snap_clash{};
+    snap_clash.count = 1U;
+    snap_clash.cmds[0] = make_draw_cmd(0U, 2U, 0U, 30, archer_y, 0U, 0U);
+    snap_clash.cmds[0].vfx_uid     = 30U;
+    snap_clash.cmds[0].clash_spark = 3U;
+    snap_clash.cmds[0].clash_x     = clash_x;
+    snap_clash.cmds[0].clash_y     = static_cast<i16>(clash_gy - 14);
+
+    h.renderer->entities().draw_battle(snap_clash, h.renderer->terrain3d());
+
+    BattleFrameSnapshot snap_clash_follow{};
+    snap_clash_follow.count = 1U;
+    snap_clash_follow.cmds[0] = make_draw_cmd(0U, 2U, 0U, 30, archer_y, 0U, 0U);
+    snap_clash_follow.cmds[0].vfx_uid = 30U;
+
+    h.renderer->entities().draw_battle(snap_clash_follow, h.renderer->terrain3d());
+    size_t particle_shadow_dark = 0U;
+    for (i16 x = static_cast<i16>(clash_x - 14); x <= static_cast<i16>(clash_x + 18); x++) {
+        const size_t off = static_cast<size_t>(clash_gy) * 320U + static_cast<size_t>(x);
+        if (rgb_r(tc_fb[off]) < rgb_r(clean_backdrop[off]) &&
+            rgb_g(tc_fb[off]) < rgb_g(clean_backdrop[off])) {
+            particle_shadow_dark++;
+        }
+    }
+    assert(particle_shadow_dark >= 2U);
 
     /* 3. Frame 3: snap_empty (count == 0U) immediately clears pool & restores clean_backdrop bit-for-bit */
     BattleFrameSnapshot snap_empty{};
