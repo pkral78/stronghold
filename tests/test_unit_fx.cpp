@@ -23,6 +23,7 @@
 #include "asset_types.hpp"
 #include "asset_store.hpp"
 #include "battle_scene.hpp"
+#include "battle_vfx_pool.hpp"
 #include "data_tables.hpp"
 #include "engine_config.hpp"
 #include "game_engine.hpp"
@@ -1600,6 +1601,239 @@ void test_all_55_tga_strips_valid()
     std::printf("  PASS test_all_55_tga_strips_valid\n");
 }
 
+void test_battle_vfx_pool_physics_shadows_decals_and_clipping()
+{
+    static_assert(BattleVfxPool::kMaxParticles == 128U, "Expected 128 particle cap");
+    static_assert(BattleVfxPool::kMaxDecals == 24U, "Expected 24 decal cap");
+
+    BattleVfxPool pool;
+    const RectBuf vp{ 12, 7, 222, 150, nullptr };
+    std::vector<u32> fb(kScreenFbSize, 0U);
+    std::array<u8, 211> sun_full{};
+    sun_full.fill(255U);
+    std::array<u8, 211> sun_zero{};
+    sun_zero.fill(0U);
+
+    assert(pool.active_particle_count() == 0U);
+    assert(pool.active_decal_count() == 0U);
+
+    /* 1. Out-of-range / None ability bursts are strict no-ops */
+    pool.spawn_ability_burst(AbilityVfxKind::None, 80, 80, 100, 80, 100, 1U);
+    pool.spawn_ability_burst(static_cast<AbilityVfxKind>(26U), 80, 80, 100, 80, 100, 2U);
+    pool.spawn_ability_burst(static_cast<AbilityVfxKind>(255U), 80, 80, 100, 80, 100, 3U);
+    assert(pool.active_particle_count() == 0U);
+    assert(pool.active_decal_count() == 0U);
+
+    /* 2. Clash & hit sparks populate particles without decals */
+    pool.spawn_clash_sparks(100, 84, 100, 0x112233U);
+    const size_t after_clash = pool.active_particle_count();
+    assert(after_clash >= 4U && after_clash <= 6U);
+    assert(pool.active_decal_count() == 0U);
+
+    pool.spawn_hit_sparks(120, 84, 100, 0U, 0x445566U);
+    assert(pool.active_particle_count() > after_clash);
+    assert(pool.active_decal_count() == 0U);
+
+    /* 3. Particle shadow projection: strictly near (x + shadow_dx, ground_y), sun-modulated, fades above alt > 48 */
+    const u32 grass = pack_rgb(80U, 140U, 60U);
+    pool.clear();
+    pool.spawn_clash_sparks(100, 84, 100, 0xAABBCCU);
+    fill_fb(fb, grass);
+    pool.draw_particle_shadows(fb.data(), vp, sun_full.data());
+
+    size_t near_dark = 0U;
+    for (i16 y = 0; y < 200; y++) {
+        for (i16 x = 0; x < 320; x++) {
+            const u32 c = pixel_at(fb, x, y);
+            if (c != grass) {
+                /* Must be strictly inside viewport and at ground_y = 100 near x + (16 >> 2) = 104 */
+                assert(x >= 96 && x <= 114 && y == 100);
+                assert(rgb_g(c) < rgb_g(grass));
+                near_dark++;
+            }
+        }
+    }
+    assert(near_dark >= 1U);
+
+    /* Sun visibility modulation: sun_zero casts zero extra shadow */
+    fill_fb(fb, grass);
+    pool.draw_particle_shadows(fb.data(), vp, sun_zero.data());
+    for (i16 x = 96; x <= 114; x++) {
+        assert(pixel_at(fb, x, 100) == grass);
+    }
+
+    /* High altitude (alt = 70 > 48) casts zero shadow */
+    pool.clear();
+    pool.spawn_clash_sparks(100, 30, 100, 0xDDEEFFU);
+    fill_fb(fb, grass);
+    pool.draw_particle_shadows(fb.data(), vp, sun_full.data());
+    for (size_t i = 0U; i < kScreenFbSize; i++) {
+        assert(fb[i] == grass);
+    }
+
+    /* 4. Elemental ability bursts populate both particles and distinct irregular ground decals */
+    const std::array<AbilityVfxKind, 5> decal_kinds = {{
+        AbilityVfxKind::FireCone,
+        AbilityVfxKind::FrostNova,
+        AbilityVfxKind::AcidSplash,
+        AbilityVfxKind::Shockwave,
+        AbilityVfxKind::VoidNova
+    }};
+    std::array<std::vector<u32>, 5> decal_renders{};
+    for (size_t k = 0U; k < decal_kinds.size(); k++) {
+        pool.clear();
+        pool.spawn_ability_burst(decal_kinds[k], 80, 90, 110, 94, 110, 0x1000U + static_cast<u32>(k * 97U));
+        assert(pool.active_particle_count() >= 5U);
+        assert(pool.active_decal_count() == 1U);
+
+        fill_fb(fb, grass);
+        pool.draw_decals(fb.data(), vp);
+        size_t decal_px = 0U;
+        for (i16 y = 7; y <= 150; y++) {
+            for (i16 x = 12; x <= 222; x++) {
+                if (pixel_at(fb, x, y) != grass) {
+                    decal_px++;
+                }
+            }
+        }
+        assert(decal_px >= 6U);
+        decal_renders[k] = fb;
+    }
+    for (size_t a = 0U; a < decal_kinds.size(); a++) {
+        for (size_t b = a + 1U; b < decal_kinds.size(); b++) {
+            assert(decal_renders[a] != decal_renders[b]);
+        }
+    }
+
+    /* Seed variation produces distinct decal geometry for the same kind */
+    pool.clear();
+    pool.spawn_ability_burst(AbilityVfxKind::Shockwave, 80, 90, 110, 94, 110, 0x111111U);
+    fill_fb(fb, grass);
+    pool.draw_decals(fb.data(), vp);
+    const std::vector<u32> crack_seed_a = fb;
+
+    pool.clear();
+    pool.spawn_ability_burst(AbilityVfxKind::Shockwave, 80, 90, 110, 94, 110, 0x998877U);
+    fill_fb(fb, grass);
+    pool.draw_decals(fb.data(), vp);
+    assert(fb != crack_seed_a);
+
+    /* Non-decal ability bursts emit particles without decals */
+    const std::array<AbilityVfxKind, 5> non_decal_kinds = {{
+        AbilityVfxKind::ShieldBashArc,
+        AbilityVfxKind::MultiArrows,
+        AbilityVfxKind::WingGust,
+        AbilityVfxKind::SonicRing,
+        AbilityVfxKind::LightningCone
+    }};
+    for (size_t k = 0U; k < non_decal_kinds.size(); k++) {
+        pool.clear();
+        pool.spawn_ability_burst(non_decal_kinds[k], 80, 90, 115, 92, 110, 0x2000U + static_cast<u32>(k * 31U));
+        assert(pool.active_particle_count() >= 4U);
+        assert(pool.active_decal_count() == 0U);
+    }
+
+    /* 5. Gravity advances particle Y downward over step(), and eventually expires everything to 0 */
+    pool.clear();
+    pool.spawn_ability_burst(AbilityVfxKind::AcidSplash, 90, 75, 110, 75, 130, 0x555555U);
+    const u32 bg = pack_rgb(20U, 20U, 24U);
+    auto particle_mean_y = [&]() -> i32 {
+        fill_fb(fb, bg);
+        pool.draw_particles(fb.data(), vp);
+        i64 sum_y = 0;
+        i64 cnt   = 0;
+        for (i16 y = 7; y <= 150; y++) {
+            for (i16 x = 12; x <= 222; x++) {
+                if (pixel_at(fb, x, y) != bg) {
+                    sum_y += y;
+                    cnt++;
+                }
+            }
+        }
+        assert(cnt > 0);
+        return static_cast<i32>(sum_y / cnt);
+    };
+    const i32 mean_y0 = particle_mean_y();
+    for (int t = 0; t < 4; t++) {
+        pool.step();
+    }
+    const i32 mean_y4 = particle_mean_y();
+    assert(mean_y4 > mean_y0);
+
+    for (int t = 0; t < 64; t++) {
+        pool.step();
+    }
+    assert(pool.active_particle_count() == 0U);
+    assert(pool.active_decal_count() == 0U);
+
+    /* 6. clear() immediately zeroes both counts */
+    pool.spawn_ability_burst(AbilityVfxKind::FireCone, 80, 90, 110, 92, 110, 0x777U);
+    assert(pool.active_particle_count() > 0U);
+    assert(pool.active_decal_count() > 0U);
+    pool.clear();
+    assert(pool.active_particle_count() == 0U);
+    assert(pool.active_decal_count() == 0U);
+
+    /* 7. Strict viewport clipping across all 6 extreme edge coordinates (initial + stepped) */
+    const u32 sentinel = 0x00123456U;
+    fill_fb(fb, sentinel);
+    const std::array<std::pair<i16, i16>, 6> extreme_pts = {{
+        { -20, -10 }, { 12, 7 }, { 222, 7 }, { 12, 150 }, { 222, 150 }, { 315, 195 }
+    }};
+    for (size_t e = 0U; e < extreme_pts.size(); e++) {
+        const i16 ex = extreme_pts[e].first;
+        const i16 ey = extreme_pts[e].second;
+        pool.clear();
+        pool.spawn_clash_sparks(ex, ey, static_cast<i16>(ey + 12), 0x33U + static_cast<u32>(e));
+        pool.spawn_hit_sparks(ex, ey, static_cast<i16>(ey + 12), static_cast<u8>(e & 1U), 0x55U + static_cast<u32>(e));
+        pool.spawn_ability_burst(decal_kinds[e % decal_kinds.size()],
+                                 static_cast<i16>(ex - 10), ey, ex, ey, ey, 0x77U + static_cast<u32>(e));
+        for (int s = 0; s < 5; s++) {
+            pool.draw_decals(fb.data(), vp);
+            pool.draw_particle_shadows(fb.data(), vp, sun_full.data());
+            pool.draw_particles(fb.data(), vp);
+            pool.step();
+        }
+    }
+    size_t inside_written = 0U;
+    for (i16 y = 0; y < 200; y++) {
+        for (i16 x = 0; x < 320; x++) {
+            const bool inside = (x >= 12 && x <= 222 && y >= 7 && y <= 150);
+            if (pixel_at(fb, x, y) != sentinel) {
+                assert(inside);
+                inside_written++;
+            }
+        }
+    }
+    assert(inside_written >= 12U);
+
+    /* 8. Stress-spawning >200 particles and >40 decals stays safely bounded via ring overwrite */
+    pool.clear();
+    for (u32 i = 0U; i < 45U; i++) {
+        pool.spawn_ability_burst(decal_kinds[i % decal_kinds.size()],
+                                 60, 80,
+                                 static_cast<i16>(25 + (i * 19U) % 180U),
+                                 static_cast<i16>(40 + (i * 13U) % 90U),
+                                 static_cast<i16>(60 + (i * 11U) % 85U),
+                                 0xCAFE0000U + i);
+        assert(pool.active_particle_count() <= BattleVfxPool::kMaxParticles);
+        assert(pool.active_decal_count() <= BattleVfxPool::kMaxDecals);
+    }
+    assert(pool.active_particle_count() == BattleVfxPool::kMaxParticles);
+    assert(pool.active_decal_count() == BattleVfxPool::kMaxDecals);
+    fill_fb(fb, grass);
+    pool.draw_decals(fb.data(), vp);
+    pool.draw_particle_shadows(fb.data(), vp, sun_full.data());
+    pool.draw_particles(fb.data(), vp);
+    for (int t = 0; t < 64; t++) {
+        pool.step();
+    }
+    assert(pool.active_particle_count() == 0U);
+    assert(pool.active_decal_count() == 0U);
+
+    std::printf("  PASS test_battle_vfx_pool_physics_shadows_decals_and_clipping\n");
+}
+
 } // namespace
 
 int main()
@@ -1618,6 +1852,7 @@ int main()
     test_ability_vfx_and_buff_overlays();
     test_entity_renderer_ability_strip_and_missing_fallback();
     test_all_55_tga_strips_valid();
+    test_battle_vfx_pool_physics_shadows_decals_and_clipping();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }
