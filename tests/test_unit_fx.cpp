@@ -357,12 +357,21 @@ void test_lighting_sun_rim_status_and_selective_glow()
                                100, 80, 255U, 256U, UnitStatusTone::None, 0U, UnitGlowRule::SporeGlow, true);
     assert(rgb_g(pixel_at(ctx.fb, 102, 80)) > 40U);
 
-    /* 8. blit_fx_sprite adds centered glow around sprite and handles flip */
+    /* 8. blit_fx_sprite emits asymmetric outer spark flecks hugging silhouette (zero circular glow) */
     fill_fb(ctx.fb, neutral_bg);
     ctx.comp->decode_sprite_scratch(*ctx.blitter, flame_spr.get(), 1);
     ctx.comp->blit_fx_sprite(ctx.fb.data(), ctx.vp, ctx.pal_lut.data(),
                              100, 80, 256U, 255U, 130U, 25U, 10U, 160U);
-    assert(rgb_r(pixel_at(ctx.fb, 104, 80)) > 30U);
+    size_t outer_flecks = 0U;
+    for (i16 y = 75; y <= 85; y++) {
+        for (i16 x = 95; x <= 105; x++) {
+            const bool inside_spr = (x >= 99 && x <= 101 && y >= 79 && y <= 81);
+            if (!inside_spr && rgb_r(pixel_at(ctx.fb, x, y)) > 30U) {
+                outer_flecks++;
+            }
+        }
+    }
+    assert(outer_flecks >= 4U && outer_flecks <= 24U);
 
     std::printf("  PASS test_lighting_sun_rim_status_and_selective_glow\n");
 }
@@ -1834,6 +1843,235 @@ void test_battle_vfx_pool_physics_shadows_decals_and_clipping()
     std::printf("  PASS test_battle_vfx_pool_physics_shadows_decals_and_clipping\n");
 }
 
+void test_ability_vfx_hit_only_and_oob_noop()
+{
+    FxTestCtx ctx;
+    const u32 bg = pack_rgb(48U, 48U, 48U);
+
+    /* 1. ability_vfx_count == 0U must leave framebuffer untouched for offensive VFX */
+    const std::array<AbilityVfxKind, 4> no_fallback_kinds = {{
+        AbilityVfxKind::FrostNova,
+        AbilityVfxKind::VoidNova,
+        AbilityVfxKind::Shockwave,
+        AbilityVfxKind::SolarNova
+    }};
+    for (AbilityVfxKind kind : no_fallback_kinds) {
+        fill_fb(ctx.fb, bg);
+        BattleEntityDrawCmd cmd{};
+        cmd.unit_type         = 1U;
+        cmd.screen_x          = 100;
+        cmd.screen_y          = 92;
+        cmd.ability_vfx       = static_cast<u8>(kind);
+        cmd.ability_vfx_timer = 5U;
+        cmd.ability_vfx_count = 0U;
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, cmd, 4U);
+        for (size_t i = 0U; i < kScreenFbSize; i++) {
+            assert(ctx.fb[i] == bg);
+        }
+    }
+
+    /* RegenPulse is the sole legitimate self-heal exception when count == 0U */
+    {
+        fill_fb(ctx.fb, bg);
+        BattleEntityDrawCmd cmd{};
+        cmd.unit_type         = 35U;
+        cmd.screen_x          = 100;
+        cmd.screen_y          = 92;
+        cmd.ability_vfx       = static_cast<u8>(AbilityVfxKind::RegenPulse);
+        cmd.ability_vfx_timer = 5U;
+        cmd.ability_vfx_count = 0U;
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, cmd, 4U);
+        size_t lit = 0U;
+        for (size_t i = 0U; i < kScreenFbSize; i++) {
+            if (ctx.fb[i] != bg) {
+                lit++;
+            }
+        }
+        assert(lit >= 6U);
+    }
+
+    /* 2. Out-of-range AbilityVfxKind (0, 26, 255) leaves framebuffer untouched */
+    const std::array<u8, 3> oob_kinds = {{ 0U, 26U, 255U }};
+    for (u8 raw_kind : oob_kinds) {
+        fill_fb(ctx.fb, bg);
+        BattleEntityDrawCmd cmd{};
+        cmd.unit_type         = 0U;
+        cmd.screen_x          = 100;
+        cmd.screen_y          = 92;
+        cmd.ability_vfx       = raw_kind;
+        cmd.ability_vfx_timer = 5U;
+        cmd.ability_vfx_count = 1U;
+        cmd.ability_vfx_x[0]  = 118;
+        cmd.ability_vfx_y[0]  = 92;
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, cmd, 4U);
+        for (size_t i = 0U; i < kScreenFbSize; i++) {
+            assert(ctx.fb[i] == bg);
+        }
+    }
+
+    std::printf("  PASS test_ability_vfx_hit_only_and_oob_noop\n");
+}
+
+void test_ability_vfx_organic_variation()
+{
+    FxTestCtx ctx;
+    const u32 bg = pack_rgb(40U, 44U, 48U);
+
+    const std::array<AbilityVfxKind, 6> vary_kinds = {{
+        AbilityVfxKind::FrostNova,
+        AbilityVfxKind::Shockwave,
+        AbilityVfxKind::SolarNova,
+        AbilityVfxKind::SonicRing,
+        AbilityVfxKind::WhirlwindArc,
+        AbilityVfxKind::VoidNova
+    }};
+
+    for (AbilityVfxKind kind : vary_kinds) {
+        const i16 tx1 = 80,  ty1 = 88;
+        const i16 tx2 = 155, ty2 = 106;
+
+        fill_fb(ctx.fb, bg);
+        BattleEntityDrawCmd c1{};
+        c1.unit_type         = 1U;
+        c1.screen_x          = static_cast<i16>(tx1 - 20);
+        c1.screen_y          = ty1;
+        c1.facing            = 0U;
+        c1.ability_vfx       = static_cast<u8>(kind);
+        c1.ability_vfx_timer = 5U;
+        c1.ability_vfx_count = 1U;
+        c1.ability_vfx_x[0]  = tx1;
+        c1.ability_vfx_y[0]  = ty1;
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, c1, 3U);
+        const std::vector<u32> fb1 = ctx.fb;
+
+        fill_fb(ctx.fb, bg);
+        BattleEntityDrawCmd c2 = c1;
+        c2.screen_x         = static_cast<i16>(tx2 - 20);
+        c2.screen_y         = ty2;
+        c2.ability_vfx_x[0] = tx2;
+        c2.ability_vfx_y[0] = ty2;
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, c2, 3U);
+        const std::vector<u32> fb2 = ctx.fb;
+
+        size_t lit_union = 0U;
+        size_t diff_px   = 0U;
+        for (i16 oy = -20; oy <= 10; oy++) {
+            for (i16 ox = -20; ox <= 20; ox++) {
+                const bool lit1 = (pixel_at(fb1, static_cast<i16>(tx1 + ox), static_cast<i16>(ty1 + oy)) != bg);
+                const bool lit2 = (pixel_at(fb2, static_cast<i16>(tx2 + ox), static_cast<i16>(ty2 + oy)) != bg);
+                if (lit1 || lit2) {
+                    lit_union++;
+                }
+                if (lit1 != lit2) {
+                    diff_px++;
+                }
+            }
+        }
+        assert(lit_union >= 12U);
+        assert(diff_px * 100U > lit_union * 15U);
+    }
+
+    std::printf("  PASS test_ability_vfx_organic_variation\n");
+}
+
+void test_cast_effect_shadow_and_flame_wisps()
+{
+    FxTestCtx ctx;
+    const u32 grass = pack_rgb(80U, 140U, 60U);
+
+    /* 1. Cast effect shadow offset down-right by alt >> 2 */
+    fill_fb(ctx.fb, grass);
+    ctx.comp->draw_cast_effect_shadow(ctx.fb.data(), ctx.vp, 100, 80, 100, 8, 255U, 120U);
+    /* Airborne source pixel untouched */
+    assert(pixel_at(ctx.fb, 100, 80) == grass);
+    /* alt = 20 -> shadow_dx = 20 >> 2 = 5 -> ground shadow centered at (105, 100) */
+    const u32 sh_center = pixel_at(ctx.fb, 105, 100);
+    assert(rgb_g(sh_center) < rgb_g(grass));
+    assert(rgb_g(sh_center) < rgb_g(pixel_at(ctx.fb, 100, 100)));
+
+    /* Zero sun visibility casts no shadow */
+    fill_fb(ctx.fb, grass);
+    ctx.comp->draw_cast_effect_shadow(ctx.fb.data(), ctx.vp, 100, 80, 100, 8, 0U, 120U);
+    for (size_t i = 0U; i < kScreenFbSize; i++) {
+        assert(ctx.fb[i] == grass);
+    }
+
+    /* High altitude (alt = 56 > 48) softly vanishes to zero shadow */
+    fill_fb(ctx.fb, grass);
+    ctx.comp->draw_cast_effect_shadow(ctx.fb.data(), ctx.vp, 100, 44, 100, 8, 255U, 120U);
+    for (size_t i = 0U; i < kScreenFbSize; i++) {
+        assert(ctx.fb[i] == grass);
+    }
+
+    /* 2. terrain_y_lut snapping for Shockwave ground fissures */
+    std::array<u16, 211> terr_lut{};
+    terr_lut.fill(118U);
+    fill_fb(ctx.fb, grass);
+    BattleEntityDrawCmd sw{};
+    sw.unit_type         = 10U;
+    sw.screen_x          = 90;
+    sw.screen_y          = 88;
+    sw.ability_vfx       = static_cast<u8>(AbilityVfxKind::Shockwave);
+    sw.ability_vfx_timer = 5U;
+    sw.ability_vfx_count = 1U;
+    sw.ability_vfx_x[0]  = 112;
+    sw.ability_vfx_y[0]  = 88;
+    ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, sw, 2U, terr_lut.data());
+    size_t lut_lit = 0U;
+    for (i16 y = 114; y <= 122; y++) {
+        for (i16 x = 98; x <= 126; x++) {
+            if (pixel_at(ctx.fb, x, y) != grass) {
+                lut_lit++;
+            }
+        }
+    }
+    assert(lut_lit >= 6U);
+
+    /* 3. Public draw_flame_wisps emits warm asymmetric flickering flames varying by seed */
+    const u32 dark_bg = pack_rgb(24U, 28U, 36U);
+    fill_fb(ctx.fb, dark_bg);
+    ctx.comp->draw_flame_wisps(ctx.fb.data(), ctx.vp, 100, 90, 0x112233U, 3U);
+    const std::vector<u32> wisps_a = ctx.fb;
+    size_t warm_px = 0U;
+    for (i16 y = 70; y <= 100; y++) {
+        for (i16 x = 85; x <= 115; x++) {
+            const u32 c = pixel_at(wisps_a, x, y);
+            if (c != dark_bg && rgb_r(c) > rgb_b(c) + 25U) {
+                warm_px++;
+            }
+        }
+    }
+    assert(warm_px >= 8U);
+
+    fill_fb(ctx.fb, dark_bg);
+    ctx.comp->draw_flame_wisps(ctx.fb.data(), ctx.vp, 100, 90, 0x998877U, 3U);
+    assert(ctx.fb != wisps_a);
+
+    /* 4. Strict clipping to (12, 7)..(222, 150) at extreme edge coordinates even with oversized vp */
+    const u32 sentinel = 0x00123456U;
+    const RectBuf wide_vp{ 0, 0, 319, 199, nullptr };
+    fill_fb(ctx.fb, sentinel);
+    const std::array<std::pair<i16, i16>, 6> extreme_pts = {{
+        { -10, 5 }, { 12, 7 }, { 222, 7 }, { 12, 150 }, { 222, 150 }, { 245, 170 }
+    }};
+    for (size_t e = 0U; e < extreme_pts.size(); e++) {
+        const i16 ex = extreme_pts[e].first;
+        const i16 ey = extreme_pts[e].second;
+        ctx.comp->draw_cast_effect_shadow(ctx.fb.data(), wide_vp, ex, static_cast<i16>(ey - 12), ey, 10, 255U, 150U);
+        ctx.comp->draw_flame_wisps(ctx.fb.data(), wide_vp, ex, ey, 0x55U + static_cast<u32>(e), static_cast<u32>(e));
+    }
+    for (i16 y = 0; y < 200; y++) {
+        for (i16 x = 0; x < 320; x++) {
+            const bool inside = (x >= 12 && x <= 222 && y >= 7 && y <= 150);
+            if (!inside) {
+                assert(pixel_at(ctx.fb, x, y) == sentinel);
+            }
+        }
+    }
+
+    std::printf("  PASS test_cast_effect_shadow_and_flame_wisps\n");
+}
+
 } // namespace
 
 int main()
@@ -1853,6 +2091,9 @@ int main()
     test_entity_renderer_ability_strip_and_missing_fallback();
     test_all_55_tga_strips_valid();
     test_battle_vfx_pool_physics_shadows_decals_and_clipping();
+    test_ability_vfx_hit_only_and_oob_noop();
+    test_ability_vfx_organic_variation();
+    test_cast_effect_shadow_and_flame_wisps();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }
