@@ -1280,14 +1280,28 @@ void UnitFxCompositor::blit_fx_sprite(
     i32 min_y = kFbHeight;
     i32 max_y = -1;
 
+    const bool want_flecks = (glow_rad > 0U && glow_intensity_256 > 0U && (glow_r | glow_g | glow_b) != 0U);
+    const u32 fleck_seed   = want_flecks
+        ? fx_hash((static_cast<u32>(static_cast<u16>(dst_ax)) * 97U) ^
+                  (static_cast<u32>(static_cast<u16>(dst_ay)) * 193U) ^
+                  (static_cast<u32>(glow_r) << 16) ^
+                  (static_cast<u32>(glow_g) << 8) ^
+                  static_cast<u32>(glow_b))
+        : 0U;
+
     struct OuterFlecks {
         i32 x;
         i32 y;
         i8  dx;
         i8  dy;
     };
+    struct Dir {
+        i8 dx;
+        i8 dy;
+    };
     std::array<OuterFlecks, 24> edge_pts{};
     size_t edge_cnt = 0U;
+    u32 seen_edges  = 0U;
 
     for (i32 sy = win.sy1; sy <= win.sy2; sy++) {
         const size_t s_row = static_cast<size_t>(sy) * static_cast<size_t>(kScratchStride);
@@ -1312,47 +1326,71 @@ void UnitFxCompositor::blit_fx_sprite(
                 alpha_blend_pixel(dst_row[dst_x], r, g, b, alpha_256);
             }
 
-            if (glow_rad > 0U && edge_cnt < edge_pts.size()) {
-                const bool empty_l = (sx > 0 && scratch[s_row + static_cast<size_t>(sx - 1)] == 0U);
-                const bool empty_r = (sx + 1 < kScratchW && scratch[s_row + static_cast<size_t>(sx + 1)] == 0U);
-                const bool empty_u = (sy > 0 && scratch[s_row - static_cast<size_t>(kScratchStride) + static_cast<size_t>(sx)] == 0U);
-                const bool empty_d = (sy + 1 < kScratchH && scratch[s_row + static_cast<size_t>(kScratchStride) + static_cast<size_t>(sx)] == 0U);
-                if (empty_l || empty_r || empty_u || empty_d) {
-                    const i8 odx = empty_l ? -1 : (empty_r ? 1 : 0);
-                    const i8 ody = empty_u ? -1 : (empty_d ? 1 : 0);
-                    edge_pts[edge_cnt++] = { dst_x + odx, dst_y + ody, odx, ody };
+            if (want_flecks) {
+                std::array<Dir, 4> open_dirs{};
+                u32 open_cnt = 0U;
+                if (sx > 0 && scratch[s_row + static_cast<size_t>(sx - 1)] == 0U) {
+                    open_dirs[open_cnt++] = { -1, 0 };
+                }
+                if (sx + 1 < kScratchW && scratch[s_row + static_cast<size_t>(sx + 1)] == 0U) {
+                    open_dirs[open_cnt++] = { 1, 0 };
+                }
+                if (sy > 0 && scratch[s_row - static_cast<size_t>(kScratchStride) + static_cast<size_t>(sx)] == 0U) {
+                    open_dirs[open_cnt++] = { 0, -1 };
+                }
+                if (sy + 1 < kScratchH && scratch[s_row + static_cast<size_t>(kScratchStride) + static_cast<size_t>(sx)] == 0U) {
+                    open_dirs[open_cnt++] = { 0, 1 };
+                }
+                if (open_cnt > 0U) {
+                    const u32 eh = fx_hash(fleck_seed ^ (seen_edges * 2654435761U) ^
+                                           (static_cast<u32>(sx) * 31U) ^ static_cast<u32>(sy));
+                    const Dir d  = open_dirs[eh % open_cnt];
+                    const OuterFlecks cand = { dst_x + d.dx, dst_y + d.dy, d.dx, d.dy };
+                    seen_edges++;
+                    if (edge_cnt < edge_pts.size()) {
+                        edge_pts[edge_cnt++] = cand;
+                    } else {
+                        const u32 slot = fx_hash(eh ^ 0x9E3779B9U) % seen_edges;
+                        if (slot < static_cast<u32>(edge_pts.size())) {
+                            edge_pts[slot] = cand;
+                        }
+                    }
                 }
             }
         }
     }
 
     /* Replace circular backing glow with 4..6 asymmetric silhouette-hugging spark flecks */
-    if (glow_rad > 0U && glow_intensity_256 > 0U && (glow_r | glow_g | glow_b) != 0U && min_x <= max_x) {
-        const u32 seed  = fx_hash((static_cast<u32>(static_cast<u16>(dst_ax)) * 97U) ^
-                                  (static_cast<u32>(static_cast<u16>(dst_ay)) * 193U) ^
-                                  (static_cast<u32>(glow_r) << 16) ^
-                                  (static_cast<u32>(glow_g) << 8) ^
-                                  static_cast<u32>(glow_b));
-        const Rgb col   = { static_cast<i32>(glow_r), static_cast<i32>(glow_g), static_cast<i32>(glow_b) };
-        const i32 inten = static_cast<i32>(glow_intensity_256);
-        const i32 fleck_n = 4 + static_cast<i32>(seed % 3U);
+    if (want_flecks && min_x <= max_x) {
+        const Rgb col     = { static_cast<i32>(glow_r), static_cast<i32>(glow_g), static_cast<i32>(glow_b) };
+        const i32 inten   = static_cast<i32>(glow_intensity_256);
+        const i32 fleck_n = 4 + static_cast<i32>(fleck_seed % 3U);
 
         if (edge_cnt > 0U) {
+            const size_t start  = static_cast<size_t>(fleck_seed) % edge_cnt;
+            const size_t stride = std::max<size_t>(1U, edge_cnt / static_cast<size_t>(fleck_n));
             for (i32 i = 0; i < fleck_n; i++) {
-                const u32 h   = fx_hash(seed ^ static_cast<u32>(i * 137 + 19));
-                const OuterFlecks &ef = edge_pts[h % edge_cnt];
-                const i32 w1  = std::max<i32>(64, (inten * (190 + static_cast<i32>((h >> 6) & 63U))) >> 8);
+                const u32 h           = fx_hash(fleck_seed ^ static_cast<u32>(i * 137 + 19));
+                const OuterFlecks &ef = edge_pts[(start + static_cast<size_t>(i) * stride) % edge_cnt];
+                const i32 w1          = std::max<i32>(64, (inten * (190 + static_cast<i32>((h >> 6) & 63U))) >> 8);
                 add_rgb_clipped(rgb_fb, cvp, ef.x, ef.y, scale_rgb(col, w1));
                 if ((h & 1U) == 0U || glow_rad >= 9U) {
-                    const i32 step2 = ((h & 2U) != 0U) ? 1 : 0;
-                    add_rgb_clipped(rgb_fb, cvp, ef.x + ef.dx, ef.y + ef.dy + (ef.dy == 0 ? step2 : 0),
-                                    scale_rgb(col, w1 >> 1));
+                    const i32 x2  = ef.x + ef.dx;
+                    const i32 y2  = ef.y + ef.dy;
+                    const i32 sx2 = x2 - win.base_x;
+                    const i32 sy2 = y2 - win.base_y;
+                    const bool ext_clear = (sx2 < 0 || sx2 >= kScratchW || sy2 < 0 || sy2 >= kScratchH) ||
+                                           (scratch[static_cast<size_t>(sy2) * static_cast<size_t>(kScratchStride) +
+                                                    static_cast<size_t>(sx2)] == 0U);
+                    if (ext_clear) {
+                        add_rgb_clipped(rgb_fb, cvp, x2, y2, scale_rgb(col, w1 >> 1));
+                    }
                 }
             }
         } else {
             const i32 gcx = (min_x + max_x) >> 1;
             const i32 gcy = (min_y + max_y) >> 1;
-            draw_shard_burst(rgb_fb, cvp, gcx, gcy, seed, 0, 0, -128,
+            draw_shard_burst(rgb_fb, cvp, gcx, gcy, fleck_seed, 0, 0, -128,
                              col, scale_rgb(col, 160), fleck_n);
         }
     }
@@ -2088,7 +2126,7 @@ void UnitFxCompositor::draw_ability_vfx(
                         continue;
                     }
                     const i32 back = std::abs(s) - half / 3;
-                    const i32 vib  = (((s + static_cast<i32>(anim_tick) + static_cast<i32>(wh)) & 1) == 0) ? 0 : 1;
+                    const i32 vib  = (((static_cast<u32>(s) + anim_tick + wh) & 1U) == 0U) ? 0 : 1;
                     const i32 wx   = cx_w + ((nx * (s + skew) - ux * (back + vib)) >> 8);
                     const i32 wy   = cy_w + ((ny * (s + skew) - uy * (back + vib)) >> 8);
                     const Rgb col  = (w == 0) ? Rgb{ 242, 224, 255 } : Rgb{ 206, 152, 255 };

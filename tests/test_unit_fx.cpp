@@ -373,6 +373,30 @@ void test_lighting_sun_rim_status_and_selective_glow()
     }
     assert(outer_flecks >= 4U && outer_flecks <= 24U);
 
+    /* 8b. Large 24x24 FX sprite: reservoir-sampled flecks cover both top and bottom halves
+     *     and stay strictly outside the sprite silhouette (no top-edge bias or corner leak). */
+    ScopedAssetPtr<u8> big_fx_spr = make_solid_type2_sprite(ctx, 24, 24, 12, 12, 7U);
+    fill_fb(ctx.fb, neutral_bg);
+    ctx.comp->decode_sprite_scratch(*ctx.blitter, big_fx_spr.get(), 0);
+    ctx.comp->blit_fx_sprite(ctx.fb.data(), ctx.vp, ctx.pal_lut.data(),
+                             100, 80, 0U, 255U, 130U, 25U, 10U, 180U);
+    size_t top_flecks = 0U;
+    size_t bot_flecks = 0U;
+    for (i16 y = 64; y <= 95; y++) {
+        for (i16 x = 84; x <= 115; x++) {
+            const bool inside_spr = (x >= 88 && x <= 111 && y >= 68 && y <= 91);
+            if (pixel_at(ctx.fb, x, y) != neutral_bg) {
+                assert(!inside_spr);
+                if (y < 80) {
+                    top_flecks++;
+                } else {
+                    bot_flecks++;
+                }
+            }
+        }
+    }
+    assert(top_flecks >= 1U && bot_flecks >= 1U);
+
     std::printf("  PASS test_lighting_sun_rim_status_and_selective_glow\n");
 }
 
