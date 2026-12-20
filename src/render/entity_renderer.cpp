@@ -261,7 +261,7 @@ void EntityRenderer::draw_projectile_sota(const BattleEntityDrawCmd &cmd, const 
         if (fx_anim >= 22U) {
             return;
         }
-        AnimTable *fx_tbl = (tbl->specs[fx_anim] == nullptr) ? assets_.fx_anim_table : tbl;
+        AnimTable *fx_tbl = (tbl == nullptr || tbl->specs[fx_anim] == nullptr) ? assets_.fx_anim_table : tbl;
         if (fx_tbl == nullptr || fx_tbl->frames[fx_anim] == nullptr) {
             return;
         }
@@ -360,6 +360,7 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
         const AnimSpec      *spec    = nullptr;
         const UnitFxProfile *prof    = nullptr;
         u8                  *frame   = nullptr;
+        const RgbaSprite    *strip   = nullptr;
         u8                   sun_vis = 0U;
         bool                 valid   = false;
     };
@@ -377,20 +378,37 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
         const UnitDef  *udef = &kUnitDefs[cmd.unit_type];
         AnimTable      *tbl  = assets_.resolve_anim_table(cmd.unit_type, cmd.anim_variant);
         const AnimSpec *spec = unit_anim_spec(udef, cmd.frame_idx);
-        if (tbl == nullptr || spec == nullptr || tbl->frames[cmd.frame_idx] == nullptr) {
-            continue;
+        const RgbaSprite *strip = (cmd.ability_id != 0U)
+                                      ? assets_.get_ability_strip(cmd.ability_id)
+                                      : nullptr;
+        if (strip != nullptr && (strip->width < 4U || strip->height < 4U)) {
+            strip = nullptr;
         }
-        u8 *frame = static_cast<u8 *>(assets_.get_frame(tbl->frames[cmd.frame_idx],
+
+        u8 *frame = nullptr;
+        if (strip == nullptr) {
+            if (tbl == nullptr || spec == nullptr || tbl->frames[cmd.frame_idx] == nullptr) {
+                continue;
+            }
+            frame = static_cast<u8 *>(assets_.get_frame(tbl->frames[cmd.frame_idx],
                                                         static_cast<u8>(cmd.frame_num)));
-        if (frame == nullptr) {
-            continue;
+            if (frame == nullptr) {
+                continue;
+            }
+        } else if (spec == nullptr) {
+            spec = unit_anim_spec(udef, 0U);
+            if (spec == nullptr) {
+                continue;
+            }
         }
+
         resolved[i] = {
             udef,
             tbl,
             spec,
             &unit_fx_profile(cmd.unit_type),
             frame,
+            strip,
             sota.row0_sun_vis(cmd.screen_x),
             true
         };
@@ -441,10 +459,22 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
                                             16, 255U, 130U, 35U, 84U);
         }
 
-        fx_compositor_.decode_sprite_scratch(blitter_, frame + 6, static_cast<char>(cmd.facing));
-        fx_compositor_.blit_unit_sprite(rgb_fb, clip, pal_lut, cmd.screen_x, cmd.screen_y,
-                                        sun_vis, alpha_256, tone, cmd.hit_flash,
-                                        prof.glow_rule, glow_enabled);
+        if (draw.strip != nullptr) {
+            fx_compositor_.blit_rgba_unit_sprite(rgb_fb, clip, *draw.strip,
+                                                 cmd.ability_frame, 4U, cmd.facing != 0U,
+                                                 cmd.screen_x, cmd.screen_y,
+                                                 sun_vis, alpha_256, tone, cmd.hit_flash,
+                                                 prof.glow_rule, glow_enabled);
+        } else {
+            fx_compositor_.decode_sprite_scratch(blitter_, frame + 6, static_cast<char>(cmd.facing));
+            fx_compositor_.blit_unit_sprite(rgb_fb, clip, pal_lut, cmd.screen_x, cmd.screen_y,
+                                            sun_vis, alpha_256, tone, cmd.hit_flash,
+                                            prof.glow_rule, glow_enabled);
+        }
+
+        if (cmd.buff_flags != 0U) {
+            fx_compositor_.draw_buff_overlay(rgb_fb, clip, cmd, anim_tick_);
+        }
 
         if (tone == UnitStatusTone::AlphaDeath) {
             fx_compositor_.draw_death_embers(rgb_fb, clip, cmd.screen_x, cmd.screen_y,
@@ -482,6 +512,17 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
         }
 
         draw_projectile_sota(cmd, udef, tbl, prof, rgb_fb, clip, pal_lut);
+    }
+
+    /* Pass 3: Wave-1 autonomous ability VFX overlays */
+    for (u8 i = 0U; i < count; i++) {
+        if (!resolved[i].valid) {
+            continue;
+        }
+        const BattleEntityDrawCmd &cmd = snap.cmds[i];
+        if (cmd.ability_vfx != 0U && cmd.ability_vfx_timer != 0U) {
+            fx_compositor_.draw_ability_vfx(rgb_fb, clip, cmd, anim_tick_);
+        }
     }
 
     terrain.draw_front_walls(&clip);

@@ -193,6 +193,9 @@ u8 BattleSim::kill_entity(DisplayEntity *killer, DisplayEntity *victim)
         victim->frame_num = 0U;
     }
 
+    victim->ability_id = 0U;
+    victim->ability_frame = 0U;
+    victim->ability_subtick = 0U;
     reset_anim(victim);
     engine_.ai().on_unit_casualty(engine_.world().units[static_cast<u16>(victim->unit_idx)].region_idx);
 
@@ -215,7 +218,9 @@ void BattleSim::blast_spore_aoe(i16 ent_idx)
 
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
         DisplayEntity *dst = &battle.entities[i];
-        if (i != ent_idx && std::abs(static_cast<int>(src->x) - static_cast<int>(dst->x)) < 50) {
+        if (i != ent_idx && std::abs(static_cast<int>(src->x) - static_cast<int>(dst->x)) < 50 &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(dst))) {
             i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(6, 6));
             if (engine_.spells().saving_throw(dst, 1) != 0U) {
                 dmg >>= 1;
@@ -325,6 +330,8 @@ u8 BattleSim::try_turn_undead(DisplayEntity *ent)
             cand->side != ent->side &&
             (cand->status_flags & to_raw(EntStatus::Turned)) == 0U &&
             cand->state == 0U &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(cand)) &&
             (turned_cnt == 0U || static_cast<i16>(cand->unit->level) <= budget) &&
             cand->unit_def->undead_hd <= target_hd) {
 
@@ -341,6 +348,8 @@ u8 BattleSim::try_turn_undead(DisplayEntity *ent)
                     cand->frame_num = 0U;
                     cand->action_timer = 5U;
                     reset_anim(cand);
+                } else if (engine_.config().enhanced_combat != 0U) {
+                    apply_damage(ent, cand, static_cast<i16>(cand->cur_hp), true);
                 } else {
                     kill_entity(ent, cand);
                 }
@@ -379,27 +388,50 @@ u8 BattleSim::try_turn_undead(DisplayEntity *ent)
 
 /* Apply damage from atk to def, checking paralysis, petrification, hit SFX,
  * uncharming on hit, and death. Returns 1 if def died, 0 otherwise. */
-u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg)
+u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool is_instant_kill)
 {
     char atk_title[80];
     char def_title[80];
     char msg[120];
     u8 killed = 0U;
-    const UnitDef *ad = atk->unit_def;
+    const UnitDef *ad = (atk != nullptr) ? atk->unit_def : nullptr;
     const UnitDef *dd = def->unit_def;
+    const bool enhanced = (engine_.config().enhanced_combat != 0U);
+
+    if (enhanced && !is_instant_kill &&
+        (def->buff_flags & to_raw(BuffFlag::Reviving)) != 0U) {
+        return 0U;
+    }
+
+    if (enhanced && !is_instant_kill && dmg > 0) {
+        if (def->ability_id == static_cast<u8>(AbilityId::BerserkRush)) {
+            const i32 boosted = (static_cast<i32>(dmg) * 6 + 2) / 5;
+            dmg = static_cast<i16>(boosted > 32767 ? 32767 : boosted);
+        }
+        if ((def->buff_flags & (to_raw(BuffFlag::Braced) | to_raw(BuffFlag::Sanctuary))) != 0U) {
+            const i16 halved = static_cast<i16>(dmg >> 1);
+            dmg = (halved < 1) ? 1 : halved;
+        }
+    }
 
     if ((def->status_flags & to_raw(EntStatus::Asleep)) != 0U) {
         dmg = static_cast<i16>(def->cur_hp);
     }
 
     if (dmg < static_cast<i16>(def->cur_hp)) {
-        def->action_timer = 6U;
-        def->state = 1U;
-        def->frame_num = 0U;
-        reset_anim(def);
+        const bool suppress_flinch = enhanced && !is_instant_kill &&
+                                     ((def->buff_flags & to_raw(BuffFlag::Braced)) != 0U ||
+                                      def->ability_id != 0U);
+        if (!suppress_flinch) {
+            def->action_timer = 6U;
+            def->state = 1U;
+            def->frame_num = 0U;
+            reset_anim(def);
+        }
 
         /* Paralysis touch */
-        if (def->is_flying == 0U && (def->status_flags & to_raw(EntStatus::Paralyzed)) == 0U &&
+        if (atk != nullptr && ad != nullptr &&
+            def->is_flying == 0U && (def->status_flags & to_raw(EntStatus::Paralyzed)) == 0U &&
             (ad->flags1 & UDEF1_PARALYZE_TOUCH) != 0U) {
             (void)std::snprintf(msg, sizeof(msg), "%s is paralyzed by %s.",
                                 engine_.units().capitalize_temp(format_unit_title(def, def_title)),
@@ -413,7 +445,8 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg)
         }
 
         /* Petrification gaze/touch */
-        if (def->is_flying == 0U && (def->status_flags & to_raw(EntStatus::Stoned)) == 0U &&
+        if (atk != nullptr && ad != nullptr &&
+            def->is_flying == 0U && (def->status_flags & to_raw(EntStatus::Stoned)) == 0U &&
             (ad->flags3 & UDEF3_PETRIFY_TOUCH) != 0U &&
             engine_.spells().saving_throw(def, 2) == 0U) {
             (void)std::snprintf(msg, sizeof(msg), "%s is stoned by %s.",
@@ -430,8 +463,10 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg)
         def->cur_hp = static_cast<u8>(def->cur_hp - static_cast<u8>(dmg));
 
         /* Hit sound effect */
-        if ((ad->flags1 & UDEF1_METAL_CLASH) != 0U &&
-            (dd->flags1 & UDEF1_METAL_CLASH) != 0U) {
+        if (ad == nullptr) {
+            engine_.events().on_sfx(0x3DU, def->x);
+        } else if ((ad->flags1 & UDEF1_METAL_CLASH) != 0U &&
+                   (dd->flags1 & UDEF1_METAL_CLASH) != 0U) {
             engine_.events().on_sfx(static_cast<u8>(0x14U + engine_.rand_range(2)), def->x);
         } else if (ad->attack_snd == 0U) {
             engine_.events().on_sfx(static_cast<u8>(0x3DU + engine_.rand_range(2)), def->x);
@@ -444,7 +479,8 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg)
         }
 
         /* Charmed attacker breaks charm when landing a blow */
-        if ((atk->status_flags & to_raw(EntStatus::Charmed)) != 0U) {
+        if (atk != nullptr && ad != nullptr &&
+            (atk->status_flags & to_raw(EntStatus::Charmed)) != 0U) {
             atk->status_flags &= static_cast<u16>(~to_raw(EntStatus::Charmed));
             (void)std::snprintf(msg, sizeof(msg), "%s is no longer charmed.",
                                 engine_.units().capitalize_temp(format_unit_title(def, def_title)));
@@ -454,6 +490,10 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg)
             engine_.events().on_hud_dirty(kHudDirtyBottomBar);
         }
     } else {
+        if (enhanced && !is_instant_kill && engine_.abilities().try_on_death_reassemble(def)) {
+            engine_.events().on_hud_dirty(kHudDirtyBottomBar);
+            return 0U;
+        }
         if (dd->death_snd == -1) {
             engine_.events().on_sfx(4U, def->x);
         } else {
@@ -550,6 +590,9 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
     }
 
     DisplayEntity *t = &battle.entities[target_idx];
+    if (engine_.config().enhanced_combat != 0U && AbilitySystem::is_reviving(t)) {
+        return;
+    }
     if (t->is_flying == 0U) {
         t->dx = 0;
         t->dy = 0;
@@ -612,14 +655,26 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
         return;
     }
 
+    if (engine_.config().enhanced_combat != 0U &&
+        atk->atk_mode != 4U &&
+        engine_.abilities().try_evade_hit(t, static_cast<u8>(target_idx), false)) {
+        return;
+    }
+
     u8 killed = apply_damage(atk, t, dmg);
-    if (dmg > 0 || killed != 0U) {
+    const bool target_reviving = (engine_.config().enhanced_combat != 0U) &&
+                                 ((t->buff_flags & to_raw(BuffFlag::Reviving)) != 0U);
+    if (!target_reviving && (dmg > 0 || killed != 0U)) {
         t->hit_flash = 3U;
         if (atk->atk_mode == 0U) {
             atk->clash_spark = 2U;
             atk->clash_x = static_cast<i16>((atk->screen_x + t->screen_x) / 2);
             atk->clash_y = static_cast<i16>((atk->screen_y + t->screen_y) / 2 - 10);
         }
+    }
+
+    if (target_reviving) {
+        return;
     }
 
     /* Poison */

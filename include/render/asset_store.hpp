@@ -17,6 +17,7 @@
 #include "game_types.hpp"
 #include "asset_types.hpp"
 #include "platform.hpp"
+#include "rgba_sprite.hpp"
 
 namespace stronghold {
 
@@ -99,6 +100,9 @@ public:
     void *load_copy(DatEntry *entry);
     void *get_frame(void *entry_or_list, u16 idx);
     void  evict_all();
+
+    /* Lazy external 32-bit RGBA ability animation strip cache (ANIM/ANM01.TGA..ANM27.TGA) */
+    const RgbaSprite *get_ability_strip(u8 ability_id);
 
     /* Resolve unit animation table from pure (unit_type, anim_variant) pair */
     AnimTable *resolve_anim_table(u8 unit_type, u8 anim_variant) const noexcept
@@ -248,6 +252,9 @@ private:
 
     std::array<std::string, kTempStrSlots> temp_strs_{};
     u8                                     temp_str_idx_ = 0U;
+
+    std::array<RgbaSprite, 28> ability_strips_{};
+    std::array<u8, 28>         ability_strip_state_{};
 };
 
 /*

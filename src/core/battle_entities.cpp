@@ -89,7 +89,9 @@ u8 BattleSim::find_attack_target(const DisplayEntity *ent, u8 *out_id) const
                     u8 g = battle.ent_grid_gnd.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
-                        if (te->side != side && te->state == 0U) {
+                        if (te->side != side && te->state == 0U &&
+                            (engine_.config().enhanced_combat == 0U ||
+                             !AbilitySystem::is_reviving(te))) {
                             *out_id = g;
                             if (target_nonzero(out_id) != 0U) {
                                 return *out_id;
@@ -99,7 +101,9 @@ u8 BattleSim::find_attack_target(const DisplayEntity *ent, u8 *out_id) const
                     g = battle.ent_grid_air.at(col_start, row);
                     if (g != 0U && g <= battle.entity_count) {
                         const DisplayEntity *te = &battle.entities[g - 1U];
-                        if (te->side != side && te->state == 0U) {
+                        if (te->side != side && te->state == 0U &&
+                            (engine_.config().enhanced_combat == 0U ||
+                             !AbilitySystem::is_reviving(te))) {
                             *out_id = g;
                             return *out_id;
                         }
@@ -217,7 +221,9 @@ u8 BattleSim::find_nearest_enemy(const DisplayEntity *ent, i16 *dx_s, i16 *dy_s,
     *dist = 0xFFFFU;
     for (u8 i = 0U; i < battle.entity_count; i++) {
         const DisplayEntity *oe = &battle.entities[i];
-        if (oe->side != side) {
+        if (oe->side != side &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(oe))) {
             const i16 ox = oe->x;
             const i16 oy = oe->y;
             const u16 d = static_cast<u16>(std::abs(ox - ex) + std::abs(oy - ey));
@@ -347,6 +353,176 @@ u8 BattleSim::facing_other(const DisplayEntity *other, const DisplayEntity *ent)
         return 1U;
     }
     return 0U;
+}
+
+/* Clamps horizontal movement against walls (0xFFU), water (col_blocked),
+ * and unit footprints, updating grid occupancy and screen coordinates. */
+bool BattleSim::move_entity_clamped(DisplayEntity *e, u8 ent_idx, i16 target_x, bool can_pass_units)
+{
+    BattleScene &battle = engine_.battle_mut();
+    if (e == nullptr || ent_idx >= battle.entity_count) {
+        return false;
+    }
+    const AnimSpec *spec = get_ent_spec(e);
+    if (spec == nullptr) {
+        return false;
+    }
+
+    const u8 ent_id = static_cast<u8>(ent_idx + 1U);
+    const i16 hw = spec->half_width;
+    i16 row = static_cast<i16>(e->y >> 1);
+    if (row < 0) row = 0;
+    if (row > 7) row = 7;
+
+    struct ColProbe {
+        bool water;
+        bool wall;
+        bool unit;
+    };
+
+    auto probe = [&](i16 cx) -> ColProbe {
+        ColProbe out{ false, false, false };
+        if (cx < 0 || cx > 210) {
+            out.wall = true;
+            return out;
+        }
+        if (e->is_flying == 0U && col_blocked(cx) != 0U) {
+            out.water = true;
+        }
+
+        i16 x1 = static_cast<i16>((cx - hw) >> 1);
+        i16 x2 = static_cast<i16>((cx + hw) >> 1);
+        if (x1 < 0) x1 = 0;
+        if (x2 < 0) x2 = 0;
+        if (x1 > 0x68) x1 = 0x68;
+        if (x2 > 0x68) x2 = 0x68;
+        if (x2 < x1) {
+            out.wall = true;
+            return out;
+        }
+
+        if (e->is_flying == 0U) {
+            for (i16 c = x1; c <= x2; c++) {
+                const u8 v0 = battle.ent_grid_gnd.at(c, row);
+                const u8 v1 = battle.ent_grid_gnd.at(c, static_cast<i16>(row + 1));
+                if (v0 == 0xFFU || v1 == 0xFFU) {
+                    out.wall = true;
+                } else if ((v0 != 0U && v0 != ent_id) || (v1 != 0U && v1 != ent_id)) {
+                    out.unit = true;
+                }
+            }
+        } else {
+            for (i16 c = x1; c <= x2; c++) {
+                for (i16 dr = 0; dr < 3; dr++) {
+                    const u8 v = battle.ent_grid_air.at(c, static_cast<i16>(row + dr));
+                    if (v != 0U && v != ent_id) {
+                        out.unit = true;
+                    }
+                }
+            }
+        }
+        return out;
+    };
+
+    const i16 start_x = clamp_x(e->x);
+    const i16 clamped_target = clamp_x(target_x);
+    i16 scan_x = start_x;
+    bool stopped_by_unit = false;
+
+    if (clamped_target != start_x) {
+        const i16 step = (clamped_target > start_x) ? 1 : -1;
+        for (i16 cx = static_cast<i16>(start_x + step);; cx = static_cast<i16>(cx + step)) {
+            const ColProbe st = probe(cx);
+            if (st.water || st.wall) {
+                break;
+            }
+            if (!can_pass_units && st.unit) {
+                stopped_by_unit = true;
+                break;
+            }
+            scan_x = cx;
+            if (cx == clamped_target) {
+                break;
+            }
+        }
+    }
+
+    i16 dest_x = scan_x;
+    bool found = false;
+    const ColProbe s0 = probe(scan_x);
+    if (!s0.water && !s0.wall && !s0.unit) {
+        dest_x = scan_x;
+        found = true;
+    } else {
+        static constexpr i16 kMaxSearchRadius = 24;
+        bool pos_ok = !(!can_pass_units && stopped_by_unit && clamped_target > start_x);
+        bool neg_ok = !(!can_pass_units && stopped_by_unit && clamped_target < start_x);
+        const bool prefer_pos = (clamped_target >= start_x);
+
+        auto try_cand = [&](i16 cand, bool &dir_ok) -> bool {
+            if (!dir_ok) {
+                return false;
+            }
+            if (cand < 0 || cand > 210) {
+                dir_ok = false;
+                return false;
+            }
+            const ColProbe cp = probe(cand);
+            if (cp.water || cp.wall) {
+                dir_ok = false;
+                return false;
+            }
+            if (!cp.unit) {
+                dest_x = cand;
+                found = true;
+                return true;
+            }
+            if (!can_pass_units &&
+                ((cand > scan_x && clamped_target > start_x) ||
+                 (cand < scan_x && clamped_target < start_x))) {
+                dir_ok = false;
+            }
+            return false;
+        };
+
+        for (i16 d = 1; d <= kMaxSearchRadius && !found; d++) {
+            const i16 px = static_cast<i16>(scan_x + d);
+            const i16 nx = static_cast<i16>(scan_x - d);
+            if (prefer_pos) {
+                if (try_cand(px, pos_ok)) break;
+                if (try_cand(nx, neg_ok)) break;
+            } else {
+                if (try_cand(nx, neg_ok)) break;
+                if (try_cand(px, pos_ok)) break;
+            }
+        }
+    }
+
+    if (!found || dest_x == e->x) {
+        return false;
+    }
+
+    /* Clear any prior marks of ent_id without disturbing walls (0xFFU) or other entities. */
+    FixedGrid2D<u8, 105U, 10U> &grid = (e->is_flying == 0U)
+                                           ? battle.ent_grid_gnd
+                                           : battle.ent_grid_air;
+    for (i16 r = 0; r < 10; r++) {
+        for (i16 c = 0; c < 105; c++) {
+            if (grid.at(c, r) == ent_id) {
+                grid.at(c, r) = 0U;
+            }
+        }
+    }
+
+    e->x = dest_x;
+    e->screen_x = static_cast<i16>(e->x + 0x0C);
+    const i16 terr_y = static_cast<i16>(engine_.view().terrain_y_at(clamp_x(e->x)));
+    const i16 fly_off = (e->unit_def != nullptr) ? static_cast<i16>(e->unit_def->fly_y_offset) : 0;
+    e->screen_y = (e->is_flying == 0U)
+                      ? static_cast<i16>(terr_y + e->y + 3)
+                      : static_cast<i16>(terr_y + e->y + fly_off - 0x16);
+    mark_ent_grid(ent_id, e);
+    return true;
 }
 
 /* Advances an in-flight projectile/missile toward its target display entity. */
@@ -672,6 +848,8 @@ u8 BattleSim::find_turn_target(DisplayEntity *ent, u8 *out_id)
         if (te->side != ent->side &&
             (te->status_flags & to_raw(EntStatus::Incapacitated)) == 0U &&
             te->state == 0U &&
+            (engine_.config().enhanced_combat == 0U ||
+             !AbilitySystem::is_reviving(te)) &&
             can_turn_undead_hd(tudef->undead_hd, unit->level) != 0U) {
             ent->status_flags |= (to_raw(EntStatus::TurnTried) | to_raw(EntStatus::TurnPending));
             *out_id = static_cast<u8>(i + 1);

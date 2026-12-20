@@ -15,6 +15,7 @@
 #include "types.hpp"
 #include "asset_types.hpp"
 #include "battle_scene.hpp"
+#include "rgba_sprite.hpp"
 #include "sprite_blitter.hpp"
 
 namespace stronghold {
@@ -111,12 +112,23 @@ public:
                           i16 dst_ax, i16 dst_ay, u8 sun_vis_255, u16 alpha_256,
                           UnitStatusTone tone, u8 hit_flash,
                           UnitGlowRule glow_rule, bool glow_enabled) const noexcept;
+    void blit_rgba_unit_sprite(u32 *rgb_fb, const RectBuf &vp, const RgbaSprite &strip,
+                               u8 frame_idx, u8 frame_count, bool flip_x,
+                               i16 dst_ax, i16 dst_ay, u8 sun_vis_255, u16 alpha_256,
+                               UnitStatusTone tone, u8 hit_flash,
+                               UnitGlowRule glow_rule, bool glow_enabled) const noexcept;
     void blit_fx_sprite(u32 *rgb_fb, const RectBuf &vp, const u32 *pal_lut,
                         i16 dst_ax, i16 dst_ay, u16 alpha_256,
                         u8 glow_r, u8 glow_g, u8 glow_b,
                         u8 glow_rad, u8 glow_intensity_256) const noexcept;
 
-    /* Deterministic particles, beams, melee/heal/selection FX */
+    /* Deterministic particles, beams, melee/heal/selection FX & Wave-1 ability/buff VFX */
+    void draw_ability_vfx(u32 *rgb_fb, const RectBuf &vp,
+                          const BattleEntityDrawCmd &cmd,
+                          u32 anim_tick) const noexcept;
+    void draw_buff_overlay(u32 *rgb_fb, const RectBuf &vp,
+                           const BattleEntityDrawCmd &cmd,
+                           u32 anim_tick) const noexcept;
     void draw_ambient_particles(u32 *rgb_fb, const RectBuf &vp,
                                 const BattleEntityDrawCmd &cmd,
                                 u32 anim_tick) const noexcept;

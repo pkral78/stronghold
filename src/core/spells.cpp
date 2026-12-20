@@ -189,6 +189,7 @@ u8 SpellSystem::is_valid(const DisplayEntity *caster, const SpellDef *sp, i16 ta
     if (sp->req_ent_status != 0U && (te->status_flags & sp->req_ent_status) == 0U) return 0U;
     if (sp->req_unit_status != 0U && (tunit->status_flags & static_cast<u16>(sp->req_unit_status)) == 0U) return 0U;
     if (sp->ground_only != 0U && te->is_flying != 0U) return 0U;
+    if (engine_.config().enhanced_combat != 0U && AbilitySystem::is_reviving(te)) return 0U;
     if (tunit->level >= sp->max_target_lvl) return 0U;
     if (sp->cast_chance < 100U && static_cast<u8>(engine_.rand_range(100)) >= sp->cast_chance) return 0U;
     return 1U;
@@ -445,6 +446,9 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
     const UnitDef *audef = atk->unit_def;
     const Unit *aunit = atk->unit;
     DisplayEntity *de = &battle.entities[def_idx];
+    if (engine_.config().enhanced_combat != 0U && AbilitySystem::is_reviving(de)) {
+        return;
+    }
     const UnitDef *dudef = de->unit_def;
     const Unit *dunit = de->unit;
     const u8 spell = atk->spell_id;
@@ -453,17 +457,13 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
     char msg_buf[160];
 
     if (spell == 1U) {
-        i16 dmg;
-        if ((audef->flags3 & UDEF3_LIGHTNING_BREATH) == 0U) {
-            dmg = static_cast<i16>(engine_.kingdom().roll_dice(static_cast<i16>(aunit->level), 6));
-            if (save_vs_spell_half(de) != 0U) {
-                dmg >>= 1;
-            }
-        } else {
-            dmg = static_cast<i16>(atk->cur_hp);
-            if (save_vs_breath(de) != 0U) {
-                dmg >>= 1;
-            }
+        const bool is_breath = (audef->flags3 & UDEF3_LIGHTNING_BREATH) != 0U;
+        const i16 raw_bolt_dmg = is_breath
+                                     ? static_cast<i16>(atk->cur_hp)
+                                     : static_cast<i16>(engine_.kingdom().roll_dice(static_cast<i16>(aunit->level), 6));
+        i16 dmg = raw_bolt_dmg;
+        if (is_breath ? (save_vs_breath(de) != 0U) : (save_vs_spell_half(de) != 0U)) {
+            dmg >>= 1;
         }
         if ((dudef->flags3 & UDEF3_LIGHTNING_BREATH) == 0U) {
             if (saving_throw(de, 3) != 0U) {
@@ -471,6 +471,9 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             }
             engine_.battle_sim().apply_damage(atk, de, dmg);
             apply_spell_fx11(de, spell);
+            if (engine_.config().enhanced_combat != 0U) {
+                engine_.abilities().on_lightning_bolt_hit(atk, de, raw_bolt_dmg);
+            }
         } else {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from lightning.",
                                 engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)));
@@ -599,17 +602,17 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
         }
     } else if (spell == 11U) {
         if (saving_throw(de, 3) == 0U) {
-            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp), true);
             apply_spell_fx11(de, spell);
         }
     } else if (spell == 12U) {
         if (dunit->level < 8U && saving_throw(de, 3) == 0U) {
-            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp), true);
             apply_spell_fx11(de, spell);
         }
     } else if (spell == 13U) {
         if (saving_throw(de, 3) == 0U) {
-            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
+            engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp), true);
             apply_spell_fx11(de, spell);
         }
     } else if (spell == 14U) {

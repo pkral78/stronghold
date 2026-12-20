@@ -66,7 +66,9 @@ u8 BattleSim::find_spell_target(const DisplayEntity *e, u8 *out_id) const
                     tid = battle.ent_grid_gnd.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
-                        battle.entities[tid - 1U].state == 0U) {
+                        battle.entities[tid - 1U].state == 0U &&
+                        (engine_.config().enhanced_combat == 0U ||
+                         !AbilitySystem::is_reviving(&battle.entities[tid - 1U]))) {
                         *out_id = tid;
                         if (target_nonzero(out_id) != 0U) {
                             return *out_id;
@@ -75,7 +77,9 @@ u8 BattleSim::find_spell_target(const DisplayEntity *e, u8 *out_id) const
                     tid = battle.ent_grid_air.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
-                        battle.entities[tid - 1U].state == 0U) {
+                        battle.entities[tid - 1U].state == 0U &&
+                        (engine_.config().enhanced_combat == 0U ||
+                         !AbilitySystem::is_reviving(&battle.entities[tid - 1U]))) {
                         *out_id = tid;
                         return *out_id;
                     }
@@ -130,7 +134,9 @@ u8 BattleSim::find_melee_target(const DisplayEntity *e, u8 *out_id) const
                     tid = battle.ent_grid_gnd.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
-                        battle.entities[tid - 1U].state == 0U) {
+                        battle.entities[tid - 1U].state == 0U &&
+                        (engine_.config().enhanced_combat == 0U ||
+                         !AbilitySystem::is_reviving(&battle.entities[tid - 1U]))) {
                         *out_id = tid;
                         if (target_nonzero(out_id) != 0U) {
                             return *out_id;
@@ -139,7 +145,9 @@ u8 BattleSim::find_melee_target(const DisplayEntity *e, u8 *out_id) const
                     tid = battle.ent_grid_air.at(x_start, r);
                     if (tid != 0U && tid <= battle.entity_count &&
                         battle.entities[tid - 1U].side != side &&
-                        battle.entities[tid - 1U].state == 0U) {
+                        battle.entities[tid - 1U].state == 0U &&
+                        (engine_.config().enhanced_combat == 0U ||
+                         !AbilitySystem::is_reviving(&battle.entities[tid - 1U]))) {
                         *out_id = tid;
                         return *out_id;
                     }
@@ -221,6 +229,23 @@ void BattleSim::think_entity(DisplayEntity *e, u8 ent_idx)
             }
         }
         return;
+    }
+
+    if (engine_.config().enhanced_combat != 0U) {
+        if (AbilitySystem::is_reviving(e) || e->ability_id != 0U) {
+            e->dx = 0;
+            e->dy = 0;
+            e->action_state = 0U;
+            return;
+        }
+        if ((e->buff_flags & to_raw(BuffFlag::Rooted)) != 0U) {
+            e->dx = 0;
+            e->dy = 0;
+        }
+        if (can_act(e) != 0U && e->flee_state == 0U && e->y <= 0x14 &&
+            engine_.abilities().try_trigger_ability(ent_idx)) {
+            return;
+        }
     }
 
     /* Flying entity AI */
@@ -357,6 +382,13 @@ void BattleSim::think_entity(DisplayEntity *e, u8 ent_idx)
                    engine_.rand_range(0x40) == 0U) {
             e->cur_hp = static_cast<u8>(e->cur_hp + 3U);
             engine_.events().on_sfx(0x4AU, e->x);
+            if (engine_.config().enhanced_combat != 0U) {
+                e->ability_vfx       = static_cast<u8>(AbilityVfxKind::RegenPulse);
+                e->ability_vfx_timer = 6U;
+                e->ability_vfx_count = 1U;
+                e->ability_vfx_x[0]  = static_cast<i16>(e->x + 0x0C);
+                e->ability_vfx_y[0]  = e->screen_y;
+            }
             (void)std::snprintf(msg, sizeof(msg),
                                 "%s regenerates 3 hitpoints to a total of %d hitpoints.",
                                 engine_.units().capitalize_temp(format_unit_title(e, title)),
@@ -664,6 +696,15 @@ void BattleSim::step_entities()
         mark_ent_grid(0U, e);
         think_entity(e, static_cast<u8>(i));
 
+        const bool enhanced_mode = (cfg.enhanced_combat != 0U);
+        if (enhanced_mode && (e->buff_flags & to_raw(BuffFlag::Rooted)) != 0U) {
+            e->dx = 0;
+            e->dy = 0;
+        }
+        const bool chill_skip_move = enhanced_mode &&
+                                     ((e->buff_flags & to_raw(BuffFlag::Chilled)) != 0U) &&
+                                     ((e->chill_timer & 1U) != 0U);
+
         const i16 old_x = e->x;
         const i16 old_y = e->y;
         const u8 anim_id = update_ent_screen(e);
@@ -672,27 +713,31 @@ void BattleSim::step_entities()
                                                         anim_id, static_cast<u8>(e->frame_num),
                                                         static_cast<i8>(spec->move_dx));
 
-        if (e->dx > 0) {
-            e->x = static_cast<i16>(e->x + static_cast<i16>(walk_dx));
-        } else if (e->dx < 0) {
-            e->x = static_cast<i16>(e->x - static_cast<i16>(walk_dx));
-        }
-
         u8 moved = 1U;
-        if (e->dy > 0) {
-            e->y = static_cast<i16>(e->y + spec->move_dy);
-        } else if (e->dy < 0) {
-            e->y = static_cast<i16>(e->y - spec->move_dy);
-        } else {
-            moved = 0U;
-        }
+        if (!chill_skip_move) {
+            if (e->dx > 0) {
+                e->x = static_cast<i16>(e->x + static_cast<i16>(walk_dx));
+            } else if (e->dx < 0) {
+                e->x = static_cast<i16>(e->x - static_cast<i16>(walk_dx));
+            }
 
-        if (e->y > 0x14) {
             if (e->dy > 0) {
                 e->y = static_cast<i16>(e->y + spec->move_dy);
             } else if (e->dy < 0) {
                 e->y = static_cast<i16>(e->y - spec->move_dy);
+            } else {
+                moved = 0U;
             }
+
+            if (e->y > 0x14) {
+                if (e->dy > 0) {
+                    e->y = static_cast<i16>(e->y + spec->move_dy);
+                } else if (e->dy < 0) {
+                    e->y = static_cast<i16>(e->y - spec->move_dy);
+                }
+            }
+        } else {
+            moved = 0U;
         }
 
         const u8 in_bounds = (e->x < 0 || e->x > 0xD2 || e->y < 0 ||
@@ -833,8 +878,18 @@ void BattleSim::step_entities()
             cmd->clash_spark  = e->clash_spark;
             cmd->clash_x      = e->clash_x;
             cmd->clash_y      = e->clash_y;
-            cmd->fx_spell_id  = e->fx_spell_id;
-            cmd->heal_glow    = e->heal_glow;
+            cmd->fx_spell_id       = e->fx_spell_id;
+            cmd->heal_glow         = e->heal_glow;
+            cmd->ability_id        = e->ability_id;
+            cmd->ability_frame     = e->ability_frame;
+            cmd->buff_flags        = e->buff_flags;
+            cmd->ability_vfx       = e->ability_vfx;
+            cmd->ability_vfx_timer = e->ability_vfx_timer;
+            cmd->ability_vfx_count = e->ability_vfx_count;
+            for (u8 v = 0U; v < 3U; v++) {
+                cmd->ability_vfx_x[v] = e->ability_vfx_x[v];
+                cmd->ability_vfx_y[v] = e->ability_vfx_y[v];
+            }
         }
 
         if ((e->status_flags & to_raw(EntStatus::Stoned)) != 0U) {
@@ -875,10 +930,11 @@ void BattleSim::step_entities()
             step_fx(e);
         }
 
-        if ((e->status_flags & to_raw(EntStatus::Healing)) != 0U &&
+        const bool ability_active = (cfg.enhanced_combat != 0U && e->ability_id != 0U);
+        if (!ability_active && (e->status_flags & to_raw(EntStatus::Healing)) != 0U &&
             static_cast<u16>(spec->hit_frame) == e->frame_num) {
             finish_attack(e, static_cast<i16>(e->target_idx));
-        } else if (static_cast<u16>(spec->hit_frame) == e->frame_num &&
+        } else if (!ability_active && static_cast<u16>(spec->hit_frame) == e->frame_num &&
                    e->state == 0U && static_cast<i8>(e->proj_frame) == -1) {
             u8 tid = 0U;
             if (e->atk_mode == 0U) {
@@ -910,6 +966,8 @@ void BattleSim::step_entities()
 
             tid = static_cast<u8>(static_cast<i8>(e->target_idx) + 1);
             if (tid == 0U || battle.entities[tid - 1U].state != 0U ||
+                (cfg.enhanced_combat != 0U &&
+                 AbilitySystem::is_reviving(&battle.entities[tid - 1U])) ||
                 (e->atk_mode != 6U &&
                  (e->y > 0x14 || battle.entities[tid - 1U].y > 0x14))) {
                 battle.ent_step_flag = 12U;
@@ -964,6 +1022,10 @@ void BattleSim::step_entities()
         }
 
         e->frame_num++;
+
+        if (cfg.enhanced_combat != 0U && e->ability_id != 0U) {
+            engine_.abilities().step_active_ability(static_cast<u8>(i));
+        }
 
         if (static_cast<i8>(e->proj_frame) != -1) {
             if (static_cast<i8>(e->target_idx) == -1) {
@@ -1039,6 +1101,22 @@ void BattleSim::step_entities()
                 cmd->fx_spell_id = e->fx_spell_id;
             }
             cmd->heal_glow = std::max(cmd->heal_glow, e->heal_glow);
+            if (cfg.enhanced_combat != 0U) {
+                if (cmd->ability_id == 0U && e->ability_id != 0U) {
+                    cmd->ability_id    = e->ability_id;
+                    cmd->ability_frame = e->ability_frame;
+                }
+                cmd->buff_flags = e->buff_flags;
+                if (e->ability_vfx != 0U && e->ability_vfx_timer >= cmd->ability_vfx_timer) {
+                    cmd->ability_vfx       = e->ability_vfx;
+                    cmd->ability_vfx_timer = e->ability_vfx_timer;
+                    cmd->ability_vfx_count = e->ability_vfx_count;
+                    for (u8 v = 0U; v < 3U; v++) {
+                        cmd->ability_vfx_x[v] = e->ability_vfx_x[v];
+                        cmd->ability_vfx_y[v] = e->ability_vfx_y[v];
+                    }
+                }
+            }
         }
         if (e->hit_flash > 0U) {
             e->hit_flash--;
@@ -1051,6 +1129,9 @@ void BattleSim::step_entities()
         }
         if (e->fx_id == 0U) {
             e->fx_spell_id = 0U;
+        }
+        if (cfg.enhanced_combat != 0U) {
+            engine_.abilities().tick_entity_timers(static_cast<u8>(i));
         }
     }
 
