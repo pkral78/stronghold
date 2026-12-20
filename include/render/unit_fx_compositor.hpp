@@ -94,15 +94,18 @@ public:
     /* Decode sprite frame into reusable 96x96 row-strided 320-wide buffer anchored at (48, 72) */
     u8 *decode_sprite_scratch(SpriteBlitter &blitter, void *sprite_data, char flip) noexcept;
 
-    /* Soft quadratic-falloff shadows */
+    /* Soft quadratic-falloff unit shadows & organic effect-cast ground shadows */
     void draw_soft_ellipse_shadow(u32 *rgb_fb, const RectBuf &vp,
                                   i16 cx, i16 cy, i16 rx, i16 ry,
                                   u8 max_dark_256) const noexcept;
     void draw_unit_shadow(u32 *rgb_fb, const RectBuf &vp,
                           const BattleEntityDrawCmd &cmd,
                           i16 ground_y, u8 sun_vis_255) const noexcept;
+    void draw_cast_effect_shadow(u32 *rgb_fb, const RectBuf &vp,
+                                 i16 cx, i16 cy, i16 ground_y, i16 base_rx,
+                                 u8 sun_vis_255, u8 max_dark_256) const noexcept;
 
-    /* Additive radial glow */
+    /* Additive radial glow (kept public for direct legacy unit-test compatibility) */
     void draw_radial_glow(u32 *rgb_fb, const RectBuf &vp,
                           i16 cx, i16 cy, i16 radius,
                           u8 gr, u8 gg, u8 gb, u8 intensity_256) const noexcept;
@@ -122,13 +125,16 @@ public:
                         u8 glow_r, u8 glow_g, u8 glow_b,
                         u8 glow_rad, u8 glow_intensity_256) const noexcept;
 
-    /* Deterministic particles, beams, melee/heal/selection FX & Wave-1 ability/buff VFX */
+    /* Deterministic particles, organic beams, melee/heal/selection FX & ability/buff VFX */
     void draw_ability_vfx(u32 *rgb_fb, const RectBuf &vp,
                           const BattleEntityDrawCmd &cmd,
-                          u32 anim_tick) const noexcept;
+                          u32 anim_tick,
+                          const u16 *terrain_y_lut = nullptr) const noexcept;
     void draw_buff_overlay(u32 *rgb_fb, const RectBuf &vp,
                            const BattleEntityDrawCmd &cmd,
                            u32 anim_tick) const noexcept;
+    void draw_flame_wisps(u32 *rgb_fb, const RectBuf &vp,
+                          i16 cx, i16 cy, u32 seed, u32 anim_tick) const noexcept;
     void draw_ambient_particles(u32 *rgb_fb, const RectBuf &vp,
                                 const BattleEntityDrawCmd &cmd,
                                 u32 anim_tick) const noexcept;

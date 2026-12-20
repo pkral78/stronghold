@@ -110,6 +110,7 @@ RENDER_SRCS := \
 	src/render/map_2d_renderer.cpp \
 	src/render/render_bldg.cpp \
 	src/render/entity_renderer.cpp \
+	src/render/battle_vfx_pool.cpp \
 	src/render/unit_fx_compositor.cpp \
 	src/render/hud_renderer.cpp \
 	src/render/game_renderer.cpp

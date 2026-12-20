@@ -503,6 +503,7 @@ u8 UnitManager::place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random
             }
             ent->sync_mark = 1U;
             std::memcpy(&battle.entities[ins_idx], ent, sizeof(DisplayEntity));
+            battle.entities[ins_idx].vfx_uid = battle.alloc_vfx_uid();
             if (engine_.config().enhanced_combat != 0U) {
                 AbilitySystem::init_entity_cooldowns(&battle.entities[ins_idx], battle.entity_count);
             }
