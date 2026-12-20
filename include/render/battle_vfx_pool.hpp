@@ -73,6 +73,7 @@ public:
 
     void spawn_clash_sparks(i16 cx, i16 cy, i16 ground_y, u32 seed) noexcept;
     void spawn_hit_sparks(i16 cx, i16 cy, i16 ground_y, u8 hit_dir, u32 seed) noexcept;
+    void spawn_combat_cue_burst(u8 combat_cue, i16 x, i16 y, i16 ground_y, u32 seed) noexcept;
     void spawn_ability_burst(AbilityVfxKind kind,
                              i16 src_x, i16 src_y,
                              i16 hit_x, i16 hit_y,

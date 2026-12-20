@@ -20,6 +20,7 @@
 #include "plat_video.hpp"
 #include "host/plat_host.hpp"
 #include "ability_defs.hpp"
+#include "adnd_rules.hpp"
 #include "asset_types.hpp"
 #include "asset_store.hpp"
 #include "battle_scene.hpp"
@@ -2315,6 +2316,291 @@ void test_entity_renderer_vfx_pool_shadows_decals_and_uid_tracking()
     std::printf("  PASS test_entity_renderer_vfx_pool_shadows_decals_and_uid_tracking\n");
 }
 
+void test_combat_cue_visuals_clipping_and_rising_edge()
+{
+    FxTestCtx ctx;
+    const u32 dark_bg = pack_rgb(30U, 34U, 40U);
+
+    auto make_cue_cmd = [](u8 cue, u8 timer, i16 sx, i16 sy, u8 facing = 0U, u16 uid = 7U) {
+        BattleEntityDrawCmd cmd{};
+        cmd.unit_type        = 0U;
+        cmd.screen_x         = sx;
+        cmd.screen_y         = sy;
+        cmd.facing           = facing;
+        cmd.vfx_uid          = uid;
+        cmd.combat_cue       = cue;
+        cmd.combat_cue_timer = timer;
+        return cmd;
+    };
+
+    /* 1. Strict no-op for combat_cue == 0, timer == 0, or out-of-range cue id */
+    fill_fb(ctx.fb, dark_bg);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(0U, 3U, 100, 90), 1U);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(static_cast<u8>(adnd::CombatCue::Miss), 0U, 100, 90), 1U);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(static_cast<u8>(adnd::CombatCue::Crit), 0U, 100, 90), 1U);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(99U, 3U, 100, 90), 1U);
+    for (size_t i = 0U; i < kScreenFbSize; i++) {
+        assert(ctx.fb[i] == dark_bg);
+    }
+
+    /* 2. All 4 cue kinds render visible pixels with distinct spatial/color signatures */
+    fill_fb(ctx.fb, dark_bg);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(static_cast<u8>(adnd::CombatCue::Miss), 3U, 100, 90), 1U);
+    const std::vector<u32> fb_miss = ctx.fb;
+
+    fill_fb(ctx.fb, dark_bg);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(static_cast<u8>(adnd::CombatCue::Block), 3U, 100, 90), 1U);
+    const std::vector<u32> fb_block = ctx.fb;
+
+    fill_fb(ctx.fb, dark_bg);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(static_cast<u8>(adnd::CombatCue::Crit), 4U, 100, 90), 1U);
+    const std::vector<u32> fb_crit = ctx.fb;
+
+    fill_fb(ctx.fb, dark_bg);
+    ctx.comp->draw_combat_cue(ctx.fb.data(), ctx.vp, make_cue_cmd(static_cast<u8>(adnd::CombatCue::MoraleBreak), 4U, 100, 90), 1U);
+    const std::vector<u32> fb_morale = ctx.fb;
+
+    assert(fb_miss != fb_block);
+    assert(fb_block != fb_crit);
+    assert(fb_crit != fb_morale);
+    assert(fb_miss != fb_morale);
+
+    size_t miss_px = 0U, silver_px = 0U;
+    size_t block_px = 0U, cyan_px = 0U;
+    size_t crit_px = 0U, gold_white_px = 0U;
+    size_t morale_px = 0U, overhead_crimson_amber_px = 0U;
+    for (i16 y = 50; y <= 110; y++) {
+        for (i16 x = 70; x <= 130; x++) {
+            const u32 cm = pixel_at(fb_miss, x, y);
+            if (cm != dark_bg) {
+                miss_px++;
+                const int r = static_cast<int>(rgb_r(cm));
+                const int g = static_cast<int>(rgb_g(cm));
+                const int b = static_cast<int>(rgb_b(cm));
+                if (b >= g && g >= r && (b - r) <= 45 && r >= 100) {
+                    silver_px++;
+                }
+            }
+            const u32 cb = pixel_at(fb_block, x, y);
+            if (cb != dark_bg) {
+                block_px++;
+                const int r = static_cast<int>(rgb_r(cb));
+                const int g = static_cast<int>(rgb_g(cb));
+                const int b = static_cast<int>(rgb_b(cb));
+                if (b > g && g > r && (b - r) >= 60) {
+                    cyan_px++;
+                }
+            }
+            const u32 cc = pixel_at(fb_crit, x, y);
+            if (cc != dark_bg) {
+                crit_px++;
+                const int r = static_cast<int>(rgb_r(cc));
+                const int g = static_cast<int>(rgb_g(cc));
+                const int b = static_cast<int>(rgb_b(cc));
+                if (r >= 220 && g >= 195 && r >= b) {
+                    gold_white_px++;
+                }
+            }
+            const u32 cr = pixel_at(fb_morale, x, y);
+            if (cr != dark_bg) {
+                morale_px++;
+                assert(y >= 64 && y <= 76); /* strictly overhead 14..26 px above anchor y=90 */
+                const int r = static_cast<int>(rgb_r(cr));
+                const int g = static_cast<int>(rgb_g(cr));
+                const int b = static_cast<int>(rgb_b(cr));
+                if (r >= 170 && r > g + 25 && r > b + 90) {
+                    overhead_crimson_amber_px++;
+                }
+            }
+        }
+    }
+    assert(miss_px >= 6U && silver_px >= 5U);
+    assert(block_px >= 8U && cyan_px >= 6U);
+    assert(crit_px >= 14U && gold_white_px >= 6U);
+    assert(morale_px >= 6U && overhead_crimson_amber_px >= 5U);
+
+    /* 3. Direct BattleVfxPool::spawn_combat_cue_burst() counts and non-Block/Crit no-ops */
+    BattleVfxPool pool;
+    pool.spawn_combat_cue_burst(0U, 100, 80, 95, 11U);
+    pool.spawn_combat_cue_burst(static_cast<u8>(adnd::CombatCue::Miss), 100, 80, 95, 12U);
+    pool.spawn_combat_cue_burst(static_cast<u8>(adnd::CombatCue::MoraleBreak), 100, 80, 95, 13U);
+    pool.spawn_combat_cue_burst(99U, 100, 80, 95, 14U);
+    assert(pool.active_particle_count() == 0U);
+
+    pool.spawn_combat_cue_burst(static_cast<u8>(adnd::CombatCue::Block), 100, 80, 95, 15U);
+    assert(pool.active_particle_count() == 4U);
+
+    pool.clear();
+    pool.spawn_combat_cue_burst(static_cast<u8>(adnd::CombatCue::Crit), 100, 80, 95, 16U);
+    assert(pool.active_particle_count() == 8U);
+
+    /* 4. Extreme viewport-edge clipping with oversized RectBuf{0,0,319,199} */
+    const u32 sentinel = 0x00123456U;
+    const RectBuf wide_vp{ 0, 0, 319, 199, nullptr };
+    fill_fb(ctx.fb, sentinel);
+    pool.clear();
+    const std::array<std::pair<i16, i16>, 2> edge_anchors = {{
+        { 12, 7 }, { 222, 150 }
+    }};
+    for (size_t e = 0U; e < edge_anchors.size(); e++) {
+        const i16 ex = edge_anchors[e].first;
+        const i16 ey = edge_anchors[e].second;
+        for (u8 cue = 1U; cue <= 4U; cue++) {
+            const u8 timer = (cue <= 2U) ? 3U : 4U;
+            ctx.comp->draw_combat_cue(ctx.fb.data(), wide_vp, make_cue_cmd(cue, timer, ex, ey, 0U, static_cast<u16>(e * 10U + cue)), static_cast<u32>(e));
+            ctx.comp->draw_combat_cue(ctx.fb.data(), wide_vp, make_cue_cmd(cue, timer, ex, ey, 1U, static_cast<u16>(e * 10U + cue + 4U)), static_cast<u32>(e + 1U));
+            pool.spawn_combat_cue_burst(cue, ex, ey, static_cast<i16>(ey + 8), 0x44U + static_cast<u32>(e * 8U + cue));
+        }
+    }
+    pool.draw_particles(ctx.fb.data(), wide_vp);
+    for (i16 y = 0; y < 200; y++) {
+        for (i16 x = 0; x < 320; x++) {
+            const bool inside = (x >= 12 && x <= 222 && y >= 7 && y <= 150);
+            if (!inside) {
+                assert(pixel_at(ctx.fb, x, y) == sentinel);
+            }
+        }
+    }
+
+    /* 5. EntityRenderer::draw_battle_sota() rising-edge tracking, slot-reorder dedup & clean restore */
+    RealRenderHarness h;
+    h.render_terrain(true);
+    h.renderer->entities().capture_view_backdrop();
+    const std::vector<u32> clean_backdrop(
+        h.video->truecolor_back_fb(),
+        h.video->truecolor_back_fb() + kScreenFbSize);
+    h.hud->combat_msg_fb = h.video->scratch_fb();
+    const u32 *tc_fb = h.video->truecolor_back_fb();
+
+    const i16 cue_x  = 128;
+    const i16 cue_gy = static_cast<i16>(h.renderer->entities().terrain_y(cue_x));
+    const i16 cue_y  = static_cast<i16>(cue_gy + 5);
+    const i16 away_y = static_cast<i16>(h.renderer->entities().terrain_y(30) + 5);
+
+    /* 5a. Block rising edge spawns persistent BattleVfxPool sparks near cue_x + 7 */
+    BattleFrameSnapshot s_block{};
+    s_block.count = 1U;
+    s_block.cmds[0] = make_draw_cmd(0U, 2U, 0U, cue_x, cue_y, 0U, 0U);
+    s_block.cmds[0].vfx_uid          = 41U;
+    s_block.cmds[0].combat_cue       = static_cast<u8>(adnd::CombatCue::Block);
+    s_block.cmds[0].combat_cue_timer = 3U;
+    h.renderer->entities().draw_battle(s_block, h.renderer->terrain3d());
+
+    BattleFrameSnapshot s_away{};
+    s_away.count = 1U;
+    s_away.cmds[0] = make_draw_cmd(0U, 2U, 0U, 30, away_y, 0U, 0U);
+    s_away.cmds[0].vfx_uid = 41U;
+    h.renderer->entities().draw_battle(s_away, h.renderer->terrain3d());
+
+    size_t block_burst_px = 0U;
+    for (i16 y = static_cast<i16>(cue_y - 24); y <= static_cast<i16>(cue_y + 4); y++) {
+        for (i16 x = static_cast<i16>(cue_x - 8); x <= static_cast<i16>(cue_x + 22); x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (tc_fb[off] != clean_backdrop[off] && rgb_b(tc_fb[off]) > rgb_r(tc_fb[off])) {
+                block_burst_px++;
+            }
+        }
+    }
+    assert(block_burst_px >= 2U);
+
+    /* 5b. snap.count == 0U restores clean_backdrop bit-identically with zero ghosting */
+    BattleFrameSnapshot snap_empty{};
+    h.renderer->entities().draw_battle(snap_empty, h.renderer->terrain3d());
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+
+    /* 5c. Crit rising edge spawns persistent BattleVfxPool gold-amber sparks near cue_x */
+    BattleFrameSnapshot s_crit{};
+    s_crit.count = 1U;
+    s_crit.cmds[0] = make_draw_cmd(0U, 2U, 0U, cue_x, cue_y, 0U, 0U);
+    s_crit.cmds[0].vfx_uid          = 42U;
+    s_crit.cmds[0].combat_cue       = static_cast<u8>(adnd::CombatCue::Crit);
+    s_crit.cmds[0].combat_cue_timer = 4U;
+    h.renderer->entities().draw_battle(s_crit, h.renderer->terrain3d());
+    h.renderer->entities().draw_battle(s_away, h.renderer->terrain3d());
+
+    size_t crit_burst_px = 0U;
+    for (i16 y = static_cast<i16>(cue_y - 24); y <= static_cast<i16>(cue_y + 4); y++) {
+        for (i16 x = static_cast<i16>(cue_x - 16); x <= static_cast<i16>(cue_x + 16); x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            if (tc_fb[off] != clean_backdrop[off] && rgb_r(tc_fb[off]) > rgb_b(tc_fb[off]) + 25) {
+                crit_burst_px++;
+            }
+        }
+    }
+    assert(crit_burst_px >= 4U);
+
+    h.renderer->entities().draw_battle(snap_empty, h.renderer->terrain3d());
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(tc_fb[off] == clean_backdrop[off]);
+        }
+    }
+
+    /* 5d. Slot reorder with same vfx_uid and decrementing combat_cue_timer spawns NO duplicate burst */
+    RealRenderHarness h_ctrl;
+    h_ctrl.render_terrain(true);
+    h_ctrl.renderer->entities().capture_view_backdrop();
+    h_ctrl.hud->combat_msg_fb = h_ctrl.video->scratch_fb();
+
+    RealRenderHarness h_swap;
+    h_swap.render_terrain(true);
+    h_swap.renderer->entities().capture_view_backdrop();
+    h_swap.hud->combat_msg_fb = h_swap.video->scratch_fb();
+
+    const i16 orc_y = static_cast<i16>(h_ctrl.renderer->entities().terrain_y(175) + 5);
+    BattleFrameSnapshot s_t1{};
+    s_t1.count = 2U;
+    s_t1.cmds[0] = make_draw_cmd(0U, 2U, 0U, cue_x, cue_y, 0U, 0U);
+    s_t1.cmds[0].vfx_uid          = 50U;
+    s_t1.cmds[0].combat_cue       = static_cast<u8>(adnd::CombatCue::Block);
+    s_t1.cmds[0].combat_cue_timer = 3U;
+
+    s_t1.cmds[1] = make_draw_cmd(7U, 0U, 0U, 175, orc_y, 1U, 0U);
+    s_t1.cmds[1].vfx_uid          = 60U;
+    s_t1.cmds[1].combat_cue       = static_cast<u8>(adnd::CombatCue::Crit);
+    s_t1.cmds[1].combat_cue_timer = 4U;
+
+    h_ctrl.renderer->entities().draw_battle(s_t1, h_ctrl.renderer->terrain3d());
+    h_swap.renderer->entities().draw_battle(s_t1, h_swap.renderer->terrain3d());
+
+    BattleFrameSnapshot s_t2_ctrl = s_t1;
+    s_t2_ctrl.cmds[0].combat_cue_timer = 2U;
+    s_t2_ctrl.cmds[1].combat_cue_timer = 3U;
+
+    BattleFrameSnapshot s_t2_swap{};
+    s_t2_swap.count   = 2U;
+    s_t2_swap.cmds[0] = s_t2_ctrl.cmds[1]; /* uid=60 swapped into slot 0 */
+    s_t2_swap.cmds[1] = s_t2_ctrl.cmds[0]; /* uid=50 swapped into slot 1 */
+
+    h_ctrl.renderer->entities().draw_battle(s_t2_ctrl, h_ctrl.renderer->terrain3d());
+    h_swap.renderer->entities().draw_battle(s_t2_swap, h_swap.renderer->terrain3d());
+
+    const u32 *ctrl_fb = h_ctrl.video->truecolor_back_fb();
+    const u32 *swap_fb = h_swap.video->truecolor_back_fb();
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(swap_fb[off] == ctrl_fb[off]);
+        }
+    }
+
+    h_swap.renderer->entities().draw_battle(snap_empty, h_swap.renderer->terrain3d());
+    for (i16 y = 7; y <= 150; y++) {
+        for (i16 x = 12; x <= 222; x++) {
+            const size_t off = static_cast<size_t>(y) * 320U + static_cast<size_t>(x);
+            assert(swap_fb[off] == clean_backdrop[off]);
+        }
+    }
+
+    std::printf("  PASS test_combat_cue_visuals_clipping_and_rising_edge\n");
+}
+
 } // namespace
 
 int main()
@@ -2338,6 +2624,7 @@ int main()
     test_ability_vfx_organic_variation();
     test_cast_effect_shadow_and_flame_wisps();
     test_entity_renderer_vfx_pool_shadows_decals_and_uid_tracking();
+    test_combat_cue_visuals_clipping_and_rising_edge();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }

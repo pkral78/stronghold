@@ -153,6 +153,9 @@ public:
                         i16 cx, i16 cy, u8 heal_timer) const noexcept;
     void draw_sparkle_tc(u32 *rgb_fb, const RectBuf &vp,
                          i16 cx, i16 cy, u8 frame_1_to_4) const noexcept;
+    void draw_combat_cue(u32 *rgb_fb, const RectBuf &vp,
+                         const BattleEntityDrawCmd &cmd,
+                         u32 anim_tick) const noexcept;
 
     [[nodiscard]] static bool is_glow_enabled(const UnitFxProfile &prof, u8 anim_variant) noexcept;
 
