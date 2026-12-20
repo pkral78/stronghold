@@ -521,6 +521,7 @@ void BattleSim::cast_cure_spell(DisplayEntity *caster, i16 target_idx)
         return;
     }
 
+    tgt->heal_glow = 4U;
     engine_.events().on_sfx(0x3BU, caster->x);
     const i16 healed = static_cast<i16>(static_cast<i16>(tgt->cur_hp) - static_cast<i16>(prev_hp));
     (void)std::snprintf(msg, sizeof(msg),
@@ -612,6 +613,14 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
     }
 
     u8 killed = apply_damage(atk, t, dmg);
+    if (dmg > 0 || killed != 0U) {
+        t->hit_flash = 3U;
+        if (atk->atk_mode == 0U) {
+            atk->clash_spark = 2U;
+            atk->clash_x = static_cast<i16>((atk->screen_x + t->screen_x) / 2);
+            atk->clash_y = static_cast<i16>((atk->screen_y + t->screen_y) / 2 - 10);
+        }
+    }
 
     /* Poison */
     if (killed == 0U && atk->atk_mode == 0U && (ad->flags2 & UDEF2_POISON) != 0U) {

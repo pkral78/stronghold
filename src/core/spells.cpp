@@ -95,6 +95,14 @@ constexpr const u8 *s_save_tables[7] = {
     &s_save_halfling[0][0]
 };
 
+void apply_spell_fx11(DisplayEntity *de, u8 spell_id) noexcept
+{
+    de->fx_id       = 11U;
+    de->fx_frame    = 0U;
+    de->fx_spell_id = spell_id;
+    de->hit_flash   = 3U;
+}
+
 } // namespace
 
 /* Quick eligibility check whether caster has any castable spells vs target_idx. */
@@ -462,8 +470,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
                 dmg >>= 1;
             }
             engine_.battle_sim().apply_damage(atk, de, dmg);
-            de->fx_id = 11U;
-            de->fx_frame = 0U;
+            apply_spell_fx11(de, spell);
         } else {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from lightning.",
                                 engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)));
@@ -476,8 +483,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             dmg >>= 1;
         }
         engine_.battle_sim().apply_damage(atk, de, dmg);
-        de->fx_id = 11U;
-        de->fx_frame = 0U;
+        apply_spell_fx11(de, spell);
     } else if (spell == 10U) {
         if ((de->status_flags & (to_raw(EntStatus::Charmed) | to_raw(EntStatus::CharmImmune))) == 0U) {
             if (engine_.rand_range(3) == 0U && saving_throw(de, 3) == 0U) {
@@ -529,6 +535,8 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             engine_.battle_sim().apply_damage(atk, de, dmg);
             de->fx_id = 10U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
+            de->hit_flash = 3U;
         } else {
             (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s is immune to fire.",
                                 engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)));
@@ -545,6 +553,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
             engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 7U) {
@@ -559,6 +568,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             engine_.events().on_sfx(0x1BU, de->x);
             de->fx_id = 12U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
         }
     } else if (spell == 8U) {
         if (de->is_flying == 0U && (de->status_flags & to_raw(EntStatus::Webbed)) == 0U) {
@@ -569,6 +579,7 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             de->fx_flip = atk->beam_flip;
             de->fx_id = 13U;
             de->fx_frame = 5U;
+            de->fx_spell_id = 0U;
             de->status_flags |= to_raw(EntStatus::Webbed);
             engine_.events().on_sfx(0x1BU, de->x);
         }
@@ -583,25 +594,23 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
             de->status_flags |= to_raw(EntStatus::Held);
             de->fx_id = 16U;
             de->fx_frame = 0U;
+            de->fx_spell_id = 0U;
             engine_.events().on_sfx(0x1BU, de->x);
         }
     } else if (spell == 11U) {
         if (saving_throw(de, 3) == 0U) {
             engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
-            de->fx_id = 11U;
-            de->fx_frame = 0U;
+            apply_spell_fx11(de, spell);
         }
     } else if (spell == 12U) {
         if (dunit->level < 8U && saving_throw(de, 3) == 0U) {
             engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
-            de->fx_id = 11U;
-            de->fx_frame = 0U;
+            apply_spell_fx11(de, spell);
         }
     } else if (spell == 13U) {
         if (saving_throw(de, 3) == 0U) {
             engine_.battle_sim().apply_damage(atk, de, static_cast<i16>(de->cur_hp));
-            de->fx_id = 11U;
-            de->fx_frame = 0U;
+            apply_spell_fx11(de, spell);
         }
     } else if (spell == 14U) {
         if (de->is_flying == 0U && saving_throw(de, 3) == 0U) {

@@ -2,6 +2,7 @@
  * render_bldg.cpp: Pure read-only 3D construction scaffolding, building
  *                  animation overlays & viewport build-slot / ambient selection.
  */
+#include <algorithm>
 #include <cstring>
 
 #include "data_tables.hpp"
@@ -315,6 +316,53 @@ void Terrain3DRenderer::draw_3d_overlays(RectBuf *clip)
 
     hud_.anim_dirty = 0U;
     if (use_sota()) {
+        if (clip == nullptr) {
+            return;
+        }
+        u32 *rgb_fb = video_.truecolor_back_fb();
+        const u32 *lut = sota_.active_pal_lut();
+        const bool use_tc_overlay = (rgb_fb != nullptr && lut != nullptr);
+
+        i16 cx1 = 0;
+        i16 cy1 = 0;
+        i16 cx2 = -1;
+        i16 cy2 = -1;
+        if (use_tc_overlay) {
+            cx1 = std::max<i16>(0, clip->x1);
+            cy1 = std::max<i16>(0, clip->y1);
+            cx2 = std::min<i16>(319, clip->x2);
+            cy2 = std::min<i16>(199, clip->y2);
+            if (cx1 > cx2 || cy1 > cy2) {
+                return;
+            }
+        }
+
+        RectBuf scratch_clip{};
+        bool scratch_ready = false;
+        auto target_clip = [&]() -> RectBuf * {
+            if (!use_tc_overlay) {
+                return clip;
+            }
+            if (!scratch_ready) {
+                if (overlay_scratch_.size() < kScreenFbSize) {
+                    overlay_scratch_.resize(kScreenFbSize, 0U);
+                }
+                const size_t row_w = static_cast<size_t>(cx2 - cx1 + 1);
+                for (i16 y = cy1; y <= cy2; y++) {
+                    std::memset(overlay_scratch_.data() + static_cast<size_t>(y) * 320U + static_cast<size_t>(cx1),
+                                0, row_w);
+                }
+                scratch_clip = *clip;
+                scratch_clip.x1 = cx1;
+                scratch_clip.y1 = cy1;
+                scratch_clip.x2 = cx2;
+                scratch_clip.y2 = cy2;
+                scratch_clip.fb = overlay_scratch_.data();
+                scratch_ready = true;
+            }
+            return &scratch_clip;
+        };
+
         auto sota_row0_anchor = [&](i16 rcol, i16 w_tiles, i16 &out_sx, i16 &out_y) -> bool {
             i16 ground_sy = 0;
             u8 scale_16 = 16U;
@@ -334,7 +382,7 @@ void Terrain3DRenderer::draw_3d_overlays(RectBuf *clip)
                 i16 sx = 0;
                 i16 y_anchor = 0;
                 if (sota_row0_anchor(col, static_cast<i16>(kBldgDefs[bldg_id].width_tiles), sx, y_anchor)) {
-                    blitter_.anim_draw(col, anim_type, sx, y_anchor, clip);
+                    blitter_.anim_draw(col, anim_type, sx, y_anchor, target_clip());
                     drew = 1U;
                 }
             }
@@ -353,7 +401,7 @@ void Terrain3DRenderer::draw_3d_overlays(RectBuf *clip)
                     i16 y_anchor = 0;
                     if (sota_row0_anchor(scaff_col, static_cast<i16>(world_.build_queue[qidx].width_tiles),
                                          sx, y_anchor)) {
-                        draw_scaffold(sx, y_anchor, qidx, clip);
+                        draw_scaffold(sx, y_anchor, qidx, target_clip());
                         drew = 1U;
                     }
                 }
@@ -361,6 +409,17 @@ void Terrain3DRenderer::draw_3d_overlays(RectBuf *clip)
         }
         /* Keep wall_block_cols cleanly populated without drawing 1993 cliffs over SOTA terrain */
         if (drew != 0U) {
+            if (use_tc_overlay) {
+                for (i16 y = cy1; y <= cy2; y++) {
+                    const size_t row_off = static_cast<size_t>(y) * 320U;
+                    for (i16 x = cx1; x <= cx2; x++) {
+                        const u8 idx = overlay_scratch_[row_off + static_cast<size_t>(x)];
+                        if (idx != 0U) {
+                            rgb_fb[row_off + static_cast<size_t>(x)] = lut[idx];
+                        }
+                    }
+                }
+            }
             hud_.wall_block_count = 0U;
             for (i16 col = -3; col <= 3; col++) {
                 const i16 bldg = static_cast<i16>(rel_bldg(col, 0));

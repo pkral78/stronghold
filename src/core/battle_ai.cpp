@@ -3,6 +3,8 @@
  *                selection, and step_entities() capturing pre-mutation
  *                BattleFrameSnapshot.
  */
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 
@@ -183,6 +185,7 @@ void BattleSim::think_entity(DisplayEntity *e, u8 ent_idx)
                             engine_.units().capitalize_temp(format_unit_title(e, title)));
         engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
         e->fx_id = 0U;
+        e->fx_spell_id = 0U;
         refresh_fx(e);
         engine_.events().on_hud_dirty(kHudDirtyBottomBar);
     }
@@ -788,6 +791,8 @@ void BattleSim::step_entities()
     }
 
     /* Phase 2: Record pre-mutation BattleFrameSnapshot, trigger attack/spell frames, step projectiles */
+    std::array<i8, kMaxBattleEntities> ent_to_snap;
+    ent_to_snap.fill(-1);
     for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
         DisplayEntity *e = &battle.entities[i];
         const u16 frame_idx = e->frame_num;
@@ -805,7 +810,9 @@ void BattleSim::step_entities()
         /* Capture pre-mutation draw command for EntityRenderer */
         BattleEntityDrawCmd *cmd = nullptr;
         if (snap.count < snap.cmds.size()) {
-            cmd = &snap.cmds[snap.count++];
+            const u8 snap_idx = snap.count++;
+            ent_to_snap[static_cast<size_t>(i)] = static_cast<i8>(snap_idx);
+            cmd = &snap.cmds[snap_idx];
             *cmd = BattleEntityDrawCmd{};
             cmd->unit_type    = e->unit_def->unit_id;
             cmd->anim_variant = e->anim_variant;
@@ -822,6 +829,12 @@ void BattleSim::step_entities()
             cmd->fx_id        = e->fx_id;
             cmd->fx_frame     = e->fx_frame;
             cmd->fx_flip      = e->fx_flip;
+            cmd->hit_flash    = e->hit_flash;
+            cmd->clash_spark  = e->clash_spark;
+            cmd->clash_x      = e->clash_x;
+            cmd->clash_y      = e->clash_y;
+            cmd->fx_spell_id  = e->fx_spell_id;
+            cmd->heal_glow    = e->heal_glow;
         }
 
         if ((e->status_flags & to_raw(EntStatus::Stoned)) != 0U) {
@@ -1010,6 +1023,37 @@ void BattleSim::step_entities()
         }
     }
 
+    /* Patch same-tick visual FX cues into BattleFrameSnapshot and advance countdowns */
+    for (i16 i = 0; i < static_cast<i16>(battle.entity_count); i++) {
+        DisplayEntity *e = &battle.entities[i];
+        const i8 snap_idx = ent_to_snap[static_cast<size_t>(i)];
+        if (snap_idx >= 0) {
+            BattleEntityDrawCmd *cmd = &snap.cmds[static_cast<size_t>(snap_idx)];
+            cmd->hit_flash = std::max(cmd->hit_flash, e->hit_flash);
+            if (e->clash_spark > cmd->clash_spark) {
+                cmd->clash_spark = e->clash_spark;
+                cmd->clash_x     = e->clash_x;
+                cmd->clash_y     = e->clash_y;
+            }
+            if (e->fx_spell_id != 0U) {
+                cmd->fx_spell_id = e->fx_spell_id;
+            }
+            cmd->heal_glow = std::max(cmd->heal_glow, e->heal_glow);
+        }
+        if (e->hit_flash > 0U) {
+            e->hit_flash--;
+        }
+        if (e->clash_spark > 0U) {
+            e->clash_spark--;
+        }
+        if (e->heal_glow > 0U) {
+            e->heal_glow--;
+        }
+        if (e->fx_id == 0U) {
+            e->fx_spell_id = 0U;
+        }
+    }
+
     cfg.sub_err = 0x2FU;
     if (cfg.debug_flag != 0U) {
         std::printf("%d \r", static_cast<int>(cfg.sub_err));
@@ -1041,6 +1085,7 @@ void BattleSim::step_entities()
         } else if (battle_over != 0U && (e->status_flags & to_raw(EntStatus::Incapacitated)) != 0U) {
             any_recovered = 1U;
             e->fx_id = 0U;
+            e->fx_spell_id = 0U;
             if ((e->status_flags & to_raw(EntStatus::Stoned)) == 0U &&
                 (e->unit_def->side == 0U || has_e != 0U) &&
                 (e->unit_def->side != 0U || has_f != 0U)) {
