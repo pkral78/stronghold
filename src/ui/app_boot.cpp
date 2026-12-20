@@ -1,7 +1,6 @@
 /*
  * app_boot.cpp: AppBootstrap — application bootstrap, config loader, directory
- *               setup, manual copy-protection dialog, session temp cleanup,
- *               and demo save loader.
+ *               setup, session temp cleanup, and demo save loader.
  */
 #include <cctype>
 #include <cstdio>
@@ -20,25 +19,6 @@
 #include "ui_controller.hpp"
 
 namespace stronghold {
-
-namespace {
-
-int ascii_stricmp(const char *a, const char *b)
-{
-    while (*a != '\0' && *b != '\0') {
-        int ca = std::tolower(static_cast<unsigned char>(*a));
-        int cb = std::tolower(static_cast<unsigned char>(*b));
-        if (ca != cb) {
-            return ca - cb;
-        }
-        a++;
-        b++;
-    }
-    return std::tolower(static_cast<unsigned char>(*a)) -
-           std::tolower(static_cast<unsigned char>(*b));
-}
-
-} // namespace
 
 /* Copy path into EngineConfig::tmp_path_buf, replace filename component with fname */
 char *AppBootstrap::replace_fname(char *path, const char *fname)
@@ -278,66 +258,6 @@ u8 AppBootstrap::load_demo_world()
         return 0;
     }
     return ui_.engine().saves().load_from_buffer(data, static_cast<size_t>(ui_.assets().demo_save_entry->size));
-}
-
-/* Original manual word lookup check */
-void AppBootstrap::check_manual()
-{
-    char msg[80];
-
-    if (cp_passed != 0) {
-        return;
-    }
-
-    u8 idx = static_cast<u8>(ui_.engine().rand_range(25));
-    for (u8 tries = 0; tries <= 3; tries++) {
-        ui_.dialogs().clear();
-
-        ui_.hud().text_x = 0x16;
-        ui_.hud().text_y = 0x0C;
-        ui_.renderer().font().draw_line("Stronghold copy protection.", ui_.assets().font, 0xDE, 8);
-
-        ui_.hud().text_x = 0x16;
-        ui_.hud().text_y = 0x2F;
-        ui_.renderer().font().draw_line(
-            AssetStore::sprintf(msg, "Turn to page #%d of the manual.", static_cast<int>(HudState::kCpPages[idx])),
-            ui_.assets().font, 0xDE, 8);
-
-        ui_.hud().text_x = 0x16;
-        ui_.hud().text_y = 0x43;
-        ui_.renderer().font().draw_line(
-            AssetStore::sprintf(msg, "Including titles, count to line #%d.", static_cast<int>(HudState::kCpLines[idx])),
-            ui_.assets().font, 0xDE, 8);
-
-        ui_.hud().text_x = 0x16;
-        ui_.hud().text_y = 0x57;
-        ui_.renderer().font().draw_line("Enter the first word.", ui_.assets().font, 0xDE, 8);
-
-        char *hint = static_cast<char *>(ui_.assets().alloc(2UL));
-        hint[0] = HudState::kCpWords[idx][0];
-        hint[1] = '\0';
-
-        ScopedAssetPtr<char> input{ ui_.assets(), ui_.dialogs().prompt_text(nullptr, 6, hint) };
-        WorldGenerator::normalize_answer(input.get());
-
-        if (ui_.dialogs().dialog_cancelled != 0) {
-            if (ui_.engine().world_mut().game_in_progress != 0) {
-                ui_.engine().saves().write_slot(0);
-            }
-            ui_.fatal_error(0);
-        }
-
-        if (input && ascii_stricmp(input.get(), HudState::kCpWords[idx]) == 0) {
-            ui_.dialogs().clear();
-            cp_passed = 1;
-            return;
-        }
-    }
-
-    if (ui_.engine().world_mut().game_in_progress != 0) {
-        ui_.engine().saves().write_slot(0);
-    }
-    ui_.fatal_error(0);
 }
 
 } // namespace stronghold

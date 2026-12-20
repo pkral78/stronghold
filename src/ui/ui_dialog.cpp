@@ -724,7 +724,6 @@ void DialogSystem::run_system_menu()
             }
             clear();
             if (confirmed) {
-                ui_.boot().check_manual();
                 new_world();
             }
             break;
