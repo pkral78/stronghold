@@ -134,7 +134,7 @@ void BattleSim::resolve_offscreen_tile(u16 first_idx)
     if (roll0 > roll1) {
         losses = static_cast<u16>(dmg0 / (dmg1 + 1U) + 1U);
         losing_side = 1U;
-    } else if (dmg1 > dmg0) {
+    } else if ((engine_.config().enhanced_combat != 0U) ? (roll1 > roll0) : (dmg1 > dmg0)) {
         losses = static_cast<u16>(dmg1 / (dmg0 + 1U) + 1U);
         losing_side = 0U;
     } else {

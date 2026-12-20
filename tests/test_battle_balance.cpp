@@ -6,11 +6,15 @@
  * Compiled strictly with HOST_CORE_CXXFLAGS (-Iinclude/core -Isrc/plat/fs) + -Isrc/plat/host
  * and linked ONLY against libstronghold_core.a + plat_fs_host.o.
  */
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <type_traits>
+#include <vector>
 
 #include "ability_defs.hpp"
 #include "adnd_rules.hpp"
@@ -491,6 +495,8 @@ void test_adnd_morale_ability_scaling_and_enemy_tiers()
     Unit wild_fighter = make_unit(0U, 5U, 0xFFU, 1U, 1, 1);
     assert(adnd::unit_combat_rating(engine, &wild_fighter) >= 1);
     assert(adnd::unit_combat_rating(engine, &rdrag_u) > adnd::unit_combat_rating(engine, &goblin_u));
+    /* Red Dragon (melee_max_x == 0) must not get phantom +2 multi-strike bonus in rating */
+    assert(adnd::unit_combat_rating(engine, &rdrag_u) == 38);
     assert(adnd::offscreen_unit_power(20U, 4U) == static_cast<i32>((20U * 32U * 4U) / 4U));
 
     /* BattleScene::morale_first_loss reset & place_entity start_count snapshot */
@@ -1479,6 +1485,456 @@ void test_enemy_caps_seasonal_growth_and_offscreen_parity()
     std::printf("PASS: test_enemy_caps_seasonal_growth_and_offscreen_parity\n");
 }
 
+class BattleViewQuery final : public HeadlessViewQuery {
+public:
+    u16  terrain_y_at(i16) const override { return 116U; }
+    bool terrain_land_at(i16) const override { return true; }
+    i8   terrain_slope_at(i16) const override { return 0; }
+    i8   anim_frame_dx(u8, u8, u8, u8, i8 fallback_dx) const override { return fallback_dx; }
+};
+
+struct RosterSpec {
+    u8 unit_type;
+    u8 level;
+    u8 count;
+    i8 wpn_bonus;
+    i8 arm_bonus;
+};
+
+struct BattleResult {
+    i8  winner;           /* 0 = player, 1 = enemy, -1 = draw/timeout */
+    u32 ticks;
+    u32 side0_alive;
+    u32 side1_alive;
+    u32 side0_hp_sum;
+    u32 side1_hp_sum;
+    u32 cues_emitted;
+    bool timed_out;
+};
+
+void init_mc_engine(GameEngine &engine, u32 seed, u8 enhanced,
+                    u8 side0_dex = 12U, u8 side1_dex = 12U)
+{
+    std::srand(seed);
+    engine.config_mut().enhanced_combat = enhanced;
+    engine.new_game(seed);
+    WorldState &world = engine.world_mut();
+    world.reset_session();
+    world.clear_units();
+
+    world.regions[0] = std::make_unique<Region>();
+    std::memset(world.regions[0].get(), 0, sizeof(Region));
+    world.regions[0]->is_active  = 1U;
+    world.regions[0]->side       = 0U;
+    world.regions[0]->char_class = 0;
+    world.regions[0]->self_idx   = 0U;
+    world.regions[0]->morale     = 50U;
+    for (u8 a = 0U; a < 6U; a++) {
+        world.regions[0]->abilities[a] = 12U;
+    }
+    world.regions[0]->abilities[3] = side0_dex;
+
+    world.regions[1] = std::make_unique<Region>();
+    std::memset(world.regions[1].get(), 0, sizeof(Region));
+    world.regions[1]->is_active  = 1U;
+    world.regions[1]->side       = 1U;
+    world.regions[1]->char_class = -1;
+    world.regions[1]->self_idx   = 1U;
+    world.regions[1]->morale     = 50U;
+    for (u8 a = 0U; a < 6U; a++) {
+        world.regions[1]->abilities[a] = 12U;
+    }
+    world.regions[1]->abilities[3] = side1_dex;
+    world.region_count = 2U;
+
+    engine.set_camera_tile(40, 20);
+    for (i16 dx = -2; dx <= 2; dx++) {
+        world.map.set_obj(static_cast<i16>(40 + dx), 20, 0U);
+    }
+    engine.battle_mut().reset();
+    engine.rng().seed(seed);
+}
+
+Unit *spawn_roster_unit(GameEngine &engine, const RosterSpec &spec, i16 x_tile, u8 reg_idx)
+{
+    Unit *u = engine.units().spawn(x_tile, 20, x_tile, 20, spec.unit_type, spec.count, reg_idx);
+    assert(u != nullptr);
+    u->dest_x = u->dest_y = 0;
+
+    const UnitDef *ud = &kUnitDefs[spec.unit_type];
+    u->level = std::max<u8>(1U, ud->base_level);
+    if (ud->char_class != -1) {
+        u->cur_hp = ud->base_hp;
+        u->max_hp = ud->base_hp;
+        while (u->level < spec.level) {
+            const u8 hp_gain = engine.units().roll_level_hp(u);
+            u->cur_hp = static_cast<u8>(std::min<u16>(255U, static_cast<u16>(u->cur_hp) + hp_gain));
+            u->max_hp = static_cast<u8>(std::min<u16>(255U, static_cast<u16>(u->max_hp) + hp_gain));
+            u->level++;
+        }
+        const u8 cls = static_cast<u8>(ud->char_class);
+        const u32 xp = kXpTables[cls][std::min<u8>(u->level - 1U, 35U)];
+        u->xp = (xp != 0UL) ? (xp + 1UL) : 100UL;
+    } else {
+        u->level = spec.level;
+    }
+
+    const u8 w = static_cast<u8>((spec.wpn_bonus + 6) % 6);
+    const u8 a = static_cast<u8>((spec.arm_bonus + 6) % 6);
+    u->equip_packed = static_cast<u8>(w + 6U * a);
+    return u;
+}
+
+BattleResult run_onscreen_battle(u32 seed,
+                                 const std::vector<RosterSpec> &side0,
+                                 const std::vector<RosterSpec> &side1,
+                                 u8 enhanced = 1U,
+                                 u8 side0_dex = 12U,
+                                 u8 side1_dex = 12U,
+                                 u32 max_ticks = 1200U)
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    BattleViewQuery view;
+    GameEngine engine(fs, fatal, events, view);
+    init_mc_engine(engine, seed, enhanced, side0_dex, side1_dex);
+
+    BattleScene &battle = engine.battle_mut();
+    battle.view_ents_synced = 0U;
+    for (const auto &s : side0) {
+        (void)spawn_roster_unit(engine, s, 39, 0U);
+    }
+    for (const auto &s : side1) {
+        (void)spawn_roster_unit(engine, s, 40, 1U);
+    }
+    engine.units().sync_view_entities();
+    assert(battle.entity_count == side0.size() + side1.size());
+
+    /* Face opposing sides toward each other across the open field */
+    for (u8 i = 0U; i < battle.entity_count; i++) {
+        DisplayEntity *e = &battle.entities[i];
+        e->facing = (e->side == 0U) ? 0U : 1U;
+        e->dx     = (e->side == 0U) ? 1 : -1;
+        e->dy     = 0;
+    }
+
+    BattleResult res{};
+    res.winner = -1;
+    for (u32 t = 1U; t <= max_ticks; t++) {
+        view.tick = t;
+        engine.battle_sim().step_entities();
+        res.ticks = t;
+
+        const BattleFrameSnapshot &snap = engine.last_battle_snapshot();
+        for (u8 i = 0U; i < snap.count; i++) {
+            if (snap.cmds[i].combat_cue != 0U) {
+                res.cues_emitted++;
+            }
+        }
+        for (u8 i = 0U; i < battle.entity_count; i++) {
+            if (battle.entities[i].combat_cue != 0U) {
+                res.cues_emitted++;
+            }
+        }
+
+        u32 active0 = 0U, active1 = 0U;
+        u32 hp0 = 0U, hp1 = 0U;
+        for (u8 i = 0U; i < battle.entity_count; i++) {
+            const DisplayEntity *e = &battle.entities[i];
+            if (e->state != 2U && e->flee_state == 0U &&
+                (e->status_flags & to_raw(EntStatus::Incapacitated)) == 0U &&
+                e->unit != nullptr && e->unit->count > 0U) {
+                if (e->side == 0U) {
+                    active0 += e->unit->count;
+                    hp0 += e->cur_hp;
+                } else {
+                    active1 += e->unit->count;
+                    hp1 += e->cur_hp;
+                }
+            }
+        }
+        res.side0_alive  = active0;
+        res.side1_alive  = active1;
+        res.side0_hp_sum = hp0;
+        res.side1_hp_sum = hp1;
+
+        if (active0 == 0U || active1 == 0U) {
+            if (active0 > 0U) {
+                res.winner = 0;
+            } else if (active1 > 0U) {
+                res.winner = 1;
+            } else {
+                res.winner = -1;
+            }
+            return res;
+        }
+    }
+    res.timed_out = true;
+    return res;
+}
+
+BattleResult run_offscreen_battle(u32 seed,
+                                  const std::vector<RosterSpec> &side0,
+                                  const std::vector<RosterSpec> &side1,
+                                  u8 enhanced = 1U,
+                                  u8 side0_dex = 12U,
+                                  u8 side1_dex = 12U,
+                                  u32 max_rounds = 400U)
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    BattleViewQuery view;
+    GameEngine engine(fs, fatal, events, view);
+    init_mc_engine(engine, seed, enhanced, side0_dex, side1_dex);
+
+    WorldState &world = engine.world_mut();
+    for (const auto &s : side0) {
+        (void)spawn_roster_unit(engine, s, 40, 0U);
+    }
+    for (const auto &s : side1) {
+        (void)spawn_roster_unit(engine, s, 40, 1U);
+    }
+
+    BattleResult res{};
+    res.winner = -1;
+    for (u32 r = 1U; r <= max_rounds; r++) {
+        engine.battle_sim().resolve_offscreen_tile(0U);
+        res.ticks = r;
+
+        for (i16 j = static_cast<i16>(world.unit_count) - 1; j >= 0; j--) {
+            if (world.units[static_cast<u16>(j)].count == 0U) {
+                engine.units().remove(static_cast<u16>(j));
+            }
+        }
+
+        u32 alive0 = 0U, alive1 = 0U;
+        for (u16 i = 0U; i < world.unit_count; i++) {
+            const Unit &u = world.units[i];
+            if (kUnitDefs[u.unit_type].side == 0U) {
+                alive0 += u.count;
+            } else {
+                alive1 += u.count;
+            }
+        }
+        res.side0_alive = alive0;
+        res.side1_alive = alive1;
+        if (alive0 == 0U || alive1 == 0U) {
+            if (alive0 > 0U) {
+                res.winner = 0;
+            } else if (alive1 > 0U) {
+                res.winner = 1;
+            } else {
+                res.winner = -1;
+            }
+            return res;
+        }
+    }
+    res.timed_out = true;
+    return res;
+}
+
+struct McStats {
+    u32 wins0 = 0U;
+    u32 wins1 = 0U;
+    u32 draws = 0U;
+    u32 timeouts = 0U;
+    u64 tick_sum = 0ULL;
+    double win0_pct(u32 n) const { return (100.0 * static_cast<double>(wins0)) / static_cast<double>(n); }
+    double avg_ticks(u32 n) const { return static_cast<double>(tick_sum) / static_cast<double>(n); }
+};
+
+McStats run_mc_onscreen(u32 base_seed, u32 trials,
+                        const std::vector<RosterSpec> &side0,
+                        const std::vector<RosterSpec> &side1,
+                        u8 side0_dex = 12U, u8 side1_dex = 12U)
+{
+    McStats st{};
+    for (u32 i = 0U; i < trials; i++) {
+        const BattleResult r = run_onscreen_battle(base_seed + i * 7919U, side0, side1,
+                                                   1U, side0_dex, side1_dex);
+        if (r.winner == 0) st.wins0++;
+        else if (r.winner == 1) st.wins1++;
+        else st.draws++;
+        if (r.timed_out) st.timeouts++;
+        st.tick_sum += r.ticks;
+    }
+    return st;
+}
+
+McStats run_mc_offscreen(u32 base_seed, u32 trials,
+                         const std::vector<RosterSpec> &side0,
+                         const std::vector<RosterSpec> &side1,
+                         u8 side0_dex = 12U, u8 side1_dex = 12U)
+{
+    McStats st{};
+    for (u32 i = 0U; i < trials; i++) {
+        const BattleResult r = run_offscreen_battle(base_seed + i * 7919U, side0, side1,
+                                                    1U, side0_dex, side1_dex);
+        if (r.winner == 0) st.wins0++;
+        else if (r.winner == 1) st.wins1++;
+        else st.draws++;
+        if (r.timed_out) st.timeouts++;
+        st.tick_sum += r.ticks;
+    }
+    return st;
+}
+
+void test_monte_carlo_fairness_and_parity()
+{
+    constexpr u32 kTrials = 50U;
+    std::printf("\n=== AD&D Monte Carlo Fairness Matrix (N=%u trials/scenario) ===\n", kTrials);
+    std::printf("%-38s %8s %9s %9s %6s %6s\n",
+                "Scenario", "P_Win%", "AvgTicks", "Off_Win%", "Draws", "TmOut");
+    std::printf("---------------------------------------------------------------------------------\n");
+
+    auto print_row = [&](const char *name, const McStats &on, const McStats *off) {
+        if (off != nullptr) {
+            std::printf("%-38s %7.1f%% %9.1f %8.1f%% %6u %6u\n",
+                        name, on.win0_pct(kTrials), on.avg_ticks(kTrials),
+                        off->win0_pct(kTrials), on.draws, on.timeouts);
+        } else {
+            std::printf("%-38s %7.1f%% %9.1f %9s %6u %6u\n",
+                        name, on.win0_pct(kTrials), on.avg_ticks(kTrials),
+                        "-", on.draws, on.timeouts);
+        }
+    };
+
+    /* 1. Level advantage */
+    const McStats s1a = run_mc_onscreen(10001U, kTrials,
+                                        { { 0U, 5U, 1U, 0, 0 } },
+                                        { { 7U, 1U, 1U, 0, 0 } });
+    print_row("1a. Lv5 Fighter vs Lv1 Orc", s1a, nullptr);
+    assert(s1a.win0_pct(kTrials) >= 80.0);
+
+    const McStats s1b = run_mc_onscreen(20001U, kTrials,
+                                        { { 0U, 10U, 1U, 2, 2 } },
+                                        { { 9U, 5U, 1U, 1, 1 } });
+    print_row("1b. Lv10 Fighter+2/+2 vs Lv5 EvilF+1", s1b, nullptr);
+    assert(s1b.win0_pct(kTrials) >= 75.0);
+
+    std::vector<RosterSpec> goblins12;
+    goblins12.push_back({ 22U, 1U, 6U, 0, 0 });
+    goblins12.push_back({ 22U, 1U, 6U, 0, 0 });
+    const McStats s1c = run_mc_onscreen(30001U, kTrials,
+                                        { { 0U, 10U, 1U, 2, 2 } },
+                                        goblins12);
+    print_row("1c. Lv10 Fighter+2/+2 vs 12 Goblins", s1c, nullptr);
+    assert(s1c.win0_pct(kTrials) >= 75.0);
+
+    /* 2. AC / Armor value (AC 0 via DEX 18 +2 armor vs AC 8 via DEX 3 +0 armor) */
+    const McStats s2 = run_mc_onscreen(40001U, kTrials,
+                                       { { 0U, 5U, 1U, 0, 2 } },
+                                       { { 9U, 5U, 1U, 0, 0 } },
+                                       18U, 3U);
+    print_row("2. Lv5 Fighter AC0 vs EvilF AC8", s2, nullptr);
+    assert(s2.win0_pct(kTrials) >= 75.0);
+
+    /* 3. Squad count advantage */
+    const McStats s3 = run_mc_onscreen(50001U, kTrials,
+                                       { { 0U, 3U, 10U, 0, 0 } },
+                                       { { 9U, 3U, 5U, 0, 0 } });
+    print_row("3. 10 Lv3 Fighters vs 5 Lv3 EvilF", s3, nullptr);
+    assert(s3.win0_pct(kTrials) >= 80.0);
+
+    /* 4. Balanced Save-or-Die packs */
+    const std::vector<RosterSpec> party_lv8 = {
+        { 0U, 8U, 1U, 1, 1 }, { 0U, 8U, 1U, 1, 1 },
+        { 0U, 8U, 1U, 1, 1 }, { 0U, 8U, 1U, 1, 1 },
+        { 2U, 8U, 1U, 1, 1 }, { 2U, 8U, 1U, 1, 1 }
+    };
+    const McStats s4a = run_mc_onscreen(60001U, kTrials, party_lv8,
+                                        { { 24U, 4U, 1U, 0, 0 }, { 24U, 4U, 1U, 0, 0 }, { 24U, 4U, 1U, 0, 0 } });
+    print_row("4a. Lv8 Party(4F+2C) vs 3 Scorpions", s4a, nullptr);
+    assert(s4a.win0_pct(kTrials) >= 55.0);
+
+    const McStats s4b = run_mc_onscreen(70001U, kTrials, party_lv8,
+                                        { { 27U, 4U, 1U, 0, 0 }, { 27U, 4U, 1U, 0, 0 }, { 27U, 4U, 1U, 0, 0 } });
+    print_row("4b. Lv8 Party(4F+2C) vs 3 Medusas", s4b, nullptr);
+    assert(s4b.win0_pct(kTrials) >= 55.0);
+
+    const McStats s4c = run_mc_onscreen(80001U, kTrials, party_lv8,
+                                        { { 30U, 3U, 1U, 0, 0 }, { 30U, 3U, 1U, 0, 0 }, { 30U, 3U, 1U, 0, 0 } });
+    print_row("4c. Lv8 Party(4F+2C) vs 3 Wights", s4c, nullptr);
+    assert(s4c.win0_pct(kTrials) >= 55.0);
+
+    /* 5. Apex Boss fight */
+    const std::vector<RosterSpec> party_lv10 = {
+        { 0U, 10U, 1U, 2, 2 }, { 0U, 10U, 1U, 2, 2 },
+        { 0U, 10U, 1U, 2, 2 }, { 0U, 10U, 1U, 2, 2 },
+        { 5U, 10U, 1U, 2, 2 }, { 5U, 10U, 1U, 2, 2 },
+        { 2U, 10U, 1U, 2, 2 }, { 2U, 10U, 1U, 2, 2 }
+    };
+    const McStats s5 = run_mc_onscreen(90001U, kTrials, party_lv10,
+                                       { { 4U, 10U, 1U, 0, 0 } });
+    print_row("5. Lv10 Party(4F+2A+2C) vs Red Dragon", s5, nullptr);
+    assert(s5.win0_pct(kTrials) >= 50.0);
+    assert(s5.avg_ticks(kTrials) >= 15.0);
+
+    /* 6. On-screen vs. off-screen parity */
+    const std::vector<RosterSpec> p6a_0 = { { 0U, 4U, 5U, 0, 0 } };
+    const std::vector<RosterSpec> p6a_1 = { { 9U, 4U, 5U, 0, 0 } };
+    const McStats s6a_on  = run_mc_onscreen(100001U, kTrials, p6a_0, p6a_1);
+    const McStats s6a_off = run_mc_offscreen(100001U, kTrials, p6a_0, p6a_1);
+    print_row("6a. Parity: 5 Lv4 F vs 5 Lv4 EvilF", s6a_on, &s6a_off);
+    assert(std::fabs(s6a_on.win0_pct(kTrials) - s6a_off.win0_pct(kTrials)) <= 20.0);
+
+    const std::vector<RosterSpec> p6b_0 = { { 0U, 6U, 6U, 0, 0 } };
+    const std::vector<RosterSpec> p6b_1 = { { 7U, 1U, 6U, 0, 0 } };
+    const McStats s6b_on  = run_mc_onscreen(110001U, kTrials, p6b_0, p6b_1);
+    const McStats s6b_off = run_mc_offscreen(110001U, kTrials, p6b_0, p6b_1);
+    print_row("6b. Parity: 6 Lv6 F vs 6 Lv1 Orcs", s6b_on, &s6b_off);
+    assert(std::fabs(s6b_on.win0_pct(kTrials) - s6b_off.win0_pct(kTrials)) <= 20.0);
+
+    const std::vector<RosterSpec> p6c_0 = { { 0U, 2U, 3U, 0, 0 } };
+    const std::vector<RosterSpec> p6c_1 = { { 15U, 4U, 6U, 0, 0 } };
+    const McStats s6c_on  = run_mc_onscreen(120001U, kTrials, p6c_0, p6c_1);
+    const McStats s6c_off = run_mc_offscreen(120001U, kTrials, p6c_0, p6c_1);
+    print_row("6c. Parity: 3 Lv2 F vs 6 Dire Wolves", s6c_on, &s6c_off);
+    assert(std::fabs(s6c_on.win0_pct(kTrials) - s6c_off.win0_pct(kTrials)) <= 20.0);
+
+    /* Enhanced off-screen tie-break symmetry (equal rating 12 vs 12) */
+    const std::vector<RosterSpec> eq_0 = { { 0U, 4U, 5U, 0, 0 } };
+    const std::vector<RosterSpec> eq_1 = { { 9U, 4U, 5U, 0, 3 } };
+    u32 eq_enh_w0 = 0U;
+    u32 eq_cl_w0  = 0U;
+    constexpr u32 kSymTrials = 100U;
+    for (u32 i = 0U; i < kSymTrials; i++) {
+        if (run_offscreen_battle(140001U + i * 7919U, eq_0, eq_1, 1U).winner == 0) {
+            eq_enh_w0++;
+        }
+        if (run_offscreen_battle(140001U + i * 7919U, eq_0, eq_1, 0U).winner == 0) {
+            eq_cl_w0++;
+        }
+    }
+    const double eq_enh_pct = (100.0 * static_cast<double>(eq_enh_w0)) / static_cast<double>(kSymTrials);
+    const double eq_cl_pct  = (100.0 * static_cast<double>(eq_cl_w0)) / static_cast<double>(kSymTrials);
+    assert(eq_enh_pct >= 35.0 && eq_enh_pct <= 65.0);
+    assert(eq_cl_pct >= 60.0); /* classic keeps original asymmetric dmg1 > dmg0 behavior */
+    std::printf("Off-screen equal-rating (12v12): enh=%.1f%% classic=%.1f%%\n",
+                eq_enh_pct, eq_cl_pct);
+
+    /* 7. Classic isolation check */
+    const std::vector<RosterSpec> cl0 = { { 0U, 4U, 3U, 1, 1 } };
+    const std::vector<RosterSpec> cl1 = { { 7U, 1U, 3U, 0, 0 } };
+    const BattleResult cl_run_a = run_onscreen_battle(130001U, cl0, cl1, 0U);
+    const BattleResult cl_run_b = run_onscreen_battle(130001U, cl0, cl1, 0U);
+    assert(cl_run_a.cues_emitted == 0U);
+    assert(cl_run_b.cues_emitted == 0U);
+    assert(cl_run_a.winner == cl_run_b.winner);
+    assert(cl_run_a.ticks == cl_run_b.ticks);
+    assert(cl_run_a.side0_alive == cl_run_b.side0_alive);
+    assert(cl_run_a.side1_alive == cl_run_b.side1_alive);
+    assert(cl_run_a.side0_hp_sum == cl_run_b.side0_hp_sum);
+    assert(cl_run_a.side1_hp_sum == cl_run_b.side1_hp_sum);
+    std::printf("---------------------------------------------------------------------------------\n");
+    std::printf("Classic isolation: cues=%u ticks=%u winner=%d (100%% deterministic)\n\n",
+                cl_run_a.cues_emitted, cl_run_a.ticks, static_cast<int>(cl_run_a.winner));
+
+    std::printf("PASS: test_monte_carlo_fairness_and_parity\n");
+}
+
 } // namespace
 
 int main()
@@ -1487,6 +1943,7 @@ int main()
     test_adnd_morale_ability_scaling_and_enemy_tiers();
     test_onscreen_adnd_combat_morale_saves_and_levelup();
     test_enemy_caps_seasonal_growth_and_offscreen_parity();
+    test_monte_carlo_fairness_and_parity();
     std::printf("ALL test_battle_balance tests passed.\n");
     return 0;
 }

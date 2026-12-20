@@ -488,15 +488,19 @@ i8 unit_combat_rating(const GameEngine &engine, const Unit *u) noexcept
         return 1;
     }
     const UnitDef *ud = &kUnitDefs[u->unit_type];
-    const bool multi_strike = (ud->flags1 & UDEF1_MULTI_STRIKE) != 0U;
+    const bool multi_strike = (ud->flags1 & UDEF1_MULTI_STRIKE) != 0U && ud->melee_max_x > 0;
     const bool save_or_die  = (ud->flags1 & UDEF1_PARALYZE_TOUCH) != 0U ||
                               (ud->flags2 & (UDEF2_POISON | UDEF2_PETRIFY_GAZE |
                                              UDEF2_DRAIN_1_LVL | UDEF2_DRAIN_2_LVL)) != 0U ||
                               (ud->flags3 & UDEF3_PETRIFY_TOUCH) != 0U;
+    const i32 avg_dmg = (static_cast<i32>(ud->dmg_dice_num) * (static_cast<i32>(ud->dmg_dice_sides) + 1)) / 2 +
+                        static_cast<i32>(ud->dmg_bonus);
+    const i32 dmg_bonus = std::max<i32>(0, avg_dmg / 2);
 
     const i32 rating = (20 - static_cast<i32>(thac0(u))) +
                        (9 - static_cast<i32>(safe_unit_ac(engine, u))) +
                        static_cast<i32>(u->weapon_bonus()) +
+                       dmg_bonus +
                        static_cast<i32>(u->max_hp / 5U) +
                        static_cast<i32>(ability_offscreen_bonus(u)) +
                        (multi_strike ? 2 : 0) +
