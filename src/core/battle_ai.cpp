@@ -1135,6 +1135,10 @@ void BattleSim::step_entities()
         }
     }
 
+    if (cfg.enhanced_combat != 0U) {
+        engine_.abilities().tick_battle_timers();
+    }
+
     cfg.sub_err = 0x2FU;
     if (cfg.debug_flag != 0U) {
         std::printf("%d \r", static_cast<int>(cfg.sub_err));

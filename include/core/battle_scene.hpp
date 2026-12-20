@@ -106,6 +106,7 @@ public:
         sel_entity         = 0U;
         sel_ent_x          = 0;
         sel_ent_y          = 0;
+        enemy_ability_global_cd = 0U;
     }
 
     std::array<DisplayEntity, kMaxEntities>     entities{};
@@ -118,6 +119,7 @@ public:
     u8                                               ent_step_flag      = 0U;
     u8                                               ent_frame_skip     = 0U;
     u8                                               view_ents_synced   = 0U;
+    u8                                               enemy_ability_global_cd = 0U;
     u8                                               clear_ents_on_draw = 0U;
     u8                                               battle_both_sides  = 0U;
     u8                                               combat_dirty       = 0U;
