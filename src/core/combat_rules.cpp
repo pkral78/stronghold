@@ -429,8 +429,9 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
             reset_anim(def);
         }
 
-        /* Paralysis touch */
+        /* Paralysis touch (suppressed during active abilities in enhanced mode) */
         if (atk != nullptr && ad != nullptr &&
+            (!enhanced || atk->ability_id == 0U) &&
             def->is_flying == 0U && (def->status_flags & to_raw(EntStatus::Paralyzed)) == 0U &&
             (ad->flags1 & UDEF1_PARALYZE_TOUCH) != 0U) {
             (void)std::snprintf(msg, sizeof(msg), "%s is paralyzed by %s.",
@@ -444,8 +445,9 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
             return killed;
         }
 
-        /* Petrification gaze/touch */
+        /* Petrification gaze/touch (suppressed during active abilities in enhanced mode) */
         if (atk != nullptr && ad != nullptr &&
+            (!enhanced || atk->ability_id == 0U) &&
             def->is_flying == 0U && (def->status_flags & to_raw(EntStatus::Stoned)) == 0U &&
             (ad->flags3 & UDEF3_PETRIFY_TOUCH) != 0U &&
             engine_.spells().saving_throw(def, 2) == 0U) {
@@ -490,7 +492,7 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
             engine_.events().on_hud_dirty(kHudDirtyBottomBar);
         }
     } else {
-        if (enhanced && !is_instant_kill && engine_.abilities().try_on_death_reassemble(def)) {
+        if (enhanced && !is_instant_kill && engine_.abilities().try_on_death_ability(def)) {
             engine_.events().on_hud_dirty(kHudDirtyBottomBar);
             return 0U;
         }

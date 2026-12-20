@@ -3,7 +3,7 @@
  *                     autonomous trigger evaluation, frame stepping,
  *                     payload resolution, evasion, Chain Lightning fork,
  *                     concurrent buff/debuff timers, off-screen rating
- *                     parity, and Skeleton Bone Reassemble.
+ *                     parity, Bone Reassemble, and all Wave-2 bestiary abilities.
  */
 #include <algorithm>
 #include <array>
@@ -44,6 +44,64 @@ bool is_poison_susceptible(const DisplayEntity *e) noexcept
     }
     return (e->unit_def->flags1 & UDEF1_UNDEAD) == 0U &&
            (e->unit_def->flags3 & UDEF3_CONSTRUCT) == 0U;
+}
+
+void apply_poison_debuff(DisplayEntity *tgt) noexcept
+{
+    if (tgt != nullptr && tgt->state != 2U && is_poison_susceptible(tgt)) {
+        tgt->buff_flags |= to_raw(BuffFlag::Poisoned);
+        tgt->poison_ticks   = 3U;
+        tgt->poison_subtick = 6U;
+    }
+}
+
+void heal_self(DisplayEntity *e, u8 hp) noexcept
+{
+    if (e != nullptr && hp > 0U) {
+        const u16 healed = static_cast<u16>(e->cur_hp) + hp;
+        e->cur_hp    = static_cast<u8>(healed > e->max_hp ? e->max_hp : healed);
+        e->heal_glow = 4U;
+    }
+}
+
+bool has_allied_unit_near(const BattleScene &battle, const DisplayEntity *self,
+                          u8 self_idx, u8 unit_id, i16 max_dx, i16 max_dy) noexcept
+{
+    for (u8 i = 0U; i < battle.entity_count; i++) {
+        if (i == self_idx) {
+            continue;
+        }
+        const DisplayEntity *ally = &battle.entities[i];
+        if (is_valid_combatant(ally) && ally->side == self->side &&
+            ally->unit_def->unit_id == unit_id &&
+            std::abs(static_cast<int>(self->x) - static_cast<int>(ally->x)) <= max_dx &&
+            std::abs(static_cast<int>(self->y) - static_cast<int>(ally->y)) <= max_dy) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool has_barrier_between(const BattleSim &sim, const BattleScene &battle,
+                         i16 x1, i16 x2, i16 y) noexcept
+{
+    const i16 lo = BattleSim::clamp_x((x1 < x2) ? x1 : x2);
+    const i16 hi = BattleSim::clamp_x((x1 < x2) ? x2 : x1);
+    i16 r = static_cast<i16>(y >> 1);
+    if (r < 0) r = 0;
+    if (r > 7) r = 7;
+    for (i16 cx = lo; cx <= hi; cx++) {
+        if (sim.col_blocked(cx) != 0U) {
+            return true;
+        }
+        const i16 c = static_cast<i16>(cx >> 1);
+        if (c >= 0 && c < 105 &&
+            (battle.ent_grid_gnd.at(c, r) == 0xFFU ||
+             battle.ent_grid_gnd.at(c, static_cast<i16>(r + 1)) == 0xFFU)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool find_melee_reach_enemy(const BattleScene &battle, const DisplayEntity *self,
@@ -147,7 +205,7 @@ bool find_best_enemy(const BattleScene &battle, const DisplayEntity *self,
                      i16 min_dx, i16 max_dx, i16 max_dy, bool ground_only,
                      u16 prefer_flags1, bool prefer_caster_ranged,
                      bool prefer_unrooted, bool prefer_poisonable,
-                     u8 *out_idx) noexcept
+                     u8 *out_idx, bool living_only = false) noexcept
 {
     i16 best_score = -32767;
     u8  best_idx   = 0xFFU;
@@ -158,6 +216,9 @@ bool find_best_enemy(const BattleScene &battle, const DisplayEntity *self,
             continue;
         }
         if (ground_only && cand->is_flying != 0U) {
+            continue;
+        }
+        if (living_only && !is_poison_susceptible(cand)) {
             continue;
         }
         const i16 dx = abs_dx(self, cand);
@@ -340,16 +401,19 @@ DisplayEntity *resolve_or_refresh_target(BattleScene &battle, const DisplayEntit
                                          u8 &tgt_idx, i16 min_dx, i16 max_dx, i16 max_dy,
                                          bool ground_only, u16 prefer_flags1,
                                          bool prefer_cr, bool prefer_unrooted,
-                                         bool prefer_poisonable, i16 max_valid_dx) noexcept
+                                         bool prefer_poisonable, i16 max_valid_dx,
+                                         bool living_only = false) noexcept
 {
     if (tgt_idx < battle.entity_count && is_valid_combatant(&battle.entities[tgt_idx]) &&
         battle.entities[tgt_idx].side != self->side &&
+        (!ground_only || battle.entities[tgt_idx].is_flying == 0U) &&
+        (!living_only || is_poison_susceptible(&battle.entities[tgt_idx])) &&
         abs_dx(self, &battle.entities[tgt_idx]) <= max_valid_dx &&
         abs_dy(self, &battle.entities[tgt_idx]) <= max_dy) {
         return &battle.entities[tgt_idx];
     }
     if (find_best_enemy(battle, self, min_dx, max_dx, max_dy, ground_only, prefer_flags1,
-                        prefer_cr, prefer_unrooted, prefer_poisonable, &tgt_idx)) {
+                        prefer_cr, prefer_unrooted, prefer_poisonable, &tgt_idx, living_only)) {
         return &battle.entities[tgt_idx];
     }
     return nullptr;
@@ -409,7 +473,7 @@ void execute_escape_blink(GameEngine &engine, BattleScene &battle, BattleSim &si
 void execute_backstab_blink(GameEngine &engine, BattleScene &battle, BattleSim &sim,
                             DisplayEntity *e, u8 ent_idx, DisplayEntity *tgt, u8 tgt_idx,
                             i16 search_range, bool prefer_cr, i16 behind_off,
-                            i32 dmg_pct, u8 heal_hp)
+                            i32 dmg_pct, u8 heal_hp, bool apply_poison = false)
 {
     if ((e->buff_flags & to_raw(BuffFlag::Rooted)) != 0U) {
         return;
@@ -426,17 +490,114 @@ void execute_backstab_blink(GameEngine &engine, BattleScene &battle, BattleSim &
                              : static_cast<i16>(tgt->x + behind_off);
     (void)sim.move_entity_clamped(e, ent_idx, behind_x, true);
     e->facing = (tgt->x < e->x) ? 1U : 0U;
-    if (abs_dx(e, tgt) <= 26) {
+    if (abs_dx(e, tgt) <= 26 && !has_barrier_between(sim, battle, e->x, tgt->x, e->y)) {
         const i16 dmg = scale_pct(roll_base_physical_dmg(engine, e), dmg_pct, 100);
-        if (resolve_physical_strike(engine, e, tgt, tgt_idx, dmg, false, -10, true, true) &&
-            heal_hp > 0U) {
-            const u16 healed = static_cast<u16>(e->cur_hp) + heal_hp;
-            e->cur_hp = static_cast<u8>(healed > e->max_hp ? e->max_hp : healed);
-            e->heal_glow = 4U;
+        bool killed = false;
+        if (resolve_physical_strike(engine, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+            heal_self(e, heal_hp);
+            if (apply_poison && !killed) {
+                apply_poison_debuff(tgt);
+            }
         }
     }
     set_ability_vfx(e, AbilityVfxKind::SmokePuff, 5U, 1U, &vfx_x, &vfx_y);
     engine.events().on_sfx(0x1BU, e->x);
+}
+
+void execute_two_arrow_volley(GameEngine &engine, BattleScene &battle, DisplayEntity *e,
+                              u8 tgt_idx, i16 min_dx, i16 max_dx, i16 max_valid_dx,
+                              i16 sec_dx, i32 two_pct, i32 single_pct, bool apply_poison)
+{
+    DisplayEntity *tgt = resolve_or_refresh_target(battle, e, tgt_idx, min_dx, max_dx, 14, false,
+                                                   0U, false, false, false, max_valid_dx);
+    if (tgt == nullptr) {
+        return;
+    }
+
+    const u8 sec_idx = find_secondary_enemy_near(battle, e, tgt, tgt_idx, sec_dx, 14);
+    std::array<i16, 3> vfx_x{};
+    std::array<i16, 3> vfx_y{};
+    const i32 pct = (sec_idx != 0xFFU) ? two_pct : single_pct;
+
+    const i16 d1 = scale_pct(roll_base_physical_dmg(engine, e), pct, 100);
+    bool k1 = false;
+    if (resolve_physical_strike(engine, e, tgt, tgt_idx, d1, true, -10, true, false, &k1) &&
+        apply_poison && !k1) {
+        apply_poison_debuff(tgt);
+    }
+    vfx_x[0] = tgt->screen_x;
+    vfx_y[0] = tgt->screen_y;
+
+    if (sec_idx != 0xFFU) {
+        DisplayEntity *t2 = &battle.entities[sec_idx];
+        const i16 d2 = scale_pct(roll_base_physical_dmg(engine, e), pct, 100);
+        bool k2 = false;
+        if (resolve_physical_strike(engine, e, t2, sec_idx, d2, true, -10, true, false, &k2) &&
+            apply_poison && !k2) {
+            apply_poison_debuff(t2);
+        }
+        vfx_x[1] = t2->screen_x;
+        vfx_y[1] = t2->screen_y;
+    } else {
+        if (is_valid_combatant(tgt)) {
+            const i16 d2 = scale_pct(roll_base_physical_dmg(engine, e), pct, 100);
+            bool k2 = false;
+            if (resolve_physical_strike(engine, e, tgt, tgt_idx, d2, true, -10, true, false, &k2) &&
+                apply_poison && !k2) {
+                apply_poison_debuff(tgt);
+            }
+        }
+        vfx_x[1] = tgt->screen_x;
+        vfx_y[1] = static_cast<i16>(tgt->screen_y - 3);
+    }
+    set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, 2U, vfx_x.data(), vfx_y.data());
+    engine.events().on_sfx(0x02U, e->x);
+}
+
+void apply_fire_ability_dmg(GameEngine &engine, BattleSim &sim, DisplayEntity *caster,
+                            DisplayEntity *t, i16 raw_dmg, bool check_save_breath,
+                            u8 *out_killed = nullptr)
+{
+    i16 dmg = raw_dmg;
+    if (check_save_breath && engine.spells().save_vs_breath(t) != 0U) {
+        dmg >>= 1;
+    }
+    if ((t->unit_def->flags2 & UDEF2_FIRE_BREATH) != 0U) {
+        dmg >>= 1;
+    }
+    if (dmg < 1) {
+        dmg = 1;
+    }
+    const u8 killed = sim.apply_damage(caster, t, dmg, false);
+    if (out_killed != nullptr) {
+        *out_killed = killed;
+    }
+    if (!AbilitySystem::is_reviving(t)) {
+        t->hit_flash = 3U;
+    }
+}
+
+void apply_shock_ability_dmg(GameEngine &engine, BattleSim &sim, DisplayEntity *caster,
+                             DisplayEntity *t, i16 raw_dmg, bool check_save_breath,
+                             u8 *out_killed = nullptr)
+{
+    i16 dmg = raw_dmg;
+    if (check_save_breath && engine.spells().save_vs_breath(t) != 0U) {
+        dmg >>= 1;
+    }
+    if ((t->unit_def->flags3 & UDEF3_LIGHTNING_BREATH) != 0U) {
+        dmg >>= 1;
+    }
+    if (dmg < 1) {
+        dmg = 1;
+    }
+    const u8 killed = sim.apply_damage(caster, t, dmg, false);
+    if (out_killed != nullptr) {
+        *out_killed = killed;
+    }
+    if (!AbilitySystem::is_reviving(t)) {
+        t->hit_flash = 3U;
+    }
 }
 
 bool has_nearby_ally_below_hp(const BattleScene &battle, const DisplayEntity *self,
@@ -516,8 +677,8 @@ i8 AbilitySystem::offscreen_rating_bonus(const Unit *u) noexcept
     return has_t3 ? 2 : 1;
 }
 
-/* Intercepts lethal normal blow on final-troop Skeleton once per battle (45% chance). */
-bool AbilitySystem::try_on_death_reassemble(DisplayEntity *victim)
+/* Intercepts lethal normal blow on final-troop Skeleton (45%) or Lesser Phoenix (100%) once per entity. */
+bool AbilitySystem::try_on_death_ability(DisplayEntity *victim)
 {
     if (engine_.config().enhanced_combat == 0U ||
         victim == nullptr ||
@@ -526,9 +687,6 @@ bool AbilitySystem::try_on_death_reassemble(DisplayEntity *victim)
         return false;
     }
     if (victim->state == 2U || victim->flee_state == 2U) {
-        return false;
-    }
-    if (!unit_has_ability_unlocked(victim->unit, AbilityId::BoneReassemble)) {
         return false;
     }
     if ((victim->status_flags & to_raw(EntStatus::Incapacitated)) != 0U) {
@@ -540,7 +698,19 @@ bool AbilitySystem::try_on_death_reassemble(DisplayEntity *victim)
     if ((victim->buff_flags & (to_raw(BuffFlag::Reassembled) | to_raw(BuffFlag::Reviving))) != 0U) {
         return false;
     }
-    if (engine_.rand_range(100) >= 45U) {
+
+    AbilityId ab_id = AbilityId::None;
+    i32 hp_pct = 0;
+    if (unit_has_ability_unlocked(victim->unit, AbilityId::BoneReassemble)) {
+        if (engine_.rand_range(100) >= 45U) {
+            return false;
+        }
+        ab_id = AbilityId::BoneReassemble;
+        hp_pct = 35;
+    } else if (unit_has_ability_unlocked(victim->unit, AbilityId::RebirthFlare)) {
+        ab_id = AbilityId::RebirthFlare;
+        hp_pct = 45;
+    } else {
         return false;
     }
 
@@ -550,18 +720,20 @@ bool AbilitySystem::try_on_death_reassemble(DisplayEntity *victim)
     victim->state = 0U;
     victim->action_timer = 0U;
 
-    const i32 hp35 = (static_cast<i32>(victim->max_hp) * 35) / 100;
-    victim->cur_hp = static_cast<u8>(hp35 < 1 ? 1 : hp35);
+    const i32 hp = (static_cast<i32>(victim->max_hp) * hp_pct) / 100;
+    victim->cur_hp = static_cast<u8>(hp < 1 ? 1 : hp);
     victim->buff_flags = static_cast<u8>(victim->buff_flags |
                                          to_raw(BuffFlag::Reassembled) |
                                          to_raw(BuffFlag::Reviving));
-    victim->ability_id = static_cast<u8>(AbilityId::BoneReassemble);
-    victim->ability_frame = 0U;
+    victim->ability_id      = static_cast<u8>(ab_id);
+    victim->ability_frame   = 0U;
     victim->ability_subtick = 0U;
 
-    const u8 sfx = (victim->unit_def->death_snd >= 0)
-                       ? static_cast<u8>(victim->unit_def->death_snd)
-                       : 4U;
+    const u8 sfx = (ab_id == AbilityId::RebirthFlare)
+                       ? 0x4CU
+                       : ((victim->unit_def->death_snd >= 0)
+                              ? static_cast<u8>(victim->unit_def->death_snd)
+                              : 4U);
     engine_.events().on_sfx(sfx, victim->x);
     return true;
 }
@@ -590,7 +762,9 @@ bool AbilitySystem::try_trigger_slot(DisplayEntity *e, u8 ent_idx, u8 slot)
     if ((def->flags & ABILITY_FLAG_AIR) != 0U && e->is_flying == 0U) {
         return false;
     }
-    if ((def->flags & ABILITY_FLAG_DASH) != 0U && e->is_flying != 0U) {
+    if ((def->flags & ABILITY_FLAG_DASH) != 0U &&
+        (def->flags & ABILITY_FLAG_AIR) == 0U &&
+        e->is_flying != 0U) {
         return false;
     }
 
@@ -850,6 +1024,275 @@ bool AbilitySystem::try_trigger_slot(DisplayEntity *e, u8 ent_idx, u8 slot)
         }
         return false;
 
+    /* Wave 2: 28..55 */
+    case AbilityId::PikeImpale:
+        if (find_best_enemy(battle, e, 12, 34, 8, true, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::CaltropToss:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 18, 60, 14, true, 0U, false, true, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::PhalanxMarch:
+        if (find_best_enemy(battle, e, 12, 36, 8, true, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            e->buff_flags |= to_raw(BuffFlag::Braced);
+            e->brace_timer = 12U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::ShadowBolt:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 28, 110, 14, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::UnholyBlight:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 20, 68, 14, false, 0U, false, false, false, &tidx, true)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::ShadowAmbush:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 20, 56, 12, true, 0U, true, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::TentacleLash:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 0, 26, 12, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::AcidSpit:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 18, 64, 14, false, 0U, false, false, true, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::SirenScreech:
+        if (find_best_enemy(battle, e, 0, 56, 16, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::PackPounce:
+        if (find_best_enemy(battle, e, 18, 56, 8, true, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::SonicDive:
+        if (find_best_enemy(battle, e, 16, 64, 16, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::TongueSnatch:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 18, 54, 10, true, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::VenomVolley:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 26, 110, 14, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::StingerImpale:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 0, 24, 10, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::TalonDive:
+        if (find_best_enemy(battle, e, 20, 72, 16, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::FeatherFlurry:
+        if (find_best_enemy(battle, e, 16, 52, 16, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::SporeBurst:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 0, 34, 12, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::ObsidianJuggernaut:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 0, 28, 10, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::RootSnare:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 12, 42, 10, true, 0U, false, true, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::SerpentVolley:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 24, 96, 14, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::SoulChill:
+        if (find_best_enemy(battle, e, 12, 42, 10, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::StormBuffet: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 60, 16, true, 3U, cluster);
+        if (cnt >= 2U) {
+            e->facing = (battle.entities[cluster[0]].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, cluster[0]);
+            return true;
+        }
+        return false;
+    }
+
+    case AbilityId::ThunderSwoop:
+        if (find_best_enemy(battle, e, 24, 80, 16, true, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::BurrowAmbush:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 20, 76, 12, true, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::QuakeHurl:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 26, 104, 14, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::MagmaCleave:
+        if (e->is_flying != 0U) {
+            return false;
+        }
+        if (find_best_enemy(battle, e, 0, 32, 12, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
+    case AbilityId::SolarDive:
+        if (find_best_enemy(battle, e, 20, 80, 16, false, 0U, false, false, false, &tidx)) {
+            e->facing = (battle.entities[tidx].x < e->x) ? 1U : 0U;
+            start_ability(e, slot, def, tidx);
+            return true;
+        }
+        return false;
+
     default:
         return false;
     }
@@ -1089,10 +1532,8 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             const i16 dmg = roll_base_physical_dmg(engine_, e);
             bool killed = false;
             if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
-                if (!killed && is_poison_susceptible(tgt)) {
-                    tgt->buff_flags |= to_raw(BuffFlag::Poisoned);
-                    tgt->poison_ticks   = 3U;
-                    tgt->poison_subtick = 6U;
+                if (!killed) {
+                    apply_poison_debuff(tgt);
                 }
             }
             engine_.events().on_sfx(0x03U, e->x);
@@ -1100,36 +1541,9 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
         break;
     }
 
-    case AbilityId::SplitVolley: {
-        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 24, 120, 14, false, 0U,
-                                        false, false, false, 128);
-        if (tgt != nullptr) {
-            const u8 sec_idx = find_secondary_enemy_near(battle, e, tgt, tgt_idx, 36, 14);
-
-            const i16 d1 = scale_pct(roll_base_physical_dmg(engine_, e), 75, 100);
-            (void)resolve_physical_strike(engine_, e, tgt, tgt_idx, d1, true, -10, true, false);
-            vfx_x[0] = tgt->screen_x;
-            vfx_y[0] = tgt->screen_y;
-
-            if (sec_idx != 0xFFU) {
-                DisplayEntity *t2 = &battle.entities[sec_idx];
-                const i16 d2 = scale_pct(roll_base_physical_dmg(engine_, e), 75, 100);
-                (void)resolve_physical_strike(engine_, e, t2, sec_idx, d2, true, -10, true, false);
-                vfx_x[1] = t2->screen_x;
-                vfx_y[1] = t2->screen_y;
-            } else {
-                if (is_valid_combatant(tgt)) {
-                    const i16 d2 = scale_pct(roll_base_physical_dmg(engine_, e), 75, 100);
-                    (void)resolve_physical_strike(engine_, e, tgt, tgt_idx, d2, true, -10, true, false);
-                }
-                vfx_x[1] = tgt->screen_x;
-                vfx_y[1] = static_cast<i16>(tgt->screen_y - 3);
-            }
-            set_ability_vfx(e, AbilityVfxKind::MultiArrows, 5U, 2U, vfx_x.data(), vfx_y.data());
-            engine_.events().on_sfx(0x02U, e->x);
-        }
+    case AbilityId::SplitVolley:
+        execute_two_arrow_volley(engine_, battle, e, tgt_idx, 24, 120, 128, 36, 75, 75, false);
         break;
-    }
 
     case AbilityId::PinningShot: {
         tgt = resolve_or_refresh_target(battle, e, tgt_idx, 16, 110, 14, false, 0U,
@@ -1273,20 +1687,7 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
                                         false, false, false, 26);
         if (tgt != nullptr) {
             i16 dmg = roll_base_physical_dmg(engine_, e);
-            bool pack_bonus = false;
-            for (u8 i = 0U; i < battle.entity_count; i++) {
-                if (i == ent_idx) {
-                    continue;
-                }
-                const DisplayEntity *ally = &battle.entities[i];
-                if (is_valid_combatant(ally) && ally->side == e->side &&
-                    ally->unit_def->unit_id == 22U &&
-                    abs_dx(e, ally) <= 32 && abs_dy(e, ally) <= 14) {
-                    pack_bonus = true;
-                    break;
-                }
-            }
-            if (pack_bonus) {
+            if (has_allied_unit_near(battle, e, ent_idx, 22U, 32, 14)) {
                 dmg = scale_pct(dmg, 125, 100);
             }
             (void)resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true);
@@ -1390,20 +1791,8 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
             const u8 idx = targets[k];
             DisplayEntity *t = &battle.entities[idx];
             if ((t->unit_def->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
-                i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 8));
-                if (engine_.spells().save_vs_breath(t) != 0U) {
-                    dmg >>= 1;
-                }
-                if ((t->unit_def->flags2 & UDEF2_FIRE_BREATH) != 0U) {
-                    dmg >>= 1;
-                }
-                if (dmg < 1) {
-                    dmg = 1;
-                }
-                (void)sim.apply_damage(e, t, dmg, false);
-                if (!is_reviving(t)) {
-                    t->hit_flash = 3U;
-                }
+                const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 8));
+                apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, true);
             }
             if (vfx_cnt < 3U) {
                 vfx_x[vfx_cnt] = t->screen_x;
@@ -1458,6 +1847,630 @@ void AbilitySystem::resolve_ability_impact(DisplayEntity *e, u8 ent_idx, const A
         break;
     }
 
+    /* Wave 2: 28..55 */
+    case AbilityId::PikeImpale: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 28, 10, true, 0U,
+                                        false, false, false, 32);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 140, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                if (!killed) {
+                    apply_ability_knockback(sim, e, tgt, tgt_idx, 10);
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x03U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::CaltropToss: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 60, 14, true, 0U,
+                                        false, true, false, 68);
+        if (tgt != nullptr) {
+            const i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 4) + 1);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, true, -10, true, false, &killed)) {
+                if (!killed) {
+                    tgt->buff_flags |= to_raw(BuffFlag::Rooted);
+                    tgt->root_timer = 10U;
+                    tgt->dx = 0;
+                    tgt->dy = 0;
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::Shockwave, 5U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x02U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::PhalanxMarch: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 28, 10, true, 0U,
+                                        false, false, false, 32);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 130, 100);
+            (void)resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true);
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::ShieldBashArc, 5U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x03U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::ShadowBolt: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 110, 14, false, 0U,
+                                        false, false, false, 118);
+        if (tgt != nullptr) {
+            i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 6) +
+                                       static_cast<i16>(e->unit->level / 2U));
+            if (engine_.spells().save_vs_spell_half(tgt) != 0U) {
+                dmg >>= 1;
+            }
+            if (dmg < 1) {
+                dmg = 1;
+            }
+            const u8 killed = sim.apply_damage(e, tgt, dmg, false);
+            if (!is_reviving(tgt)) {
+                tgt->hit_flash = 3U;
+                if (killed == 0U && tgt->state != 2U) {
+                    tgt->buff_flags |= to_raw(BuffFlag::Chilled);
+                    tgt->chill_timer = 12U;
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::ShadowLance, 6U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x3BU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::UnholyBlight: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 68, 14, false, 0U,
+                                        false, false, true, 76, true);
+        if (tgt != nullptr && is_poison_susceptible(tgt)) {
+            i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 6) +
+                                       static_cast<i16>(e->unit->level / 2U));
+            if (engine_.spells().save_vs_spell_half(tgt) != 0U) {
+                dmg >>= 1;
+            }
+            if (dmg < 1) {
+                dmg = 1;
+            }
+            const u8 killed = sim.apply_damage(e, tgt, dmg, false);
+            if (!is_reviving(tgt)) {
+                tgt->hit_flash = 3U;
+                if (killed == 0U) {
+                    apply_poison_debuff(tgt);
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::VoidNova, 6U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x3BU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::ShadowAmbush:
+        execute_backstab_blink(engine_, battle, sim, e, ent_idx, tgt, tgt_idx,
+                               56, true, 10, 170, 0U, true);
+        break;
+
+    case AbilityId::TentacleLash: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 28, 12, false, 2U, targets);
+        for (u8 k = 0U; k < cnt; k++) {
+            const u8 idx = targets[k];
+            DisplayEntity *t = &battle.entities[idx];
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 120, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, t, idx, dmg, false, -10, false, true, &killed)) {
+                if (!killed && t->state != 2U) {
+                    t->buff_flags |= to_raw(BuffFlag::Chilled);
+                    t->chill_timer = 16U;
+                    apply_ability_stun(sim, t, 6U);
+                }
+            }
+            vfx_x[vfx_cnt] = t->screen_x;
+            vfx_y[vfx_cnt] = t->screen_y;
+            vfx_cnt++;
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::AcidSplash, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x03U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::AcidSpit: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 64, 14, false, 0U,
+                                        false, false, true, 72);
+        if (tgt != nullptr) {
+            i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 4) + 2);
+            if (engine_.spells().save_vs_breath(tgt) != 0U) {
+                dmg >>= 1;
+            }
+            if (dmg < 1) {
+                dmg = 1;
+            }
+            const u8 killed = sim.apply_damage(e, tgt, dmg, false);
+            if (!is_reviving(tgt)) {
+                tgt->hit_flash = 3U;
+                if (killed == 0U) {
+                    apply_poison_debuff(tgt);
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::AcidSplash, 6U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x02U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::SirenScreech: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 56, 16, false, 3U, targets);
+        for (u8 k = 0U; k < cnt; k++) {
+            const u8 idx = targets[k];
+            DisplayEntity *t = &battle.entities[idx];
+            i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 6));
+            if (dmg < 1) {
+                dmg = 1;
+            }
+            const u8 killed = sim.apply_damage(e, t, dmg, false);
+            if (!is_reviving(t)) {
+                t->hit_flash = 3U;
+                if (killed == 0U && t->state != 2U &&
+                    (t->unit_def->flags3 & UDEF3_MIND_IMMUNE) == 0U) {
+                    apply_ability_stun(sim, t, 6U);
+                }
+            }
+            vfx_x[vfx_cnt] = t->screen_x;
+            vfx_y[vfx_cnt] = t->screen_y;
+            vfx_cnt++;
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::SonicRing, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x1BU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::PackPounce: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 28, 10, true, 0U,
+                                        false, false, false, 32);
+        if (tgt != nullptr) {
+            i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 145, 100);
+            if (has_allied_unit_near(battle, e, ent_idx, 15U, 40, 14)) {
+                dmg = scale_pct(dmg, 125, 100);
+            }
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                if (!killed && tgt->state != 2U) {
+                    tgt->buff_flags |= to_raw(BuffFlag::Rooted);
+                    tgt->root_timer = 8U;
+                    tgt->dx = 0;
+                    tgt->dy = 0;
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::RageTrail, 5U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x03U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::SonicDive: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 32, 16, false, 0U,
+                                        false, false, false, 36);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 135, 100);
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true)) {
+                heal_self(e, 2U);
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::SonicRing, 6U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x13U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::TongueSnatch: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 56, 12, true, 0U,
+                                        false, false, false, 64);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 120, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, false, &killed)) {
+                if (!killed && tgt->state != 2U) {
+                    if (tgt->is_flying == 0U && tgt->flee_state == 0U &&
+                        (tgt->buff_flags & (to_raw(BuffFlag::Reviving) | to_raw(BuffFlag::Braced))) == 0U) {
+                        const i16 dx_to_e = static_cast<i16>(e->x - tgt->x);
+                        const i16 step_pull = (std::abs(dx_to_e) <= 16)
+                                                  ? dx_to_e
+                                                  : static_cast<i16>((dx_to_e > 0) ? 16 : -16);
+                        if (step_pull != 0) {
+                            (void)sim.move_entity_clamped(tgt, tgt_idx,
+                                                          static_cast<i16>(tgt->x + step_pull), false);
+                        }
+                    }
+                    apply_ability_stun(sim, tgt, 5U);
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::TongueWhip, 6U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x1EU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::VenomVolley:
+        execute_two_arrow_volley(engine_, battle, e, tgt_idx, 16, 110, 120, 40, 110, 75, true);
+        break;
+
+    case AbilityId::StingerImpale: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 24, 10, false, 0U,
+                                        false, false, false, 28);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 150, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                if (!killed && tgt->state != 2U) {
+                    apply_poison_debuff(tgt);
+                    apply_ability_stun(sim, tgt, 6U);
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::AcidSplash, 5U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x03U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::TalonDive: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 34, 16, false, 0U,
+                                        false, false, false, 38);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 155, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                if (!killed && tgt->state != 2U) {
+                    apply_ability_knockback(sim, e, tgt, tgt_idx, 14);
+                    apply_ability_stun(sim, tgt, 6U);
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::WingGust, 6U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x13U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::FeatherFlurry: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 28, 16, false, 0U,
+                                        false, false, false, 32);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 120, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                if (!killed && tgt->state != 2U) {
+                    tgt->buff_flags |= to_raw(BuffFlag::Chilled);
+                    tgt->chill_timer = 14U;
+                    const bool petrify_eligible =
+                        (tgt->is_flying == 0U) &&
+                        ((tgt->unit_def->flags3 & (UDEF3_CONSTRUCT | UDEF3_BURROWER)) == 0U) &&
+                        ((tgt->status_flags & to_raw(EntStatus::Stoned)) == 0U) &&
+                        (tgt->unit == nullptr || (tgt->unit->status_flags & to_raw(UnitStatus::Mirror)) == 0U);
+                    if (petrify_eligible && engine_.rand_range(100) < 20U) {
+                        sim.dec_if_active(tgt);
+                        tgt->status_flags |= to_raw(EntStatus::Stoned);
+                        tgt->dx = 0;
+                        tgt->dy = 0;
+                        clear_active_ability(tgt);
+                        engine_.events().on_sfx(0x1BU, tgt->x);
+                        engine_.events().on_hud_dirty(kHudDirtyBottomBar);
+                    }
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::SonicRing, 5U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x13U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::SporeBurst: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 36, 14, false, 3U, targets);
+        for (u8 k = 0U; k < cnt; k++) {
+            const u8 idx = targets[k];
+            DisplayEntity *t = &battle.entities[idx];
+            const i16 dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 6) + 2);
+            const u8 killed = sim.apply_damage(e, t, dmg, false);
+            if (!is_reviving(t)) {
+                t->hit_flash = 3U;
+                if (killed == 0U) {
+                    apply_poison_debuff(t);
+                }
+            }
+            vfx_x[vfx_cnt] = t->screen_x;
+            vfx_y[vfx_cnt] = t->screen_y;
+            vfx_cnt++;
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::AcidSplash, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x05U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::ObsidianJuggernaut: {
+        e->buff_flags |= to_raw(BuffFlag::Braced);
+        e->brace_timer = 20U;
+        e->heal_glow = 4U;
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 28, 12, false, 0U,
+                                        false, false, false, 32);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 145, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                if (!killed) {
+                    apply_ability_knockback(sim, e, tgt, tgt_idx, 12);
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+        } else {
+            vfx_x[0] = e->screen_x;
+            vfx_y[0] = e->screen_y;
+        }
+        set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
+        engine_.events().on_sfx(0x03U, e->x);
+        break;
+    }
+
+    case AbilityId::RootSnare: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 44, 12, true, 2U, targets);
+        for (u8 k = 0U; k < cnt; k++) {
+            const u8 idx = targets[k];
+            DisplayEntity *t = &battle.entities[idx];
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 130, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, t, idx, dmg, false, -10, false, true, &killed)) {
+                if (!killed && t->state != 2U) {
+                    t->buff_flags |= to_raw(BuffFlag::Rooted);
+                    t->root_timer = 14U;
+                    t->dx = 0;
+                    t->dy = 0;
+                }
+            }
+            vfx_x[vfx_cnt] = t->screen_x;
+            vfx_y[vfx_cnt] = t->screen_y;
+            vfx_cnt++;
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::RootTendrils, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x03U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::SerpentVolley:
+        execute_two_arrow_volley(engine_, battle, e, tgt_idx, 12, 96, 104, 40, 115, 115, true);
+        break;
+
+    case AbilityId::SoulChill: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 26, 12, false, 0U,
+                                        false, false, false, 30);
+        if (tgt != nullptr) {
+            const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 135, 100);
+            bool killed = false;
+            if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                heal_self(e, 3U);
+                if (!killed && tgt->state != 2U) {
+                    tgt->buff_flags |= to_raw(BuffFlag::Chilled);
+                    tgt->chill_timer = 18U;
+                }
+            }
+            vfx_x[0] = tgt->screen_x;
+            vfx_y[0] = tgt->screen_y;
+            set_ability_vfx(e, AbilityVfxKind::SoulChillSlash, 6U, 1U, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x1CU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::StormBuffet: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 60, 16, true, 3U, targets);
+        for (i16 k = static_cast<i16>(cnt) - 1; k >= 0; k--) {
+            const u8 idx = targets[static_cast<size_t>(k)];
+            DisplayEntity *t = &battle.entities[idx];
+            const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(1, 8));
+            u8 killed = 0U;
+            apply_shock_ability_dmg(engine_, sim, e, t, raw_dmg, false, &killed);
+            if (!is_reviving(t) && killed == 0U) {
+                apply_ability_knockback(sim, e, t, idx, 18);
+            }
+            if (vfx_cnt < 3U) {
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
+            }
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::WingGust, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x13U, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::ThunderSwoop: {
+        const i16 cone_dx = (tgt != nullptr) ? 34 : 80;
+        const u8 cnt = collect_enemies_sorted(battle, e, cone_dx, 16, true, 3U, targets, tgt);
+        for (u8 k = 0U; k < cnt; k++) {
+            const u8 idx = targets[k];
+            DisplayEntity *t = &battle.entities[idx];
+            const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 8));
+            u8 killed = 0U;
+            apply_shock_ability_dmg(engine_, sim, e, t, raw_dmg, true, &killed);
+            if (!is_reviving(t) && killed == 0U && t->state != 2U) {
+                apply_ability_stun(sim, t, 5U);
+            }
+            if (vfx_cnt < 3U) {
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
+            }
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::LightningCone, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x4CU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::BurrowAmbush: {
+        if (!rooted) {
+            tgt = resolve_or_refresh_target(battle, e, tgt_idx, 0, 76, 14, true,
+                                            0U, false, false, false, 84);
+            if (tgt != nullptr) {
+                const i16 front_x = (tgt->facing == 0U)
+                                        ? static_cast<i16>(tgt->x + 10)
+                                        : static_cast<i16>(tgt->x - 10);
+                (void)sim.move_entity_clamped(e, ent_idx, front_x, true);
+                e->facing = (tgt->x < e->x) ? 1U : 0U;
+                if (abs_dx(e, tgt) <= 30 && abs_dy(e, tgt) <= 12 &&
+                    !has_barrier_between(sim, battle, e->x, tgt->x, e->y)) {
+                    const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 165, 100);
+                    bool killed = false;
+                    if (resolve_physical_strike(engine_, e, tgt, tgt_idx, dmg, false, -10, true, true, &killed)) {
+                        if (!killed) {
+                            apply_ability_knockback(sim, e, tgt, tgt_idx, 14);
+                            apply_ability_stun(sim, tgt, 7U);
+                        }
+                    }
+                }
+                vfx_x[0] = e->screen_x;
+                vfx_y[0] = e->screen_y;
+                set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, 1U, vfx_x.data(), vfx_y.data());
+                engine_.events().on_sfx(0x03U, e->x);
+            }
+        }
+        break;
+    }
+
+    case AbilityId::QuakeHurl: {
+        tgt = resolve_or_refresh_target(battle, e, tgt_idx, 12, 104, 14, false,
+                                        0U, false, false, false, 112);
+        if (tgt != nullptr) {
+            const u8 cnt = collect_enemies_sorted(battle, e, 28, 14, false, 3U, targets, tgt);
+            for (u8 k = 0U; k < cnt; k++) {
+                const u8 idx = targets[k];
+                DisplayEntity *t = &battle.entities[idx];
+                const i16 dmg = scale_pct(roll_base_physical_dmg(engine_, e), 140, 100);
+                bool killed = false;
+                if (resolve_physical_strike(engine_, e, t, idx, dmg, false, -10, false, false, &killed)) {
+                    if (!killed && t->state != 2U) {
+                        apply_ability_stun(sim, t, 6U);
+                    }
+                }
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
+            }
+            if (vfx_cnt > 0U) {
+                set_ability_vfx(e, AbilityVfxKind::Shockwave, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+                engine_.events().on_sfx(0x03U, e->x);
+            }
+        }
+        break;
+    }
+
+    case AbilityId::MagmaCleave: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 34, 14, false, 3U, targets);
+        for (u8 k = 0U; k < cnt; k++) {
+            const u8 idx = targets[k];
+            DisplayEntity *t = &battle.entities[idx];
+            if ((t->unit_def->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
+                const i16 raw_dmg = scale_pct(roll_base_physical_dmg(engine_, e), 150, 100);
+                apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, false);
+            }
+            if (vfx_cnt < 3U) {
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
+            }
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::FireCone, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x4CU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::SolarDive: {
+        const i16 cone_dx = (tgt != nullptr) ? 34 : 80;
+        const u8 cnt = collect_enemies_sorted(battle, e, cone_dx, 16, false, 3U, targets, tgt);
+        for (i16 k = static_cast<i16>(cnt) - 1; k >= 0; k--) {
+            const u8 idx = targets[static_cast<size_t>(k)];
+            DisplayEntity *t = &battle.entities[idx];
+            if ((t->unit_def->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
+                const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 8));
+                u8 killed = 0U;
+                apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, true, &killed);
+                if (!is_reviving(t) && killed == 0U) {
+                    apply_ability_knockback(sim, e, t, idx, 12);
+                }
+            }
+            if (vfx_cnt < 3U) {
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
+            }
+        }
+        if (vfx_cnt > 0U) {
+            set_ability_vfx(e, AbilityVfxKind::SolarNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+            engine_.events().on_sfx(0x4CU, e->x);
+        }
+        break;
+    }
+
+    case AbilityId::RebirthFlare: {
+        const u8 cnt = collect_enemies_sorted(battle, e, 42, 16, false, 8U, targets);
+        for (u8 k = 0U; k < cnt; k++) {
+            const u8 idx = targets[k];
+            DisplayEntity *t = &battle.entities[idx];
+            if ((t->unit_def->flags3 & UDEF3_FIRE_IMMUNE) == 0U) {
+                const i16 raw_dmg = static_cast<i16>(engine_.kingdom().roll_dice(2, 6));
+                apply_fire_ability_dmg(engine_, sim, e, t, raw_dmg, true);
+            }
+            if (vfx_cnt < 3U) {
+                vfx_x[vfx_cnt] = t->screen_x;
+                vfx_y[vfx_cnt] = t->screen_y;
+                vfx_cnt++;
+            }
+        }
+        if (vfx_cnt == 0U) {
+            vfx_x[0] = e->screen_x;
+            vfx_y[0] = e->screen_y;
+            vfx_cnt = 1U;
+        }
+        set_ability_vfx(e, AbilityVfxKind::SolarNova, 6U, vfx_cnt, vfx_x.data(), vfx_y.data());
+        engine_.events().on_sfx(0x4CU, e->x);
+        break;
+    }
+
     default:
         break;
     }
@@ -1488,22 +2501,25 @@ void AbilitySystem::step_active_ability(u8 ent_idx)
     if (e->state == 2U || e->flee_state != 0U ||
         (e->status_flags & to_raw(EntStatus::Incapacitated)) != 0U) {
         clear_active_ability(e);
-        if (id == AbilityId::BoneReassemble) {
+        if (id == AbilityId::BoneReassemble || id == AbilityId::RebirthFlare) {
             e->buff_flags &= static_cast<u8>(~to_raw(BuffFlag::Reviving));
         }
         return;
     }
 
-    /* Step dash movement prior to and on impact frame */
+    /* Step dash movement (ground or air) prior to and on impact frame */
     if ((def->flags & ABILITY_FLAG_DASH) != 0U &&
         (e->buff_flags & to_raw(BuffFlag::Rooted)) == 0U &&
         e->ability_frame <= def->impact_frame &&
         !(e->ability_frame == def->impact_frame && e->ability_subtick > 0U)) {
         i16 dash_step = 6;
-        if (id == AbilityId::ScamperLeap) {
+        if (id == AbilityId::ScamperLeap || id == AbilityId::TalonDive) {
             dash_step = 8;
-        } else if (id == AbilityId::BullCharge) {
+        } else if (id == AbilityId::BullCharge || id == AbilityId::PackPounce ||
+                   id == AbilityId::SonicDive) {
             dash_step = 7;
+        } else if (id == AbilityId::PikeImpale || id == AbilityId::PhalanxMarch) {
+            dash_step = 5;
         }
 
         i16 target_x = static_cast<i16>(e->x + ((e->facing == 0U) ? dash_step : -dash_step));
@@ -1538,7 +2554,7 @@ void AbilitySystem::step_active_ability(u8 ent_idx)
         e->ability_frame++;
         if (e->ability_frame >= def->duration_frames) {
             clear_active_ability(e);
-            if (id == AbilityId::BoneReassemble) {
+            if (id == AbilityId::BoneReassemble || id == AbilityId::RebirthFlare) {
                 e->buff_flags &= static_cast<u8>(~to_raw(BuffFlag::Reviving));
             }
         }

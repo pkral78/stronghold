@@ -1233,7 +1233,7 @@ void test_ability_vfx_and_buff_overlays()
     FxTestCtx ctx;
     const u32 bg = pack_rgb(48U, 48U, 48U);
 
-    const std::array<AbilityVfxKind, 17> all_vfx = {{
+    const std::array<AbilityVfxKind, 25> all_vfx = {{
         AbilityVfxKind::FrostNova,
         AbilityVfxKind::RadiantSmite,
         AbilityVfxKind::SanctuaryDome,
@@ -1250,7 +1250,15 @@ void test_ability_vfx_and_buff_overlays()
         AbilityVfxKind::RegenPulse,
         AbilityVfxKind::ShieldBashArc,
         AbilityVfxKind::WhirlwindArc,
-        AbilityVfxKind::RageTrail
+        AbilityVfxKind::RageTrail,
+        AbilityVfxKind::AcidSplash,
+        AbilityVfxKind::SonicRing,
+        AbilityVfxKind::TongueWhip,
+        AbilityVfxKind::RootTendrils,
+        AbilityVfxKind::SoulChillSlash,
+        AbilityVfxKind::LightningCone,
+        AbilityVfxKind::SolarNova,
+        AbilityVfxKind::ShadowLance
     }};
 
     for (AbilityVfxKind kind : all_vfx) {
@@ -1280,6 +1288,58 @@ void test_ability_vfx_and_buff_overlays()
             }
         }
         assert(inside_changed >= 8U);
+    }
+
+    /* LightningCone originates from Blue Dragon snout (+16,-12 facing right; -16,-12 facing left) */
+    {
+        BattleEntityDrawCmd lcmd{};
+        lcmd.unit_type         = 31U;
+        lcmd.screen_x          = 100;
+        lcmd.screen_y          = 90;
+        lcmd.ability_vfx       = static_cast<u8>(AbilityVfxKind::LightningCone);
+        lcmd.ability_vfx_timer = 6U;
+        lcmd.ability_vfx_count = 1U;
+        lcmd.ability_vfx_x[0]  = 100;
+        lcmd.ability_vfx_y[0]  = 90;
+
+        fill_fb(ctx.fb, bg);
+        lcmd.facing = 0U;
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, lcmd, 3U);
+        const u32 right_snout = pixel_at(ctx.fb, 116, 78);
+        assert(rgb_b(right_snout) > rgb_b(bg) + 30U);
+
+        fill_fb(ctx.fb, bg);
+        lcmd.facing = 1U;
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, lcmd, 3U);
+        const u32 left_snout = pixel_at(ctx.fb, 84, 78);
+        assert(rgb_b(left_snout) > rgb_b(bg) + 30U);
+    }
+
+    /* TongueWhip draws elastic crimson-pink beam from toad mouth to target + impact splash */
+    {
+        BattleEntityDrawCmd tcmd{};
+        tcmd.unit_type         = 20U;
+        tcmd.screen_x          = 80;
+        tcmd.screen_y          = 90;
+        tcmd.facing            = 0U;
+        tcmd.ability_vfx       = static_cast<u8>(AbilityVfxKind::TongueWhip);
+        tcmd.ability_vfx_timer = 5U;
+        tcmd.ability_vfx_count = 1U;
+        tcmd.ability_vfx_x[0]  = 120;
+        tcmd.ability_vfx_y[0]  = 90;
+
+        fill_fb(ctx.fb, bg);
+        ctx.comp->draw_ability_vfx(ctx.fb.data(), ctx.vp, tcmd, 4U);
+        size_t beam_red_px = 0U;
+        for (i16 y = 80; y <= 86; y++) {
+            for (i16 x = 92; x <= 112; x++) {
+                const u32 c = pixel_at(ctx.fb, x, y);
+                if (c != bg && rgb_r(c) > rgb_g(c) + 40U) {
+                    beam_red_px++;
+                }
+            }
+        }
+        assert(beam_red_px >= 10U);
     }
 
     const std::array<u8, 7> buff_cases = {{
@@ -1325,6 +1385,7 @@ void test_ability_vfx_and_buff_overlays()
             BattleEntityDrawCmd cmd{};
             cmd.screen_x          = extreme_pts[e].first;
             cmd.screen_y          = extreme_pts[e].second;
+            cmd.facing            = static_cast<u8>(e & 1U);
             cmd.ability_vfx       = static_cast<u8>(kind);
             cmd.ability_vfx_timer = static_cast<u8>(1U + (e % 6U));
             cmd.ability_vfx_count = 3U;
@@ -1357,12 +1418,16 @@ void test_ability_vfx_and_buff_overlays()
 
 void test_entity_renderer_ability_strip_and_missing_fallback()
 {
+    static_assert(AssetStore::kAbilityStripCount == 56U, "Expected 56 ability strip slots (0..55)");
     /* 1. Missing ANM01.TGA: get_ability_strip(1) returns nullptr and draw_battle_sota
      *    falls back cleanly to the exact 8-bit base Fighter sprite. */
     {
         RealRenderHarness h_missing("original");
         assert(h_missing.assets->get_ability_strip(1U) == nullptr);
         assert(h_missing.assets->get_ability_strip(1U) == nullptr);
+        assert(h_missing.assets->get_ability_strip(55U) == nullptr);
+        assert(h_missing.assets->get_ability_strip(56U) == nullptr);
+        assert(h_missing.assets->get_ability_strip(255U) == nullptr);
 
         h_missing.render_terrain(true);
         h_missing.renderer->entities().capture_view_backdrop();
@@ -1400,15 +1465,21 @@ void test_entity_renderer_ability_strip_and_missing_fallback()
 
     const RgbaSprite synthetic = make_synthetic_4frame_strip();
     assert(write_rle_bgra_tga(stage_dir / "ANIM" / "ANM01.TGA", synthetic));
+    assert(write_rle_bgra_tga(stage_dir / "ANIM" / "ANM55.TGA", synthetic));
 
     {
         RealRenderHarness h_present(stage_dir.c_str());
         const RgbaSprite *strip = h_present.assets->get_ability_strip(1U);
         assert(strip != nullptr);
         assert(strip->width == 160U && strip->height == 32U);
+        const RgbaSprite *strip55 = h_present.assets->get_ability_strip(55U);
+        assert(strip55 != nullptr);
+        assert(strip55->width == 160U && strip55->height == 32U);
         assert(h_present.assets->get_ability_strip(27U) == nullptr);
-        assert(h_present.assets->get_ability_strip(0U) == nullptr);
         assert(h_present.assets->get_ability_strip(28U) == nullptr);
+        assert(h_present.assets->get_ability_strip(54U) == nullptr);
+        assert(h_present.assets->get_ability_strip(0U) == nullptr);
+        assert(h_present.assets->get_ability_strip(56U) == nullptr);
 
         h_present.render_terrain(true);
         h_present.renderer->entities().capture_view_backdrop();
@@ -1489,7 +1560,7 @@ void test_entity_renderer_ability_strip_and_missing_fallback()
     std::printf("  PASS test_entity_renderer_ability_strip_and_missing_fallback\n");
 }
 
-void test_all_27_wave1_tga_strips_valid()
+void test_all_55_tga_strips_valid()
 {
     HostFileSystem fs;
     fs.set_root(".");
@@ -1497,7 +1568,7 @@ void test_all_27_wave1_tga_strips_valid()
     TestFatalHandler fatal;
     AssetStore assets(video, fs, fatal);
 
-    for (u8 aid = 1U; aid <= 27U; aid++) {
+    for (u8 aid = 1U; aid <= 55U; aid++) {
         const RgbaSprite *strip = assets.get_ability_strip(aid);
         assert(strip != nullptr);
         assert(!strip->empty());
@@ -1526,7 +1597,7 @@ void test_all_27_wave1_tga_strips_valid()
             assert(opaque_count >= 20U);
         }
     }
-    std::printf("  PASS test_all_27_wave1_tga_strips_valid\n");
+    std::printf("  PASS test_all_55_tga_strips_valid\n");
 }
 
 } // namespace
@@ -1546,7 +1617,7 @@ int main()
     test_rgba_unit_sprite_flip_clip_lighting_and_status();
     test_ability_vfx_and_buff_overlays();
     test_entity_renderer_ability_strip_and_missing_fallback();
-    test_all_27_wave1_tga_strips_valid();
+    test_all_55_tga_strips_valid();
     std::printf("All test_unit_fx checks passed.\n");
     return 0;
 }

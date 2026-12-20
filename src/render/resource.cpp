@@ -619,7 +619,7 @@ void AssetStore::evict_all()
 
 const RgbaSprite *AssetStore::get_ability_strip(u8 ability_id)
 {
-    if (ability_id == 0U || ability_id >= ability_strips_.size()) {
+    if (ability_id == 0U || ability_id >= kAbilityStripCount) {
         return nullptr;
     }
     const size_t idx = static_cast<size_t>(ability_id);

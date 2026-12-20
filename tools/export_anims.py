@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Export Wave-1 2x2 1024x1024 pixel-art masters (assets/anims/src/ANMxx_*.png)
+Export Wave-1 & Wave-2 2x2 1024x1024 pixel-art masters (assets/anims/src/ANMxx_*.png)
 into 4-frame horizontal 32-bit RLE BGRA TGA sprite strips (assets/anims/ANMxx.TGA)
-for Stronghold Enhanced Combat.
+for Stronghold Enhanced Combat (all 42 units, 55 abilities).
 
 Usage:
   python3 tools/export_anims.py                       # Export all available masters
@@ -57,6 +57,37 @@ ANIM_MANIFEST: list[tuple[int, str, str, int, int, int]] = [
     (25, "red_dragon_swoop_inferno","red_dragon",  27, 64, 44),
     (26, "mindark_dark_rift",       "mindark",     19, 44, 32),
     (27, "mindark_void_nova",       "mindark",     19, 44, 32),
+    # --- Wave-2 Evil Counterparts & Raiders (28..33) ---
+    (28, "evil_fighter_pike_impale",  "evil_fighter",    19, 44, 32),
+    (29, "kobold_caltrop_toss",       "kobold",          14, 40, 32),
+    (30, "hobgoblin_phalanx_march",   "hobgoblin",       17, 44, 32),
+    (31, "evil_mage_shadow_bolt",     "evil_mage",       19, 44, 32),
+    (32, "evil_cleric_unholy_blight", "evil_cleric",     19, 44, 32),
+    (33, "evil_thief_shadow_ambush",  "evil_thief",      17, 40, 32),
+    # --- Wave-2 Beasts, Flyers & Crawlers (34..43) ---
+    (34, "carrion_crawler_tentacle_lash", "carrion_crawler", 13, 44, 32),
+    (35, "giant_ant_acid_spit",           "giant_ant",       16, 48, 32),
+    (36, "harpy_siren_screech",           "harpy",           26, 48, 36),
+    (37, "dire_wolf_pack_pounce",         "dire_wolf",       15, 48, 32),
+    (38, "giant_bat_sonic_dive",          "giant_bat",       18, 44, 32),
+    (39, "giant_toad_tongue_snatch",      "giant_toad",      16, 48, 32),
+    (40, "manscorpion_venom_volley",      "manscorpion",     20, 48, 36),
+    (41, "giant_scorpion_stinger_impale", "giant_scorpion",  20, 48, 36),
+    (42, "griffon_talon_dive",            "griffon",         28, 64, 44),
+    (43, "cockatrice_feather_flurry",     "cockatrice",      26, 56, 40),
+    # --- Wave-2 High-Tier Monsters, Constructs, Giants & Apex Bosses (44..55) ---
+    (44, "blast_spore_spore_burst",       "blast_spore",     17, 44, 32),
+    (45, "obsidian_statue_juggernaut",    "obsidian_statue", 19, 44, 32),
+    (46, "wood_golem_root_snare",         "wood_golem",      15, 44, 32),
+    (47, "medusa_serpent_volley",         "medusa",          18, 44, 32),
+    (48, "wight_soul_chill",              "wight",           18, 44, 32),
+    (49, "blue_dragon_storm_buffet",      "blue_dragon",     27, 64, 44),
+    (50, "blue_dragon_thunder_swoop",     "blue_dragon",     27, 64, 44),
+    (51, "purple_worm_burrow_ambush",     "purple_worm",     23, 48, 36),
+    (52, "stone_giant_quake_hurl",        "stone_giant",     28, 48, 40),
+    (53, "fire_giant_magma_cleave",       "fire_giant",      28, 48, 40),
+    (54, "lesser_phoenix_solar_dive",     "lesser_phoenix",  30, 64, 44),
+    (55, "lesser_phoenix_rebirth_flare",  "lesser_phoenix",  30, 64, 44),
 ]
 
 

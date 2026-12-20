@@ -1208,7 +1208,9 @@ void UnitFxCompositor::draw_ability_vfx(
     u32 *rgb_fb, const RectBuf &vp,
     const BattleEntityDrawCmd &cmd, u32 anim_tick) const noexcept
 {
-    if (rgb_fb == nullptr || cmd.ability_vfx == 0U || cmd.ability_vfx_timer == 0U) {
+    if (rgb_fb == nullptr || cmd.ability_vfx == 0U ||
+        cmd.ability_vfx >= static_cast<u8>(AbilityVfxKind::Count) ||
+        cmd.ability_vfx_timer == 0U) {
         return;
     }
     const ClippedVp cvp = clamp_vp(vp);
@@ -1470,7 +1472,200 @@ void UnitFxCompositor::draw_ability_vfx(
         }
         break;
     }
-    default:
+    case AbilityVfxKind::AcidSplash: {
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 ty = static_cast<i16>(py[k] - 7);
+            draw_radial_glow(rgb_fb, vp, px[k], ty, 9, 125U, 245U, 55U, fade_int);
+            if (std::abs(static_cast<i32>(px[k]) - static_cast<i32>(cmd.screen_x)) > 12) {
+                step_beam_line(cmd.screen_x, static_cast<i16>(cmd.screen_y - 8),
+                               px[k], ty,
+                               [&](i16 x, i16 y, u16 step) {
+                                   if ((step & 3U) == 0U) {
+                                       draw_radial_glow(rgb_fb, vp, x, y, 2, 130U, 250U, 60U, 95U);
+                                       add_clipped_pixel(rgb_fb, cvp, x, y, 165, 255, 80);
+                                   }
+                               });
+            }
+            for (u32 d = 0U; d < 6U; d++) {
+                const u32 h     = fx_hash(static_cast<u32>(k) * 67U + d * 41U + anim_tick * 7U);
+                const i32 dir_x = static_cast<i32>(h % 15U) - 7;
+                const i32 dir_y = static_cast<i32>((h >> 4) % 11U) - 7;
+                const i32 sx    = static_cast<i32>(px[k]) + ((dir_x * (2 + elapsed)) >> 2);
+                const i32 sy    = static_cast<i32>(ty) + ((dir_y * (2 + elapsed)) >> 2) + (elapsed >> 1);
+                draw_radial_glow(rgb_fb, vp, static_cast<i16>(sx), static_cast<i16>(sy),
+                                 2, 115U, 245U, 50U, fade_int);
+                add_clipped_pixel(rgb_fb, cvp, sx, sy, 175, 255, 85);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::SonicRing: {
+        const i16 cy  = static_cast<i16>(cmd.screen_y - 8);
+        const i16 rx1 = static_cast<i16>(10 + elapsed * 4);
+        const i16 ry1 = static_cast<i16>(5 + elapsed * 2);
+        const i16 rx2 = static_cast<i16>(5 + elapsed * 3);
+        const i16 ry2 = static_cast<i16>(3 + elapsed);
+        draw_ellipse_ring_glow(rgb_fb, cvp, cmd.screen_x, cy, rx1, ry1, 215U, 175U, 255U, fade_int);
+        draw_ellipse_ring_glow(rgb_fb, cvp, cmd.screen_x, cy, rx2, ry2, 240U, 225U, 255U, fade_int);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 ty = static_cast<i16>(py[k] - 8);
+            draw_radial_glow(rgb_fb, vp, px[k], ty, 7, 220U, 185U, 255U, static_cast<u8>(fade_int >> 1));
+            if (px[k] != cmd.screen_x || py[k] != cmd.screen_y) {
+                draw_ellipse_ring_glow(rgb_fb, cvp, px[k], ty,
+                                       static_cast<i16>(7 + elapsed * 2),
+                                       static_cast<i16>(4 + elapsed),
+                                       230U, 200U, 255U, fade_int);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::TongueWhip: {
+        static constexpr i8 kWhipWave[8] = { 0, 1, 1, 0, 0, -1, -1, 0 };
+        const i16 mx = static_cast<i16>(cmd.screen_x + ((cmd.facing == 0U) ? 7 : -7));
+        const i16 my = static_cast<i16>(cmd.screen_y - 7);
+        const u32 beam_a = static_cast<u32>(165 + t * 14);
+        const u32 hi_a   = static_cast<u32>(110 + t * 12);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 ty = static_cast<i16>(py[k] - 7);
+            step_beam_line(mx, my, px[k], ty,
+                           [&](i16 x, i16 y, u16 step) {
+                               const i32 wy = static_cast<i32>(kWhipWave[(step + static_cast<u16>(elapsed)) & 7U]);
+                               alpha_blend_clipped(rgb_fb, cvp, x, static_cast<i32>(y) + wy,
+                                                   235, 65, 125, beam_a);
+                               alpha_blend_clipped(rgb_fb, cvp, x, static_cast<i32>(y) + wy - 1,
+                                                   255, 130, 175, hi_a);
+                               if ((step & 3U) == 0U) {
+                                   draw_radial_glow(rgb_fb, vp, x, static_cast<i16>(y + wy),
+                                                    3, 245U, 80U, 140U, 70U);
+                               }
+                           });
+            draw_radial_glow(rgb_fb, vp, px[k], ty, 9, 255U, 95U, 150U, fade_int);
+            for (i32 d = 0; d < 4; d++) {
+                const i32 dx = (((d & 1) != 0) ? 1 : -1) * (2 + (elapsed >> 1));
+                const i32 dy = (((d & 2) != 0) ? 1 : -1) * (2 + (elapsed >> 1));
+                alpha_blend_clipped(rgb_fb, cvp,
+                                    static_cast<i32>(px[k]) + dx,
+                                    static_cast<i32>(ty) + dy,
+                                    255, 135, 180, 210U);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::RootTendrils: {
+        static constexpr i8 kRootJagged[8] = { 0, -1, -2, -1, 0, 1, 2, 1 };
+        const i16 sy0    = static_cast<i16>(cmd.screen_y - 1);
+        const u32 bark_a = static_cast<u32>(140 + t * 18);
+        const u32 leaf_a = static_cast<u32>(115 + t * 18);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 ty = static_cast<i16>(py[k] - 1);
+            step_beam_line(cmd.screen_x, sy0, px[k], ty,
+                           [&](i16 x, i16 y, u16 step) {
+                               const i32 ry = static_cast<i32>(y) +
+                                              static_cast<i32>(kRootJagged[(step + static_cast<u16>(k) * 3U) & 7U]);
+                               alpha_blend_clipped(rgb_fb, cvp, x, ry, 135, 90, 48, bark_a);
+                               if ((step & 1U) == 0U) {
+                                   alpha_blend_clipped(rgb_fb, cvp, x, ry - 1, 80, 175, 65, leaf_a);
+                               }
+                           });
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 2),
+                             6, 95U, 175U, 65U, static_cast<u8>(fade_int >> 1));
+            for (i32 dx = -6; dx <= 6; dx++) {
+                const i32 ry = static_cast<i32>(py[k]) - 1 - ((std::abs(dx) + elapsed) & 1);
+                alpha_blend_clipped(rgb_fb, cvp, static_cast<i32>(px[k]) + dx, ry,
+                                    145, 98, 52, bark_a);
+                if ((std::abs(dx) & 3) == 1) {
+                    alpha_blend_clipped(rgb_fb, cvp, static_cast<i32>(px[k]) + dx, ry - 2,
+                                        95, 195, 75, leaf_a);
+                }
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::SoulChillSlash: {
+        const i32 dir = (cmd.facing == 0U) ? 1 : -1;
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 ty = static_cast<i16>(py[k] - 8);
+            draw_radial_glow(rgb_fb, vp, px[k], ty, 10, 75U, 220U, 240U, fade_int);
+            for (i32 dy = -8; dy <= 8; dy++) {
+                const i32 curve = 5 - ((dy * dy) >> 4);
+                const i32 ax    = static_cast<i32>(px[k]) + dir * curve;
+                const i32 ay    = static_cast<i32>(ty) + dy;
+                add_clipped_pixel(rgb_fb, cvp, ax, ay, 210, 250, 255);
+                add_clipped_pixel(rgb_fb, cvp, ax - dir, ay, 85, 220, 245);
+            }
+            for (u32 m = 0U; m < 4U; m++) {
+                const u32 h  = fx_hash(static_cast<u32>(k) * 43U + m * 29U + anim_tick * 5U);
+                const i32 mx = static_cast<i32>(px[k]) + static_cast<i32>(h % 13U) - 6;
+                const i32 my = static_cast<i32>(py[k]) - 5 - static_cast<i32>((h >> 4) % 8U) - (elapsed >> 1);
+                draw_radial_glow(rgb_fb, vp, static_cast<i16>(mx), static_cast<i16>(my),
+                                 2, 115U, 235U, 250U, static_cast<u8>(fade_int >> 1));
+                add_clipped_pixel(rgb_fb, cvp, mx, my, 175, 245, 255);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::LightningCone: {
+        const i16 sx0 = static_cast<i16>(cmd.screen_x + ((cmd.facing == 0U) ? 16 : -16));
+        const i16 sy0 = static_cast<i16>(cmd.screen_y - 12);
+        const i32 dir = (cmd.facing == 0U) ? 1 : -1;
+        draw_radial_glow(rgb_fb, vp, sx0, sy0, 8, 95U, 215U, 255U, fade_int);
+        add_clipped_pixel(rgb_fb, cvp, sx0, sy0, 220, 248, 255);
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 ty = static_cast<i16>(py[k] - 6);
+            draw_lightning_tc(rgb_fb, vp, sx0, sy0, px[k], ty,
+                              static_cast<u8>((anim_tick + k * 5U) & 0x0FU), true);
+            for (i32 dy = -6; dy <= 6; dy += 2) {
+                const i32 ax = static_cast<i32>(px[k]) + dir * (4 - ((dy * dy) >> 3));
+                const i32 ay = static_cast<i32>(ty) + dy;
+                add_clipped_pixel(rgb_fb, cvp, ax, ay, 135, 225, 255);
+            }
+        }
+        break;
+    }
+    case AbilityVfxKind::SolarNova: {
+        const i16 rx = static_cast<i16>(12 + elapsed * 5);
+        const i16 ry = static_cast<i16>(6 + elapsed * 2);
+        draw_ellipse_ring_glow(rgb_fb, cvp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 6),
+                               rx, ry, 255U, 155U, 35U, fade_int);
+        draw_radial_glow(rgb_fb, vp, cmd.screen_x, static_cast<i16>(cmd.screen_y - 8),
+                         static_cast<i16>(10 + t), 255U, 220U, 115U, fade_int);
+        for (u32 p = 0U; p < 8U; p++) {
+            const u32 h  = fx_hash(p * 59U + static_cast<u32>(elapsed) * 19U + anim_tick * 3U);
+            const i32 ex = static_cast<i32>(cmd.screen_x) + static_cast<i32>(h % 21U) - 10;
+            const i32 ey = static_cast<i32>(cmd.screen_y) - 4 - elapsed * 2 - static_cast<i32>((h >> 4) % 10U);
+            draw_radial_glow(rgb_fb, vp, static_cast<i16>(ex), static_cast<i16>(ey),
+                             2, 255U, 170U, 45U, fade_int);
+            add_clipped_pixel(rgb_fb, cvp, ex, ey, 255, 235, 130);
+        }
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            draw_radial_glow(rgb_fb, vp, px[k], static_cast<i16>(py[k] - 7),
+                             9, 255U, 145U, 35U, fade_int);
+        }
+        break;
+    }
+    case AbilityVfxKind::ShadowLance: {
+        const i16 sy0 = static_cast<i16>(cmd.screen_y - 10);
+        draw_radial_glow(rgb_fb, vp, cmd.screen_x, sy0, 6, 185U, 35U, 160U,
+                         static_cast<u8>(fade_int >> 1));
+        for (u8 k = 0U; k < pt_cnt; k++) {
+            const i16 ty = static_cast<i16>(py[k] - 8);
+            step_beam_line(cmd.screen_x, sy0, px[k], ty,
+                           [&](i16 x, i16 y, u16 step) {
+                               alpha_blend_clipped(rgb_fb, cvp, x, static_cast<i32>(y) - 1,
+                                                   95, 18, 85, 160U);
+                               alpha_blend_clipped(rgb_fb, cvp, x, static_cast<i32>(y) + 1,
+                                                   95, 18, 85, 160U);
+                               add_clipped_pixel(rgb_fb, cvp, x, y, 215, 55, 155);
+                               if ((step & 3U) == 0U) {
+                                   draw_radial_glow(rgb_fb, vp, x, y, 5, 195U, 35U, 150U, 85U);
+                               }
+                           });
+            draw_radial_glow(rgb_fb, vp, px[k], ty, 10, 210U, 45U, 165U, fade_int);
+        }
+        break;
+    }
+    case AbilityVfxKind::None:
+    case AbilityVfxKind::Count:
         break;
     }
 }

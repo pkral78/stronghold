@@ -4,7 +4,8 @@
  * AbilitySystem: Tier-1 headless enhanced combat ability unlock queries,
  * autonomous trigger evaluation, frame stepping, payload resolution, evasion,
  * Chain Lightning fork, concurrent buff/debuff timer ticks, off-screen power
- * rating parity, and on-death Skeleton Bone Reassemble hook.
+ * rating parity, and on-death Skeleton Bone Reassemble / Lesser Phoenix
+ * Rebirth Flare hooks.
  */
 
 #include "types.hpp"
@@ -34,7 +35,7 @@ public:
         return e != nullptr && (e->buff_flags & to_raw(BuffFlag::Reviving)) != 0U;
     }
 
-    bool try_on_death_reassemble(DisplayEntity *victim);
+    bool try_on_death_ability(DisplayEntity *victim);
     bool try_trigger_ability(u8 ent_idx);
     void step_active_ability(u8 ent_idx);
     bool try_evade_hit(DisplayEntity *def, u8 def_idx, bool is_aoe);
