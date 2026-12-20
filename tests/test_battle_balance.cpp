@@ -1116,6 +1116,369 @@ void test_onscreen_adnd_combat_morale_saves_and_levelup()
     std::printf("PASS: test_onscreen_adnd_combat_morale_saves_and_levelup\n");
 }
 
+void recount_region_units(WorldState &world)
+{
+    for (u16 r = 0U; r < world.region_count; r++) {
+        Region *reg = world.regions[r].get();
+        if (reg == nullptr || reg->is_active == 0U) {
+            continue;
+        }
+        reg->total_units = 0U;
+        reg->home_units  = 0U;
+        const i16 home_xm = BattleSim::tile_to_map_x(reg->castle_x);
+        for (u16 i = 0U; i < world.unit_count; i++) {
+            const Unit &u = world.units[i];
+            if (u.region_idx == static_cast<u8>(r)) {
+                reg->total_units++;
+                if (u.y == reg->castle_y && BattleSim::tile_to_map_x(u.x) == home_xm) {
+                    reg->home_units++;
+                }
+            }
+        }
+    }
+}
+
+void test_enemy_caps_seasonal_growth_and_offscreen_parity()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    HeadlessViewQuery view;
+    GameEngine engine(fs, fatal, events, view);
+    init_test_engine(engine, 77777U);
+
+    WorldState &world = engine.world_mut();
+    engine.config_mut().enhanced_combat = 1U;
+    world.monster_threat = 20U;
+
+    auto setup_enemy_reg = [&](u8 reg_idx, u8 unit_type, i16 cx, i16 cy) -> Region * {
+        world.regions[reg_idx] = std::make_unique<Region>();
+        Region *reg = world.regions[reg_idx].get();
+        std::memset(reg, 0, sizeof(Region));
+        reg->is_active  = 1U;
+        reg->side       = 1U;
+        reg->char_class = -1;
+        reg->self_idx   = reg_idx;
+        reg->unit_type  = unit_type;
+        reg->castle_x   = cx;
+        reg->castle_y   = cy;
+        reg->gold       = 500;
+        reg->food_stored = 5000;
+        reg->granary_cap = 10000;
+        reg->vault_cap  = 5000;
+        reg->abilities[5] = 255U;
+        for (u8 t = 0U; t < 3U; t++) {
+            reg->recruit_cap[t]   = 5U;
+            reg->recruit_avail[t] = 5;
+        }
+        if (reg_idx >= world.region_count) {
+            world.region_count = static_cast<u8>(reg_idx + 1U);
+        }
+        const u16 td_idx = static_cast<u16>(0xF8U + reg_idx);
+        world.tile_defs[td_idx].bldg_id    = 6U; /* inn: housing = 75 */
+        world.tile_defs[td_idx].region_idx = reg_idx;
+        world.tile_defs[td_idx].x          = cx;
+        world.tile_defs[td_idx].y          = cy;
+        world.tile_defs[td_idx].condition  = 100U;
+        if (world.tile_def_count <= td_idx) {
+            world.tile_def_count = static_cast<u16>(td_idx + 1U);
+        }
+        world.map.set_flags(BattleSim::tile_to_map_x(cx), cy, 0x2000U);
+        return reg;
+    };
+
+    /* 1. Enhanced calc_unit_cap() & try_recruit() tier caps with zero recruit_avail overshoot */
+    const struct { u8 uid; u8 expected_cap; } kCapCases[] = {
+        { 22U, 10U }, /* Goblin */
+        { 15U,  6U }, /* Dire Wolf */
+        { 24U,  3U }, /* Giant Scorpion */
+        { 27U,  3U }, /* Medusa */
+        {  4U,  2U }, /* Red Dragon (threat >= 6) */
+        { 40U,  2U }, /* Vampire */
+        { 41U,  1U }, /* Mindark */
+    };
+    for (const auto &tc : kCapCases) {
+        world.clear_units();
+        Region *reg = setup_enemy_reg(1U, tc.uid, 40, 20);
+        engine.economy().init_region_ai(1U);
+        assert(reg->unit_size_cap == tc.expected_cap);
+
+        Unit *u = engine.units().spawn(40, 20, 40, 20, tc.uid, 1U, 1U);
+        assert(u != nullptr);
+        u->dest_x = u->dest_y = 0;
+        for (int k = 0; k < 15; k++) {
+            world.econ_unit_cursor = 0U;
+            engine.economy().tick();
+        }
+        assert(u->count == tc.expected_cap);
+        assert(reg->recruit_avail[0] == 5 && reg->recruit_avail[1] == 5 && reg->recruit_avail[2] == 5);
+    }
+
+    /* Red Dragon at threat < 6 stays at 1 */
+    world.monster_threat = 5U;
+    world.clear_units();
+    Region *rd_reg = setup_enemy_reg(1U, 4U, 40, 20);
+    engine.economy().init_region_ai(1U);
+    assert(rd_reg->unit_size_cap == 1U);
+    Unit *rd_low = engine.units().spawn(40, 20, 40, 20, 4U, 1U, 1U);
+    assert(rd_low != nullptr);
+    rd_low->dest_x = rd_low->dest_y = 0;
+    world.econ_unit_cursor = 0U;
+    engine.economy().tick();
+    assert(rd_low->count == 1U);
+
+    /* 2. Mixed-unit Mindark region: EconomySim::tick() preserves per-unit caps */
+    world.monster_threat = 20U;
+    world.clear_units();
+    world.econ_unit_cursor = 0U;
+    Region *mreg = setup_enemy_reg(1U, 41U, 40, 20);
+    engine.economy().init_region_ai(1U);
+    assert(mreg->unit_size_cap == 1U);
+
+    Unit *u_mind  = engine.units().spawn(40, 20, 40, 20, 41U, 3U, 1U); /* overshoot -> clamp to 1 */
+    Unit *u_skel  = engine.units().spawn(40, 20, 40, 20,  6U, 5U, 1U); /* cap 10: must NOT drop to 1 */
+    Unit *u_emage = engine.units().spawn(40, 20, 40, 20, 26U, 5U, 1U); /* cap 6: must NOT drop to 1 */
+    Unit *u_obs   = engine.units().spawn(40, 20, 40, 20, 19U, 8U, 1U); /* cap 6: clamp from 8 to 6 */
+    assert(u_mind && u_skel && u_emage && u_obs);
+    u_mind->dest_x = u_mind->dest_y = 0;
+    u_skel->dest_x = u_skel->dest_y = 0;
+    u_emage->dest_x = u_emage->dest_y = 0;
+    u_obs->dest_x = u_obs->dest_y = 0;
+    world.econ_unit_cursor = 0U;
+
+    /* Run economy tick (recruit_avail remains {5,5,5} since econ_unit_cursor < unit_count) */
+    engine.economy().tick();
+    assert(u_mind->count == 1U);
+    assert(u_skel->count >= 5U && u_skel->count <= 10U);
+    assert(u_emage->count >= 5U && u_emage->count <= 6U);
+    assert(u_obs->count == 6U);
+    assert(mreg->recruit_avail[0] == 5 && mreg->recruit_avail[1] == 5 && mreg->recruit_avail[2] == 5);
+
+    /* ConstructionSim::spawn_undead_minion() caps each spawned unit by its own tier */
+    world.clear_units();
+    mreg = setup_enemy_reg(1U, 41U, 40, 20);
+    mreg->unit_size_cap = 1U;
+    bool saw_skel_10 = false;
+    bool saw_tier2_6 = false;
+    for (u32 s = 1U; s <= 40U; s++) {
+        engine.rng().seed(s * 17U);
+        engine.construction().spawn_undead_minion(40, 20, 40, 20, 1U, 1U, 0U);
+        engine.construction().spawn_undead_minion(40, 20, 40, 20, 1U, 1U, 2U);
+    }
+    for (u16 i = 0U; i < world.unit_count; i++) {
+        const Unit &u = world.units[i];
+        const u8 expected = adnd::enemy_squad_cap(u.unit_type, world.monster_threat);
+        assert(u.count == expected);
+        if (u.unit_type == 6U && u.count == 10U) {
+            saw_skel_10 = true;
+        } else if ((u.unit_type == 19U || u.unit_type == 25U || u.unit_type == 26U) && u.count == 6U) {
+            saw_tier2_6 = true;
+        }
+    }
+    assert(saw_skel_10 && saw_tier2_6);
+
+    /* UDEF2_SPAWN_UNDEAD lord (Evil Mage 26, unit_size_cap=6) spawns Skeleton at cap 10 */
+    world.clear_units();
+    Region *ereg = setup_enemy_reg(1U, 26U, 40, 20);
+    ereg->unit_size_cap = 6U;
+    engine.construction().spawn_undead_minion(40, 20, 40, 20, 1U, 1U, 0U);
+    assert(world.unit_count == 1U);
+    assert(world.units[0].unit_type == 6U);
+    assert(world.units[0].count == 10U);
+
+    /* 3. KingdomAI::create_enemy_lord() Wave 2 tier-scaled squad counts & sizes */
+    auto clear_land_map = [&]() {
+        world.map.clear_all();
+    };
+    world.clear_units();
+    clear_land_map();
+    for (u16 r = 1U; r < world.region_count; r++) {
+        world.regions[r].reset();
+    }
+    world.region_count = 1U;
+    world.regions[0]->castle_x = 12;
+    world.regions[0]->castle_y = 12;
+    world.enemy_wave = 2U;
+    world.difficulty = 2U;
+    world.spawn_params[28 + world.difficulty] = 6U; /* wave2_unit_count() == 10 */
+    world.monster_threat = 12U;
+    world.spawn_x = 30;
+    world.spawn_y = 80;
+
+    const u8 r_rd  = engine.ai().create_enemy_lord(4U,  1, 0, 0);
+    const u8 r_med = engine.ai().create_enemy_lord(27U, 1, 0, 0);
+    const u8 r_gob = engine.ai().create_enemy_lord(22U, 1, 0, 0);
+    const u8 r_mnd = engine.ai().create_enemy_lord(41U, 1, 0, 0);
+    assert(r_rd != 0xFFU && r_med != 0xFFU && r_gob != 0xFFU && r_mnd != 0xFFU);
+
+    u16 rd_sq = 0U, med_sq = 0U, gob_sq = 0U, mnd_boss = 0U, mnd_escorts = 0U;
+    for (u16 i = 0U; i < world.unit_count; i++) {
+        const Unit &u = world.units[i];
+        if (u.region_idx == r_rd) {
+            rd_sq++;
+            assert(u.count <= 2U);
+        } else if (u.region_idx == r_med) {
+            med_sq++;
+            assert(u.count <= 3U);
+        } else if (u.region_idx == r_gob) {
+            gob_sq++;
+            assert(u.count <= 10U);
+        } else if (u.region_idx == r_mnd) {
+            if (u.unit_type == 41U) {
+                mnd_boss++;
+                assert(u.count == 1U);
+            } else {
+                mnd_escorts++;
+                assert(u.count == adnd::enemy_squad_cap(u.unit_type, world.monster_threat));
+            }
+        }
+    }
+    assert(rd_sq >= 1U && rd_sq <= 2U);
+    assert(med_sq >= 1U && med_sq <= 3U);
+    assert(gob_sq >= 1U && gob_sq <= 10U);
+    assert(mnd_boss == 1U);
+    assert(mnd_escorts == std::max<u16>(2U, engine.ai().wave2_unit_count()));
+
+    /* 4. 12-season EconomySim::season_tick() with world.unit_count < 540U */
+    world.clear_units();
+    clear_land_map();
+    for (u16 r = 1U; r < world.region_count; r++) {
+        world.regions[r].reset();
+    }
+    world.region_count = 1U;
+    Region *la_rd  = setup_enemy_reg(1U,  4U, 20, 12);
+    Region *la_med = setup_enemy_reg(2U, 27U, 50, 12);
+    Region *la_gob = setup_enemy_reg(3U, 22U, 80, 12);
+    assert(la_rd && la_med && la_gob);
+    for (int season = 0; season < 12; season++) {
+        recount_region_units(world);
+        assert(world.unit_count < 540U);
+        engine.economy().season_tick();
+        recount_region_units(world);
+        assert(la_rd->total_units  <= adnd::enemy_lair_limits(4U).hard_cap);  /* <= 6 */
+        assert(la_med->total_units <= adnd::enemy_lair_limits(27U).hard_cap); /* <= 8 */
+        assert(la_gob->total_units <= adnd::enemy_lair_limits(22U).hard_cap); /* <= 28 */
+    }
+    assert(la_rd->total_units > 0U && la_med->total_units > 0U && la_gob->total_units > 0U);
+
+    /* Raiding lair (home_units == 0 && total_units >= hard_cap) must NOT spawn past hard_cap */
+    world.clear_units();
+    for (int k = 0; k < 6; k++) {
+        assert(engine.units().spawn(60, 40, 60, 40, 4U, 1U, 1U) != nullptr); /* away from (20,12) */
+    }
+    recount_region_units(world);
+    assert(la_rd->home_units == 0U && la_rd->total_units == 6U);
+    la_med->is_active = 0U;
+    la_gob->is_active = 0U;
+    for (int k = 0; k < 20; k++) {
+        engine.economy().season_tick();
+        recount_region_units(world);
+    }
+    assert(la_rd->total_units == 6U);
+
+    /* Wiped lair (total_units == 0) DOES rebuild */
+    world.clear_units();
+    recount_region_units(world);
+    assert(la_rd->total_units == 0U);
+    engine.economy().season_tick();
+    recount_region_units(world);
+    assert(la_rd->total_units == 1U);
+
+    /* 5. Classic mode (enhanced_combat == 0U) preserves caps, rating, season growth & sum_view_power */
+    engine.config_mut().enhanced_combat = 0U;
+    world.monster_threat = 18U;
+    world.clear_units();
+    Region *cl_reg1 = setup_enemy_reg(1U, 4U, 20, 12);
+    engine.economy().init_region_ai(1U);
+    assert(cl_reg1->unit_size_cap == 10U); /* min(10, 18/2 + 1) */
+    Region *cl_reg2 = setup_enemy_reg(2U, 27U, 50, 12);
+    engine.economy().init_region_ai(2U);
+    assert(cl_reg2->unit_size_cap == 10U);
+    world.regions[2]->is_active = 0U;
+    world.regions[3]->is_active = 0U;
+
+    Unit *cl_rd = engine.units().spawn(20, 12, 20, 12, 4U, 2U, 1U);
+    assert(cl_rd != nullptr);
+    cl_rd->dest_x = cl_rd->dest_y = 0;
+    world.econ_unit_cursor = 0U;
+    engine.economy().tick();
+    assert(cl_rd->count == 3U);
+
+    /* Classic season_tick expands Red Dragon lair past enhanced hard_cap when unit_count < 540 */
+    world.clear_units();
+    for (int k = 0; k < 6; k++) {
+        assert(engine.units().spawn(20, 12, 20, 12, 4U, 1U, 1U) != nullptr);
+    }
+    recount_region_units(world);
+    engine.economy().season_tick();
+    recount_region_units(world);
+    assert(world.regions[1]->total_units == 7U);
+
+    /* 6. Off-screen rating monotonicity & sum_view_power parity */
+    engine.config_mut().enhanced_combat = 1U;
+    world.clear_units();
+    world.regions[0]->abilities[3] = 12U;
+    Unit *f_lv1  = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    Unit *f_lv4  = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    Unit *f_lv9  = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    Unit *f_lv10 = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    Unit *f_ac   = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    Unit *f_wpn  = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    assert(f_lv1 && f_lv4 && f_lv9 && f_lv10 && f_ac && f_wpn);
+    f_lv1->level  = 1U;  f_lv1->max_hp  = 10U;
+    f_lv4->level  = 4U;  f_lv4->max_hp  = 10U;
+    f_lv9->level  = 9U;  f_lv9->max_hp  = 10U;
+    f_lv10->level = 10U; f_lv10->max_hp = 10U; /* T3 ability + better THAC0 at equal HP */
+    f_ac->level   = 1U;  f_ac->max_hp   = 10U; f_ac->equip_packed  = static_cast<u8>(0 + 6 * 2); /* arm +2 */
+    f_wpn->level  = 1U;  f_wpn->max_hp  = 10U; f_wpn->equip_packed = static_cast<u8>(2 + 6 * 0); /* wpn +2 */
+
+    const i8 r_lv1  = engine.battle_sim().unit_combat_rating(0);
+    const i8 r_lv4  = engine.battle_sim().unit_combat_rating(1);
+    const i8 r_lv9  = engine.battle_sim().unit_combat_rating(2);
+    const i8 r_lv10 = engine.battle_sim().unit_combat_rating(3);
+    const i8 r_ac   = engine.battle_sim().unit_combat_rating(4);
+    const i8 r_wpn  = engine.battle_sim().unit_combat_rating(5);
+    assert(r_lv1 < r_lv4);
+    assert(r_lv4 < r_lv9);
+    assert(r_lv9 < r_lv10);
+    assert(r_lv1 < r_ac);
+    assert(r_lv1 < r_wpn);
+
+    /* Power bar ratio matches adnd::offscreen_unit_power() ratio (enhanced) and rating^2*count (classic) */
+    world.clear_units();
+    engine.battle_mut().reset();
+    engine.set_camera_tile(40, 20);
+    Unit *pw_f = engine.units().spawn(40, 20, 40, 20, 0U, 4U, 0U);
+    Unit *pw_g = engine.units().spawn(40, 20, 40, 20, 22U, 7U, 1U);
+    assert(pw_f && pw_g);
+    pw_f->level = 6U;
+    pw_f->max_hp = 35U;
+    pw_g->level = 1U;
+    pw_g->max_hp = 4U;
+
+    const u8 rf_enh = static_cast<u8>(engine.battle_sim().unit_combat_rating(0));
+    const u8 rg_enh = static_cast<u8>(engine.battle_sim().unit_combat_rating(1));
+    u64 fr_pwr = 0ULL, en_pwr = 0ULL;
+    engine.orders().sum_view_power(&fr_pwr, &en_pwr);
+    assert(fr_pwr == static_cast<u64>(adnd::offscreen_unit_power(rf_enh, 4U)) * 256ULL);
+    assert(en_pwr == static_cast<u64>(adnd::offscreen_unit_power(rg_enh, 7U)) * 256ULL);
+
+    engine.config_mut().enhanced_combat = 0U;
+    const i8 rf_cl = engine.battle_sim().unit_combat_rating(0);
+    const i8 rg_cl = engine.battle_sim().unit_combat_rating(1);
+    const i8 rf_expected_cl = static_cast<i8>(
+        static_cast<i8>(pw_f->level) + BattleSim::get_unit_weapon_bonus(pw_f) +
+        static_cast<i8>(kUnitDefs[0].undead_hd) + static_cast<i8>(kUnitDefs[0].power_bonus) +
+        9 - engine.units().calc_ac(pw_f));
+    assert(rf_cl == rf_expected_cl);
+    engine.orders().sum_view_power(&fr_pwr, &en_pwr);
+    assert(fr_pwr == static_cast<u64>(rf_cl) * static_cast<u64>(rf_cl) * 4ULL * 256ULL);
+    assert(en_pwr == static_cast<u64>(rg_cl) * static_cast<u64>(rg_cl) * 7ULL * 256ULL);
+    engine.config_mut().enhanced_combat = 1U;
+
+    std::printf("PASS: test_enemy_caps_seasonal_growth_and_offscreen_parity\n");
+}
+
 } // namespace
 
 int main()
@@ -1123,6 +1486,7 @@ int main()
     test_adnd_thac0_ac_flanking_and_roll_outcomes();
     test_adnd_morale_ability_scaling_and_enemy_tiers();
     test_onscreen_adnd_combat_morale_saves_and_levelup();
+    test_enemy_caps_seasonal_growth_and_offscreen_parity();
     std::printf("ALL test_battle_balance tests passed.\n");
     return 0;
 }

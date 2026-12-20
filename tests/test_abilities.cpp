@@ -795,51 +795,65 @@ void test_offscreen_rating_bonus_and_classic_isolation()
     GameEngine engine(fs, fatal, events, view);
     init_test_engine(engine, 0x44556677U);
 
-    auto classic_and_enhanced = [&](u8 uid, u8 level, u8 reg_idx) -> std::pair<i8, i8> {
+    auto check_classic_and_enhanced = [&](u8 uid, u8 level, u8 reg_idx) -> std::pair<i8, i8> {
         engine.world_mut().clear_units();
         Unit *u = engine.units().spawn(40, 20, 40, 20, uid, 1U, reg_idx);
         assert(u != nullptr);
         u->level = level;
 
+        i8 expected_classic = static_cast<i8>(static_cast<i8>(u->level) +
+                                              BattleSim::get_unit_weapon_bonus(u) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].undead_hd) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].power_bonus) +
+                                              9 -
+                                              engine.units().calc_ac(u));
+        if (expected_classic < 0) {
+            expected_classic = 0;
+        }
         engine.config_mut().enhanced_combat = 0U;
         const i8 classic_r = engine.battle_sim().unit_combat_rating(0);
+        assert(classic_r == expected_classic);
         engine.config_mut().enhanced_combat = 1U;
         const i8 enhanced_r = engine.battle_sim().unit_combat_rating(0);
-        return { classic_r, enhanced_r };
+        assert(enhanced_r == adnd::unit_combat_rating(engine, u));
+        return { AbilitySystem::offscreen_rating_bonus(u), enhanced_r };
     };
 
-    /* Fighter: Lv1 = +0, Lv4 = +1, Lv9 = +1, Lv10 = +2 */
+    /* Fighter: AbilitySystem::offscreen_rating_bonus() Lv1 = +0, Lv4 = +1, Lv9 = +1, Lv10 = +2 */
     {
-        auto [c1, e1] = classic_and_enhanced(0U, 1U, 0U);
-        assert(e1 == c1);
-        auto [c4, e4] = classic_and_enhanced(0U, 4U, 0U);
-        assert(e4 == c4 + 1);
-        auto [c9, e9] = classic_and_enhanced(0U, 9U, 0U);
-        assert(e9 == c9 + 1);
-        auto [c10, e10] = classic_and_enhanced(0U, 10U, 0U);
-        assert(e10 == c10 + 2);
+        auto [b1, e1] = check_classic_and_enhanced(0U, 1U, 0U);
+        assert(b1 == 0);
+        auto [b4, e4] = check_classic_and_enhanced(0U, 4U, 0U);
+        assert(b4 == 1);
+        auto [b9, e9] = check_classic_and_enhanced(0U, 9U, 0U);
+        assert(b9 == 1);
+        auto [b10, e10] = check_classic_and_enhanced(0U, 10U, 0U);
+        assert(b10 == 2);
+        assert(e1 < e4 && e4 < e9 && e9 < e10);
     }
 
-    /* Thief & Halfling: Lv1 = +1, Lv4 = +1, Lv10 = +2 */
+    /* Thief & Halfling: AbilitySystem::offscreen_rating_bonus() Lv1 = +1, Lv4 = +1, Lv10 = +2 */
     for (u8 uid : { 3U, 11U }) {
-        auto [c1, e1] = classic_and_enhanced(uid, 1U, 0U);
-        assert(e1 == c1 + 1);
-        auto [c4, e4] = classic_and_enhanced(uid, 4U, 0U);
-        assert(e4 == c4 + 1);
-        auto [c10, e10] = classic_and_enhanced(uid, 10U, 0U);
-        assert(e10 == c10 + 2);
+        auto [b1, e1] = check_classic_and_enhanced(uid, 1U, 0U);
+        assert(b1 == 1);
+        auto [b4, e4] = check_classic_and_enhanced(uid, 4U, 0U);
+        assert(b4 == 1);
+        auto [b10, e10] = check_classic_and_enhanced(uid, 10U, 0U);
+        assert(b10 == 2);
+        assert(e1 <= e4 && e4 < e10);
     }
 
-    /* Wave-1 & Wave-2 monsters add flat +1 (never +2) under enhanced_combat, +0 under -classic */
+    /* Wave-1 & Wave-2 monsters: AbilitySystem::offscreen_rating_bonus() stays flat +1; enhanced uses AD&D rating */
     {
-        auto [cg, eg] = classic_and_enhanced(22U, 1U, 1U);  /* Goblin */
-        assert(eg == cg + 1);
-        auto [cd, ed] = classic_and_enhanced(4U, 10U, 1U);  /* Red Dragon */
-        assert(ed == cd + 1);
-        auto [cm, em] = classic_and_enhanced(41U, 36U, 1U); /* Mindark */
-        assert(em == cm + 1);
-        auto [ck, ek] = classic_and_enhanced(18U, 5U, 1U);  /* Kobold (Wave 2) */
-        assert(ek == ck + 1);
+        auto [bg, eg] = check_classic_and_enhanced(22U, 1U, 1U);  /* Goblin */
+        assert(bg == 1);
+        auto [bd, ed] = check_classic_and_enhanced(4U, 10U, 1U);  /* Red Dragon */
+        assert(bd == 1);
+        auto [bm, em] = check_classic_and_enhanced(41U, 36U, 1U); /* Mindark */
+        assert(bm == 1);
+        auto [bk, ek] = check_classic_and_enhanced(18U, 5U, 1U);  /* Kobold (Wave 2) */
+        assert(bk == 1);
+        assert(eg >= 1 && ek >= 1 && ed > eg && em > eg);
     }
 
     std::printf("  PASS test_offscreen_rating_bonus_and_classic_isolation\n");
@@ -1880,11 +1894,22 @@ void test_all_42_units_covered_and_55_defs_valid()
         u->level = 15U;
         assert(AbilitySystem::offscreen_rating_bonus(u) == 1);
 
+        i8 expected_classic = static_cast<i8>(static_cast<i8>(u->level) +
+                                              BattleSim::get_unit_weapon_bonus(u) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].undead_hd) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].power_bonus) +
+                                              9 -
+                                              engine.units().calc_ac(u));
+        if (expected_classic < 0) {
+            expected_classic = 0;
+        }
         engine.config_mut().enhanced_combat = 0U;
         const i8 classic_r = engine.battle_sim().unit_combat_rating(0);
+        assert(classic_r == expected_classic);
         engine.config_mut().enhanced_combat = 1U;
         const i8 enhanced_r = engine.battle_sim().unit_combat_rating(0);
-        assert(enhanced_r == classic_r + 1);
+        assert(enhanced_r == adnd::unit_combat_rating(engine, u));
+        assert(enhanced_r >= 1);
     }
 
     std::printf("  PASS test_all_42_units_covered_and_55_defs_valid\n");
