@@ -2,10 +2,12 @@
  * combat_rules.cpp: BattleSim D&D combat resolution, turn undead, cure spells,
  *                   blast spore AoE, XP awards & leveling.
  */
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
+#include "adnd_rules.hpp"
 #include "game_engine.hpp"
 #include "data_tables.hpp"
 
@@ -27,6 +29,17 @@ constexpr u16 s_hd_xp_table[22] = {
      650,  900, 1000, 1100, 1250, 1350, 1500, 1650,
     1850, 2000, 2125, 2250, 2375, 2500
 };
+
+bool is_morale_eligible(const DisplayEntity *e) noexcept
+{
+    return e != nullptr &&
+           e->unit != nullptr &&
+           e->unit_def != nullptr &&
+           e->state != 2U &&
+           e->flee_state == 0U &&
+           (e->buff_flags & to_raw(BuffFlag::Reviving)) == 0U &&
+           (e->status_flags & to_raw(EntStatus::Incapacitated)) == 0U;
+}
 
 } // namespace
 
@@ -74,8 +87,27 @@ void BattleSim::level_up_unit(Unit *unit)
         unit->xp = next_xp + 1UL;
         unit->level++;
         const u8 hp_gain = engine_.units().roll_level_hp(unit);
-        unit->cur_hp = static_cast<u8>(unit->cur_hp + hp_gain);
-        unit->max_hp = static_cast<u8>(unit->max_hp + hp_gain);
+        const u16 new_cur = static_cast<u16>(unit->cur_hp) + static_cast<u16>(hp_gain);
+        const u16 new_max = static_cast<u16>(unit->max_hp) + static_cast<u16>(hp_gain);
+        if (engine_.config().enhanced_combat != 0U) {
+            unit->cur_hp = static_cast<u8>(std::min<u16>(255U, new_cur));
+            unit->max_hp = static_cast<u8>(std::min<u16>(255U, new_max));
+            BattleScene &battle = engine_.battle_mut();
+            const u8 count = std::min<u8>(battle.entity_count, static_cast<u8>(BattleScene::kMaxEntities));
+            for (u8 i = 0U; i < count; i++) {
+                DisplayEntity *e = &battle.entities[i];
+                if (e->unit == unit && e->state != 2U) {
+                    const u16 ent_cur = static_cast<u16>(e->cur_hp) + static_cast<u16>(hp_gain);
+                    const u16 ent_max = static_cast<u16>(e->max_hp) + static_cast<u16>(hp_gain);
+                    e->cur_hp = static_cast<u8>(std::min<u16>(255U, ent_cur));
+                    e->max_hp = static_cast<u8>(std::min<u16>(255U, ent_max));
+                    e->heal_glow = 4U;
+                }
+            }
+        } else {
+            unit->cur_hp = static_cast<u8>(new_cur);
+            unit->max_hp = static_cast<u8>(new_max);
+        }
     }
 }
 
@@ -107,11 +139,81 @@ void BattleSim::dec_unit_count(DisplayEntity *ent)
     engine_.battle_mut().combat_dirty = 1U;
 }
 
+/* Evaluate BECMI morale checks on first side loss and half-strength / critical HP. */
+void BattleSim::check_morale_on_loss(u8 victim_side, DisplayEntity *victim,
+                                     bool trigger_first_loss, bool exclude_victim)
+{
+    if (engine_.config().enhanced_combat == 0U || victim_side >= 2U) {
+        return;
+    }
+    BattleScene &battle = engine_.battle_mut();
+    const u8 count = std::min<u8>(battle.entity_count, static_cast<u8>(BattleScene::kMaxEntities));
+
+    if (trigger_first_loss && battle.morale_first_loss[victim_side] == 0U) {
+        battle.morale_first_loss[victim_side] = 1U;
+        for (u8 i = 0U; i < count; i++) {
+            DisplayEntity *e = &battle.entities[i];
+            if (e->side != victim_side || (exclude_victim && e == victim)) {
+                continue;
+            }
+            if (!is_morale_eligible(e) || (e->morale_flags & 0x01U) != 0U) {
+                continue;
+            }
+            e->morale_flags |= 0x01U;
+            const u8 score = adnd::morale_score(engine_, e);
+            if (score >= 12U) {
+                continue;
+            }
+            if (e->start_count == 1U &&
+                static_cast<u16>(e->cur_hp) * 4U >= static_cast<u16>(e->max_hp) * 3U &&
+                score >= 9U) {
+                continue;
+            }
+            const u8 roll = engine_.kingdom().roll_dice(2, 6);
+            if (roll > score) {
+                e->flee_state       = 1U;
+                e->combat_cue       = static_cast<u8>(adnd::CombatCue::MoraleBreak);
+                e->combat_cue_timer = 4U;
+            }
+        }
+    }
+
+    if (exclude_victim || !is_morale_eligible(victim) ||
+        (victim->morale_flags & 0x02U) != 0U || victim->start_count == 0U) {
+        return;
+    }
+    bool half_or_crit = false;
+    if (victim->start_count >= 2U) {
+        half_or_crit = (victim->unit->count > 0U &&
+                        victim->unit->count <= static_cast<u8>(victim->start_count / 2U));
+    } else {
+        half_or_crit = (victim->max_hp > 0U &&
+                        victim->cur_hp <= static_cast<u8>(victim->max_hp / 4U));
+    }
+    if (!half_or_crit) {
+        return;
+    }
+    victim->morale_flags |= 0x02U;
+    const u8 score = adnd::morale_score(engine_, victim);
+    if (score >= 12U) {
+        return;
+    }
+    const u8 roll = engine_.kingdom().roll_dice(2, 6);
+    if (roll > score) {
+        victim->flee_state       = 1U;
+        victim->combat_cue       = static_cast<u8>(adnd::CombatCue::MoraleBreak);
+        victim->combat_cue_timer = 4U;
+    }
+}
+
 /* Decrement member count only if entity is not paralyzed/stoned/charmed/turned. */
 void BattleSim::dec_if_active(DisplayEntity *ent)
 {
     if ((ent->status_flags & to_raw(EntStatus::Incapacitated)) == 0U) {
         dec_unit_count(ent);
+        if (engine_.config().enhanced_combat != 0U) {
+            check_morale_on_loss(ent->side, ent, true, true);
+        }
     }
 }
 
@@ -201,6 +303,9 @@ u8 BattleSim::kill_entity(DisplayEntity *killer, DisplayEntity *victim)
 
     if ((victim->status_flags & to_raw(EntStatus::Incapacitated)) == 0U) {
         dec_unit_count(victim);
+        if (engine_.config().enhanced_combat != 0U) {
+            check_morale_on_loss(victim->side, victim, true, false);
+        }
         return 1U;
     }
     return 0U;
@@ -429,11 +534,12 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
             reset_anim(def);
         }
 
-        /* Paralysis touch (suppressed during active abilities in enhanced mode) */
+        /* Paralysis touch (suppressed during active abilities in enhanced mode; Save vs. Paralysis) */
         if (atk != nullptr && ad != nullptr &&
             (!enhanced || atk->ability_id == 0U) &&
             def->is_flying == 0U && (def->status_flags & to_raw(EntStatus::Paralyzed)) == 0U &&
-            (ad->flags1 & UDEF1_PARALYZE_TOUCH) != 0U) {
+            (ad->flags1 & UDEF1_PARALYZE_TOUCH) != 0U &&
+            (!enhanced || engine_.spells().saving_throw(def, 2) == 0U)) {
             (void)std::snprintf(msg, sizeof(msg), "%s is paralyzed by %s.",
                                 engine_.units().capitalize_temp(format_unit_title(def, def_title)),
                                 format_unit_title(atk, atk_title));
@@ -463,6 +569,9 @@ u8 BattleSim::apply_damage(DisplayEntity *atk, DisplayEntity *def, i16 dmg, bool
         }
 
         def->cur_hp = static_cast<u8>(def->cur_hp - static_cast<u8>(dmg));
+        if (enhanced && dmg > 0) {
+            check_morale_on_loss(def->side, def, false, false);
+        }
 
         /* Hit sound effect */
         if (ad == nullptr) {
@@ -576,37 +685,21 @@ void BattleSim::cast_cure_spell(DisplayEntity *caster, i16 target_idx)
     engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
 }
 
-/* Resolve a melee, missile, breath, spell, poison, disease, or energy-drain attack. */
-void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
+/* Resolve a single weapon/breath strike with optional AD&D THAC0, crits, cues & multi-attack. */
+void BattleSim::resolve_single_weapon_attack(DisplayEntity *atk, i16 target_idx,
+                                             i32 dmg_pct, bool allow_followup)
 {
     BattleScene &battle = engine_.battle_mut();
     char tgt_title[80];
     char atk_title[80];
     char msg[160];
 
-    if (try_turn_undead(atk) != 0U) {
-        return;
-    }
     if (target_idx < 0 || target_idx >= static_cast<i16>(battle.entity_count)) {
         return;
     }
-
     DisplayEntity *t = &battle.entities[target_idx];
-    if (engine_.config().enhanced_combat != 0U && AbilitySystem::is_reviving(t)) {
-        return;
-    }
-    if (t->is_flying == 0U) {
-        t->dx = 0;
-        t->dy = 0;
-    }
-
-    if ((atk->status_flags & to_raw(EntStatus::Healing)) != 0U) {
-        cast_cure_spell(atk, target_idx);
-        return;
-    }
-
-    if (atk->spell_id != 0U) {
-        engine_.spells().resolve_hit(atk, target_idx);
+    const bool enhanced = (engine_.config().enhanced_combat != 0U);
+    if (enhanced && AbilitySystem::is_reviving(t)) {
         return;
     }
 
@@ -634,6 +727,10 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
         }
     }
 
+    if (dmg_pct != 100 && dmg > 0) {
+        dmg = static_cast<i16>(std::max<i32>(1, (static_cast<i32>(dmg) * dmg_pct + 50) / 100));
+    }
+
     /* Immunity checks: non-magical, < +2 magical, missile immunity */
     if ((td->flags2 & UDEF2_REQ_MAGIC_WPN) != 0U && get_weapon_bonus(atk) <= 0) {
         (void)std::snprintf(msg, sizeof(msg), "%s takes no damage from non-magical weapons.",
@@ -657,83 +754,179 @@ void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
         return;
     }
 
-    if (engine_.config().enhanced_combat != 0U &&
-        atk->atk_mode != 4U &&
+    if (enhanced && atk->atk_mode != 4U &&
         engine_.abilities().try_evade_hit(t, static_cast<u8>(target_idx), false)) {
         return;
     }
 
-    u8 killed = apply_damage(atk, t, dmg);
-    const bool target_reviving = (engine_.config().enhanced_combat != 0U) &&
-                                 ((t->buff_flags & to_raw(BuffFlag::Reviving)) != 0U);
-    if (!target_reviving && (dmg > 0 || killed != 0U)) {
-        t->hit_flash = 3U;
-        if (atk->atk_mode == 0U) {
-            atk->clash_spark = 2U;
-            atk->clash_x = static_cast<i16>((atk->screen_x + t->screen_x) / 2);
-            atk->clash_y = static_cast<i16>((atk->screen_y + t->screen_y) / 2 - 10);
+    bool connected = true;
+    bool is_crit   = false;
+    if (enhanced && (atk->atk_mode == 0U || atk->atk_mode == 2U)) {
+        const bool is_ranged = (atk->atk_mode == 2U);
+        const adnd::AttackOutcome outcome = adnd::roll_attack_check(engine_, atk, t, is_ranged, 0);
+        if (outcome == adnd::AttackOutcome::Miss || outcome == adnd::AttackOutcome::Block) {
+            connected = false;
+            if (t->combat_cue != static_cast<u8>(adnd::CombatCue::Crit) ||
+                t->combat_cue_timer < 4U) {
+                t->combat_cue       = static_cast<u8>(outcome == adnd::AttackOutcome::Block
+                                                          ? adnd::CombatCue::Block
+                                                          : adnd::CombatCue::Miss);
+                t->combat_cue_timer = 3U;
+            }
+            if (outcome == adnd::AttackOutcome::Block &&
+                ((td->flags1 & (UDEF1_METAL_CLASH | UDEF1_METAL_WEAPONS)) != 0U ||
+                 (t->unit != nullptr && t->unit->armor_bonus() > 0))) {
+                engine_.events().on_sfx(0x14U, t->x);
+            }
+        } else if (outcome == adnd::AttackOutcome::Crit) {
+            is_crit = true;
+            dmg = static_cast<i16>(std::min<i32>(32767, static_cast<i32>(dmg) * 2));
         }
     }
 
-    if (target_reviving) {
+    if (connected) {
+        u8 killed = apply_damage(atk, t, dmg);
+        const bool target_reviving = enhanced &&
+                                     ((t->buff_flags & to_raw(BuffFlag::Reviving)) != 0U);
+        if (!target_reviving && (dmg > 0 || killed != 0U)) {
+            if (is_crit) {
+                t->combat_cue       = static_cast<u8>(adnd::CombatCue::Crit);
+                t->combat_cue_timer = 4U;
+                t->hit_flash        = 4U;
+            } else {
+                t->hit_flash = 3U;
+            }
+            if (atk->atk_mode == 0U) {
+                atk->clash_spark = 2U;
+                atk->clash_x = static_cast<i16>((atk->screen_x + t->screen_x) / 2);
+                atk->clash_y = static_cast<i16>((atk->screen_y + t->screen_y) / 2 - 10);
+            }
+        }
+
+        if (target_reviving) {
+            return;
+        }
+
+        /* Poison */
+        if (killed == 0U && atk->atk_mode == 0U && (ad->flags2 & UDEF2_POISON) != 0U) {
+            if (engine_.spells().saving_throw(t, 0) == 0U) {
+                (void)std::snprintf(msg, sizeof(msg), "%s poisons %s.",
+                                    engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
+                                    format_unit_title(t, tgt_title));
+                engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
+                engine_.events().on_sfx(0x55U, atk->x);
+                kill_entity(atk, t);
+                killed = 1U;
+            }
+        }
+
+        /* Blast spore disease */
+        if (killed == 0U && (ad->flags2 & UDEF2_DISEASE) != 0U) {
+            if (engine_.spells().saving_throw(t, 0) == 0U &&
+                (t->unit->status_flags & to_raw(UnitStatus::Diseased)) == 0U) {
+                (void)std::snprintf(msg, sizeof(msg), "%s infects %s with blast spore disease.",
+                                    engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
+                                    format_unit_title(t, tgt_title));
+                engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
+                engine_.events().on_sfx(5U, t->x);
+                t->unit->status_flags |= to_raw(UnitStatus::Diseased);
+            }
+        }
+
+        /* Single energy drain */
+        if (killed == 0U && (ad->flags2 & UDEF2_DRAIN_1_LVL) != 0U &&
+            engine_.rand_range(static_cast<i16>(atk->unit->count)) == 0U) {
+            if (engine_.spells().drain_levels(atk, t, 1) != 0U) {
+                (void)std::snprintf(msg, sizeof(msg), "%s drains all energy from %s.",
+                                    engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
+                                    format_unit_title(t, tgt_title));
+            } else {
+                (void)std::snprintf(msg, sizeof(msg), "%s drains a level from %s.",
+                                    engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
+                                    format_unit_title(t, tgt_title));
+            }
+            engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
+        }
+
+        /* Double energy drain */
+        if (killed == 0U && (ad->flags2 & UDEF2_DRAIN_2_LVL) != 0U &&
+            engine_.rand_range(static_cast<i16>(atk->unit->count)) == 0U) {
+            if (engine_.spells().drain_levels(atk, t, 2) != 0U) {
+                (void)std::snprintf(msg, sizeof(msg), "%s drains all energy from %s.",
+                                    engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
+                                    format_unit_title(t, tgt_title));
+            } else {
+                (void)std::snprintf(msg, sizeof(msg), "%s drains two levels from %s.",
+                                    engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
+                                    format_unit_title(t, tgt_title));
+            }
+            engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
+        }
+    }
+
+    if (!allow_followup || !enhanced || atk->ability_id != 0U ||
+        (atk->atk_mode != 0U && atk->atk_mode != 2U) ||
+        atk->state == 2U || atk->flee_state != 0U ||
+        (atk->status_flags & (to_raw(EntStatus::Incapacitated) | to_raw(EntStatus::Charmed))) != 0U ||
+        target_idx >= static_cast<i16>(battle.entity_count)) {
+        return;
+    }
+    DisplayEntity *tgt = &battle.entities[target_idx];
+    if (atk->side == tgt->side || tgt->state == 2U || tgt->flee_state != 0U ||
+        AbilitySystem::is_reviving(tgt) || tgt->unit == nullptr || tgt->unit->count == 0U) {
         return;
     }
 
-    /* Poison */
-    if (killed == 0U && atk->atk_mode == 0U && (ad->flags2 & UDEF2_POISON) != 0U) {
-        if (engine_.spells().saving_throw(t, 0) == 0U) {
-            (void)std::snprintf(msg, sizeof(msg), "%s poisons %s.",
-                                engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
-                                format_unit_title(t, tgt_title));
-            engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
-            engine_.events().on_sfx(0x55U, atk->x);
-            kill_entity(atk, t);
-            killed = 1U;
+    bool do_followup = false;
+    if (atk->atk_mode == 0U && (ad->flags1 & UDEF1_MULTI_STRIKE) != 0U) {
+        do_followup = true;
+    } else if (ad->side == 0U && atk->unit != nullptr && atk->unit->level >= 7U) {
+        const i8 cls = ad->char_class;
+        const u8 uid = atk->unit->unit_type;
+        const bool melee_martial  = (atk->atk_mode == 0U) && (cls == 0 || cls == 4 || cls == 6);
+        const bool ranged_martial = (atk->atk_mode == 2U) && (uid == 5U || uid == 8U);
+        if (melee_martial || ranged_martial) {
+            const u16 chance = (atk->unit->level >= 12U) ? 65U : 35U;
+            do_followup = (engine_.rand_range(100) < chance);
         }
+    }
+    if (do_followup) {
+        resolve_single_weapon_attack(atk, target_idx, 75, false);
+    }
+}
+
+/* Resolve a melee, missile, breath, spell, poison, disease, or energy-drain attack. */
+void BattleSim::resolve_attack(DisplayEntity *atk, i16 target_idx)
+{
+    BattleScene &battle = engine_.battle_mut();
+
+    if (try_turn_undead(atk) != 0U) {
+        return;
+    }
+    if (target_idx < 0 || target_idx >= static_cast<i16>(battle.entity_count)) {
+        return;
     }
 
-    /* Blast spore disease */
-    if (killed == 0U && (ad->flags2 & UDEF2_DISEASE) != 0U) {
-        if (engine_.spells().saving_throw(t, 0) == 0U &&
-            (t->unit->status_flags & to_raw(UnitStatus::Diseased)) == 0U) {
-            (void)std::snprintf(msg, sizeof(msg), "%s infects %s with blast spore disease.",
-                                engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
-                                format_unit_title(t, tgt_title));
-            engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
-            engine_.events().on_sfx(5U, t->x);
-            t->unit->status_flags |= to_raw(UnitStatus::Diseased);
-        }
+    DisplayEntity *t = &battle.entities[target_idx];
+    if (engine_.config().enhanced_combat != 0U && AbilitySystem::is_reviving(t)) {
+        return;
+    }
+    if (t->is_flying == 0U) {
+        t->dx = 0;
+        t->dy = 0;
     }
 
-    /* Single energy drain */
-    if (killed == 0U && (ad->flags2 & UDEF2_DRAIN_1_LVL) != 0U &&
-        engine_.rand_range(static_cast<i16>(atk->unit->count)) == 0U) {
-        if (engine_.spells().drain_levels(atk, t, 1) != 0U) {
-            (void)std::snprintf(msg, sizeof(msg), "%s drains all energy from %s.",
-                                engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
-                                format_unit_title(t, tgt_title));
-        } else {
-            (void)std::snprintf(msg, sizeof(msg), "%s drains a level from %s.",
-                                engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
-                                format_unit_title(t, tgt_title));
-        }
-        engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
+    if ((atk->status_flags & to_raw(EntStatus::Healing)) != 0U) {
+        cast_cure_spell(atk, target_idx);
+        return;
     }
 
-    /* Double energy drain */
-    if (killed == 0U && (ad->flags2 & UDEF2_DRAIN_2_LVL) != 0U &&
-        engine_.rand_range(static_cast<i16>(atk->unit->count)) == 0U) {
-        if (engine_.spells().drain_levels(atk, t, 2) != 0U) {
-            (void)std::snprintf(msg, sizeof(msg), "%s drains all energy from %s.",
-                                engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
-                                format_unit_title(t, tgt_title));
-        } else {
-            (void)std::snprintf(msg, sizeof(msg), "%s drains two levels from %s.",
-                                engine_.units().capitalize_temp(format_unit_title(atk, atk_title)),
-                                format_unit_title(t, tgt_title));
-        }
-        engine_.events().on_message(MsgTarget::ModalBanner, msg, true);
+    if (atk->spell_id != 0U) {
+        engine_.spells().resolve_hit(atk, target_idx);
+        return;
     }
+
+    resolve_single_weapon_attack(atk, target_idx, 100, true);
 }
 
 /* Resolve an entity's attack and transition it out of the attack state. */

@@ -420,13 +420,37 @@ u8 SpellSystem::save_vs_spell_half(const DisplayEntity *ent)
     return 0U;
 }
 
-/* High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath. */
+/* High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath in
+ * classic mode; authentic BECMI Save vs. Breath (row[4], no WIS mod) in enhanced mode. */
 u8 SpellSystem::save_vs_breath(const DisplayEntity *ent)
 {
     const UnitDef *udef = ent->unit_def;
     const Unit *unit = ent->unit;
     char name_buf[80];
     char msg_buf[120];
+
+    if (engine_.config().enhanced_combat != 0U) {
+        u8 lvl = unit->level;
+        u8 cls = static_cast<u8>(udef->char_class);
+        if (cls == 0xFFU) {
+            cls = 0U;
+            if (udef->monster_tier < 4U) {
+                lvl >>= 1;
+            }
+        }
+        const u8 *row = s_save_tables[cls];
+        while (*row != 0xFFU && *row < lvl) {
+            row += 6;
+        }
+        const u8 target = row[4];
+        if (static_cast<i16>(engine_.rand_range(20) + 1U) >= static_cast<i16>(target)) {
+            (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from dragon breath.",
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(ent, name_buf)));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+            return 1U;
+        }
+        return 0U;
+    }
 
     if ((udef->char_class == 5 && unit->level >= 14U) ||
         (udef->char_class == 6 && unit->level >= 15U)) {
@@ -513,8 +537,8 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
                                 engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
                                 BattleSim::format_unit_title(atk, buf_a));
             engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-            de->side = atk->side;
             engine_.battle_sim().dec_if_active(de);
+            de->side = atk->side;
             de->status_flags |= to_raw(EntStatus::Charmed);
             engine_.events().on_sfx(0x1BU, de->x);
         }

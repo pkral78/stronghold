@@ -31,6 +31,18 @@ public:
     }
 };
 
+class RecordingGameEvents final : public NullGameEvents {
+public:
+    u32 sfx_14_count = 0U;
+
+    void on_sfx(u8 id, i16) override
+    {
+        if (id == 0x14U) {
+            sfx_14_count++;
+        }
+    }
+};
+
 void init_test_engine(GameEngine &engine, u32 seed)
 {
     engine.new_game(seed);
@@ -506,12 +518,552 @@ void test_adnd_morale_ability_scaling_and_enemy_tiers()
     std::printf("PASS: test_adnd_morale_ability_scaling_and_enemy_tiers\n");
 }
 
+void test_onscreen_adnd_combat_morale_saves_and_levelup()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    RecordingGameEvents events;
+    HeadlessViewQuery view;
+    GameEngine engine(fs, fatal, events, view);
+    init_test_engine(engine, 55555U);
+
+    /* 1. AC 0 vs AC 9 Fighter over 200 resolve_attack() calls (no flanking) */
+    BattleScene &b = engine.battle_mut();
+    b.reset();
+    engine.world_mut().regions[0]->abilities[3] = 18U; /* DEX +3 */
+    engine.world_mut().regions[1]->abilities[0] = 12U; /* neutral Orc STR 0 */
+    Unit *orc_u = engine.units().spawn(40, 20, 40, 20, 7U, 1U, 1U);  /* Orc lv1 THAC0 19 */
+    Unit *f0_u  = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);  /* Fighter +2 arm, DEX +3 => AC 0 */
+    Unit *f9_u  = engine.units().spawn(40, 20, 40, 20, 17U, 1U, 1U); /* Blast Spore base_ac 9 */
+    assert(orc_u != nullptr && f0_u != nullptr && f9_u != nullptr);
+    f0_u->equip_packed = static_cast<u8>(0 + 6 * 2); /* wpn 0, arm +2 => AC 0 */
+    f0_u->cur_hp = 200U;
+    f0_u->max_hp = 200U;
+    f9_u->cur_hp = 200U;
+    f9_u->max_hp = 200U;
+
+    b.entities[0] = make_ent(orc_u, 1U, 112, 10, 1U);
+    b.entities[0].unit_idx = 0;
+    b.entities[0].atk_mode = 0U;
+    b.entities[1] = make_ent(f0_u, 0U, 100, 10, 0U);
+    b.entities[1].unit_idx = 1;
+    b.entities[2] = make_ent(f9_u, 0U, 100, 10, 0U);
+    b.entities[2].unit_idx = 2;
+    b.entity_count = 3U;
+
+    u32 hits_ac0 = 0U;
+    u32 hits_ac9 = 0U;
+    u32 blocks_ac0 = 0U;
+    u32 misses_ac0 = 0U;
+    for (u32 i = 0U; i < 200U; i++) {
+        b.entities[1].cur_hp = 200U;
+        b.entities[1].state = 0U;
+        b.entities[1].hit_flash = 0U;
+        b.entities[1].combat_cue = 0U;
+        b.entities[1].combat_cue_timer = 0U;
+        engine.rng().seed(2000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[0], 1);
+        if (b.entities[1].cur_hp < 200U) {
+            hits_ac0++;
+        } else {
+            assert(b.entities[1].hit_flash == 0U);
+            if (b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::Block)) {
+                blocks_ac0++;
+            } else if (b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::Miss)) {
+                misses_ac0++;
+            }
+        }
+
+        b.entities[2].cur_hp = 200U;
+        b.entities[2].state = 0U;
+        b.entities[2].hit_flash = 0U;
+        b.entities[2].combat_cue = 0U;
+        b.entities[2].combat_cue_timer = 0U;
+        engine.rng().seed(2000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[0], 2);
+        if (b.entities[2].cur_hp < 200U) {
+            hits_ac9++;
+        }
+    }
+    assert(blocks_ac0 > 20U);
+    assert(misses_ac0 > 10U);
+    assert(events.sfx_14_count >= blocks_ac0);
+    assert(hits_ac0 * 2U < hits_ac9);
+
+    /* Giant Scorpion poison is gated behind THAC0 vs AC (no poison on Miss/Block) */
+    Unit *scorp_u = engine.units().spawn(40, 20, 40, 20, 24U, 1U, 1U);
+    assert(scorp_u != nullptr);
+    b.entities[3] = make_ent(scorp_u, 1U, 112, 10, 1U);
+    b.entities[3].unit_idx = 3;
+    b.entities[3].atk_mode = 0U;
+    b.entity_count = 4U;
+    bool saw_blocked_scorp = false;
+    for (u32 i = 0U; i < 100U; i++) {
+        f0_u->count = 1U;
+        b.entities[1].cur_hp = 200U;
+        b.entities[1].state = 0U;
+        b.entities[1].hit_flash = 0U;
+        b.entities[1].combat_cue = 0U;
+        engine.rng().seed(5000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[3], 1);
+        if (b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::Miss) ||
+            b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::Block)) {
+            assert(b.entities[1].cur_hp == 200U);
+            assert(b.entities[1].state == 0U);
+            assert(f0_u->count == 1U);
+            saw_blocked_scorp = true;
+        }
+    }
+    assert(saw_blocked_scorp);
+
+    /* 2. Nat-20 Crit triggers CombatCue::Crit, timer 4U, hit_flash 4U, and 2x damage */
+    bool saw_crit = false;
+    for (u32 s = 1U; s <= 500U; s++) {
+        engine.rng().seed(s);
+        const i16 base_dmg = static_cast<i16>(engine.kingdom().roll_dice(1, 6));
+        const i16 d20 = static_cast<i16>(engine.rand_range(20) + 1U);
+        if (d20 == 20) {
+            b.entities[1].cur_hp = 200U;
+            b.entities[1].state = 0U;
+            b.entities[1].hit_flash = 0U;
+            b.entities[1].combat_cue = 0U;
+            b.entities[1].combat_cue_timer = 0U;
+            engine.rng().seed(s);
+            engine.battle_sim().resolve_attack(&b.entities[0], 1);
+            assert(b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::Crit));
+            assert(b.entities[1].combat_cue_timer == 4U);
+            assert(b.entities[1].hit_flash == 4U);
+            assert(b.entities[1].cur_hp == static_cast<u8>(200 - base_dmg * 2));
+            saw_crit = true;
+            break;
+        }
+    }
+    assert(saw_crit);
+
+    /* 3. UDEF3_FIRE_IMMUNE: SwoopInferno / MagmaCleave / SolarDive deal 0 dmg & 0 hit_flash */
+    for (u8 caster_uid : { 4U, 36U, 37U }) {
+        const AbilityId aid = (caster_uid == 4U)
+                                  ? AbilityId::SwoopInferno
+                                  : ((caster_uid == 36U) ? AbilityId::MagmaCleave : AbilityId::SolarDive);
+        const AbilityDef *ab = ability_def(aid);
+        assert(ab != nullptr);
+        for (u8 target_uid : { 36U, 37U }) {
+            engine.world_mut().clear_units();
+            b.reset();
+            Unit *cu = engine.units().spawn(40, 20, 40, 20, caster_uid, 1U, 1U);
+            Unit *tu = engine.units().spawn(40, 20, 40, 20, target_uid, 1U, 0U);
+            assert(cu != nullptr && tu != nullptr);
+            b.entities[0] = make_ent(cu, 1U, 100, 10, 0U);
+            b.entities[0].unit_idx = 0;
+            b.entities[0].is_flying = (caster_uid == 4U || caster_uid == 37U) ? 1U : 0U;
+            b.entities[0].ability_id = static_cast<u8>(aid);
+            b.entities[0].ability_frame = ab->impact_frame;
+            b.entities[0].ability_subtick = 0U;
+            b.entities[0].target_idx = 1U;
+            b.entities[1] = make_ent(tu, 0U, 112, 10, 1U);
+            b.entities[1].unit_idx = 1;
+            b.entities[1].cur_hp = 60U;
+            b.entities[1].max_hp = 60U;
+            b.entities[1].hit_flash = 0U;
+            b.entity_count = 2U;
+
+            engine.abilities().step_active_ability(0U);
+            assert(b.entities[1].cur_hp == 60U);
+            assert(b.entities[1].hit_flash == 0U);
+        }
+    }
+
+    /* 4. Carrion Crawler Save vs Paralysis (Lv 12 Dwarf resists >= 75% of hits) */
+    engine.world_mut().clear_units();
+    b.reset();
+    engine.world_mut().regions[0]->abilities[3] = 12U;
+    Unit *cc_u = engine.units().spawn(40, 20, 40, 20, 12U, 1U, 1U);
+    Unit *dw_u = engine.units().spawn(40, 20, 40, 20, 10U, 1U, 0U);
+    assert(cc_u != nullptr && dw_u != nullptr);
+    cc_u->level = 12U; /* high HD so enough strikes land */
+    dw_u->level = 12U;
+    dw_u->cur_hp = 80U;
+    dw_u->max_hp = 80U;
+    b.entities[0] = make_ent(cc_u, 1U, 112, 10, 1U);
+    b.entities[0].unit_idx = 0;
+    b.entities[0].atk_mode = 0U;
+    b.entities[1] = make_ent(dw_u, 0U, 100, 10, 0U);
+    b.entities[1].unit_idx = 1;
+    b.entities[1].cur_hp = 80U;
+    b.entities[1].max_hp = 80U;
+    b.entity_count = 2U;
+
+    u32 cc_hits = 0U;
+    u32 dw_paralyzed = 0U;
+    for (u32 i = 0U; i < 400U && cc_hits < 120U; i++) {
+        dw_u->count = 1U;
+        b.entities[1].cur_hp = 80U;
+        b.entities[1].state = 0U;
+        b.entities[1].status_flags = 0U;
+        b.entities[1].combat_cue = 0U;
+        engine.rng().seed(8000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[0], 1);
+        if (b.entities[1].cur_hp < 80U ||
+            (b.entities[1].status_flags & to_raw(EntStatus::Paralyzed)) != 0U) {
+            cc_hits++;
+            if ((b.entities[1].status_flags & to_raw(EntStatus::Paralyzed)) != 0U) {
+                dw_paralyzed++;
+            }
+        }
+    }
+    assert(cc_hits >= 100U);
+    assert((cc_hits - dw_paralyzed) * 100U >= cc_hits * 75U);
+
+    /* Multi-attack: Giant Ant (13) and Lv 12 Fighter follow-up swings */
+    engine.world_mut().clear_units();
+    b.reset();
+    Unit *ant_u = engine.units().spawn(40, 20, 40, 20, 13U, 1U, 1U);
+    Unit *tgt_u = engine.units().spawn(40, 20, 40, 20, 17U, 1U, 0U); /* AC 9 */
+    Unit *f12_u = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    Unit *f2_u  = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    assert(ant_u != nullptr && tgt_u != nullptr && f12_u != nullptr && f2_u != nullptr);
+    f12_u->level = 12U;
+    f2_u->level  = 2U;
+    engine.world_mut().regions[0]->abilities[0] = 12U; /* STR 0 */
+
+    b.entities[0] = make_ent(ant_u, 1U, 112, 10, 1U);
+    b.entities[0].unit_idx = 0;
+    b.entities[0].atk_mode = 0U;
+    b.entities[1] = make_ent(tgt_u, 0U, 100, 10, 0U);
+    b.entities[1].unit_idx = 1;
+    b.entities[2] = make_ent(f12_u, 0U, 100, 10, 0U);
+    b.entities[2].unit_idx = 2;
+    b.entities[2].atk_mode = 0U;
+    b.entities[3] = make_ent(f2_u, 0U, 100, 10, 0U);
+    b.entities[3].unit_idx = 3;
+    b.entities[3].atk_mode = 0U;
+    b.entity_count = 4U;
+
+    const i16 ant_single_max = static_cast<i16>(
+        kUnitDefs[13].dmg_dice_num * kUnitDefs[13].dmg_dice_sides + kUnitDefs[13].dmg_bonus);
+    bool ant_multi_hit = false;
+    bool f12_multi_hit = false;
+    for (u32 i = 0U; i < 200U; i++) {
+        b.entities[1].cur_hp = 200U;
+        b.entities[1].state = 0U;
+        b.entities[1].combat_cue = 0U;
+        engine.rng().seed(9000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[0], 1);
+        if (b.entities[1].combat_cue != static_cast<u8>(adnd::CombatCue::Crit) &&
+            (200 - static_cast<i16>(b.entities[1].cur_hp)) > ant_single_max) {
+            ant_multi_hit = true;
+        }
+
+        b.entities[1].side = 1U;
+        b.entities[1].cur_hp = 200U;
+        b.entities[1].state = 0U;
+        b.entities[1].combat_cue = 0U;
+        engine.rng().seed(9000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[2], 1);
+        if (b.entities[1].combat_cue != static_cast<u8>(adnd::CombatCue::Crit) &&
+            (200 - static_cast<i16>(b.entities[1].cur_hp)) > 6) {
+            f12_multi_hit = true;
+        }
+        b.entities[1].side = 0U;
+    }
+    assert(ant_multi_hit);
+    assert(f12_multi_hit);
+
+    /* 5. SpellSystem::save_vs_breath() in enhanced vs classic mode */
+    Unit sf_u = make_unit(0U, 12U, 0U);
+    Unit sd_u = make_unit(10U, 12U, 0U);
+    Unit sc_u = make_unit(2U, 12U, 0U);
+    DisplayEntity sf_e = make_ent(&sf_u, 0U, 50, 10);
+    DisplayEntity sd_e = make_ent(&sd_u, 0U, 50, 10);
+    DisplayEntity sc_e = make_ent(&sc_u, 0U, 50, 10);
+    u32 sf_ok = 0U, sd_ok = 0U, sc_ok = 0U;
+    for (u32 i = 0U; i < 200U; i++) {
+        engine.rng().seed(12000U + i);
+        sf_ok += engine.spells().save_vs_breath(&sf_e);
+        engine.rng().seed(12000U + i);
+        sd_ok += engine.spells().save_vs_breath(&sd_e);
+        engine.rng().seed(12000U + i);
+        sc_ok += engine.spells().save_vs_breath(&sc_e);
+    }
+    assert(sf_ok > 100U); /* Fighter Lv 12: target 9 => 60% */
+    assert(sd_ok > 140U); /* Dwarf Lv 12: target 4 => 85% */
+    assert(sc_ok > 60U);  /* Cleric Lv 12: target 12 => 45% */
+
+    engine.config_mut().enhanced_combat = 0U;
+    for (u32 i = 0U; i < 40U; i++) {
+        engine.rng().seed(12000U + i);
+        assert(engine.spells().save_vs_breath(&sf_e) == 0U);
+        assert(engine.spells().save_vs_breath(&sd_e) == 0U);
+        assert(engine.spells().save_vs_breath(&sc_e) == 0U);
+    }
+    engine.config_mut().enhanced_combat = 1U;
+
+    /* 6. Morale checks: Kobolds break & keep count; immunities & invalid states never break */
+    bool kobold_broke = false;
+    for (u32 s = 1U; s <= 100U && !kobold_broke; s++) {
+        engine.world_mut().clear_units();
+        b.reset();
+        Unit *k_dead = engine.units().spawn(40, 20, 40, 20, 18U, 1U, 1U);
+        Unit *k_surv = engine.units().spawn(40, 20, 40, 20, 18U, 4U, 1U);
+        Unit *sk_u   = engine.units().spawn(40, 20, 40, 20, 6U, 2U, 1U);
+        Unit *gol_u  = engine.units().spawn(40, 20, 40, 20, 25U, 2U, 1U);
+        Unit *rd_u   = engine.units().spawn(40, 20, 40, 20, 4U, 1U, 1U);
+        Unit *kb_br  = engine.units().spawn(40, 20, 40, 20, 18U, 2U, 1U);
+        Unit *kb_rev = engine.units().spawn(40, 20, 40, 20, 18U, 2U, 1U);
+        Unit *kb_inc = engine.units().spawn(40, 20, 40, 20, 18U, 2U, 1U);
+        Unit *kb_fl  = engine.units().spawn(40, 20, 40, 20, 18U, 2U, 1U);
+        assert(k_dead && k_surv && sk_u && gol_u && rd_u && kb_br && kb_rev && kb_inc && kb_fl);
+
+        b.entities[0] = make_ent(k_dead, 1U, 80, 10); b.entities[0].unit_idx = 0; b.entities[0].start_count = 1U;
+        b.entities[1] = make_ent(k_surv, 1U, 90, 10); b.entities[1].unit_idx = 1; b.entities[1].start_count = 4U;
+        b.entities[2] = make_ent(sk_u,   1U, 100, 10); b.entities[2].unit_idx = 2; b.entities[2].start_count = 2U;
+        b.entities[3] = make_ent(gol_u,  1U, 110, 10); b.entities[3].unit_idx = 3; b.entities[3].start_count = 2U;
+        b.entities[4] = make_ent(rd_u,   1U, 120, 10); b.entities[4].unit_idx = 4; b.entities[4].start_count = 1U;
+        b.entities[5] = make_ent(kb_br,  1U, 130, 10); b.entities[5].unit_idx = 5; b.entities[5].start_count = 2U;
+        b.entities[5].buff_flags = to_raw(BuffFlag::Braced);
+        b.entities[6] = make_ent(kb_rev, 1U, 140, 10); b.entities[6].unit_idx = 6; b.entities[6].start_count = 2U;
+        b.entities[6].buff_flags = to_raw(BuffFlag::Reviving);
+        b.entities[7] = make_ent(kb_inc, 1U, 150, 10); b.entities[7].unit_idx = 7; b.entities[7].start_count = 2U;
+        b.entities[7].status_flags = to_raw(EntStatus::Paralyzed);
+        b.entities[8] = make_ent(kb_fl,  1U, 160, 10); b.entities[8].unit_idx = 8; b.entities[8].start_count = 2U;
+        b.entities[8].flee_state = 2U;
+        b.entity_count = 9U;
+
+        engine.rng().seed(15000U + s);
+        engine.battle_sim().kill_entity(nullptr, &b.entities[0]);
+        assert(b.entities[0].state == 2U && b.entities[0].flee_state == 0U && b.entities[0].combat_cue == 0U);
+        assert(b.entities[2].flee_state == 0U);
+        assert(b.entities[3].flee_state == 0U);
+        assert(b.entities[4].flee_state == 0U);
+        assert(b.entities[5].flee_state == 0U);
+        assert(b.entities[6].flee_state == 0U && b.entities[6].combat_cue == 0U);
+        assert(b.entities[7].flee_state == 0U && b.entities[7].combat_cue == 0U);
+        assert(b.entities[8].flee_state == 2U && b.entities[8].combat_cue == 0U);
+
+        if (b.entities[1].flee_state == 1U) {
+            assert(b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::MoraleBreak));
+            assert(b.entities[1].combat_cue_timer == 4U);
+            assert(k_surv->count == 4U); /* broken squad stays intact */
+            kobold_broke = true;
+        }
+    }
+    assert(kobold_broke);
+
+    /* start_count == 0 entity must not trigger Trigger 2 wraparound/false break */
+    engine.world_mut().clear_units();
+    b.reset();
+    b.morale_first_loss[1] = 1U;
+    Unit *k_zero = engine.units().spawn(40, 20, 40, 20, 18U, 2U, 1U);
+    assert(k_zero != nullptr);
+    b.entities[0] = make_ent(k_zero, 1U, 100, 10);
+    b.entities[0].unit_idx = 0;
+    b.entities[0].start_count = 0U;
+    b.entities[0].cur_hp = 20U;
+    b.entities[0].max_hp = 20U;
+    b.entity_count = 1U;
+    engine.battle_sim().apply_damage(nullptr, &b.entities[0], 19, false);
+    assert(b.entities[0].flee_state == 0U);
+    assert(b.entities[0].morale_flags == 0U);
+
+    /* step_entities() copies/latches combat_cue into BattleFrameSnapshot and decrements timer */
+    b.entities[0].combat_cue = static_cast<u8>(adnd::CombatCue::Block);
+    b.entities[0].combat_cue_timer = 1U;
+    b.entities[0].state = 0U;
+    engine.battle_sim().step_entities();
+    assert(engine.last_battle_snapshot().count == 1U);
+    assert(engine.last_battle_snapshot().cmds[0].combat_cue == static_cast<u8>(adnd::CombatCue::Block));
+    assert(engine.last_battle_snapshot().cmds[0].combat_cue_timer == 1U);
+    assert(b.entities[0].combat_cue == 0U);
+    assert(b.entities[0].combat_cue_timer == 0U);
+
+    /* Trigger 2: half-strength (start_count >= 2) and critical HP (start_count == 1) */
+    bool trig2_half_broke = false;
+    bool trig2_crit_broke = false;
+    for (u32 s = 1U; s <= 100U && (!trig2_half_broke || !trig2_crit_broke); s++) {
+        engine.world_mut().clear_units();
+        b.reset();
+        b.morale_first_loss[1] = 1U;
+        Unit *kh = engine.units().spawn(40, 20, 40, 20, 18U, 3U, 1U);
+        Unit *kc = engine.units().spawn(40, 20, 40, 20, 18U, 1U, 1U);
+        assert(kh && kc);
+        b.entities[0] = make_ent(kh, 1U, 100, 10); b.entities[0].unit_idx = 0; b.entities[0].start_count = 4U;
+        b.entities[1] = make_ent(kc, 1U, 112, 10); b.entities[1].unit_idx = 1; b.entities[1].start_count = 1U;
+        b.entities[1].cur_hp = 20U;
+        b.entities[1].max_hp = 20U;
+        b.entity_count = 2U;
+
+        engine.rng().seed(16000U + s);
+        engine.battle_sim().kill_entity(nullptr, &b.entities[0]);
+        if (b.entities[0].flee_state == 1U) {
+            assert(b.entities[0].combat_cue == static_cast<u8>(adnd::CombatCue::MoraleBreak));
+            assert(kh->count == 2U);
+            trig2_half_broke = true;
+        }
+        engine.rng().seed(17000U + s);
+        engine.battle_sim().apply_damage(nullptr, &b.entities[1], 16, false); /* 4 <= 20/4 = 5 */
+        if (b.entities[1].flee_state == 1U) {
+            assert(b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::MoraleBreak));
+            trig2_crit_broke = true;
+        }
+    }
+    assert(trig2_half_broke);
+    assert(trig2_crit_broke);
+
+    /* 7. Mid-battle level_up_unit() syncs live DisplayEntity HP & clamps at 255U */
+    engine.world_mut().clear_units();
+    b.reset();
+    engine.world_mut().regions[0]->abilities[4] = 18U; /* CON +3 */
+    Unit *lu_u = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    assert(lu_u != nullptr);
+    lu_u->level = 1U;
+    lu_u->xp = kXpTables[0][1];
+    lu_u->cur_hp = 10U;
+    lu_u->max_hp = 10U;
+    b.entities[0] = make_ent(lu_u, 0U, 80, 10);
+    b.entities[0].unit_idx = 0;
+    b.entities[0].state = 0U;
+    b.entities[0].heal_glow = 0U;
+    b.entities[1] = make_ent(lu_u, 0U, 90, 10);
+    b.entities[1].unit_idx = 0;
+    b.entities[1].state = 2U;
+    b.entities[1].cur_hp = 0U;
+    b.entities[1].max_hp = 10U;
+    b.entity_count = 2U;
+
+    engine.battle_sim().level_up_unit(lu_u);
+    assert(lu_u->level == 2U);
+    assert(lu_u->max_hp > 10U);
+    assert(b.entities[0].cur_hp == lu_u->cur_hp);
+    assert(b.entities[0].max_hp == lu_u->max_hp);
+    assert(b.entities[0].heal_glow == 4U);
+    assert(b.entities[1].cur_hp == 0U);
+    assert(b.entities[1].heal_glow == 0U);
+
+    /* Clamp at 255U without u8 wraparound */
+    lu_u->level = 2U;
+    lu_u->xp = kXpTables[0][2];
+    lu_u->cur_hp = 252U;
+    lu_u->max_hp = 253U;
+    b.entities[0].cur_hp = 252U;
+    b.entities[0].max_hp = 253U;
+    engine.rng().seed(1U);
+    engine.battle_sim().level_up_unit(lu_u);
+    assert(lu_u->cur_hp == 255U);
+    assert(lu_u->max_hp == 255U);
+    assert(b.entities[0].cur_hp == 255U);
+    assert(b.entities[0].max_hp == 255U);
+
+    /* 8. Ability level scaling & CD haste: ShieldCharge Lv 12 vs Lv 2 */
+    const AbilityDef *sc_def = ability_def(AbilityId::ShieldCharge);
+    assert(sc_def != nullptr);
+    u32 lv2_dmg_sum = 0U, lv12_dmg_sum = 0U;
+    u32 lv2_hits = 0U, lv12_hits = 0U;
+    for (u32 i = 0U; i < 120U; i++) {
+        engine.world_mut().clear_units();
+        b.reset();
+        engine.world_mut().regions[0]->abilities[0] = 12U;
+        Unit *fa = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+        Unit *tg = engine.units().spawn(40, 20, 40, 20, 17U, 1U, 1U); /* AC 9 */
+        assert(fa && tg);
+        fa->level = 2U;
+        b.entities[0] = make_ent(fa, 0U, 80, 10, 0U);
+        b.entities[0].unit_idx = 0;
+        b.entities[1] = make_ent(tg, 1U, 104, 10, 1U);
+        b.entities[1].unit_idx = 1;
+        b.entities[1].cur_hp = 100U;
+        b.entities[1].max_hp = 100U;
+        b.entity_count = 2U;
+        assert(engine.abilities().try_trigger_ability(0U));
+        assert(b.entities[0].ability_cd[0] == 28U);
+        b.entities[0].ability_frame = sc_def->impact_frame;
+        b.entities[0].ability_subtick = 0U;
+        engine.rng().seed(20000U + i);
+        engine.abilities().step_active_ability(0U);
+        if (b.entities[1].cur_hp < 100U) {
+            lv2_dmg_sum += static_cast<u32>(100U - b.entities[1].cur_hp);
+            lv2_hits++;
+        } else {
+            assert(b.entities[0].ability_vfx == 0U); /* hit-only VFX on Miss/Block */
+        }
+
+        fa->level = 12U;
+        b.entities[0].ability_id = 0U;
+        b.entities[0].ability_cd[0] = 0U;
+        b.entities[0].ability_vfx = 0U;
+        b.entities[0].x = 80;
+        b.entities[1].x = 104;
+        b.entities[1].cur_hp = 100U;
+        b.entities[1].state = 0U;
+        b.entities[1].combat_cue = 0U;
+        assert(engine.abilities().try_trigger_ability(0U));
+        assert(b.entities[0].ability_cd[0] == 21U);
+        b.entities[0].ability_frame = sc_def->impact_frame;
+        b.entities[0].ability_subtick = 0U;
+        engine.rng().seed(20000U + i);
+        engine.abilities().step_active_ability(0U);
+        if (b.entities[1].cur_hp < 100U) {
+            lv12_dmg_sum += static_cast<u32>(100U - b.entities[1].cur_hp);
+            lv12_hits++;
+        }
+    }
+    assert(lv2_hits > 0U && lv12_hits > 0U);
+    assert(lv12_dmg_sum * lv2_hits > lv2_dmg_sum * lv12_hits);
+
+    /* 9. Classic mode isolation: bypasses THAC0, crit, morale, multi-strike, save vs paralyze, live HP sync */
+    engine.config_mut().enhanced_combat = 0U;
+    engine.world_mut().clear_units();
+    b.reset();
+    Unit *cl_orc = engine.units().spawn(40, 20, 40, 20, 7U, 1U, 1U);
+    Unit *cl_f0  = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    Unit *cl_cc  = engine.units().spawn(40, 20, 40, 20, 12U, 1U, 1U);
+    Unit *cl_dw  = engine.units().spawn(40, 20, 40, 20, 10U, 1U, 0U);
+    assert(cl_orc && cl_f0 && cl_cc && cl_dw);
+    cl_f0->equip_packed = static_cast<u8>(0 + 6 * 2);
+    cl_dw->level = 12U;
+    b.entities[0] = make_ent(cl_orc, 1U, 112, 10, 1U); b.entities[0].unit_idx = 0; b.entities[0].atk_mode = 0U;
+    b.entities[1] = make_ent(cl_f0,  0U, 100, 10, 0U); b.entities[1].unit_idx = 1;
+    b.entities[2] = make_ent(cl_cc,  1U, 112, 10, 1U); b.entities[2].unit_idx = 2; b.entities[2].atk_mode = 0U;
+    b.entities[3] = make_ent(cl_dw,  0U, 100, 10, 0U); b.entities[3].unit_idx = 3;
+    b.entity_count = 4U;
+
+    for (u32 i = 0U; i < 100U; i++) {
+        b.entities[1].cur_hp = 200U;
+        b.entities[1].state = 0U;
+        b.entities[1].combat_cue = 0U;
+        engine.rng().seed(30000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[0], 1);
+        assert(b.entities[1].cur_hp < 200U); /* 100% auto-hit in classic */
+        assert(b.entities[1].combat_cue == 0U);
+
+        cl_dw->count = 1U;
+        b.entities[3].cur_hp = 80U;
+        b.entities[3].state = 0U;
+        b.entities[3].status_flags = 0U;
+        engine.rng().seed(30000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[2], 3);
+        assert((b.entities[3].status_flags & to_raw(EntStatus::Paralyzed)) != 0U); /* no save in classic */
+    }
+    cl_f0->level = 1U;
+    cl_f0->xp = kXpTables[0][1];
+    b.entities[1].cur_hp = 10U;
+    b.entities[1].max_hp = 10U;
+    b.entities[1].heal_glow = 0U;
+    engine.battle_sim().level_up_unit(cl_f0);
+    assert(b.entities[1].cur_hp == 10U);
+    assert(b.entities[1].max_hp == 10U);
+    assert(b.entities[1].heal_glow == 0U);
+    engine.config_mut().enhanced_combat = 1U;
+
+    std::printf("PASS: test_onscreen_adnd_combat_morale_saves_and_levelup\n");
+}
+
 } // namespace
 
 int main()
 {
     test_adnd_thac0_ac_flanking_and_roll_outcomes();
     test_adnd_morale_ability_scaling_and_enemy_tiers();
+    test_onscreen_adnd_combat_morale_saves_and_levelup();
     std::printf("ALL test_battle_balance tests passed.\n");
     return 0;
 }
