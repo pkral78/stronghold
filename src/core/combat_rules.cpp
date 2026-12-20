@@ -766,8 +766,7 @@ void BattleSim::resolve_single_weapon_attack(DisplayEntity *atk, i16 target_idx,
         const adnd::AttackOutcome outcome = adnd::roll_attack_check(engine_, atk, t, is_ranged, 0);
         if (outcome == adnd::AttackOutcome::Miss || outcome == adnd::AttackOutcome::Block) {
             connected = false;
-            if (t->combat_cue != static_cast<u8>(adnd::CombatCue::Crit) ||
-                t->combat_cue_timer < 4U) {
+            if (t->combat_cue_timer < 4U) {
                 t->combat_cue       = static_cast<u8>(outcome == adnd::AttackOutcome::Block
                                                           ? adnd::CombatCue::Block
                                                           : adnd::CombatCue::Miss);
@@ -878,7 +877,9 @@ void BattleSim::resolve_single_weapon_attack(DisplayEntity *atk, i16 target_idx,
     }
 
     bool do_followup = false;
-    if (atk->atk_mode == 0U && (ad->flags1 & UDEF1_MULTI_STRIKE) != 0U) {
+    if (atk->atk_mode == 0U &&
+        (ad->flags1 & UDEF1_MULTI_STRIKE) != 0U &&
+        (ad->flags1 & UDEF1_DRAGON) == 0U) {
         do_followup = true;
     } else if (ad->side == 0U && atk->unit != nullptr && atk->unit->level >= 7U) {
         const i8 cls = ad->char_class;

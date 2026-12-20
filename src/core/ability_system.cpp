@@ -383,8 +383,7 @@ bool resolve_physical_strike(GameEngine &engine, DisplayEntity *atk, DisplayEnti
     if (engine.config().enhanced_combat != 0U) {
         const adnd::AttackOutcome outcome = adnd::roll_attack_check(engine, atk, def, is_ranged, 2);
         if (outcome == adnd::AttackOutcome::Miss || outcome == adnd::AttackOutcome::Block) {
-            if (def->combat_cue != static_cast<u8>(adnd::CombatCue::Crit) ||
-                def->combat_cue_timer < 4U) {
+            if (def->combat_cue_timer < 4U) {
                 def->combat_cue       = static_cast<u8>(outcome == adnd::AttackOutcome::Block
                                                           ? adnd::CombatCue::Block
                                                           : adnd::CombatCue::Miss);

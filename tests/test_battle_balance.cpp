@@ -769,6 +769,65 @@ void test_onscreen_adnd_combat_morale_saves_and_levelup()
     assert(ant_multi_hit);
     assert(f12_multi_hit);
 
+    /* Dragons (Red 4, Blue 31) carry UDEF1_MULTI_STRIKE + UDEF1_DRAGON and must NOT double-strike in melee */
+    for (u8 dragon_uid : { 4U, 31U }) {
+        engine.world_mut().clear_units();
+        b.reset();
+        Unit *dr_u  = engine.units().spawn(40, 20, 40, 20, dragon_uid, 1U, 1U);
+        Unit *dtg_u = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+        assert(dr_u != nullptr && dtg_u != nullptr);
+        dtg_u->equip_packed = static_cast<u8>(0 + 6 * 2); /* AC 0 with DEX +3 */
+        b.entities[0] = make_ent(dr_u, 1U, 112, 10, 1U);
+        b.entities[0].unit_idx = 0;
+        b.entities[0].atk_mode = 0U;
+        b.entities[1] = make_ent(dtg_u, 0U, 100, 10, 0U);
+        b.entities[1].unit_idx = 1;
+        b.entity_count = 2U;
+
+        const UnitDef *dd = &kUnitDefs[dragon_uid];
+        const i16 dr_single_max = static_cast<i16>(dd->dmg_dice_num * dd->dmg_dice_sides + dd->dmg_bonus);
+        bool saw_dragon_miss_rng_exact = false;
+        for (u32 i = 0U; i < 100U; i++) {
+            engine.rng().seed(9500U + i);
+            (void)engine.kingdom().roll_dice(static_cast<i16>(dd->dmg_dice_num),
+                                             static_cast<i16>(dd->dmg_dice_sides));
+            (void)engine.rand_range(20);
+            const u16 expected_next_byte = engine.rng().next_byte();
+
+            b.entities[1].cur_hp = 200U;
+            b.entities[1].state = 0U;
+            b.entities[1].combat_cue = 0U;
+            b.entities[1].combat_cue_timer = 0U;
+            engine.rng().seed(9500U + i);
+            engine.battle_sim().resolve_attack(&b.entities[0], 1);
+            if (b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::Miss) ||
+                b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::Block)) {
+                assert(engine.rng().next_byte() == expected_next_byte); /* zero follow-up RNG */
+                saw_dragon_miss_rng_exact = true;
+            } else if (b.entities[1].combat_cue != static_cast<u8>(adnd::CombatCue::Crit)) {
+                assert((200 - static_cast<i16>(b.entities[1].cur_hp)) <= dr_single_max);
+            }
+        }
+        assert(saw_dragon_miss_rng_exact);
+
+        /* MoraleBreak (timer == 4U) is not overwritten by a same-tick Miss/Block (3U) */
+        b.entities[1].cur_hp = 200U;
+        b.entities[1].state = 0U;
+        b.entities[1].combat_cue = static_cast<u8>(adnd::CombatCue::MoraleBreak);
+        b.entities[1].combat_cue_timer = 4U;
+        bool kept_morale_cue = false;
+        for (u32 i = 0U; i < 100U && !kept_morale_cue; i++) {
+            engine.rng().seed(9500U + i);
+            engine.battle_sim().resolve_attack(&b.entities[0], 1);
+            if (b.entities[1].cur_hp == 200U) {
+                assert(b.entities[1].combat_cue == static_cast<u8>(adnd::CombatCue::MoraleBreak));
+                assert(b.entities[1].combat_cue_timer == 4U);
+                kept_morale_cue = true;
+            }
+        }
+        assert(kept_morale_cue);
+    }
+
     /* 5. SpellSystem::save_vs_breath() in enhanced vs classic mode */
     Unit sf_u = make_unit(0U, 12U, 0U);
     Unit sd_u = make_unit(10U, 12U, 0U);
