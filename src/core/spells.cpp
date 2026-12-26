@@ -138,9 +138,11 @@ u8 SpellSystem::can_cast_at(const DisplayEntity *caster, i16 target_idx) const
 /* Rolls 1..40 against a lord's ability score (default 6 if unaffiliated). */
 u8 SpellSystem::roll_cast_stat(const DisplayEntity *ent, u8 stat_idx)
 {
+    const WorldState &world = engine_.world();
     const Unit *unit = ent->unit;
     const u8 reg_idx = unit->region_idx;
-    const u8 stat_val = (reg_idx == 0xFFU) ? 6U : engine_.world().regions[reg_idx]->abilities[stat_idx];
+    const bool valid_reg = (reg_idx < world.regions.size() && world.regions[reg_idx] != nullptr && stat_idx < 6U);
+    const u8 stat_val = valid_reg ? world.regions[reg_idx]->abilities[stat_idx] : 6U;
 
     return (static_cast<u16>(stat_val) >= static_cast<u16>(engine_.rand_range(40) + 1U)) ? 1U : 0U;
 }
@@ -420,13 +422,37 @@ u8 SpellSystem::save_vs_spell_half(const DisplayEntity *ent)
     return 0U;
 }
 
-/* High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath. */
+/* High-level Elf (lvl >= 14) / Halfling (lvl >= 15) half damage from breath in
+ * classic mode; authentic BECMI Save vs. Breath (row[4], no WIS mod) in enhanced mode. */
 u8 SpellSystem::save_vs_breath(const DisplayEntity *ent)
 {
     const UnitDef *udef = ent->unit_def;
     const Unit *unit = ent->unit;
     char name_buf[80];
     char msg_buf[120];
+
+    if (engine_.config().enhanced_combat != 0U) {
+        u8 lvl = unit->level;
+        u8 cls = static_cast<u8>(udef->char_class);
+        if (cls == 0xFFU) {
+            cls = 0U;
+            if (udef->monster_tier < 4U) {
+                lvl >>= 1;
+            }
+        }
+        const u8 *row = s_save_tables[cls];
+        while (*row != 0xFFU && *row < lvl) {
+            row += 6;
+        }
+        const u8 target = row[4];
+        if (static_cast<i16>(engine_.rand_range(20) + 1U) >= static_cast<i16>(target)) {
+            (void)std::snprintf(msg_buf, sizeof(msg_buf), "%s takes half damage from dragon breath.",
+                                engine_.units().capitalize_temp(BattleSim::format_unit_title(ent, name_buf)));
+            engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
+            return 1U;
+        }
+        return 0U;
+    }
 
     if ((udef->char_class == 5 && unit->level >= 14U) ||
         (udef->char_class == 6 && unit->level >= 15U)) {
@@ -513,8 +539,8 @@ void SpellSystem::resolve_hit(DisplayEntity *atk, i16 def_idx)
                                 engine_.units().capitalize_temp(BattleSim::format_unit_title(de, buf_d)),
                                 BattleSim::format_unit_title(atk, buf_a));
             engine_.events().on_message(MsgTarget::ModalBanner, msg_buf, true);
-            de->side = atk->side;
             engine_.battle_sim().dec_if_active(de);
+            de->side = atk->side;
             de->status_flags |= to_raw(EntStatus::Charmed);
             engine_.events().on_sfx(0x1BU, de->x);
         }
@@ -694,8 +720,10 @@ u8 SpellSystem::saving_throw(const DisplayEntity *ent, i16 save_type)
     }
 
     i8 target = static_cast<i8>(row[save_type + 1]);
-    if (save_type == 3 && unit->region_idx != 0xFFU) {
-        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(engine_.world().regions[unit->region_idx]->abilities[2]));
+    const WorldState &world = engine_.world();
+    if (save_type == 3 && unit->region_idx < world.regions.size() &&
+        world.regions[unit->region_idx] != nullptr) {
+        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(world.regions[unit->region_idx]->abilities[2]));
     }
     return (static_cast<i16>(engine_.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
 }
@@ -722,7 +750,8 @@ u8 SpellSystem::unit_saving_throw(const Unit *unit, u8 save_type)
     }
 
     i8 target = static_cast<i8>(row[save_type + 1]);
-    if (save_type == 3U && unit->region_idx != 0xFFU) {
+    if (save_type == 3U && unit->region_idx < world.regions.size() &&
+        world.regions[unit->region_idx] != nullptr) {
         world.regions[unit->region_idx]->abilities[2] = 18U;
         target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(world.regions[unit->region_idx]->abilities[2]));
     }

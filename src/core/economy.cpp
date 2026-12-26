@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "adnd_rules.hpp"
 #include "game_engine.hpp"
 #include "data_tables.hpp"
 
@@ -45,6 +46,8 @@ u8 EconomySim::calc_unit_cap(u8 reg_idx)
         if (reg->food_prod >= static_cast<u16>((reg->population * 3U) >> 1)) {
             cap = static_cast<u8>(base + 4U);
         }
+    } else if (engine_.config().enhanced_combat != 0U) {
+        cap = adnd::enemy_squad_cap(reg->unit_type, world.monster_threat);
     } else {
         cap = static_cast<u8>(world.monster_threat / 2U + 1U);
     }
@@ -69,6 +72,14 @@ u8 EconomySim::try_recruit(int unit_idx)
     }
     const Region *reg = world.regions[reg_idx].get();
     if (reg->side == 0 && reg->housing < reg->population) {
+        return 0;
+    }
+    if (reg->side != 0 && engine_.config().enhanced_combat != 0U) {
+        const u8 cap = adnd::enemy_squad_cap(u->unit_type, world.monster_threat);
+        if (u->count < cap) {
+            u->count++;
+            return 1;
+        }
         return 0;
     }
     u8 tier = 3;
@@ -113,7 +124,12 @@ void EconomySim::demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
 
 u32 EconomySim::base_train_xp(const Unit *u) const
 {
-    const Region *reg = engine_.world().regions[u->region_idx].get();
+    const WorldState &world = engine_.world();
+    if (u == nullptr || u->region_idx >= world.regions.size() ||
+        world.regions[u->region_idx] == nullptr) {
+        return 0UL;
+    }
+    const Region *reg = world.regions[u->region_idx].get();
     u16 lvl = static_cast<u16>(static_cast<u16>(reg->train_speed) + 1U);
 
     if (static_cast<u16>(u->level) < lvl) {
@@ -1272,25 +1288,32 @@ void EconomySim::tick()
 
             if (owner != 0xFF) {
                 reg = world.regions[owner].get();
-                excess = static_cast<int>(u->count) - static_cast<int>(reg->unit_size_cap);
-                if (excess > 0) {
-                    if (excess > 3) excess = 3;
-                    if (excess == 3) {
-                        i16 v = reg->recruit_avail[2];
-                        if (v == 0) excess = 2;
-                        else reg->recruit_avail[2] = static_cast<i16>(v - 1);
+                if (reg->side != 0 && engine_.config().enhanced_combat != 0U) {
+                    const u8 cap = adnd::enemy_squad_cap(u->unit_type, world.monster_threat);
+                    if (u->count > cap) {
+                        u->count = cap;
                     }
-                    if (excess == 2) {
-                        i16 v = reg->recruit_avail[1];
-                        if (v == 0) excess = 1;
-                        else reg->recruit_avail[1] = static_cast<i16>(v - 1);
+                } else {
+                    excess = static_cast<int>(u->count) - static_cast<int>(reg->unit_size_cap);
+                    if (excess > 0) {
+                        if (excess > 3) excess = 3;
+                        if (excess == 3) {
+                            i16 v = reg->recruit_avail[2];
+                            if (v == 0) excess = 2;
+                            else reg->recruit_avail[2] = static_cast<i16>(v - 1);
+                        }
+                        if (excess == 2) {
+                            i16 v = reg->recruit_avail[1];
+                            if (v == 0) excess = 1;
+                            else reg->recruit_avail[1] = static_cast<i16>(v - 1);
+                        }
+                        if (excess == 1) {
+                            i16 v = reg->recruit_avail[0];
+                            if (v == 0) excess = 0;
+                            else reg->recruit_avail[0] = static_cast<i16>(v - 1);
+                        }
+                        u->count = static_cast<u8>(reg->unit_size_cap + static_cast<u8>(excess));
                     }
-                    if (excess == 1) {
-                        i16 v = reg->recruit_avail[0];
-                        if (v == 0) excess = 0;
-                        else reg->recruit_avail[0] = static_cast<i16>(v - 1);
-                    }
-                    u->count = static_cast<u8>(reg->unit_size_cap + static_cast<u8>(excess));
                 }
             }
 
@@ -1411,7 +1434,16 @@ void EconomySim::season_tick()
         if (reg->is_active != 0 &&
             static_cast<u8>(engine_.rand_range(kUnitDefs[reg->unit_type].spawn_chance)) < reg->abilities[5] &&
             (reg->side != 0 || reg->housing >= reg->population)) {
-            if (world.unit_count < 540U) {
+            if (reg->side != 0 && engine_.config().enhanced_combat != 0U) {
+                const adnd::LairLimits lim = adnd::enemy_lair_limits(reg->unit_type);
+                if (reg->total_units == 0U || reg->total_units < lim.soft_limit) {
+                    expand_border(static_cast<u8>(i), &redraw_mini);
+                } else if (reg->total_units < lim.hard_cap) {
+                    if (engine_.rand_range(8) == 0) {
+                        expand_border(static_cast<u8>(i), &redraw_mini);
+                    }
+                }
+            } else if (world.unit_count < 540U) {
                 expand_border(static_cast<u8>(i), &redraw_mini);
             } else if (reg->side == 0) {
                 if (reg->total_units < 35U) {

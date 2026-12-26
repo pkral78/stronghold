@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "adnd_rules.hpp"
 #include "data_tables.hpp"
 #include "gfx.hpp"
 #include "renderer.hpp"
@@ -256,6 +257,8 @@ void EntityRenderer::ingest_battle_vfx_events(
         const u8 prev_vfx_timer = (prev != nullptr) ? prev->ability_vfx_timer : 0U;
         const u8 prev_hit_flash = (prev != nullptr) ? prev->hit_flash : 0U;
         const u8 prev_clash     = (prev != nullptr) ? prev->clash_spark : 0U;
+        const u8 prev_cue       = (prev != nullptr) ? prev->prev_combat_cue : 0U;
+        const u8 prev_cue_timer = (prev != nullptr) ? prev->prev_combat_cue_timer : 0U;
 
         if (cmd.clash_spark > prev_clash) {
             const u32 seed = mix_vfx_seed(
@@ -300,12 +303,32 @@ void EntityRenderer::ingest_battle_vfx_events(
             }
         }
 
+        if (cmd.combat_cue != 0U &&
+            cmd.combat_cue_timer > 0U &&
+            (cmd.combat_cue != prev_cue || cmd.combat_cue_timer > prev_cue_timer)) {
+            const u32 seed = mix_vfx_seed(
+                (key * 211U) ^
+                (static_cast<u32>(cmd.combat_cue) * 97U) ^
+                (static_cast<u32>(static_cast<u16>(cmd.screen_x)) * 43U) ^
+                (static_cast<u32>(static_cast<u16>(cmd.screen_y)) * 83U) ^
+                (anim_tick_ * 31U));
+            const i16 cue_dir = (cmd.facing == 0U) ? 1 : -1;
+            const i16 cue_x   = (cmd.combat_cue == static_cast<u8>(adnd::CombatCue::Block))
+                ? static_cast<i16>(cmd.screen_x + cue_dir * 7)
+                : cmd.screen_x;
+            const i16 cue_y   = static_cast<i16>(cmd.screen_y - 10);
+            vfx_pool_.spawn_combat_cue_burst(cmd.combat_cue, cue_x, cue_y,
+                                             static_cast<i16>(terrain_y(cue_x)), seed);
+        }
+
         next_track[i] = {
             key,
             cmd.ability_vfx,
             cmd.ability_vfx_timer,
             cmd.hit_flash,
             cmd.clash_spark,
+            cmd.combat_cue,
+            cmd.combat_cue_timer,
             true
         };
     }
@@ -718,6 +741,9 @@ void EntityRenderer::draw_battle_sota(const BattleFrameSnapshot &snap, Terrain3D
         const BattleEntityDrawCmd &cmd = snap.cmds[i];
         if (cmd.ability_vfx != 0U && cmd.ability_vfx_timer != 0U) {
             fx_compositor_.draw_ability_vfx(rgb_fb, clip, cmd, anim_tick_, hud_.terrain_y.data());
+        }
+        if (cmd.combat_cue != 0U && cmd.combat_cue_timer != 0U) {
+            fx_compositor_.draw_combat_cue(rgb_fb, clip, cmd, anim_tick_);
         }
     }
     vfx_pool_.draw_particles(rgb_fb, clip);

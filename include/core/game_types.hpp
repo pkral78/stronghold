@@ -584,6 +584,10 @@ struct DisplayEntity {
     i16            ability_vfx_x[3];  /* target screen X coordinates for VFX */
     i16            ability_vfx_y[3];  /* target screen Y coordinates for VFX */
     u16            vfx_uid;           /* runtime monotonic entity ID (0 = unassigned) */
+    u8             morale_flags;      /* bit 0: first-casualty checked, bit 1: half-str/low-HP checked */
+    u8             start_count;       /* snapshot of unit->count on battle entry */
+    u8             combat_cue;        /* adnd::CombatCue (0=None, 1=Miss, 2=Block, 3=Crit, 4=MoraleBreak) */
+    u8             combat_cue_timer;  /* countdown ticks (0..4) for visual combat cue */
 
     const AnimSpec *anim_spec() const noexcept
     {

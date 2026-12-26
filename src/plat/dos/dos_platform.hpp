@@ -140,6 +140,8 @@ public:
 
     bool init(const AudioConfig &cfg) override;
     void shutdown() override;
+    /* Crash-safe IRQ/timer unhook without heap frees (safe from signal/terminate handlers). */
+    void emergency_shutdown() noexcept;
     bool has_dig() const override;
     bool has_midi() const override;
     bool dig_playing() override;

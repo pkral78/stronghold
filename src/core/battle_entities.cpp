@@ -299,10 +299,14 @@ const char *BattleSim::format_unit_title(const DisplayEntity *ent, char *dst)
     return udef->name;
 }
 
-/* D&D ability score modifier (-3..+3). */
+/* D&D ability score modifier (-3..+3). Returns 0 for orphaned/unaffiliated units (reg_idx == 0xFF). */
 i8 BattleSim::get_stat_mod(u8 reg_idx, u8 stat_id) const
 {
-    const u8 val = engine_.world().regions[reg_idx]->abilities[stat_id];
+    const WorldState &world = engine_.world();
+    if (reg_idx >= world.regions.size() || world.regions[reg_idx] == nullptr || stat_id >= 6U) {
+        return 0;
+    }
+    const u8 val = world.regions[reg_idx]->abilities[stat_id];
 
     if (val < 4U)  return -3;
     if (val < 6U)  return -2;

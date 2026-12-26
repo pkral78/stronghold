@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "adnd_rules.hpp"
+
 namespace stronghold {
 
 namespace {
@@ -539,6 +541,70 @@ void BattleVfxPool::spawn_hit_sparks(i16 cx, i16 cy, i16 ground_y, u8 hit_dir, u
         p.flags   = static_cast<u8>(kParticleFlagShadow | kParticleFlagBounces |
                                     (((i & 1U) == 0U) ? kParticleFlagAdditive : 0U));
         push_particle(p);
+    }
+}
+
+void BattleVfxPool::spawn_combat_cue_burst(u8 combat_cue, i16 x, i16 y, i16 ground_y, u32 seed) noexcept
+{
+    const i32 bx = clamp_coord(x);
+    const i32 by = clamp_coord(y);
+    const i16 gy = static_cast<i16>(clamp_coord(ground_y));
+
+    if (combat_cue == static_cast<u8>(adnd::CombatCue::Block)) {
+        /* 4 metallic steel-cyan deflect sparks */
+        for (u32 i = 0U; i < 4U; i++) {
+            const u32 h0 = vfx_hash(seed ^ (i * 0x9E3779B9U + 53U));
+            const u32 h1 = vfx_hash(h0 ^ 0xA24BAED5U);
+            const i32 jx = static_cast<i32>(h0 % 3U) - 1;
+            const i32 jy = static_cast<i32>((h0 >> 4) % 3U) - 1;
+
+            VfxParticle p{};
+            p.x8       = (bx + jx) * 256;
+            p.y8       = (by + jy) * 256;
+            p.vx8      = static_cast<i16>(static_cast<i32>(h0 % 641U) - 320);
+            p.vy8      = static_cast<i16>(-360 + static_cast<i32>(h1 % 241U));
+            p.ground_y = gy;
+            p.gravity8 = static_cast<i16>(118 + static_cast<i32>((h1 >> 8) % 31U));
+            if ((i & 1U) == 0U) {
+                p.r = 128U; p.g = 224U; p.b = 255U;
+            } else {
+                p.r = 218U; p.g = 236U; p.b = 248U;
+            }
+            p.style   = ((i & 1U) == 0U) ? 1U : 0U;
+            p.age     = 0U;
+            p.max_age = static_cast<u8>(5U + ((h1 >> 16) % 3U));
+            p.flags   = static_cast<u8>(kParticleFlagShadow | kParticleFlagAdditive | kParticleFlagBounces);
+            push_particle(p);
+        }
+        return;
+    }
+
+    if (combat_cue == static_cast<u8>(adnd::CombatCue::Crit)) {
+        /* 8 gold-amber starburst sparks */
+        for (u32 i = 0U; i < 8U; i++) {
+            const u32 h0 = vfx_hash(seed ^ (i * 0x85EBCA6BU + 97U));
+            const u32 h1 = vfx_hash(h0 ^ 0x27D4EB2DU);
+            const i32 jx = static_cast<i32>(h0 % 5U) - 2;
+            const i32 jy = static_cast<i32>((h0 >> 4) % 5U) - 2;
+
+            VfxParticle p{};
+            p.x8       = (bx + jx) * 256;
+            p.y8       = (by + jy) * 256;
+            p.vx8      = static_cast<i16>(static_cast<i32>(h0 % 881U) - 440);
+            p.vy8      = static_cast<i16>(-460 + static_cast<i32>(h1 % 361U));
+            p.ground_y = gy;
+            p.gravity8 = static_cast<i16>(88 + static_cast<i32>((h1 >> 8) % 41U));
+            if ((i & 1U) == 0U) {
+                p.r = 255U; p.g = 246U; p.b = 178U;
+            } else {
+                p.r = 255U; p.g = 168U; p.b = 42U;
+            }
+            p.style   = ((i % 3U) == 0U) ? 0U : (((i & 1U) == 0U) ? 3U : 1U);
+            p.age     = 0U;
+            p.max_age = static_cast<u8>(7U + ((h1 >> 16) % 4U));
+            p.flags   = static_cast<u8>(kParticleFlagShadow | kParticleFlagAdditive | kParticleFlagBounces);
+            push_particle(p);
+        }
     }
 }
 

@@ -111,6 +111,11 @@ public:
     u8   has_defenders_in_view(i16 x, i16 y, u8 side) const;
 
 private:
+    void check_morale_on_loss(u8 victim_side, DisplayEntity *victim,
+                              bool trigger_first_loss = true,
+                              bool exclude_victim = false);
+    void resolve_single_weapon_attack(DisplayEntity *atk, i16 target_idx,
+                                      i32 dmg_pct, bool allow_followup);
     u8   is_fleeing(const DisplayEntity *e) const;
     u8   find_spell_target(const DisplayEntity *e, u8 *out_id) const;
     u8   find_melee_target(const DisplayEntity *e, u8 *out_id) const;

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "adnd_rules.hpp"
 #include "game_engine.hpp"
 #include "data_tables.hpp"
 
@@ -46,6 +47,9 @@ void BattleSim::reset_world_sim()
 i8 BattleSim::unit_combat_rating(i16 unit_idx) const
 {
     const Unit *u = &engine_.world().units[static_cast<u16>(unit_idx)];
+    if (engine_.config().enhanced_combat != 0U) {
+        return adnd::unit_combat_rating(engine_, u);
+    }
     i8 rating = static_cast<i8>(static_cast<i8>(u->level) +
                                 get_unit_weapon_bonus(u) +
                                 static_cast<i8>(kUnitDefs[u->unit_type].undead_hd) +
@@ -54,11 +58,6 @@ i8 BattleSim::unit_combat_rating(i16 unit_idx) const
                                 engine_.units().calc_ac(u));
     if (rating < 0) {
         rating = 0;
-    }
-    if (engine_.config().enhanced_combat != 0U) {
-        const i16 boosted = static_cast<i16>(rating) +
-                            static_cast<i16>(AbilitySystem::offscreen_rating_bonus(u));
-        rating = static_cast<i8>(boosted > 127 ? 127 : boosted);
     }
     return rating;
 }
@@ -83,7 +82,11 @@ void BattleSim::resolve_offscreen_tile(u16 first_idx)
         u->battle_done = 1U;
         const u8 side = kUnitDefs[uid].side;
         const u8 rating = static_cast<u8>(unit_combat_rating(static_cast<i16>(cur)));
-        power[side] += static_cast<i32>(static_cast<u32>(rating) * static_cast<u32>(rating) * static_cast<u32>(u->count));
+        if (engine_.config().enhanced_combat != 0U) {
+            power[side] += adnd::offscreen_unit_power(rating, u->count);
+        } else {
+            power[side] += static_cast<i32>(static_cast<u32>(rating) * static_cast<u32>(rating) * static_cast<u32>(u->count));
+        }
 
         const u16 w0 = kUnitDefs[uid].flags1;
         const u16 w1 = kUnitDefs[uid].flags2;
@@ -131,7 +134,7 @@ void BattleSim::resolve_offscreen_tile(u16 first_idx)
     if (roll0 > roll1) {
         losses = static_cast<u16>(dmg0 / (dmg1 + 1U) + 1U);
         losing_side = 1U;
-    } else if (dmg1 > dmg0) {
+    } else if ((engine_.config().enhanced_combat != 0U) ? (roll1 > roll0) : (dmg1 > dmg0)) {
         losses = static_cast<u16>(dmg1 / (dmg0 + 1U) + 1U);
         losing_side = 0U;
     } else {

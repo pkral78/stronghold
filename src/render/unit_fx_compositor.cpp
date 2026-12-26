@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "ability_defs.hpp"
+#include "adnd_rules.hpp"
 
 namespace stronghold {
 
@@ -1686,6 +1687,139 @@ void UnitFxCompositor::draw_sparkle_tc(
         const i32 sx   = ((fi & 1) != 0) ? 1 : -1;
         add_rgb_clipped(rgb_fb, cvp, cx + sx * diag, cy - diag, scale_rgb(Rgb{ 255, 240, 165 }, 165));
         add_rgb_clipped(rgb_fb, cvp, cx - sx * diag, cy + diag, scale_rgb(Rgb{ 255, 240, 165 }, 140));
+    }
+}
+
+void UnitFxCompositor::draw_combat_cue(
+    u32 *rgb_fb, const RectBuf &vp,
+    const BattleEntityDrawCmd &cmd, u32 anim_tick) const noexcept
+{
+    if (rgb_fb == nullptr || cmd.combat_cue == 0U || cmd.combat_cue_timer == 0U) {
+        return;
+    }
+    const ClippedVp cvp = clamp_battle_vp(vp);
+    if (!cvp.valid) {
+        return;
+    }
+
+    const i32 cx   = static_cast<i32>(cmd.screen_x);
+    const i32 cy   = static_cast<i32>(cmd.screen_y);
+    const i32 dir  = (cmd.facing == 0U) ? 1 : -1;
+    const u32 uid  = (cmd.vfx_uid != 0U)
+        ? static_cast<u32>(cmd.vfx_uid)
+        : static_cast<u32>(cmd.unit_type);
+    const u32 seed = fx_hash((uid * 151U) ^
+                             (static_cast<u32>(cmd.combat_cue) * 211U) ^
+                             (static_cast<u32>(static_cast<u16>(cmd.screen_x)) * 37U) ^
+                             (static_cast<u32>(static_cast<u16>(cmd.screen_y)) * 73U));
+
+    switch (static_cast<adnd::CombatCue>(cmd.combat_cue)) {
+    case adnd::CombatCue::Miss: {
+        /* Crisp 7-px pale-silver curved whiff arc sweeping past defender's upper flank. */
+        const i32 t        = std::clamp<i32>(static_cast<i32>(cmd.combat_cue_timer), 1, 3);
+        const i32 elapsed  = 3 - t;
+        const i32 fade_256 = std::clamp<i32>(110 + t * 48, 110, 254);
+        const i32 ax       = cx - dir * (6 + elapsed);
+        const i32 ay       = cy - 13 - elapsed;
+        for (i32 s = -3; s <= 3; s++) {
+            const i32 curve = (9 - s * s) / 4;
+            const i32 px    = ax - dir * curve;
+            const i32 py    = ay + s;
+            const bool mid  = (std::abs(s) <= 1);
+            const i32 alpha = mid ? fade_256 : ((fade_256 * 185) >> 8);
+            const Rgb col   = mid ? Rgb{ 212, 220, 232 } : Rgb{ 158, 168, 184 };
+            alpha_blend_clipped(rgb_fb, cvp, px, py, col.r, col.g, col.b, static_cast<u32>(alpha));
+            if (mid) {
+                alpha_blend_clipped(rgb_fb, cvp, px + dir, py, 172, 182, 198,
+                                    static_cast<u32>((fade_256 * 150) >> 8));
+            }
+        }
+        break;
+    }
+    case adnd::CombatCue::Block: {
+        /* Sharp 7-px steel-cyan angled shield-chevron flash on facing side + 4 ricochet sparks. */
+        const i32 t        = std::clamp<i32>(static_cast<i32>(cmd.combat_cue_timer), 1, 3);
+        const i32 elapsed  = 3 - t;
+        const i32 fade_256 = std::clamp<i32>(120 + t * 44, 120, 252);
+        const i32 bx       = cx + dir * 7;
+        const i32 by       = cy - 9;
+
+        for (i32 dy = -3; dy <= 3; dy++) {
+            const i32 ox = -dir * ((std::abs(dy) * 2) / 3);
+            alpha_blend_clipped(rgb_fb, cvp, bx + ox, by + dy, 72, 168, 224, static_cast<u32>(fade_256));
+            if (std::abs(dy) <= 1) {
+                add_clipped_pixel(rgb_fb, cvp, bx + ox, by + dy,
+                                  (12 * fade_256) >> 8, (24 * fade_256) >> 8, (31 * fade_256) >> 8);
+                alpha_blend_clipped(rgb_fb, cvp, bx - dir, by + dy, 44, 122, 178,
+                                    static_cast<u32>((fade_256 * 210) >> 8));
+            }
+        }
+
+        static constexpr std::array<i8, 4> kRicochetDy = { -3, -1, 1, 3 };
+        for (size_t i = 0U; i < kRicochetDy.size(); i++) {
+            const u32 h  = fx_hash(seed ^ (static_cast<u32>(i) * 89U + 13U));
+            const i32 rx = bx + dir * (2 + elapsed + static_cast<i32>(h & 1U));
+            const i32 ry = by + static_cast<i32>(kRicochetDy[i]) + ((i < 2U) ? -elapsed : elapsed);
+            alpha_blend_clipped(rgb_fb, cvp, rx, ry, 102, 206, 252, static_cast<u32>(fade_256));
+        }
+        break;
+    }
+    case adnd::CombatCue::Crit: {
+        /* Asymmetric bright gold-white starburst slash + cross-glint (zero circles/radial glow). */
+        const i32 t        = std::clamp<i32>(static_cast<i32>(cmd.combat_cue_timer), 1, 4);
+        const i32 elapsed  = 4 - t;
+        const i32 fade_256 = std::clamp<i32>(128 + t * 32, 128, 256);
+        const i32 kx       = cx;
+        const i32 ky       = cy - 10;
+
+        draw_tapered_slash_ribbon(rgb_fb, cvp, kx, ky, seed, elapsed, dir,
+                                  Rgb{ 255, 252, 212 }, Rgb{ 255, 210, 68 }, Rgb{ 238, 134, 24 },
+                                  10, dir);
+        draw_cross_glint(rgb_fb, cvp, kx + dir, ky - 1,
+                         scale_rgb(Rgb{ 255, 255, 232 }, fade_256),
+                         scale_rgb(Rgb{ 255, 216, 84 }, fade_256),
+                         (t >= 3) ? 4 : 3);
+        for (i32 d = 1; d <= 3; d++) {
+            const Rgb ray = scale_rgb(Rgb{ 255, 224, 96 }, std::max<i32>(72, fade_256 - d * 48));
+            add_rgb_clipped(rgb_fb, cvp, kx + dir * d, ky - d, ray);
+            add_rgb_clipped(rgb_fb, cvp, kx - dir * d, ky + d, ray);
+        }
+        break;
+    }
+    case adnd::CombatCue::MoraleBreak: {
+        /* Flickering crimson-amber cracked chevron / exclamation shard 18..22 px above anchor. */
+        const i32 t        = std::clamp<i32>(static_cast<i32>(cmd.combat_cue_timer), 1, 4);
+        const i32 elapsed  = 4 - t;
+        const i32 fade_256 = std::clamp<i32>(120 + t * 34, 120, 256);
+        const u32 flick_u  = (anim_tick + static_cast<u32>(elapsed)) & 1U;
+        const i32 mx       = cx + static_cast<i32>((anim_tick >> 1) & 1U);
+        const i32 my       = cy - 20 - static_cast<i32>(flick_u);
+        const Rgb c_hi     = (flick_u == 0U) ? Rgb{ 255, 168, 44 } : Rgb{ 252, 124, 34 };
+        const Rgb c_cr     = (flick_u == 0U) ? Rgb{ 238, 52, 34 } : Rgb{ 255, 86, 32 };
+        const u32 al       = static_cast<u32>(fade_256);
+        const u32 sh_al    = static_cast<u32>((fade_256 * 185) >> 8);
+
+        /* Subtle dark-crimson backing for sky/grass readability */
+        alpha_blend_clipped(rgb_fb, cvp, mx - 1, my - 1, 120, 20, 16, sh_al);
+        alpha_blend_clipped(rgb_fb, cvp, mx + 1, my,     120, 20, 16, sh_al);
+        alpha_blend_clipped(rgb_fb, cvp, mx,     my + 2, 120, 20, 16, sh_al);
+
+        /* Cracked crimson-amber chevron + exclamation shaft */
+        alpha_blend_clipped(rgb_fb, cvp, mx - 2, my - 3, c_cr.r, c_cr.g, c_cr.b, al);
+        alpha_blend_clipped(rgb_fb, cvp, mx - 1, my - 2, c_cr.r, c_cr.g, c_cr.b, al);
+        alpha_blend_clipped(rgb_fb, cvp, mx,     my - 3, c_hi.r, c_hi.g, c_hi.b, al);
+        alpha_blend_clipped(rgb_fb, cvp, mx,     my - 2, c_hi.r, c_hi.g, c_hi.b, al);
+        alpha_blend_clipped(rgb_fb, cvp, mx,     my - 1, c_cr.r, c_cr.g, c_cr.b, al);
+        alpha_blend_clipped(rgb_fb, cvp, mx + 2, my - 2, c_cr.r, c_cr.g, c_cr.b, al);
+        alpha_blend_clipped(rgb_fb, cvp, mx + 1, my - 1, c_hi.r, c_hi.g, c_hi.b, al);
+
+        /* Detached lower shard dot */
+        alpha_blend_clipped(rgb_fb, cvp, mx,     my + 1, c_hi.r, c_hi.g, c_hi.b, al);
+        break;
+    }
+    case adnd::CombatCue::None:
+    default:
+        break;
     }
 }
 

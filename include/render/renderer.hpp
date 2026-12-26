@@ -201,12 +201,14 @@ public:
 
 private:
     struct EntityVfxTrack {
-        u32  track_key         = 0U;
-        u8   ability_vfx       = 0U;
-        u8   ability_vfx_timer = 0U;
-        u8   hit_flash         = 0U;
-        u8   clash_spark       = 0U;
-        bool valid             = false;
+        u32  track_key             = 0U;
+        u8   ability_vfx           = 0U;
+        u8   ability_vfx_timer     = 0U;
+        u8   hit_flash             = 0U;
+        u8   clash_spark           = 0U;
+        u8   prev_combat_cue       = 0U;
+        u8   prev_combat_cue_timer = 0U;
+        bool valid                 = false;
     };
 
     void reset_battle_vfx() noexcept;

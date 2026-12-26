@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "adnd_rules.hpp"
 #include "game_engine.hpp"
 #include "data_tables.hpp"
 
@@ -951,8 +952,16 @@ void OrderSystem::sum_view_power(u64 *friendly_out, u64 *enemy_out) const
 
         const i8 raw_rating = engine_.battle_sim().unit_combat_rating(static_cast<i16>(i));
         const u64 r = (raw_rating > 0) ? static_cast<u64>(raw_rating) : 1ULL;
-        const u64 member_pwr = r * r;
-        const u64 full_pwr = static_cast<u64>(u->count) * member_pwr * kHpScale;
+        u64 member_pwr;
+        u64 full_pwr;
+        if (engine_.config().enhanced_combat != 0U) {
+            const u64 single_pwr = static_cast<u64>(adnd::offscreen_unit_power(static_cast<u8>(r), 1U));
+            member_pwr = (single_pwr > 0ULL) ? single_pwr : 1ULL;
+            full_pwr = static_cast<u64>(adnd::offscreen_unit_power(static_cast<u8>(r), u->count)) * kHpScale;
+        } else {
+            member_pwr = r * r;
+            full_pwr = static_cast<u64>(u->count) * member_pwr * kHpScale;
+        }
 
         u64 damage_deduct = 0ULL;
         if (battle.view_ents_synced != 0U) {
