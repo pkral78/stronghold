@@ -138,9 +138,11 @@ u8 SpellSystem::can_cast_at(const DisplayEntity *caster, i16 target_idx) const
 /* Rolls 1..40 against a lord's ability score (default 6 if unaffiliated). */
 u8 SpellSystem::roll_cast_stat(const DisplayEntity *ent, u8 stat_idx)
 {
+    const WorldState &world = engine_.world();
     const Unit *unit = ent->unit;
     const u8 reg_idx = unit->region_idx;
-    const u8 stat_val = (reg_idx == 0xFFU) ? 6U : engine_.world().regions[reg_idx]->abilities[stat_idx];
+    const bool valid_reg = (reg_idx < world.regions.size() && world.regions[reg_idx] != nullptr && stat_idx < 6U);
+    const u8 stat_val = valid_reg ? world.regions[reg_idx]->abilities[stat_idx] : 6U;
 
     return (static_cast<u16>(stat_val) >= static_cast<u16>(engine_.rand_range(40) + 1U)) ? 1U : 0U;
 }
@@ -718,8 +720,10 @@ u8 SpellSystem::saving_throw(const DisplayEntity *ent, i16 save_type)
     }
 
     i8 target = static_cast<i8>(row[save_type + 1]);
-    if (save_type == 3 && unit->region_idx != 0xFFU) {
-        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(engine_.world().regions[unit->region_idx]->abilities[2]));
+    const WorldState &world = engine_.world();
+    if (save_type == 3 && unit->region_idx < world.regions.size() &&
+        world.regions[unit->region_idx] != nullptr) {
+        target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(world.regions[unit->region_idx]->abilities[2]));
     }
     return (static_cast<i16>(engine_.rand_range(20) + 1U) >= static_cast<i16>(target)) ? 1U : 0U;
 }
@@ -746,7 +750,8 @@ u8 SpellSystem::unit_saving_throw(const Unit *unit, u8 save_type)
     }
 
     i8 target = static_cast<i8>(row[save_type + 1]);
-    if (save_type == 3U && unit->region_idx != 0xFFU) {
+    if (save_type == 3U && unit->region_idx < world.regions.size() &&
+        world.regions[unit->region_idx] != nullptr) {
         world.regions[unit->region_idx]->abilities[2] = 18U;
         target = static_cast<i8>(target - KingdomRules::wisdom_save_mod(world.regions[unit->region_idx]->abilities[2]));
     }

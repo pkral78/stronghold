@@ -1935,6 +1935,60 @@ void test_monte_carlo_fairness_and_parity()
     std::printf("PASS: test_monte_carlo_fairness_and_parity\n");
 }
 
+void test_orphaned_region_unit_combat_and_xp()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    HeadlessViewQuery view;
+    GameEngine engine(fs, fatal, events, view);
+    init_test_engine(engine, 7000U);
+    BattleScene &b = engine.battle_mut();
+    engine.config_mut().enhanced_combat = 1U;
+
+    /* Orphaned unit whose stronghold was destroyed gets region_idx == 0xFFU.
+     * Evil Fighter (9) carries UDEF3_STR_DMG_BONUS and triggers get_stat_mod(0xFFU, 0U)
+     * in BattleSim::resolve_single_weapon_attack() and apply_prime_req_xp() on kill. */
+    Unit *orphan_atk = engine.units().spawn(40, 20, 40, 20, 9U, 1U, 1U);
+    Unit *target_def = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
+    assert(orphan_atk != nullptr && target_def != nullptr);
+    orphan_atk->region_idx = 0xFFU;
+    orphan_atk->level      = 5U;
+
+    /* Direct stat/AC/HP/XP helpers must all handle region_idx == 0xFFU safely. */
+    assert(engine.battle_sim().get_stat_mod(0xFFU, 0U) == 0);
+    assert(engine.battle_sim().get_stat_mod(80U, 0U) == 0);
+    assert(engine.battle_sim().get_stat_mod(0U, 6U) == 0);
+    assert(engine.units().apply_prime_req_xp(orphan_atk, 100UL) == 100UL);
+    assert(engine.units().calc_ac(orphan_atk) == kUnitDefs[9U].base_ac);
+    assert(engine.units().roll_level_hp(orphan_atk) >= 1U);
+
+    b.entities[0] = make_ent(orphan_atk, 1U, 112, 10, 1U);
+    b.entities[0].unit_idx = 0;
+    b.entities[0].atk_mode = 0U;
+    b.entities[1] = make_ent(target_def, 0U, 100, 10, 0U);
+    b.entities[1].unit_idx = 1;
+    b.entities[1].cur_hp   = 1U;
+    b.entity_count = 2U;
+
+    /* Exact crash path: resolve_attack -> resolve_single_weapon_attack -> get_stat_mod(0xFFU, 0U)
+     * plus kill -> award_kill_xp -> apply_prime_req_xp with region_idx == 0xFFU. */
+    for (u32 i = 0U; i < 32U; i++) {
+        b.entities[1].cur_hp = 1U;
+        b.entities[1].state  = 0U;
+        target_def->count    = 1U;
+        engine.rng().seed(7000U + i);
+        engine.battle_sim().resolve_attack(&b.entities[0], 1);
+    }
+
+    /* Saving throw & cast stat roll with region_idx == 0xFFU */
+    (void)engine.spells().roll_cast_stat(&b.entities[0], 1U);
+    (void)engine.spells().saving_throw(&b.entities[0], 3U);
+    (void)engine.spells().unit_saving_throw(orphan_atk, 3U);
+
+    std::printf("PASS: test_orphaned_region_unit_combat_and_xp\n");
+}
+
 } // namespace
 
 int main()
@@ -1944,6 +1998,7 @@ int main()
     test_onscreen_adnd_combat_morale_saves_and_levelup();
     test_enemy_caps_seasonal_growth_and_offscreen_parity();
     test_monte_carlo_fairness_and_parity();
+    test_orphaned_region_unit_combat_and_xp();
     std::printf("ALL test_battle_balance tests passed.\n");
     return 0;
 }

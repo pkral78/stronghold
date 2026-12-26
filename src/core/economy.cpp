@@ -124,7 +124,12 @@ void EconomySim::demolish_obj(int obj_idx, u8 *dirty_out, u8 reg_idx)
 
 u32 EconomySim::base_train_xp(const Unit *u) const
 {
-    const Region *reg = engine_.world().regions[u->region_idx].get();
+    const WorldState &world = engine_.world();
+    if (u == nullptr || u->region_idx >= world.regions.size() ||
+        world.regions[u->region_idx] == nullptr) {
+        return 0UL;
+    }
+    const Region *reg = world.regions[u->region_idx].get();
     u16 lvl = static_cast<u16>(static_cast<u16>(reg->train_speed) + 1U);
 
     if (static_cast<u16>(u->level) < lvl) {
