@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "adnd_rules.hpp"
 #include "game_engine.hpp"
 #include "data_tables.hpp"
 
@@ -17,6 +18,8 @@ void ConstructionSim::spawn_undead_minion(
     u8 lord_type = world.regions[reg_idx]->unit_type;
     u8 unit_type = 0x1A;
 
+    const bool use_tier_cap = (world.regions[reg_idx]->side != 0U &&
+                               engine_.config().enhanced_combat != 0U);
     if ((kUnitDefs[lord_type].flags3 & UDEF3_BOSS_MINDARK) != 0) {
         switch (engine_.rand_range(5)) {
         case 0: unit_type = 0x13; break;
@@ -27,13 +30,15 @@ void ConstructionSim::spawn_undead_minion(
         default: break;
         }
         if (mode == 2) {
-            engine_.units().spawn(sx, sy, tx, ty, unit_type, 10, reg_idx);
+            const u8 cnt = use_tier_cap
+                               ? adnd::enemy_squad_cap(unit_type, world.monster_threat)
+                               : 10U;
+            engine_.units().spawn(sx, sy, tx, ty, unit_type, cnt, reg_idx);
         } else {
-            engine_.units().spawn(
-                sx, sy, tx, ty, unit_type,
-                world.regions[reg_idx]->unit_size_cap,
-                reg_idx
-            );
+            const u8 cnt = use_tier_cap
+                               ? adnd::enemy_squad_cap(unit_type, world.monster_threat)
+                               : world.regions[reg_idx]->unit_size_cap;
+            engine_.units().spawn(sx, sy, tx, ty, unit_type, cnt, reg_idx);
         }
     } else {
         if (level <= 5) {
@@ -43,11 +48,10 @@ void ConstructionSim::spawn_undead_minion(
         } else {
             unit_type = 0x13;
         }
-        engine_.units().spawn(
-            sx, sy, tx, ty, unit_type,
-            world.regions[reg_idx]->unit_size_cap,
-            reg_idx
-        );
+        const u8 cnt = use_tier_cap
+                           ? adnd::enemy_squad_cap(unit_type, world.monster_threat)
+                           : world.regions[reg_idx]->unit_size_cap;
+        engine_.units().spawn(sx, sy, tx, ty, unit_type, cnt, reg_idx);
     }
 }
 

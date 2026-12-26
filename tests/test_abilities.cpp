@@ -17,6 +17,7 @@
 
 #include "ability_defs.hpp"
 #include "ability_system.hpp"
+#include "adnd_rules.hpp"
 #include "engine_config.hpp"
 #include "game_engine.hpp"
 #include "data_tables.hpp"
@@ -699,7 +700,7 @@ void test_skeleton_bone_reassemble_final_troop_only()
     scorp_ent.side = 0U;
     scorp_ent.atk_mode = 0U;
 
-    /* Find a deterministic seed where 1d10 >= 1, Reassemble procs (<45), and poison save would fail */
+    /* Find a deterministic seed where 1d10 >= 1, THAC0 check hits, Reassemble procs (<45), and poison save would fail */
     u32 poison_reassemble_seed = 0U;
     for (u32 s = 1U; s < 1000U; s++) {
         GameEngine probe(fs, fatal, events, view);
@@ -711,9 +712,11 @@ void test_skeleton_bone_reassemble_final_troop_only()
         pe.side = 1U;
         probe.rng().seed(s);
         const u16 roll_dmg = probe.kingdom().roll_dice(1, 10);
+        const u16 d20      = static_cast<u16>(probe.rand_range(20) + 1U);
         const u16 roll_re  = probe.rand_range(100);
         const u8  save_ok  = probe.spells().saving_throw(&pe, 0);
-        if (roll_dmg >= 1U && roll_re < 45U && save_ok == 0U) {
+        /* Scorpion HD 4 -> THAC0 16 vs Skeleton AC 7 needs >= 9 (or nat 20) */
+        if (roll_dmg >= 1U && d20 >= 9U && roll_re < 45U && save_ok == 0U) {
             poison_reassemble_seed = s;
             break;
         }
@@ -792,51 +795,65 @@ void test_offscreen_rating_bonus_and_classic_isolation()
     GameEngine engine(fs, fatal, events, view);
     init_test_engine(engine, 0x44556677U);
 
-    auto classic_and_enhanced = [&](u8 uid, u8 level, u8 reg_idx) -> std::pair<i8, i8> {
+    auto check_classic_and_enhanced = [&](u8 uid, u8 level, u8 reg_idx) -> std::pair<i8, i8> {
         engine.world_mut().clear_units();
         Unit *u = engine.units().spawn(40, 20, 40, 20, uid, 1U, reg_idx);
         assert(u != nullptr);
         u->level = level;
 
+        i8 expected_classic = static_cast<i8>(static_cast<i8>(u->level) +
+                                              BattleSim::get_unit_weapon_bonus(u) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].undead_hd) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].power_bonus) +
+                                              9 -
+                                              engine.units().calc_ac(u));
+        if (expected_classic < 0) {
+            expected_classic = 0;
+        }
         engine.config_mut().enhanced_combat = 0U;
         const i8 classic_r = engine.battle_sim().unit_combat_rating(0);
+        assert(classic_r == expected_classic);
         engine.config_mut().enhanced_combat = 1U;
         const i8 enhanced_r = engine.battle_sim().unit_combat_rating(0);
-        return { classic_r, enhanced_r };
+        assert(enhanced_r == adnd::unit_combat_rating(engine, u));
+        return { AbilitySystem::offscreen_rating_bonus(u), enhanced_r };
     };
 
-    /* Fighter: Lv1 = +0, Lv4 = +1, Lv9 = +1, Lv10 = +2 */
+    /* Fighter: AbilitySystem::offscreen_rating_bonus() Lv1 = +0, Lv4 = +1, Lv9 = +1, Lv10 = +2 */
     {
-        auto [c1, e1] = classic_and_enhanced(0U, 1U, 0U);
-        assert(e1 == c1);
-        auto [c4, e4] = classic_and_enhanced(0U, 4U, 0U);
-        assert(e4 == c4 + 1);
-        auto [c9, e9] = classic_and_enhanced(0U, 9U, 0U);
-        assert(e9 == c9 + 1);
-        auto [c10, e10] = classic_and_enhanced(0U, 10U, 0U);
-        assert(e10 == c10 + 2);
+        auto [b1, e1] = check_classic_and_enhanced(0U, 1U, 0U);
+        assert(b1 == 0);
+        auto [b4, e4] = check_classic_and_enhanced(0U, 4U, 0U);
+        assert(b4 == 1);
+        auto [b9, e9] = check_classic_and_enhanced(0U, 9U, 0U);
+        assert(b9 == 1);
+        auto [b10, e10] = check_classic_and_enhanced(0U, 10U, 0U);
+        assert(b10 == 2);
+        assert(e1 < e4 && e4 < e9 && e9 < e10);
     }
 
-    /* Thief & Halfling: Lv1 = +1, Lv4 = +1, Lv10 = +2 */
+    /* Thief & Halfling: AbilitySystem::offscreen_rating_bonus() Lv1 = +1, Lv4 = +1, Lv10 = +2 */
     for (u8 uid : { 3U, 11U }) {
-        auto [c1, e1] = classic_and_enhanced(uid, 1U, 0U);
-        assert(e1 == c1 + 1);
-        auto [c4, e4] = classic_and_enhanced(uid, 4U, 0U);
-        assert(e4 == c4 + 1);
-        auto [c10, e10] = classic_and_enhanced(uid, 10U, 0U);
-        assert(e10 == c10 + 2);
+        auto [b1, e1] = check_classic_and_enhanced(uid, 1U, 0U);
+        assert(b1 == 1);
+        auto [b4, e4] = check_classic_and_enhanced(uid, 4U, 0U);
+        assert(b4 == 1);
+        auto [b10, e10] = check_classic_and_enhanced(uid, 10U, 0U);
+        assert(b10 == 2);
+        assert(e1 <= e4 && e4 < e10);
     }
 
-    /* Wave-1 & Wave-2 monsters add flat +1 (never +2) under enhanced_combat, +0 under -classic */
+    /* Wave-1 & Wave-2 monsters: AbilitySystem::offscreen_rating_bonus() stays flat +1; enhanced uses AD&D rating */
     {
-        auto [cg, eg] = classic_and_enhanced(22U, 1U, 1U);  /* Goblin */
-        assert(eg == cg + 1);
-        auto [cd, ed] = classic_and_enhanced(4U, 10U, 1U);  /* Red Dragon */
-        assert(ed == cd + 1);
-        auto [cm, em] = classic_and_enhanced(41U, 36U, 1U); /* Mindark */
-        assert(em == cm + 1);
-        auto [ck, ek] = classic_and_enhanced(18U, 5U, 1U);  /* Kobold (Wave 2) */
-        assert(ek == ck + 1);
+        auto [bg, eg] = check_classic_and_enhanced(22U, 1U, 1U);  /* Goblin */
+        assert(bg == 1);
+        auto [bd, ed] = check_classic_and_enhanced(4U, 10U, 1U);  /* Red Dragon */
+        assert(bd == 1);
+        auto [bm, em] = check_classic_and_enhanced(41U, 36U, 1U); /* Mindark */
+        assert(bm == 1);
+        auto [bk, ek] = check_classic_and_enhanced(18U, 5U, 1U);  /* Kobold (Wave 2) */
+        assert(bk == 1);
+        assert(eg >= 1 && ek >= 1 && ed > eg && em > eg);
     }
 
     std::printf("  PASS test_offscreen_rating_bonus_and_classic_isolation\n");
@@ -1017,23 +1034,34 @@ void test_all_17_player_abilities()
     assert(saw_vfx);
 
     /* 2. Fighter T3 WhirlwindCleave: >= 2 enemies within 24 px -> multi-hit up to 3 */
-    reset_battle_for_test(engine);
-    ftr = setup_battle_entity(engine, 0U, 10U, 0U, 60, 6, 0U, 60U, 1U);
-    DisplayEntity *o1 = setup_battle_entity(engine, 7U, 1U, 1U, 46, 6, 0U, 40U);
-    DisplayEntity *o2 = setup_battle_entity(engine, 7U, 1U, 1U, 74, 6, 1U, 40U);
-    DisplayEntity *o3 = setup_battle_entity(engine, 7U, 1U, 1U, 76, 8, 1U, 40U);
-    engine.battle_sim().step_entities();
-    assert(ftr->ability_id == static_cast<u8>(AbilityId::WhirlwindCleave));
+    bool whirlwind_all_hit = false;
     bool saw_whirlwind_vfx = false;
-    for (int t = 0; t < 8; t++) {
+    for (u32 s = 1U; s <= 64U && !whirlwind_all_hit; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0x7000U + s);
+        ftr = setup_battle_entity(engine, 0U, 10U, 0U, 60, 6, 0U, 60U, 1U);
+        DisplayEntity *o1 = setup_battle_entity(engine, 7U, 1U, 1U, 46, 6, 0U, 40U);
+        DisplayEntity *o2 = setup_battle_entity(engine, 7U, 1U, 1U, 74, 6, 1U, 40U);
+        DisplayEntity *o3 = setup_battle_entity(engine, 7U, 1U, 1U, 76, 8, 1U, 40U);
         engine.battle_sim().step_entities();
-        if (ftr->ability_vfx == static_cast<u8>(AbilityVfxKind::WhirlwindArc) &&
-            ftr->ability_vfx_count == 3U) {
-            saw_whirlwind_vfx = true;
+        assert(ftr->ability_id == static_cast<u8>(AbilityId::WhirlwindCleave));
+        bool vfx_this_run = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            if (ftr->ability_vfx == static_cast<u8>(AbilityVfxKind::WhirlwindArc) &&
+                ftr->ability_vfx_count == 3U) {
+                vfx_this_run = true;
+            }
+        }
+        if (o1->cur_hp < 40U && o2->cur_hp < 40U && o3->cur_hp < 40U) {
+            whirlwind_all_hit = true;
+            saw_whirlwind_vfx = vfx_this_run;
         }
     }
-    assert(o1->cur_hp < 40U && o2->cur_hp < 40U && o3->cur_hp < 40U);
+    assert(whirlwind_all_hit);
     assert(saw_whirlwind_vfx);
+    DisplayEntity *o1 = nullptr;
+    DisplayEntity *o2 = nullptr;
 
     /* 3. Mage T2 FrostNova: enemy <= 24 px -> AoE dmg + Chilled */
     reset_battle_for_test(engine);
@@ -1149,24 +1177,35 @@ void test_all_17_player_abilities()
     assert(orc->poison_ticks == 2U);
 
     /* 10. Archer T2 SplitVolley: 2-target arrows + VFX */
-    reset_battle_for_test(engine);
-    DisplayEntity *archer = setup_battle_entity(engine, 5U, 4U, 0U, 30, 6, 0U, 40U, 1U);
-    o1 = setup_battle_entity(engine, 7U, 1U, 1U, 90, 6, 1U, 40U);
-    o2 = setup_battle_entity(engine, 7U, 1U, 1U, 110, 6, 1U, 40U);
-    engine.battle_sim().step_entities();
-    assert(archer->ability_id == static_cast<u8>(AbilityId::SplitVolley));
+    bool split_both_hit = false;
     bool saw_split_vfx = false;
-    for (int t = 0; t < 8; t++) {
+    for (u32 s = 1U; s <= 64U && !split_both_hit; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0x8000U + s);
+        DisplayEntity *archer = setup_battle_entity(engine, 5U, 4U, 0U, 30, 6, 0U, 40U, 1U);
+        DisplayEntity *s1 = setup_battle_entity(engine, 7U, 1U, 1U, 90, 6, 1U, 40U);
+        DisplayEntity *s2 = setup_battle_entity(engine, 7U, 1U, 1U, 110, 6, 1U, 40U);
         engine.battle_sim().step_entities();
-        if (archer->ability_vfx == static_cast<u8>(AbilityVfxKind::MultiArrows) &&
-            archer->ability_vfx_count == 2U) {
-            saw_split_vfx = true;
+        assert(archer->ability_id == static_cast<u8>(AbilityId::SplitVolley));
+        bool vfx_this_run = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            if (archer->ability_vfx == static_cast<u8>(AbilityVfxKind::MultiArrows) &&
+                archer->ability_vfx_count == 2U) {
+                vfx_this_run = true;
+            }
+        }
+        if (s1->cur_hp < 40U && s2->cur_hp < 40U) {
+            split_both_hit = true;
+            saw_split_vfx = vfx_this_run;
         }
     }
-    assert(o1->cur_hp < 40U && o2->cur_hp < 40U);
+    assert(split_both_hit);
     assert(saw_split_vfx);
+    DisplayEntity *archer = nullptr;
 
-    /* 10b. Archer T2 SplitVolley: single target double hit at 0.75x each */
+    /* 10b. Archer T2 SplitVolley: single target (shot 2 skipped once shot 1 sets state=1 flinch;
+     *      strict hit-only VFX records only the 1 arrow that actually struck) */
     reset_battle_for_test(engine);
     archer = setup_battle_entity(engine, 5U, 4U, 0U, 30, 6, 0U, 40U, 1U);
     o1 = setup_battle_entity(engine, 7U, 1U, 1U, 95, 6, 1U, 40U);
@@ -1176,7 +1215,7 @@ void test_all_17_player_abilities()
     for (int t = 0; t < 8; t++) {
         engine.battle_sim().step_entities();
         if (archer->ability_vfx == static_cast<u8>(AbilityVfxKind::MultiArrows) &&
-            archer->ability_vfx_count == 2U) {
+            archer->ability_vfx_count == 1U) {
             saw_single_split = true;
         }
     }
@@ -1209,21 +1248,30 @@ void test_all_17_player_abilities()
     assert(o1->cur_hp < 40U);
 
     /* 13. Elf T3 StarfallBarrage: +2 magical hit bypasses UDEF3_REQ_PLUS2_WPN */
-    reset_battle_for_test(engine);
-    elf = setup_battle_entity(engine, 8U, 10U, 0U, 30, 6, 0U, 40U, 0U); /* equip = 0 (+0) */
-    DisplayEntity *phoenix = setup_battle_entity(engine, 37U, 9U, 1U, 100, 6, 1U, 80U, 0U, 1U);
-    assert((phoenix->unit_def->flags3 & UDEF3_REQ_PLUS2_WPN) != 0U);
-    engine.battle_sim().step_entities();
-    assert(elf->ability_id == static_cast<u8>(AbilityId::StarfallBarrage));
+    bool starfall_ok = false;
     bool saw_starfall_vfx = false;
-    for (int t = 0; t < 8; t++) {
+    for (u32 s = 1U; s <= 128U && !starfall_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0x9000U + s);
+        elf = setup_battle_entity(engine, 8U, 10U, 0U, 30, 6, 0U, 40U, 0U); /* equip = 0 (+0) */
+        DisplayEntity *phoenix = setup_battle_entity(engine, 37U, 9U, 1U, 100, 6, 1U, 80U, 0U, 1U);
+        assert((phoenix->unit_def->flags3 & UDEF3_REQ_PLUS2_WPN) != 0U);
         engine.battle_sim().step_entities();
-        if (elf->ability_vfx == static_cast<u8>(AbilityVfxKind::StarfallArrows) &&
-            elf->ability_vfx_count == 3U) {
+        assert(elf->ability_id == static_cast<u8>(AbilityId::StarfallBarrage));
+        bool vfx_this_run = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            if (elf->ability_vfx == static_cast<u8>(AbilityVfxKind::StarfallArrows) &&
+                elf->ability_vfx_count == 3U) {
+                vfx_this_run = true;
+            }
+        }
+        if (phoenix->cur_hp < 80U && vfx_this_run) {
+            starfall_ok = true;
             saw_starfall_vfx = true;
         }
     }
-    assert(phoenix->cur_hp < 80U);
+    assert(starfall_ok);
     assert(saw_starfall_vfx);
 
     /* 14. Dwarf T2 ShieldWallBrace */
@@ -1231,30 +1279,43 @@ void test_all_17_player_abilities()
     DisplayEntity *dwarf = setup_battle_entity(engine, 10U, 4U, 0U, 60, 6, 0U, 40U);
     dwarf->cur_hp = 15U;
     o1 = setup_battle_entity(engine, 7U, 1U, 1U, 74, 6, 1U, 40U);
+    const Unit *u_dwarf_14 = dwarf->unit;
     engine.battle_sim().step_entities();
-    assert(dwarf->ability_id == static_cast<u8>(AbilityId::ShieldWallBrace));
+    dwarf = find_entity_for_unit(engine, u_dwarf_14);
+    assert(dwarf != nullptr && dwarf->ability_id == static_cast<u8>(AbilityId::ShieldWallBrace));
     for (int t = 0; t < 8; t++) {
         engine.battle_sim().step_entities();
     }
+    dwarf = find_entity_for_unit(engine, u_dwarf_14);
+    assert(dwarf != nullptr);
     assert((dwarf->buff_flags & to_raw(BuffFlag::Braced)) != 0U);
     assert(dwarf->brace_timer > 0U);
 
     /* 15. Dwarf T3 HammerShockwave */
-    reset_battle_for_test(engine);
-    dwarf = setup_battle_entity(engine, 10U, 10U, 0U, 60, 6, 0U, 60U, 1U);
-    dwarf->ability_cd[0] = 20U;
-    o1 = setup_battle_entity(engine, 7U, 1U, 1U, 74, 6, 1U, 50U);
-    o2 = setup_battle_entity(engine, 7U, 1U, 1U, 88, 6, 1U, 50U);
-    engine.battle_sim().step_entities();
-    assert(dwarf->ability_id == static_cast<u8>(AbilityId::HammerShockwave));
+    bool shock_ok = false;
     bool saw_shock_stun = false;
-    for (int t = 0; t < 8; t++) {
+    for (u32 s = 1U; s <= 64U && !shock_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0x9100U + s);
+        dwarf = setup_battle_entity(engine, 10U, 10U, 0U, 60, 6, 0U, 60U, 1U);
+        dwarf->ability_cd[0] = 20U;
+        o1 = setup_battle_entity(engine, 7U, 1U, 1U, 74, 6, 1U, 50U);
+        o2 = setup_battle_entity(engine, 7U, 1U, 1U, 88, 6, 1U, 50U);
         engine.battle_sim().step_entities();
-        if (o1->state == 1U && o2->state == 1U) {
+        assert(dwarf->ability_id == static_cast<u8>(AbilityId::HammerShockwave));
+        bool stun_this_run = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            if (o1->state == 1U && o2->state == 1U) {
+                stun_this_run = true;
+            }
+        }
+        if (o1->cur_hp < 50U && o2->cur_hp < 50U && stun_this_run) {
+            shock_ok = true;
             saw_shock_stun = true;
         }
     }
-    assert(o1->cur_hp < 50U && o2->cur_hp < 50U);
+    assert(shock_ok);
     assert(saw_shock_stun);
 
     /* 16. Halfling T1 TumbleDodge */
@@ -1279,38 +1340,59 @@ void test_all_17_player_abilities()
     assert(tumbled);
 
     /* 17. Halfling T2 DazzlingStone (no ricochet at Lv 4) & T3 LuckyRicochet (at Lv 10) */
-    reset_battle_for_test(engine);
-    half = setup_battle_entity(engine, 11U, 4U, 0U, 30, 6, 0U, 40U, 1U);
-    o1 = setup_battle_entity(engine, 7U, 1U, 1U, 90, 6, 1U, 50U);
-    o2 = setup_battle_entity(engine, 7U, 1U, 1U, 115, 6, 1U, 50U);
-    engine.battle_sim().step_entities();
-    assert(half->ability_id == static_cast<u8>(AbilityId::DazzlingStone));
-    for (int t = 0; t < 8; t++) {
+    bool stone_lv4_ok = false;
+    for (u32 s = 1U; s <= 64U && !stone_lv4_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0x9180U + s);
+        half = setup_battle_entity(engine, 11U, 4U, 0U, 30, 6, 0U, 40U, 1U);
+        o1 = setup_battle_entity(engine, 7U, 1U, 1U, 90, 6, 1U, 50U);
+        o2 = setup_battle_entity(engine, 7U, 1U, 1U, 115, 6, 1U, 50U);
+        const Unit *u_o1 = o1->unit;
+        const Unit *u_o2 = o2->unit;
         engine.battle_sim().step_entities();
+        assert(half->ability_id == static_cast<u8>(AbilityId::DazzlingStone));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        o1 = find_entity_for_unit(engine, u_o1);
+        o2 = find_entity_for_unit(engine, u_o2);
+        assert(o2->cur_hp == 50U); /* No ricochet below Lv 10 */
+        if (o1->cur_hp < 50U) {
+            stone_lv4_ok = true;
+        }
     }
-    assert(o1->cur_hp < 50U);
-    assert(o2->cur_hp == 50U); /* No ricochet below Lv 10 */
+    assert(stone_lv4_ok);
 
-    reset_battle_for_test(engine);
-    half = setup_battle_entity(engine, 11U, 10U, 0U, 30, 6, 0U, 40U, 1U);
-    o1 = setup_battle_entity(engine, 7U, 1U, 1U, 90, 6, 1U, 50U);
-    o2 = setup_battle_entity(engine, 7U, 1U, 1U, 115, 6, 1U, 50U);
-    engine.battle_sim().step_entities();
-    assert(half->ability_id == static_cast<u8>(AbilityId::DazzlingStone));
+    bool ricochet_ok = false;
     bool saw_ricochet_vfx = false;
     bool saw_stone_stun = false;
-    for (int t = 0; t < 8; t++) {
+    for (u32 s = 1U; s <= 64U && !ricochet_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0x9200U + s);
+        half = setup_battle_entity(engine, 11U, 10U, 0U, 30, 6, 0U, 40U, 1U);
+        o1 = setup_battle_entity(engine, 7U, 1U, 1U, 90, 6, 1U, 50U);
+        o2 = setup_battle_entity(engine, 7U, 1U, 1U, 115, 6, 1U, 50U);
         engine.battle_sim().step_entities();
-        if (o1->state == 1U) {
+        assert(half->ability_id == static_cast<u8>(AbilityId::DazzlingStone));
+        bool vfx_this_run = false;
+        bool stun_this_run = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            if (o1->state == 1U) {
+                stun_this_run = true;
+            }
+            if (half->ability_vfx == static_cast<u8>(AbilityVfxKind::RicochetArc) &&
+                half->ability_vfx_count == 2U) {
+                vfx_this_run = true;
+            }
+        }
+        if (o1->cur_hp < 50U && o2->cur_hp < 50U && stun_this_run && vfx_this_run) {
+            ricochet_ok = true;
+            saw_ricochet_vfx = true;
             saw_stone_stun = true;
         }
-        if (half->ability_vfx == static_cast<u8>(AbilityVfxKind::RicochetArc) &&
-            half->ability_vfx_count == 2U) {
-            saw_ricochet_vfx = true;
-        }
     }
-    assert(o1->cur_hp < 50U);
-    assert(o2->cur_hp < 50U);
+    assert(ricochet_ok);
     assert(saw_stone_stun);
     assert(saw_ricochet_vfx);
 
@@ -1363,16 +1445,28 @@ void test_all_10_enemy_abilities()
     DisplayEntity *ftr = nullptr;
 
     /* 19. Orc BerserkRush */
-    reset_battle_for_test(engine);
-    DisplayEntity *orc = setup_battle_entity(engine, 7U, 1U, 1U, 50, 6, 0U, 40U);
-    ftr = setup_battle_entity(engine, 0U, 1U, 0U, 88, 6, 1U, 60U);
-    engine.battle_sim().step_entities();
-    assert(orc->ability_id == static_cast<u8>(AbilityId::BerserkRush));
-    for (int t = 0; t < 8; t++) {
+    bool berserk_ok = false;
+    for (u32 s = 1U; s <= 64U && !berserk_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xA000U + s);
+        DisplayEntity *orc = setup_battle_entity(engine, 7U, 1U, 1U, 50, 6, 0U, 40U);
+        ftr = setup_battle_entity(engine, 0U, 1U, 0U, 88, 6, 1U, 60U);
+        const Unit *u_orc = orc->unit;
+        const Unit *u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
+        orc = find_entity_for_unit(engine, u_orc);
+        assert(orc != nullptr && orc->ability_id == static_cast<u8>(AbilityId::BerserkRush));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        orc = find_entity_for_unit(engine, u_orc);
+        ftr = find_entity_for_unit(engine, u_ftr);
+        assert(orc != nullptr && ftr != nullptr && orc->x > 50);
+        if (ftr->cur_hp < 60U) {
+            berserk_ok = true;
+        }
     }
-    assert(orc->x > 50);
-    assert(ftr->cur_hp < 60U);
+    assert(berserk_ok);
 
     /* 20. Skeleton BoneReassemble 8-tick rise */
     reset_battle_for_test(engine);
@@ -1417,38 +1511,61 @@ void test_all_10_enemy_abilities()
     assert(engine.battle_sim().find_nearest_enemy(ftr, &rdx, &rdy, &rdist) != 0U);
 
     /* 21. Minotaur BullCharge: ram + 1.6x dmg + knockback 18 + stun 8 */
-    reset_battle_for_test(engine);
-    DisplayEntity *mino = setup_battle_entity(engine, 38U, 6U, 1U, 50, 6, 0U, 60U);
-    ftr = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 1U, 80U);
-    engine.battle_sim().step_entities();
-    assert(mino->ability_id == static_cast<u8>(AbilityId::BullCharge));
-    bool mino_stun = false;
-    for (int t = 0; t < 8; t++) {
+    bool mino_ok = false;
+    for (u32 s = 1U; s <= 64U && !mino_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xA100U + s);
+        DisplayEntity *mino = setup_battle_entity(engine, 38U, 6U, 1U, 50, 6, 0U, 60U);
+        ftr = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 1U, 80U);
+        const Unit *u_mino = mino->unit;
+        const Unit *u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
-        if (ftr->state == 1U && ftr->action_timer > 0U) {
-            mino_stun = true;
+        mino = find_entity_for_unit(engine, u_mino);
+        assert(mino != nullptr && mino->ability_id == static_cast<u8>(AbilityId::BullCharge));
+        bool mino_stun = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            ftr = find_entity_for_unit(engine, u_ftr);
+            if (ftr->state == 1U && ftr->action_timer > 0U) {
+                mino_stun = true;
+            }
+        }
+        mino = find_entity_for_unit(engine, u_mino);
+        ftr = find_entity_for_unit(engine, u_ftr);
+        assert(mino != nullptr && ftr != nullptr && mino->x > 50);
+        if (ftr->cur_hp < 80U && ftr->x > 100 && mino_stun) {
+            mino_ok = true;
         }
     }
-    assert(mino->x > 50);
-    assert(ftr->cur_hp < 80U);
-    assert(ftr->x > 100);
-    assert(mino_stun);
+    assert(mino_ok);
 
     /* 22. Troll BoulderSlam + RegenPulse */
-    reset_battle_for_test(engine);
-    DisplayEntity *troll = setup_battle_entity(engine, 35U, 6U, 1U, 60, 6, 0U, 50U);
-    ftr = setup_battle_entity(engine, 0U, 4U, 0U, 76, 6, 1U, 80U);
-    engine.battle_sim().step_entities();
-    assert(troll->ability_id == static_cast<u8>(AbilityId::BoulderSlam));
-    bool troll_stun = false;
-    for (int t = 0; t < 8; t++) {
+    bool troll_ok = false;
+    for (u32 s = 1U; s <= 64U && !troll_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xA200U + s);
+        DisplayEntity *troll = setup_battle_entity(engine, 35U, 6U, 1U, 60, 6, 0U, 50U);
+        ftr = setup_battle_entity(engine, 0U, 4U, 0U, 76, 6, 1U, 80U);
+        const Unit *u_troll = troll->unit;
+        const Unit *u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
-        if (ftr->state == 1U) {
-            troll_stun = true;
+        troll = find_entity_for_unit(engine, u_troll);
+        assert(troll != nullptr && troll->ability_id == static_cast<u8>(AbilityId::BoulderSlam));
+        bool troll_stun = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            ftr = find_entity_for_unit(engine, u_ftr);
+            if (ftr->state == 1U) {
+                troll_stun = true;
+            }
+        }
+        ftr = find_entity_for_unit(engine, u_ftr);
+        if (ftr->cur_hp < 80U && troll_stun) {
+            troll_ok = true;
         }
     }
-    assert(ftr->cur_hp < 80U);
-    assert(troll_stun);
+    assert(troll_ok);
+    DisplayEntity *troll = nullptr;
 
     reset_battle_for_test(engine);
     troll = setup_battle_entity(engine, 35U, 6U, 1U, 60, 6, 0U, 50U);
@@ -1469,18 +1586,29 @@ void test_all_10_enemy_abilities()
     assert(regen_vfx);
 
     /* 23. Vampire BatSwarmBlink: blink behind target + bite + heal 3 */
-    reset_battle_for_test(engine);
-    DisplayEntity *vamp = setup_battle_entity(engine, 40U, 7U, 1U, 150, 6, 1U, 50U);
-    vamp->cur_hp = 30U; /* < 80% */
-    ftr = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 0U, 80U); /* facing right */
-    engine.battle_sim().step_entities();
-    assert(vamp->ability_id == static_cast<u8>(AbilityId::BatSwarmBlink));
-    for (int t = 0; t < 8; t++) {
+    bool vamp_ok = false;
+    for (u32 s = 1U; s <= 64U && !vamp_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xA300U + s);
+        DisplayEntity *vamp = setup_battle_entity(engine, 40U, 7U, 1U, 150, 6, 1U, 50U);
+        vamp->cur_hp = 30U; /* < 80% */
+        ftr = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 0U, 80U); /* facing right */
+        const Unit *u_vamp = vamp->unit;
+        const Unit *u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
+        vamp = find_entity_for_unit(engine, u_vamp);
+        assert(vamp != nullptr && vamp->ability_id == static_cast<u8>(AbilityId::BatSwarmBlink));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        vamp = find_entity_for_unit(engine, u_vamp);
+        ftr = find_entity_for_unit(engine, u_ftr);
+        assert(vamp != nullptr && ftr != nullptr && vamp->x < ftr->x); /* Appeared behind right-facing fighter */
+        if (ftr->cur_hp < 80U && vamp->cur_hp >= 32U) {
+            vamp_ok = true;
+        }
     }
-    assert(vamp->x < ftr->x); /* Appeared behind right-facing fighter */
-    assert(ftr->cur_hp < 80U);
-    assert(vamp->cur_hp >= 32U);
+    assert(vamp_ok);
 
     /* 24. Red Dragon WingGust: >= 2 ground enemies within 60 px -> pushback + 1d6 */
     reset_battle_for_test(engine);
@@ -1576,27 +1704,42 @@ void test_dnd_immunities_and_classic_rng_parity()
     assert(wgolem->cur_hp == 40U);
 
     /* 2. Braced immune to stun & knockback */
-    reset_battle_for_test(engine);
-    DisplayEntity *mino = setup_battle_entity(engine, 38U, 6U, 1U, 50, 6, 0U, 60U);
-    DisplayEntity *dwarf = setup_battle_entity(engine, 10U, 4U, 0U, 100, 6, 1U, 80U);
-    dwarf->buff_flags = to_raw(BuffFlag::Braced);
-    dwarf->brace_timer = 20U;
-    engine.battle_sim().step_entities();
-    assert(mino->ability_id == static_cast<u8>(AbilityId::BullCharge));
-    i16 pre_impact_dwarf_x = dwarf->x;
-    for (int t = 0; t < 8; t++) {
-        if (mino->ability_id == static_cast<u8>(AbilityId::BullCharge) &&
-            mino->ability_frame == 2U && mino->ability_subtick == 0U) {
-            pre_impact_dwarf_x = dwarf->x;
-        }
+    bool braced_bull_hit = false;
+    for (u32 s = 1U; s <= 64U && !braced_bull_hit; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xA400U + s);
+        DisplayEntity *mino = setup_battle_entity(engine, 38U, 6U, 1U, 50, 6, 0U, 60U);
+        DisplayEntity *dwarf = setup_battle_entity(engine, 10U, 4U, 0U, 100, 6, 1U, 80U);
+        dwarf->buff_flags = to_raw(BuffFlag::Braced);
+        dwarf->brace_timer = 20U;
+        const Unit *u_mino = mino->unit;
+        const Unit *u_dwarf = dwarf->unit;
         engine.battle_sim().step_entities();
-        assert(dwarf->state == 0U);
-        if (t == 3) {
-            /* Impact resolved on t == 3 (Call 5); dwarf must not be knocked back (+x) */
-            assert(dwarf->x <= pre_impact_dwarf_x);
+        mino = find_entity_for_unit(engine, u_mino);
+        assert(mino != nullptr && mino->ability_id == static_cast<u8>(AbilityId::BullCharge));
+        dwarf = find_entity_for_unit(engine, u_dwarf);
+        i16 pre_impact_dwarf_x = dwarf->x;
+        for (int t = 0; t < 8; t++) {
+            mino = find_entity_for_unit(engine, u_mino);
+            dwarf = find_entity_for_unit(engine, u_dwarf);
+            if (mino->ability_id == static_cast<u8>(AbilityId::BullCharge) &&
+                mino->ability_frame == 2U && mino->ability_subtick == 0U) {
+                pre_impact_dwarf_x = dwarf->x;
+            }
+            engine.battle_sim().step_entities();
+            dwarf = find_entity_for_unit(engine, u_dwarf);
+            assert(dwarf->state == 0U);
+            if (t == 3) {
+                /* Impact resolved on t == 3 (Call 5); dwarf must not be knocked back (+x) */
+                assert(dwarf->x <= pre_impact_dwarf_x);
+            }
+        }
+        dwarf = find_entity_for_unit(engine, u_dwarf);
+        if (dwarf->cur_hp < 80U) {
+            braced_bull_hit = true;
         }
     }
-    assert(dwarf->cur_hp < 80U);
+    assert(braced_bull_hit);
 
     /* 3. Reviving Skeleton cannot be targeted by attacks, spells, or abilities */
     reset_battle_for_test(engine);
@@ -1751,11 +1894,22 @@ void test_all_42_units_covered_and_55_defs_valid()
         u->level = 15U;
         assert(AbilitySystem::offscreen_rating_bonus(u) == 1);
 
+        i8 expected_classic = static_cast<i8>(static_cast<i8>(u->level) +
+                                              BattleSim::get_unit_weapon_bonus(u) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].undead_hd) +
+                                              static_cast<i8>(kUnitDefs[u->unit_type].power_bonus) +
+                                              9 -
+                                              engine.units().calc_ac(u));
+        if (expected_classic < 0) {
+            expected_classic = 0;
+        }
         engine.config_mut().enhanced_combat = 0U;
         const i8 classic_r = engine.battle_sim().unit_combat_rating(0);
+        assert(classic_r == expected_classic);
         engine.config_mut().enhanced_combat = 1U;
         const i8 enhanced_r = engine.battle_sim().unit_combat_rating(0);
-        assert(enhanced_r == classic_r + 1);
+        assert(enhanced_r == adnd::unit_combat_rating(engine, u));
+        assert(enhanced_r >= 1);
     }
 
     std::printf("  PASS test_all_42_units_covered_and_55_defs_valid\n");
@@ -1771,28 +1925,37 @@ void test_wave2_evil_humanoids_28_to_33()
     init_test_engine(engine, 0x28330001U);
 
     /* 28. PikeImpale: Evil Fighter lunge + 1.4x dmg + 10 px knockback (respects Braced) */
-    reset_battle_for_test(engine);
-    DisplayEntity *ef = setup_battle_entity(engine, 9U, 1U, 1U, 50, 6, 0U, 40U);
-    DisplayEntity *ftr = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 60U);
-    const Unit *u_ef = ef->unit;
-    const Unit *u_ftr = ftr->unit;
-    engine.battle_sim().step_entities();
-    ef = find_entity_for_unit(engine, u_ef);
-    assert(ef->ability_id == static_cast<u8>(AbilityId::PikeImpale));
-    bool saw_pike_vfx = false;
-    for (int t = 0; t < 8; t++) {
+    bool pike_ok = false;
+    for (u32 s = 1U; s <= 64U && !pike_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xB000U + s);
+        DisplayEntity *ef = setup_battle_entity(engine, 9U, 1U, 1U, 50, 6, 0U, 40U);
+        DisplayEntity *ftr = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 60U);
+        const Unit *u_ef = ef->unit;
+        const Unit *u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
         ef = find_entity_for_unit(engine, u_ef);
-        if (ef->ability_vfx == static_cast<u8>(AbilityVfxKind::ShieldBashArc)) {
-            saw_pike_vfx = true;
+        assert(ef->ability_id == static_cast<u8>(AbilityId::PikeImpale));
+        bool saw_pike_vfx = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            ef = find_entity_for_unit(engine, u_ef);
+            if (ef->ability_vfx == static_cast<u8>(AbilityVfxKind::ShieldBashArc)) {
+                saw_pike_vfx = true;
+            }
+        }
+        ef = find_entity_for_unit(engine, u_ef);
+        ftr = find_entity_for_unit(engine, u_ftr);
+        assert(ef->x > 50);
+        if (ftr->cur_hp < 60U && ftr->x > 78 && saw_pike_vfx) {
+            pike_ok = true;
         }
     }
-    ef = find_entity_for_unit(engine, u_ef);
-    ftr = find_entity_for_unit(engine, u_ftr);
-    assert(ef->x > 50);
-    assert(ftr->cur_hp < 60U);
-    assert(ftr->x > 78);
-    assert(saw_pike_vfx);
+    assert(pike_ok);
+    DisplayEntity *ef = nullptr;
+    DisplayEntity *ftr = nullptr;
+    const Unit *u_ef = nullptr;
+    const Unit *u_ftr = nullptr;
 
     reset_battle_for_test(engine);
     ef = setup_battle_entity(engine, 9U, 1U, 1U, 50, 6, 0U, 40U);
@@ -1811,27 +1974,34 @@ void test_wave2_evil_humanoids_28_to_33()
     assert(ftr->x <= 78);
 
     /* 29. CaltropToss: Kobold 1d4+1 + Rooted 10, respects MISSILE_IMMUNE */
-    reset_battle_for_test(engine);
-    DisplayEntity *kob = setup_battle_entity(engine, 18U, 1U, 1U, 40, 6, 0U, 20U);
-    ftr = setup_battle_entity(engine, 0U, 1U, 0U, 80, 6, 1U, 50U);
-    const Unit *u_kob = kob->unit;
-    u_ftr = ftr->unit;
-    engine.battle_sim().step_entities();
-    kob = find_entity_for_unit(engine, u_kob);
-    assert(kob->ability_id == static_cast<u8>(AbilityId::CaltropToss));
-    bool saw_caltrop_vfx = false;
-    for (int t = 0; t < 8; t++) {
+    bool caltrop_ok = false;
+    for (u32 s = 1U; s <= 64U && !caltrop_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xB100U + s);
+        DisplayEntity *kob = setup_battle_entity(engine, 18U, 1U, 1U, 40, 6, 0U, 20U);
+        ftr = setup_battle_entity(engine, 0U, 1U, 0U, 80, 6, 1U, 50U);
+        const Unit *u_kob = kob->unit;
+        u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
         kob = find_entity_for_unit(engine, u_kob);
-        if (kob->ability_vfx == static_cast<u8>(AbilityVfxKind::Shockwave)) {
-            saw_caltrop_vfx = true;
+        assert(kob->ability_id == static_cast<u8>(AbilityId::CaltropToss));
+        bool saw_caltrop_vfx = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            kob = find_entity_for_unit(engine, u_kob);
+            if (kob->ability_vfx == static_cast<u8>(AbilityVfxKind::Shockwave)) {
+                saw_caltrop_vfx = true;
+            }
+        }
+        ftr = find_entity_for_unit(engine, u_ftr);
+        if (ftr->cur_hp < 50U && (ftr->buff_flags & to_raw(BuffFlag::Rooted)) != 0U &&
+            ftr->root_timer > 0U && saw_caltrop_vfx) {
+            caltrop_ok = true;
         }
     }
-    ftr = find_entity_for_unit(engine, u_ftr);
-    assert(ftr->cur_hp < 50U);
-    assert((ftr->buff_flags & to_raw(BuffFlag::Rooted)) != 0U);
-    assert(ftr->root_timer > 0U);
-    assert(saw_caltrop_vfx);
+    assert(caltrop_ok);
+    DisplayEntity *kob = nullptr;
+    const Unit *u_kob = nullptr;
 
     reset_battle_for_test(engine);
     kob = setup_battle_entity(engine, 18U, 1U, 1U, 40, 6, 0U, 20U);
@@ -1849,23 +2019,30 @@ void test_wave2_evil_humanoids_28_to_33()
     assert((wgolem->buff_flags & to_raw(BuffFlag::Rooted)) == 0U);
 
     /* 30. PhalanxMarch: Hobgoblin dash + Braced 12 immediately on trigger (F0) + 1.3x strike */
-    reset_battle_for_test(engine);
-    DisplayEntity *hob = setup_battle_entity(engine, 21U, 1U, 1U, 50, 6, 0U, 40U);
-    ftr = setup_battle_entity(engine, 0U, 1U, 0U, 82, 6, 1U, 60U);
-    const Unit *u_hob = hob->unit;
-    u_ftr = ftr->unit;
-    engine.battle_sim().step_entities();
-    hob = find_entity_for_unit(engine, u_hob);
-    assert(hob->ability_id == static_cast<u8>(AbilityId::PhalanxMarch));
-    assert((hob->buff_flags & to_raw(BuffFlag::Braced)) != 0U);
-    assert(hob->brace_timer == 11U); /* set to 12 on F0 trigger, decremented once at end of tick */
-    for (int t = 0; t < 8; t++) {
+    bool phalanx_ok = false;
+    for (u32 s = 1U; s <= 64U && !phalanx_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xB200U + s);
+        DisplayEntity *hob = setup_battle_entity(engine, 21U, 1U, 1U, 50, 6, 0U, 40U);
+        ftr = setup_battle_entity(engine, 0U, 1U, 0U, 82, 6, 1U, 60U);
+        const Unit *u_hob = hob->unit;
+        u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
+        hob = find_entity_for_unit(engine, u_hob);
+        assert(hob->ability_id == static_cast<u8>(AbilityId::PhalanxMarch));
+        assert((hob->buff_flags & to_raw(BuffFlag::Braced)) != 0U);
+        assert(hob->brace_timer == 11U); /* set to 12 on F0 trigger, decremented once at end of tick */
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        hob = find_entity_for_unit(engine, u_hob);
+        ftr = find_entity_for_unit(engine, u_ftr);
+        assert(hob->x > 50);
+        if (ftr->cur_hp < 60U) {
+            phalanx_ok = true;
+        }
     }
-    hob = find_entity_for_unit(engine, u_hob);
-    ftr = find_entity_for_unit(engine, u_ftr);
-    assert(hob->x > 50);
-    assert(ftr->cur_hp < 60U);
+    assert(phalanx_ok);
 
     /* 31. ShadowBolt: Evil Mage 2d6+lvl/2 + Chilled 12 + save_vs_spell_half */
     auto run_shadow_bolt = [&](u8 target_uid, u8 target_lvl, u32 seed) -> u8 {
@@ -1944,22 +2121,30 @@ void test_wave2_evil_humanoids_28_to_33()
     assert(saw_ub_vfx);
 
     /* 33. ShadowAmbush: Evil Thief blinks behind target via move_entity_clamped + crit + Poisoned */
-    reset_battle_for_test(engine);
-    DisplayEntity *et = setup_battle_entity(engine, 29U, 1U, 1U, 50, 6, 0U, 40U, 1U);
-    ftr = setup_battle_entity(engine, 0U, 4U, 0U, 96, 6, 1U, 60U); /* facing left -> behind is x > 96 */
-    const Unit *u_et = et->unit;
-    u_ftr = ftr->unit;
-    engine.battle_sim().step_entities();
-    et = find_entity_for_unit(engine, u_et);
-    assert(et->ability_id == static_cast<u8>(AbilityId::ShadowAmbush));
-    for (int t = 0; t < 8; t++) {
+    bool shadow_ok = false;
+    for (u32 s = 1U; s <= 64U && !shadow_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xB300U + s);
+        DisplayEntity *et = setup_battle_entity(engine, 29U, 1U, 1U, 50, 6, 0U, 40U, 1U);
+        ftr = setup_battle_entity(engine, 0U, 4U, 0U, 96, 6, 1U, 60U); /* facing left -> behind is x > 96 */
+        const Unit *u_et = et->unit;
+        u_ftr = ftr->unit;
         engine.battle_sim().step_entities();
+        et = find_entity_for_unit(engine, u_et);
+        assert(et->ability_id == static_cast<u8>(AbilityId::ShadowAmbush));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        et = find_entity_for_unit(engine, u_et);
+        ftr = find_entity_for_unit(engine, u_ftr);
+        assert(et->x > ftr->x);
+        if (ftr->cur_hp < 60U && (ftr->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U) {
+            shadow_ok = true;
+        }
     }
-    et = find_entity_for_unit(engine, u_et);
-    ftr = find_entity_for_unit(engine, u_ftr);
-    assert(et->x > ftr->x);
-    assert(ftr->cur_hp < 60U);
-    assert((ftr->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U);
+    assert(shadow_ok);
+    DisplayEntity *et = nullptr;
+    const Unit *u_et = nullptr;
 
     /* Wall 0xFFU blocks ShadowAmbush from crossing castle wall */
     reset_battle_for_test(engine);
@@ -1992,55 +2177,74 @@ void test_wave2_beasts_flyers_34_to_43()
     init_test_engine(engine, 0x34430002U);
 
     /* 34. TentacleLash: suppresses classic PARALYZE_TOUCH early-return, deals HP dmg + Chilled + stun to <= 2 foes */
-    reset_battle_for_test(engine);
-    DisplayEntity *crawler = setup_battle_entity(engine, 12U, 3U, 1U, 60, 6, 0U, 40U);
-    DisplayEntity *f1 = setup_battle_entity(engine, 0U, 1U, 0U, 76, 6, 1U, 50U);
-    DisplayEntity *f2 = setup_battle_entity(engine, 0U, 1U, 0U, 82, 8, 1U, 50U);
-    const Unit *u_cr = crawler->unit;
-    const Unit *u_f1 = f1->unit;
-    const Unit *u_f2 = f2->unit;
-    engine.battle_sim().step_entities();
-    crawler = find_entity_for_unit(engine, u_cr);
-    assert(crawler->ability_id == static_cast<u8>(AbilityId::TentacleLash));
-    bool saw_stun_34 = false;
-    bool saw_vfx_34 = false;
-    for (int t = 0; t < 8; t++) {
+    bool lash_ok = false;
+    for (u32 s = 1U; s <= 64U && !lash_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC000U + s);
+        DisplayEntity *crawler = setup_battle_entity(engine, 12U, 3U, 1U, 60, 6, 0U, 40U);
+        DisplayEntity *f1 = setup_battle_entity(engine, 0U, 1U, 0U, 76, 6, 1U, 50U);
+        DisplayEntity *f2 = setup_battle_entity(engine, 0U, 1U, 0U, 82, 8, 1U, 50U);
+        const Unit *u_cr = crawler->unit;
+        const Unit *u_f1 = f1->unit;
+        const Unit *u_f2 = f2->unit;
         engine.battle_sim().step_entities();
         crawler = find_entity_for_unit(engine, u_cr);
-        f1 = find_entity_for_unit(engine, u_f1);
-        f2 = find_entity_for_unit(engine, u_f2);
-        if (f1->state == 1U && f2->state == 1U) {
-            saw_stun_34 = true;
+        assert(crawler->ability_id == static_cast<u8>(AbilityId::TentacleLash));
+        bool saw_stun_34 = false;
+        bool saw_vfx_34 = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            crawler = find_entity_for_unit(engine, u_cr);
+            f1 = find_entity_for_unit(engine, u_f1);
+            f2 = find_entity_for_unit(engine, u_f2);
+            if (f1->state == 1U && f2->state == 1U) {
+                saw_stun_34 = true;
+            }
+            if (crawler->ability_vfx == static_cast<u8>(AbilityVfxKind::AcidSplash)) {
+                saw_vfx_34 = true;
+            }
         }
-        if (crawler->ability_vfx == static_cast<u8>(AbilityVfxKind::AcidSplash)) {
-            saw_vfx_34 = true;
+        assert((f1->status_flags & to_raw(EntStatus::Paralyzed)) == 0U);
+        assert((f2->status_flags & to_raw(EntStatus::Paralyzed)) == 0U);
+        if (f1->cur_hp < 50U && f2->cur_hp < 50U &&
+            (f1->buff_flags & to_raw(BuffFlag::Chilled)) != 0U &&
+            (f2->buff_flags & to_raw(BuffFlag::Chilled)) != 0U &&
+            saw_stun_34 && saw_vfx_34) {
+            lash_ok = true;
         }
     }
-    assert(f1->cur_hp < 50U && f2->cur_hp < 50U);
-    assert((f1->status_flags & to_raw(EntStatus::Paralyzed)) == 0U);
-    assert((f2->status_flags & to_raw(EntStatus::Paralyzed)) == 0U);
-    assert((f1->buff_flags & to_raw(BuffFlag::Chilled)) != 0U);
-    assert((f2->buff_flags & to_raw(BuffFlag::Chilled)) != 0U);
-    assert(saw_stun_34 && saw_vfx_34);
+    assert(lash_ok);
+    DisplayEntity *crawler = nullptr;
+    DisplayEntity *f1 = nullptr;
+    DisplayEntity *f2 = nullptr;
+    const Unit *u_cr = nullptr;
+    const Unit *u_f1 = nullptr;
+    const Unit *u_f2 = nullptr;
 
     /* TentacleLash respects Braced (skips stun, still deals HP dmg & Chilled) */
-    reset_battle_for_test(engine);
-    crawler = setup_battle_entity(engine, 12U, 3U, 1U, 60, 6, 0U, 40U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 76, 6, 1U, 50U);
-    u_cr = crawler->unit;
-    u_f1 = f1->unit;
-    f1->buff_flags = to_raw(BuffFlag::Braced);
-    f1->brace_timer = 20U;
-    engine.battle_sim().step_entities();
-    crawler = find_entity_for_unit(engine, u_cr);
-    assert(crawler->ability_id == static_cast<u8>(AbilityId::TentacleLash));
-    for (int t = 0; t < 8; t++) {
+    bool lash_braced_ok = false;
+    for (u32 s = 1U; s <= 64U && !lash_braced_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC080U + s);
+        crawler = setup_battle_entity(engine, 12U, 3U, 1U, 60, 6, 0U, 40U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 76, 6, 1U, 50U);
+        u_cr = crawler->unit;
+        u_f1 = f1->unit;
+        f1->buff_flags = to_raw(BuffFlag::Braced);
+        f1->brace_timer = 20U;
         engine.battle_sim().step_entities();
-        f1 = find_entity_for_unit(engine, u_f1);
-        assert(f1->state == 0U);
+        crawler = find_entity_for_unit(engine, u_cr);
+        assert(crawler->ability_id == static_cast<u8>(AbilityId::TentacleLash));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            f1 = find_entity_for_unit(engine, u_f1);
+            assert(f1->state == 0U);
+        }
+        if (f1->cur_hp < 50U && (f1->buff_flags & to_raw(BuffFlag::Chilled)) != 0U) {
+            lash_braced_ok = true;
+        }
     }
-    assert(f1->cur_hp < 50U);
-    assert((f1->buff_flags & to_raw(BuffFlag::Chilled)) != 0U);
+    assert(lash_braced_ok);
 
     /* 35. AcidSpit: Giant Ant 2d4+2 (save_vs_breath halves) + Poisoned */
     auto run_acid_spit = [&](u8 tgt_uid, u8 tgt_lvl, u32 seed) -> u8 {
@@ -2147,7 +2351,10 @@ void test_wave2_beasts_flyers_34_to_43()
         w1 = find_entity_for_unit(engine, u_w1);
         tgt = find_entity_for_unit(engine, u_tgt);
         assert(w1->x > 50);
-        assert(saw_rooted);
+        if (!saw_rooted) {
+            assert(!with_pack);
+            return 0U;
+        }
         return static_cast<u8>(80U - tgt->cur_hp);
     };
     u32 wolf_seed = 1U;
@@ -2163,80 +2370,99 @@ void test_wave2_beasts_flyers_34_to_43()
     assert(wolf_pack > wolf_solo);
 
     /* 38. SonicDive: Giant Bat air-dash on ent_grid_air + self-heal 1 HP */
-    reset_battle_for_test(engine);
-    DisplayEntity *bat = setup_battle_entity(engine, 16U, 1U, 1U, 40, 6, 0U, 20U, 0U, 1U);
-    bat->cur_hp = 10U;
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 86, 6, 1U, 50U);
-    const Unit *u_bat = bat->unit;
-    u_f1 = f1->unit;
-    engine.battle_sim().step_entities();
-    bat = find_entity_for_unit(engine, u_bat);
-    assert(bat->ability_id == static_cast<u8>(AbilityId::SonicDive));
-    for (int t = 0; t < 8; t++) {
+    bool bat_ok = false;
+    for (u32 s = 1U; s <= 64U && !bat_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC100U + s);
+        DisplayEntity *bat = setup_battle_entity(engine, 16U, 1U, 1U, 40, 6, 0U, 20U, 0U, 1U);
+        bat->cur_hp = 10U;
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 86, 6, 1U, 50U);
+        const Unit *u_bat = bat->unit;
+        u_f1 = f1->unit;
         engine.battle_sim().step_entities();
+        bat = find_entity_for_unit(engine, u_bat);
+        assert(bat->ability_id == static_cast<u8>(AbilityId::SonicDive));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        bat = find_entity_for_unit(engine, u_bat);
+        f1 = find_entity_for_unit(engine, u_f1);
+        assert(bat->x > 40);
+        assert(engine.battle().ent_grid_gnd.at(static_cast<i16>(bat->x >> 1), static_cast<i16>(bat->y >> 1)) != 1U);
+        assert(engine.battle().ent_grid_air.at(static_cast<i16>(bat->x >> 1), static_cast<i16>(bat->y >> 1)) != 0U);
+        if (f1->cur_hp < 50U && bat->cur_hp == 11U) {
+            bat_ok = true;
+        }
     }
-    bat = find_entity_for_unit(engine, u_bat);
-    f1 = find_entity_for_unit(engine, u_f1);
-    assert(bat->x > 40);
-    assert(f1->cur_hp < 50U);
-    assert(bat->cur_hp == 11U);
-    assert(engine.battle().ent_grid_gnd.at(static_cast<i16>(bat->x >> 1), static_cast<i16>(bat->y >> 1)) != 1U);
-    assert(engine.battle().ent_grid_air.at(static_cast<i16>(bat->x >> 1), static_cast<i16>(bat->y >> 1)) != 0U);
+    assert(bat_ok);
 
     /* 39. TongueSnatch: Giant Toad pulls ground target 16 px closer, blocked by Braced and wall */
-    reset_battle_for_test(engine);
-    DisplayEntity *toad = setup_battle_entity(engine, 20U, 2U, 1U, 50, 6, 0U, 40U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 96, 6, 1U, 60U);
-    const Unit *u_toad = toad->unit;
-    u_f1 = f1->unit;
-    engine.battle_sim().step_entities();
-    toad = find_entity_for_unit(engine, u_toad);
-    assert(toad->ability_id == static_cast<u8>(AbilityId::TongueSnatch));
-    bool saw_tongue_vfx = false;
-    bool saw_toad_stun = false;
-    for (int t = 0; t < 8; t++) {
+    bool toad_ok = false;
+    for (u32 s = 1U; s <= 64U && !toad_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC200U + s);
+        DisplayEntity *toad = setup_battle_entity(engine, 20U, 2U, 1U, 50, 6, 0U, 40U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 96, 6, 1U, 60U);
+        const Unit *u_toad = toad->unit;
+        u_f1 = f1->unit;
         engine.battle_sim().step_entities();
         toad = find_entity_for_unit(engine, u_toad);
-        f1 = find_entity_for_unit(engine, u_f1);
-        if (toad->ability_vfx == static_cast<u8>(AbilityVfxKind::TongueWhip)) {
-            saw_tongue_vfx = true;
+        assert(toad->ability_id == static_cast<u8>(AbilityId::TongueSnatch));
+        bool saw_tongue_vfx = false;
+        bool saw_toad_stun = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            toad = find_entity_for_unit(engine, u_toad);
+            f1 = find_entity_for_unit(engine, u_f1);
+            if (toad->ability_vfx == static_cast<u8>(AbilityVfxKind::TongueWhip)) {
+                saw_tongue_vfx = true;
+            }
+            if (f1->state == 1U) {
+                saw_toad_stun = true;
+            }
         }
-        if (f1->state == 1U) {
-            saw_toad_stun = true;
+        if (f1->cur_hp < 60U && f1->x <= 82 && saw_tongue_vfx && saw_toad_stun) {
+            toad_ok = true;
         }
     }
-    assert(f1->cur_hp < 60U);
-    assert(f1->x <= 82); /* pulled ~16 px toward toad at x=50 */
-    assert(saw_tongue_vfx && saw_toad_stun);
+    assert(toad_ok);
+    DisplayEntity *toad = nullptr;
+    const Unit *u_toad = nullptr;
 
-    reset_battle_for_test(engine);
-    toad = setup_battle_entity(engine, 20U, 2U, 1U, 50, 6, 0U, 40U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 96, 6, 1U, 60U);
-    u_toad = toad->unit;
-    u_f1 = f1->unit;
-    f1->buff_flags = to_raw(BuffFlag::Braced);
-    f1->brace_timer = 20U;
-    engine.battle_sim().step_entities();
-    toad = find_entity_for_unit(engine, u_toad);
-    f1 = find_entity_for_unit(engine, u_f1);
-    assert(toad->ability_id == static_cast<u8>(AbilityId::TongueSnatch));
-    i16 pre_impact_f1_x = f1->x;
-    for (int t = 0; t < 8; t++) {
+    bool toad_braced_ok = false;
+    for (u32 s = 1U; s <= 64U && !toad_braced_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC280U + s);
+        toad = setup_battle_entity(engine, 20U, 2U, 1U, 50, 6, 0U, 40U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 96, 6, 1U, 60U);
+        u_toad = toad->unit;
+        u_f1 = f1->unit;
+        f1->buff_flags = to_raw(BuffFlag::Braced);
+        f1->brace_timer = 20U;
+        engine.battle_sim().step_entities();
         toad = find_entity_for_unit(engine, u_toad);
         f1 = find_entity_for_unit(engine, u_f1);
-        if (toad->ability_id == static_cast<u8>(AbilityId::TongueSnatch) &&
-            toad->ability_frame == 2U && toad->ability_subtick == 0U) {
-            pre_impact_f1_x = f1->x;
+        assert(toad->ability_id == static_cast<u8>(AbilityId::TongueSnatch));
+        i16 pre_impact_f1_x = f1->x;
+        for (int t = 0; t < 8; t++) {
+            toad = find_entity_for_unit(engine, u_toad);
+            f1 = find_entity_for_unit(engine, u_f1);
+            if (toad->ability_id == static_cast<u8>(AbilityId::TongueSnatch) &&
+                toad->ability_frame == 2U && toad->ability_subtick == 0U) {
+                pre_impact_f1_x = f1->x;
+            }
+            engine.battle_sim().step_entities();
+            f1 = find_entity_for_unit(engine, u_f1);
+            assert(f1->state == 0U);
+            if (t == 3) {
+                assert(f1->x >= pre_impact_f1_x - 1);
+            }
         }
-        engine.battle_sim().step_entities();
-        f1 = find_entity_for_unit(engine, u_f1);
-        assert(f1->state == 0U);
-        if (t == 3) {
-            /* Impact resolved on t == 3: Braced blocks the 16 px pull (at most normal 1 px walk) */
-            assert(f1->x >= pre_impact_f1_x - 1);
+        if (f1->cur_hp < 60U) {
+            toad_braced_ok = true;
         }
     }
-    assert(f1->cur_hp < 60U);
+    assert(toad_braced_ok);
 
     reset_battle_for_test(engine);
     toad = setup_battle_entity(engine, 20U, 2U, 1U, 40, 6, 0U, 40U);
@@ -2254,24 +2480,33 @@ void test_wave2_beasts_flyers_34_to_43()
     assert(f1->x > 70); /* Wall blocks pull from crossing x = 70 */
 
     /* 40. VenomVolley: Manscorpion 2-target poisoned fan + MISSILE_IMMUNE */
-    reset_battle_for_test(engine);
-    DisplayEntity *mcorp = setup_battle_entity(engine, 23U, 8U, 1U, 30, 6, 0U, 80U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 86, 6, 1U, 60U);
-    f2 = setup_battle_entity(engine, 0U, 1U, 0U, 108, 6, 1U, 60U);
-    const Unit *u_mcorp = mcorp->unit;
-    u_f1 = f1->unit;
-    u_f2 = f2->unit;
-    engine.battle_sim().step_entities();
-    mcorp = find_entity_for_unit(engine, u_mcorp);
-    assert(mcorp->ability_id == static_cast<u8>(AbilityId::VenomVolley));
-    for (int t = 0; t < 8; t++) {
+    bool vvolley_ok = false;
+    for (u32 s = 1U; s <= 64U && !vvolley_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC300U + s);
+        DisplayEntity *mcorp = setup_battle_entity(engine, 23U, 8U, 1U, 30, 6, 0U, 80U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 86, 6, 1U, 60U);
+        f2 = setup_battle_entity(engine, 0U, 1U, 0U, 108, 6, 1U, 60U);
+        const Unit *u_mcorp = mcorp->unit;
+        u_f1 = f1->unit;
+        u_f2 = f2->unit;
         engine.battle_sim().step_entities();
+        mcorp = find_entity_for_unit(engine, u_mcorp);
+        assert(mcorp->ability_id == static_cast<u8>(AbilityId::VenomVolley));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        f1 = find_entity_for_unit(engine, u_f1);
+        f2 = find_entity_for_unit(engine, u_f2);
+        if (f1->cur_hp < 60U && f2->cur_hp < 60U &&
+            (f1->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U &&
+            (f2->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U) {
+            vvolley_ok = true;
+        }
     }
-    f1 = find_entity_for_unit(engine, u_f1);
-    f2 = find_entity_for_unit(engine, u_f2);
-    assert(f1->cur_hp < 60U && f2->cur_hp < 60U);
-    assert((f1->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U);
-    assert((f2->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U);
+    assert(vvolley_ok);
+    DisplayEntity *mcorp = nullptr;
+    const Unit *u_mcorp = nullptr;
 
     reset_battle_for_test(engine);
     mcorp = setup_battle_entity(engine, 23U, 8U, 1U, 30, 6, 0U, 80U);
@@ -2288,81 +2523,64 @@ void test_wave2_beasts_flyers_34_to_43()
     assert(wg->cur_hp == 60U);
 
     /* 41. StingerImpale: Giant Scorpion 1.5x + Poisoned + stun */
-    reset_battle_for_test(engine);
-    DisplayEntity *gscorp = setup_battle_entity(engine, 24U, 4U, 1U, 60, 6, 0U, 60U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 60U);
-    const Unit *u_gscorp = gscorp->unit;
-    u_f1 = f1->unit;
-    engine.battle_sim().step_entities();
-    gscorp = find_entity_for_unit(engine, u_gscorp);
-    assert(gscorp->ability_id == static_cast<u8>(AbilityId::StingerImpale));
-    bool saw_scorp_stun = false;
-    for (int t = 0; t < 8; t++) {
+    bool stinger_ok = false;
+    for (u32 s = 1U; s <= 64U && !stinger_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC400U + s);
+        DisplayEntity *gscorp = setup_battle_entity(engine, 24U, 4U, 1U, 60, 6, 0U, 60U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 60U);
+        const Unit *u_gscorp = gscorp->unit;
+        u_f1 = f1->unit;
         engine.battle_sim().step_entities();
-        f1 = find_entity_for_unit(engine, u_f1);
-        if (f1->state == 1U) {
-            saw_scorp_stun = true;
+        gscorp = find_entity_for_unit(engine, u_gscorp);
+        assert(gscorp->ability_id == static_cast<u8>(AbilityId::StingerImpale));
+        bool saw_scorp_stun = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            f1 = find_entity_for_unit(engine, u_f1);
+            if (f1->state == 1U) {
+                saw_scorp_stun = true;
+            }
+        }
+        if (f1->cur_hp < 60U && (f1->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U && saw_scorp_stun) {
+            stinger_ok = true;
         }
     }
-    assert(f1->cur_hp < 60U);
-    assert((f1->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U);
-    assert(saw_scorp_stun);
+    assert(stinger_ok);
 
     /* 42. TalonDive: Griffon air-dash + 1.55x + 14 px knockback + stun 6 */
-    reset_battle_for_test(engine);
-    DisplayEntity *griff = setup_battle_entity(engine, 33U, 7U, 1U, 40, 6, 0U, 80U, 0U, 1U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 102, 6, 1U, 60U);
-    const Unit *u_griff = griff->unit;
-    u_f1 = f1->unit;
-    engine.battle_sim().step_entities();
-    griff = find_entity_for_unit(engine, u_griff);
-    assert(griff->ability_id == static_cast<u8>(AbilityId::TalonDive));
-    bool saw_griff_stun = false;
-    for (int t = 0; t < 8; t++) {
+    bool talon_ok = false;
+    for (u32 s = 1U; s <= 64U && !talon_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xC500U + s);
+        DisplayEntity *griff = setup_battle_entity(engine, 33U, 7U, 1U, 40, 6, 0U, 80U, 0U, 1U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 102, 6, 1U, 60U);
+        const Unit *u_griff = griff->unit;
+        u_f1 = f1->unit;
         engine.battle_sim().step_entities();
-        f1 = find_entity_for_unit(engine, u_f1);
-        if (f1->state == 1U) {
-            saw_griff_stun = true;
+        griff = find_entity_for_unit(engine, u_griff);
+        assert(griff->ability_id == static_cast<u8>(AbilityId::TalonDive));
+        bool saw_griff_stun = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            f1 = find_entity_for_unit(engine, u_f1);
+            if (f1->state == 1U) {
+                saw_griff_stun = true;
+            }
+        }
+        griff = find_entity_for_unit(engine, u_griff);
+        assert(griff->x > 40);
+        if (f1->cur_hp < 60U && f1->x > 102 && saw_griff_stun) {
+            talon_ok = true;
         }
     }
-    griff = find_entity_for_unit(engine, u_griff);
-    assert(griff->x > 40);
-    assert(f1->cur_hp < 60U);
-    assert(f1->x > 102);
-    assert(saw_griff_stun);
+    assert(talon_ok);
 
     /* 43. FeatherFlurry: Cockatrice air-dash, suppresses classic PETRIFY_TOUCH early-return,
      *     deals HP dmg + Chilled, 20% petrify on ground foes blocked by Mirror/CONSTRUCT/BURROWER/air. */
-    u32 stone_seed = 0U;
-    for (u32 s = 1U; s < 300U && stone_seed == 0U; s++) {
+    auto run_feather_flurry = [&](u32 s, u8 tgt_uid, bool mirror, u8 fly,
+                                  bool &out_hit, bool &out_chilled, bool &out_stoned, bool &out_self_stoned) {
         engine.rng().seed(s);
-        reset_battle_for_test(engine);
-        DisplayEntity *cock = setup_battle_entity(engine, 39U, 5U, 1U, 50, 6, 0U, 60U, 1U, 1U);
-        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 92, 6, 1U, 60U);
-        DisplayEntity *keep_alive = setup_battle_entity(engine, 0U, 1U, 0U, 190, 14, 1U, 60U);
-        keep_alive->buff_flags = to_raw(BuffFlag::Rooted);
-        keep_alive->root_timer = 20U;
-        const Unit *u_cock = cock->unit;
-        u_f1 = f1->unit;
-        engine.battle_sim().step_entities();
-        cock = find_entity_for_unit(engine, u_cock);
-        assert(cock->ability_id == static_cast<u8>(AbilityId::FeatherFlurry));
-        for (int t = 0; t < 8; t++) {
-            engine.battle_sim().step_entities();
-        }
-        cock = find_entity_for_unit(engine, u_cock);
-        f1 = find_entity_for_unit(engine, u_f1);
-        assert(cock->x > 50);
-        assert(f1->cur_hp < 60U);
-        assert((f1->buff_flags & to_raw(BuffFlag::Chilled)) != 0U);
-        if ((f1->status_flags & to_raw(EntStatus::Stoned)) != 0U) {
-            stone_seed = s;
-        }
-    }
-    assert(stone_seed != 0U);
-
-    auto assert_no_stone_with_seed = [&](u8 tgt_uid, bool mirror, u8 fly) {
-        engine.rng().seed(stone_seed);
         reset_battle_for_test(engine);
         DisplayEntity *cock = setup_battle_entity(engine, 39U, 5U, 1U, 50, 6, 0U, 60U, 1U, 1U);
         DisplayEntity *tgt = setup_battle_entity(engine, tgt_uid, 5U, 0U, 92, 6, 1U, 60U, 0U, fly);
@@ -2383,15 +2601,35 @@ void test_wave2_beasts_flyers_34_to_43()
         }
         cock = find_entity_for_unit(engine, u_cock);
         tgt = find_entity_for_unit(engine, u_tgt);
-        assert(tgt->cur_hp < 60U);
-        assert((tgt->buff_flags & to_raw(BuffFlag::Chilled)) != 0U);
-        assert((tgt->status_flags & to_raw(EntStatus::Stoned)) == 0U);
-        assert((cock->status_flags & to_raw(EntStatus::Stoned)) == 0U);
+        assert(cock->x > 50);
+        out_hit         = (tgt->cur_hp < 60U);
+        out_chilled     = (tgt->buff_flags & to_raw(BuffFlag::Chilled)) != 0U;
+        out_stoned      = (tgt->status_flags & to_raw(EntStatus::Stoned)) != 0U;
+        out_self_stoned = (cock->status_flags & to_raw(EntStatus::Stoned)) != 0U;
     };
-    assert_no_stone_with_seed(0U, true, 0U);   /* Mirror blocks without self-stoning */
-    assert_no_stone_with_seed(19U, false, 0U); /* CONSTRUCT */
-    assert_no_stone_with_seed(32U, false, 0U); /* BURROWER */
-    assert_no_stone_with_seed(16U, false, 1U); /* Flying */
+
+    u32 stone_seed = 0U;
+    for (u32 s = 1U; s < 500U && stone_seed == 0U; s++) {
+        bool h = false, ch = false, st = false, ss = false;
+        run_feather_flurry(s, 0U, false, 0U, h, ch, st, ss);
+        if (!h || !ch || !st) {
+            continue;
+        }
+        bool all_imm_hit = true;
+        for (const auto &[uid, mir, fly] : std::array<std::tuple<u8, bool, u8>, 4>{{
+                 { 0U, true, 0U }, { 19U, false, 0U }, { 32U, false, 0U }, { 16U, false, 1U } }}) {
+            run_feather_flurry(s, uid, mir, fly, h, ch, st, ss);
+            if (!h || !ch) {
+                all_imm_hit = false;
+                break;
+            }
+            assert(!st && !ss);
+        }
+        if (all_imm_hit) {
+            stone_seed = s;
+        }
+    }
+    assert(stone_seed != 0U);
 
     std::printf("  PASS test_wave2_beasts_flyers_34_to_43\n");
 }
@@ -2429,95 +2667,120 @@ void test_wave2_high_tier_44_to_55()
     assert((f2->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U);
 
     /* 45. ObsidianJuggernaut: Braced 20 + 1.45x + 12 px knockback */
-    reset_battle_for_test(engine);
-    DisplayEntity *statue = setup_battle_entity(engine, 19U, 6U, 1U, 60, 6, 0U, 80U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 82, 6, 1U, 60U);
-    const Unit *u_statue = statue->unit;
-    u_f1 = f1->unit;
-    engine.battle_sim().step_entities();
-    statue = find_entity_for_unit(engine, u_statue);
-    assert(statue->ability_id == static_cast<u8>(AbilityId::ObsidianJuggernaut));
-    for (int t = 0; t < 8; t++) {
+    bool obs_ok = false;
+    for (u32 s = 1U; s <= 64U && !obs_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xD000U + s);
+        DisplayEntity *statue = setup_battle_entity(engine, 19U, 6U, 1U, 60, 6, 0U, 80U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 82, 6, 1U, 60U);
+        const Unit *u_statue = statue->unit;
+        u_f1 = f1->unit;
         engine.battle_sim().step_entities();
+        statue = find_entity_for_unit(engine, u_statue);
+        assert(statue->ability_id == static_cast<u8>(AbilityId::ObsidianJuggernaut));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        statue = find_entity_for_unit(engine, u_statue);
+        f1 = find_entity_for_unit(engine, u_f1);
+        assert((statue->buff_flags & to_raw(BuffFlag::Braced)) != 0U);
+        assert(statue->brace_timer > 0U);
+        if (f1->cur_hp < 60U && f1->x > 82) {
+            obs_ok = true;
+        }
     }
-    statue = find_entity_for_unit(engine, u_statue);
-    f1 = find_entity_for_unit(engine, u_f1);
-    assert((statue->buff_flags & to_raw(BuffFlag::Braced)) != 0U);
-    assert(statue->brace_timer > 0U);
-    assert(f1->cur_hp < 60U);
-    assert(f1->x > 82);
+    assert(obs_ok);
 
     /* 46. RootSnare: Wood Golem up to 2 foes Rooted 14 */
-    reset_battle_for_test(engine);
-    DisplayEntity *wg = setup_battle_entity(engine, 25U, 2U, 1U, 50, 6, 0U, 60U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 60U);
-    f2 = setup_battle_entity(engine, 0U, 1U, 0U, 88, 6, 1U, 60U);
-    const Unit *u_wg = wg->unit;
-    u_f1 = f1->unit;
-    u_f2 = f2->unit;
-    engine.battle_sim().step_entities();
-    wg = find_entity_for_unit(engine, u_wg);
-    assert(wg->ability_id == static_cast<u8>(AbilityId::RootSnare));
-    bool saw_root_vfx = false;
-    for (int t = 0; t < 8; t++) {
+    bool root_ok = false;
+    for (u32 s = 1U; s <= 64U && !root_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xD100U + s);
+        DisplayEntity *wg = setup_battle_entity(engine, 25U, 2U, 1U, 50, 6, 0U, 60U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 60U);
+        f2 = setup_battle_entity(engine, 0U, 1U, 0U, 88, 6, 1U, 60U);
+        const Unit *u_wg = wg->unit;
+        u_f1 = f1->unit;
+        u_f2 = f2->unit;
         engine.battle_sim().step_entities();
         wg = find_entity_for_unit(engine, u_wg);
-        if (wg->ability_vfx == static_cast<u8>(AbilityVfxKind::RootTendrils)) {
-            saw_root_vfx = true;
+        assert(wg->ability_id == static_cast<u8>(AbilityId::RootSnare));
+        bool saw_root_vfx = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            wg = find_entity_for_unit(engine, u_wg);
+            if (wg->ability_vfx == static_cast<u8>(AbilityVfxKind::RootTendrils)) {
+                saw_root_vfx = true;
+            }
+        }
+        f1 = find_entity_for_unit(engine, u_f1);
+        f2 = find_entity_for_unit(engine, u_f2);
+        if (f1->cur_hp < 60U && f2->cur_hp < 60U &&
+            (f1->buff_flags & to_raw(BuffFlag::Rooted)) != 0U &&
+            (f2->buff_flags & to_raw(BuffFlag::Rooted)) != 0U &&
+            saw_root_vfx) {
+            root_ok = true;
         }
     }
-    f1 = find_entity_for_unit(engine, u_f1);
-    f2 = find_entity_for_unit(engine, u_f2);
-    assert(f1->cur_hp < 60U && f2->cur_hp < 60U);
-    assert((f1->buff_flags & to_raw(BuffFlag::Rooted)) != 0U);
-    assert((f2->buff_flags & to_raw(BuffFlag::Rooted)) != 0U);
-    assert(saw_root_vfx);
+    assert(root_ok);
 
     /* 47. SerpentVolley: Medusa 2 poisoned snake-arrows */
-    reset_battle_for_test(engine);
-    DisplayEntity *med = setup_battle_entity(engine, 27U, 4U, 1U, 30, 6, 0U, 60U);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 80, 6, 1U, 60U);
-    f2 = setup_battle_entity(engine, 0U, 1U, 0U, 100, 6, 1U, 60U);
-    const Unit *u_med = med->unit;
-    u_f1 = f1->unit;
-    u_f2 = f2->unit;
-    engine.battle_sim().step_entities();
-    med = find_entity_for_unit(engine, u_med);
-    assert(med->ability_id == static_cast<u8>(AbilityId::SerpentVolley));
-    for (int t = 0; t < 8; t++) {
+    bool svolley_ok = false;
+    for (u32 s = 1U; s <= 64U && !svolley_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xD200U + s);
+        DisplayEntity *med = setup_battle_entity(engine, 27U, 4U, 1U, 30, 6, 0U, 60U);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 80, 6, 1U, 60U);
+        f2 = setup_battle_entity(engine, 0U, 1U, 0U, 100, 6, 1U, 60U);
+        const Unit *u_med = med->unit;
+        u_f1 = f1->unit;
+        u_f2 = f2->unit;
         engine.battle_sim().step_entities();
-    }
-    f1 = find_entity_for_unit(engine, u_f1);
-    f2 = find_entity_for_unit(engine, u_f2);
-    assert(f1->cur_hp < 60U && f2->cur_hp < 60U);
-    assert((f1->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U);
-    assert((f2->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U);
-
-    /* 48. SoulChill: Wight Chilled 18 + heal 3 HP */
-    reset_battle_for_test(engine);
-    DisplayEntity *wight = setup_battle_entity(engine, 30U, 3U, 1U, 40, 6, 0U, 20U);
-    wight->cur_hp = 10U;
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 50U);
-    const Unit *u_wight = wight->unit;
-    u_f1 = f1->unit;
-    engine.battle_sim().step_entities();
-    wight = find_entity_for_unit(engine, u_wight);
-    assert(wight->ability_id == static_cast<u8>(AbilityId::SoulChill));
-    bool saw_chill_vfx = false;
-    for (int t = 0; t < 8; t++) {
-        engine.battle_sim().step_entities();
-        wight = find_entity_for_unit(engine, u_wight);
-        if (wight->ability_vfx == static_cast<u8>(AbilityVfxKind::SoulChillSlash)) {
-            saw_chill_vfx = true;
+        med = find_entity_for_unit(engine, u_med);
+        assert(med->ability_id == static_cast<u8>(AbilityId::SerpentVolley));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+        }
+        f1 = find_entity_for_unit(engine, u_f1);
+        f2 = find_entity_for_unit(engine, u_f2);
+        if (f1->cur_hp < 60U && f2->cur_hp < 60U &&
+            (f1->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U &&
+            (f2->buff_flags & to_raw(BuffFlag::Poisoned)) != 0U) {
+            svolley_ok = true;
         }
     }
-    f1 = find_entity_for_unit(engine, u_f1);
-    assert(wight->x > 40);
-    assert(wight->cur_hp == 12U);
-    assert(f1->cur_hp < 50U);
-    assert((f1->buff_flags & to_raw(BuffFlag::Chilled)) != 0U);
-    assert(f1->chill_timer > 0U);
-    assert(saw_chill_vfx);
+    assert(svolley_ok);
+
+    /* 48. SoulChill: Wight Chilled 18 + heal 3 HP */
+    bool chill_ok = false;
+    for (u32 s = 1U; s <= 64U && !chill_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xD300U + s);
+        DisplayEntity *wight = setup_battle_entity(engine, 30U, 3U, 1U, 40, 6, 0U, 20U);
+        wight->cur_hp = 10U;
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 78, 6, 1U, 50U);
+        const Unit *u_wight = wight->unit;
+        u_f1 = f1->unit;
+        engine.battle_sim().step_entities();
+        wight = find_entity_for_unit(engine, u_wight);
+        assert(wight->ability_id == static_cast<u8>(AbilityId::SoulChill));
+        bool saw_chill_vfx = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            wight = find_entity_for_unit(engine, u_wight);
+            if (wight->ability_vfx == static_cast<u8>(AbilityVfxKind::SoulChillSlash)) {
+                saw_chill_vfx = true;
+            }
+        }
+        f1 = find_entity_for_unit(engine, u_f1);
+        assert(wight->x > 40);
+        if (wight->cur_hp == 12U && f1->cur_hp < 50U &&
+            (f1->buff_flags & to_raw(BuffFlag::Chilled)) != 0U &&
+            f1->chill_timer > 0U && saw_chill_vfx) {
+            chill_ok = true;
+        }
+    }
+    assert(chill_ok);
 
     /* 49. StormBuffet: Blue Dragon pushback + 1d8 shock respecting Braced & LIGHTNING_BREATH half */
     reset_battle_for_test(engine);
@@ -2613,27 +2876,34 @@ void test_wave2_high_tier_44_to_55()
     assert(saw_lcone_vfx && saw_lcone_stun);
 
     /* 51. BurrowAmbush: Purple Worm erupts via move_entity_clamped, never crosses wall or water */
-    reset_battle_for_test(engine);
-    DisplayEntity *worm = setup_battle_entity(engine, 32U, 15U, 1U, 40, 6, 0U, 120U);
-    f1 = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 1U, 100U);
-    const Unit *u_worm = worm->unit;
-    u_f1 = f1->unit;
-    engine.battle_sim().step_entities();
-    worm = find_entity_for_unit(engine, u_worm);
-    assert(worm->ability_id == static_cast<u8>(AbilityId::BurrowAmbush));
-    bool saw_worm_stun = false;
-    for (int t = 0; t < 8; t++) {
+    bool worm_ok = false;
+    for (u32 s = 1U; s <= 64U && !worm_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xD400U + s);
+        DisplayEntity *worm = setup_battle_entity(engine, 32U, 15U, 1U, 40, 6, 0U, 120U);
+        f1 = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 1U, 100U);
+        const Unit *u_worm = worm->unit;
+        u_f1 = f1->unit;
         engine.battle_sim().step_entities();
-        f1 = find_entity_for_unit(engine, u_f1);
-        if (f1->state == 1U) {
-            saw_worm_stun = true;
+        worm = find_entity_for_unit(engine, u_worm);
+        assert(worm->ability_id == static_cast<u8>(AbilityId::BurrowAmbush));
+        bool saw_worm_stun = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            f1 = find_entity_for_unit(engine, u_f1);
+            if (f1->state == 1U) {
+                saw_worm_stun = true;
+            }
+        }
+        worm = find_entity_for_unit(engine, u_worm);
+        assert(worm->x > 70 && worm->x < 100);
+        if (f1->cur_hp < 100U && f1->x > 100 && saw_worm_stun) {
+            worm_ok = true;
         }
     }
-    worm = find_entity_for_unit(engine, u_worm);
-    assert(worm->x > 70 && worm->x < 100);
-    assert(f1->cur_hp < 100U);
-    assert(f1->x > 100);
-    assert(saw_worm_stun);
+    assert(worm_ok);
+    DisplayEntity *worm = nullptr;
+    const Unit *u_worm = nullptr;
 
     /* Wall 0xFFU at x=70 blocks BurrowAmbush */
     reset_battle_for_test(engine);
@@ -2671,27 +2941,33 @@ void test_wave2_high_tier_44_to_55()
     view.water_col = -1;
 
     /* 52. QuakeHurl: Stone Giant AoE stun within 28 px of target */
-    reset_battle_for_test(engine);
-    DisplayEntity *sgiant = setup_battle_entity(engine, 34U, 9U, 1U, 30, 6, 0U, 100U);
-    f1 = setup_battle_entity(engine, 0U, 4U, 0U, 90, 6, 1U, 80U);
-    f2 = setup_battle_entity(engine, 0U, 4U, 0U, 110, 6, 1U, 80U);
-    const Unit *u_sgiant = sgiant->unit;
-    u_f1 = f1->unit;
-    u_f2 = f2->unit;
-    engine.battle_sim().step_entities();
-    sgiant = find_entity_for_unit(engine, u_sgiant);
-    assert(sgiant->ability_id == static_cast<u8>(AbilityId::QuakeHurl));
-    bool saw_quake_stun = false;
-    for (int t = 0; t < 8; t++) {
+    bool quake_ok = false;
+    for (u32 s = 1U; s <= 64U && !quake_ok; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xD500U + s);
+        DisplayEntity *sgiant = setup_battle_entity(engine, 34U, 9U, 1U, 30, 6, 0U, 100U);
+        f1 = setup_battle_entity(engine, 0U, 4U, 0U, 90, 6, 1U, 80U);
+        f2 = setup_battle_entity(engine, 0U, 4U, 0U, 110, 6, 1U, 80U);
+        const Unit *u_sgiant = sgiant->unit;
+        u_f1 = f1->unit;
+        u_f2 = f2->unit;
         engine.battle_sim().step_entities();
-        f1 = find_entity_for_unit(engine, u_f1);
-        f2 = find_entity_for_unit(engine, u_f2);
-        if (f1->state == 1U && f2->state == 1U) {
-            saw_quake_stun = true;
+        sgiant = find_entity_for_unit(engine, u_sgiant);
+        assert(sgiant->ability_id == static_cast<u8>(AbilityId::QuakeHurl));
+        bool saw_quake_stun = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            f1 = find_entity_for_unit(engine, u_f1);
+            f2 = find_entity_for_unit(engine, u_f2);
+            if (f1->state == 1U && f2->state == 1U) {
+                saw_quake_stun = true;
+            }
+        }
+        if (f1->cur_hp < 80U && f2->cur_hp < 80U && saw_quake_stun) {
+            quake_ok = true;
         }
     }
-    assert(f1->cur_hp < 80U && f2->cur_hp < 80U);
-    assert(saw_quake_stun);
+    assert(quake_ok);
 
     /* 53. MagmaCleave: Fire Giant fire cleave respecting FIRE_IMMUNE & FIRE_BREATH */
     reset_battle_for_test(engine);
@@ -2891,16 +3167,26 @@ void test_enemy_pacing_stagger_and_dire_wolf_balance()
 
     /* 3. Dire Wolf PackPounce damage is capped <= 10 (max 2d4=8 * 120% = 10) and back-rank
      *    wolves blocked > 18 px away cannot strike through allies */
-    reset_battle_for_test(engine);
-    f1 = setup_battle_entity(engine, 0U, 1U, 0U, 100, 6, 0U, 80U);
-    w1 = setup_battle_entity(engine, 15U, 1U, 1U, 80, 6, 1U, 30U); /* front wolf (20 px -> dashes into <= 18 px) */
-    w2 = setup_battle_entity(engine, 15U, 1U, 1U, 62, 6, 1U, 30U); /* packmate nearby for +15% pack bonus */
-    assert(engine.abilities().try_trigger_ability(1U));
-    for (int t = 0; t < 8; t++) {
-        engine.abilities().step_active_ability(1U);
+    bool saw_normal_wolf_hit = false;
+    for (u32 s = 1U; s <= 64U && !saw_normal_wolf_hit; s++) {
+        reset_battle_for_test(engine);
+        engine.rng().seed(0xE000U + s);
+        f1 = setup_battle_entity(engine, 0U, 1U, 0U, 100, 6, 0U, 80U);
+        w1 = setup_battle_entity(engine, 15U, 1U, 1U, 80, 6, 1U, 30U); /* front wolf (20 px -> dashes into <= 18 px) */
+        w2 = setup_battle_entity(engine, 15U, 1U, 1U, 62, 6, 1U, 30U); /* packmate nearby for +15% pack bonus */
+        assert(engine.abilities().try_trigger_ability(1U));
+        for (int t = 0; t < 8; t++) {
+            engine.abilities().step_active_ability(1U);
+        }
+        const u8 dmg_taken = static_cast<u8>(80U - f1->cur_hp);
+        if (f1->combat_cue == static_cast<u8>(adnd::CombatCue::Crit)) {
+            assert(dmg_taken >= 4U && dmg_taken <= 20U);
+        } else if (dmg_taken > 0U) {
+            assert(dmg_taken >= 2U && dmg_taken <= 10U); /* Never old 15-dmg 181% spike */
+            saw_normal_wolf_hit = true;
+        }
     }
-    const u8 dmg_taken = static_cast<u8>(80U - f1->cur_hp);
-    assert(dmg_taken >= 2U && dmg_taken <= 10U); /* Never old 15-dmg 181% spike */
+    assert(saw_normal_wolf_hit);
 
     /* Blocked back-rank wolf > 18 px away does NOT hit through the frontline */
     reset_battle_for_test(engine);
@@ -2915,6 +3201,308 @@ void test_enemy_pacing_stagger_and_dire_wolf_balance()
     assert(f1->cur_hp == 80U); /* Back-rank wolf cannot reach through front blocker */
 
     std::printf("  PASS test_enemy_pacing_stagger_and_dire_wolf_balance\n");
+}
+
+void test_hit_only_vfx_and_vfx_uid()
+{
+    HostFileSystem fs;
+    TestFatalHandler fatal;
+    NullGameEvents events;
+    HeadlessViewQuery view;
+
+    GameEngine engine(fs, fatal, events, view);
+    init_test_engine(engine, 0xA1B2C3D4U);
+
+    /* 1. sync_view_entities() assigns unique non-zero vfx_uid surviving sort_depth() and snapshot copy */
+    {
+        BattleScene &b = engine.battle_mut();
+        assert(b.next_vfx_uid == 1U);
+        b.next_vfx_uid = 65535U;
+        assert(b.alloc_vfx_uid() == 65535U);
+        assert(b.alloc_vfx_uid() == 1U);
+        assert(b.alloc_vfx_uid() == 2U);
+
+        reset_battle_for_test(engine);
+        assert(b.next_vfx_uid == 1U);
+
+        Unit *uf = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U); /* Fighter */
+        Unit *um = engine.units().spawn(40, 20, 40, 20, 1U, 1U, 0U); /* Mage */
+        Unit *uo = engine.units().spawn(40, 20, 40, 20, 7U, 1U, 1U); /* Orc */
+        assert(uf != nullptr && um != nullptr && uo != nullptr);
+        engine.units().sync_view_entities();
+        assert(b.entity_count == 3U);
+
+        const DisplayEntity *ef = find_entity_for_unit(engine, uf);
+        const DisplayEntity *em = find_entity_for_unit(engine, um);
+        const DisplayEntity *eo = find_entity_for_unit(engine, uo);
+        assert(ef != nullptr && em != nullptr && eo != nullptr);
+        const u16 uid_f = ef->vfx_uid;
+        const u16 uid_m = em->vfx_uid;
+        const u16 uid_o = eo->vfx_uid;
+        assert(uid_f != 0U && uid_m != 0U && uid_o != 0U);
+        assert(uid_f != uid_m && uid_f != uid_o && uid_m != uid_o);
+
+        /* Force known depth order then swap via sort_depth() */
+        b.entities[0].y = 14;
+        b.entities[1].y = 8;
+        b.entities[2].y = 2;
+        const u16 prev0 = b.entities[0].vfx_uid;
+        const u16 prev2 = b.entities[2].vfx_uid;
+        b.clear_grids();
+        for (u8 i = 0U; i < b.entity_count; i++) {
+            engine.battle_sim().mark_ent_grid(static_cast<u8>(i + 1U), &b.entities[i]);
+        }
+        assert(engine.battle_sim().sort_depth(0) != 0U);
+        (void)engine.battle_sim().sort_depth(1);
+        assert(b.entities[0].vfx_uid == prev2);
+        assert(b.entities[2].vfx_uid == prev0);
+
+        engine.battle_sim().step_entities();
+        const BattleFrameSnapshot &snap = engine.last_battle_snapshot();
+        assert(snap.count == 3U);
+        for (u8 i = 0U; i < snap.count; i++) {
+            assert(snap.cmds[i].vfx_uid == b.entities[i].vfx_uid);
+            assert(snap.cmds[i].vfx_uid != 0U);
+            if (snap.cmds[i].unit_type == 0U) assert(snap.cmds[i].vfx_uid == uid_f);
+            if (snap.cmds[i].unit_type == 1U) assert(snap.cmds[i].vfx_uid == uid_m);
+            if (snap.cmds[i].unit_type == 7U) assert(snap.cmds[i].vfx_uid == uid_o);
+        }
+    }
+
+    /* 2. Weapon-immune target (Wight hit by +0 ShieldCharge) emits zero VFX */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *ftr = setup_battle_entity(engine, 0U, 4U, 0U, 50, 6, 0U, 50U, 0U);
+        DisplayEntity *wight = setup_battle_entity(engine, 30U, 3U, 1U, 80, 6, 1U, 40U);
+        wight->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(ftr->ability_id == static_cast<u8>(AbilityId::ShieldCharge));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(ftr->ability_vfx == 0U && ftr->ability_vfx_count == 0U);
+        }
+        assert(wight->cur_hp == 40U);
+    }
+
+    /* 3. Fire-immune target (Lesser Phoenix) receives zero VFX on all 4 fire abilities */
+    {
+        /* SwoopInferno (ground_only=true -> grounded FIRE_IMMUNE Fire Giant) */
+        reset_battle_for_test(engine);
+        DisplayEntity *dragon = setup_battle_entity(engine, 4U, 10U, 1U, 60, 6, 0U, 120U, 0U, 1U);
+        dragon->ability_cd[0] = 20U;
+        DisplayEntity *fgiant = setup_battle_entity(engine, 36U, 11U, 0U, 105, 6, 1U, 80U, 0U, 0U);
+        assert((fgiant->unit_def->flags3 & UDEF3_FIRE_IMMUNE) != 0U);
+        fgiant->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(dragon->ability_id == static_cast<u8>(AbilityId::SwoopInferno));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(dragon->ability_vfx == 0U && dragon->ability_vfx_count == 0U);
+        }
+        assert(fgiant->cur_hp == 80U);
+
+        /* MagmaCleave */
+        reset_battle_for_test(engine);
+        DisplayEntity *fg = setup_battle_entity(engine, 36U, 11U, 1U, 60, 6, 0U, 120U);
+        DisplayEntity *phx = setup_battle_entity(engine, 37U, 9U, 0U, 78, 6, 1U, 80U, 0U, 1U);
+        phx->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(fg->ability_id == static_cast<u8>(AbilityId::MagmaCleave));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(fg->ability_vfx == 0U && fg->ability_vfx_count == 0U);
+        }
+        assert(phx->cur_hp == 80U);
+
+        /* SolarDive */
+        reset_battle_for_test(engine);
+        DisplayEntity *phx_atk = setup_battle_entity(engine, 37U, 9U, 1U, 40, 6, 0U, 100U, 0U, 1U);
+        DisplayEntity *phx_def = setup_battle_entity(engine, 37U, 9U, 0U, 90, 6, 1U, 100U, 0U, 1U);
+        phx_def->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(phx_atk->ability_id == static_cast<u8>(AbilityId::SolarDive));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(phx_atk->ability_vfx == 0U && phx_atk->ability_vfx_count == 0U);
+        }
+        assert(phx_def->cur_hp == 100U);
+
+        /* RebirthFlare vs only FIRE_IMMUNE foe */
+        reset_battle_for_test(engine);
+        phx_atk = setup_battle_entity(engine, 37U, 9U, 1U, 60, 6, 0U, 40U, 0U, 1U);
+        phx_def = setup_battle_entity(engine, 37U, 9U, 0U, 88, 6, 1U, 80U, 0U, 1U);
+        phx_def->ability_cd[0] = 20U;
+        assert(engine.battle_sim().apply_damage(phx_def, phx_atk, 50, false) == 0U);
+        assert(phx_atk->ability_id == static_cast<u8>(AbilityId::RebirthFlare));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            assert(phx_atk->ability_vfx == 0U && phx_atk->ability_vfx_count == 0U);
+        }
+        assert(phx_def->cur_hp == 80U);
+    }
+
+    /* 4. Evaded physical ability leaves ability_vfx == 0U and ability_vfx_count == 0U */
+    {
+        bool tested_evade = false;
+        for (u32 s = 1U; s < 200U && !tested_evade; s++) {
+            engine.rng().seed(s);
+            reset_battle_for_test(engine);
+            DisplayEntity *ftr = setup_battle_entity(engine, 0U, 4U, 0U, 50, 6, 0U, 50U, 1U);
+            DisplayEntity *thief = setup_battle_entity(engine, 3U, 1U, 1U, 72, 6, 1U, 40U);
+            ftr->ability_id = static_cast<u8>(AbilityId::ShieldCharge);
+            ftr->ability_frame = ability_def(AbilityId::ShieldCharge)->impact_frame;
+            ftr->ability_subtick = 0U;
+            ftr->target_idx = 1U;
+            engine.abilities().step_active_ability(0U);
+            if (thief->ability_id == static_cast<u8>(AbilityId::NimbleEvade)) {
+                tested_evade = true;
+                assert(thief->cur_hp == 40U);
+                assert(ftr->ability_vfx == 0U && ftr->ability_vfx_count == 0U);
+            }
+        }
+        assert(tested_evade);
+    }
+
+    /* 5. Empty-range AoE (FrostNova, VoidNova, HammerShockwave, ObsidianJuggernaut, RebirthFlare) */
+    {
+        for (const auto &[uid, aid] : std::array<std::pair<u8, AbilityId>, 5>{{
+                 { 1U, AbilityId::FrostNova },
+                 { 41U, AbilityId::VoidNova },
+                 { 10U, AbilityId::HammerShockwave },
+                 { 19U, AbilityId::ObsidianJuggernaut },
+                 { 37U, AbilityId::RebirthFlare }
+             }}) {
+            reset_battle_for_test(engine);
+            const u8 flying = (uid == 37U) ? 1U : 0U;
+            DisplayEntity *caster = setup_battle_entity(engine, uid, 10U, 0U, 40, 6, 0U, 60U, 0U, flying);
+            (void)setup_battle_entity(engine, 7U, 1U, 1U, 190, 6, 1U, 40U);
+            caster->ability_id = static_cast<u8>(aid);
+            caster->ability_frame = ability_def(aid)->impact_frame;
+            caster->ability_subtick = 0U;
+            engine.abilities().step_active_ability(0U);
+            assert(caster->ability_vfx == 0U && caster->ability_vfx_count == 0U);
+        }
+    }
+
+    /* 6. Blocked BurrowAmbush leaves ability_vfx == 0U and ability_vfx_count == 0U */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *worm = setup_battle_entity(engine, 32U, 15U, 1U, 40, 6, 0U, 120U);
+        DisplayEntity *f1 = setup_battle_entity(engine, 0U, 4U, 0U, 100, 6, 1U, 100U);
+        f1->ability_cd[0] = 20U;
+        const Unit *u_worm = worm->unit;
+        const Unit *u_f1 = f1->unit;
+        engine.units().block_ent_col(70U);
+        engine.battle_sim().step_entities();
+        worm = find_entity_for_unit(engine, u_worm);
+        assert(worm != nullptr && worm->ability_id == static_cast<u8>(AbilityId::BurrowAmbush));
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            worm = find_entity_for_unit(engine, u_worm);
+            assert(worm->ability_vfx == 0U && worm->ability_vfx_count == 0U);
+        }
+        f1 = find_entity_for_unit(engine, u_f1);
+        assert(worm->x < 70);
+        assert(f1->cur_hp == 100U);
+    }
+
+    /* 7. Pure self-buff ShieldWallBrace leaves ability_vfx == 0U and uses Braced + heal_glow */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *dwarf = setup_battle_entity(engine, 10U, 4U, 0U, 60, 6, 0U, 40U);
+        dwarf->cur_hp = 15U;
+        DisplayEntity *orc = setup_battle_entity(engine, 7U, 1U, 1U, 74, 6, 1U, 40U);
+        orc->ability_cd[0] = 20U;
+        engine.battle_sim().step_entities();
+        assert(dwarf->ability_id == static_cast<u8>(AbilityId::ShieldWallBrace));
+        bool saw_glow = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            if (dwarf->heal_glow > 0U) {
+                saw_glow = true;
+            }
+            assert(dwarf->ability_vfx == 0U && dwarf->ability_vfx_count == 0U);
+        }
+        assert((dwarf->buff_flags & to_raw(BuffFlag::Braced)) != 0U);
+        assert(saw_glow);
+    }
+
+    /* 8. Multi-target MagmaCleave (1 vulnerable Fighter + 1 FIRE_IMMUNE Phoenix) records count == 1 at Fighter only */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *fg = setup_battle_entity(engine, 36U, 11U, 1U, 60, 6, 0U, 120U);
+        DisplayEntity *f1 = setup_battle_entity(engine, 0U, 4U, 0U, 82, 6, 1U, 120U);
+        DisplayEntity *phx = setup_battle_entity(engine, 37U, 9U, 0U, 72, 8, 1U, 120U, 0U, 1U);
+        f1->ability_cd[0] = 20U;
+        f1->buff_flags = to_raw(BuffFlag::Rooted);
+        f1->root_timer = 20U;
+        phx->ability_cd[0] = 20U;
+        const Unit *u_fg = fg->unit;
+        const Unit *u_f1 = f1->unit;
+        const Unit *u_phx = phx->unit;
+        engine.battle_sim().step_entities();
+        fg = find_entity_for_unit(engine, u_fg);
+        assert(fg != nullptr && fg->ability_id == static_cast<u8>(AbilityId::MagmaCleave));
+        bool saw_fire = false;
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            fg = find_entity_for_unit(engine, u_fg);
+            f1 = find_entity_for_unit(engine, u_f1);
+            phx = find_entity_for_unit(engine, u_phx);
+            if (!saw_fire && fg->ability_vfx == static_cast<u8>(AbilityVfxKind::FireCone)) {
+                saw_fire = true;
+                assert(fg->ability_vfx_count == 1U);
+                assert(fg->ability_vfx_x[0] == f1->screen_x && fg->ability_vfx_y[0] == f1->screen_y);
+                assert(fg->ability_vfx_x[0] != phx->screen_x || fg->ability_vfx_y[0] != phx->screen_y);
+            }
+        }
+        assert(saw_fire);
+        assert(f1->cur_hp < 120U);
+        assert(phx->cur_hp == 120U);
+    }
+
+    /* 9. Missile-immune Wood Golem receives zero VFX from SplitVolley, DazzlingStone, StarfallBarrage */
+    {
+        for (const auto &[uid, aid] : std::array<std::pair<u8, AbilityId>, 3>{{
+                 { 5U, AbilityId::SplitVolley },
+                 { 11U, AbilityId::DazzlingStone },
+                 { 8U, AbilityId::StarfallBarrage }
+             }}) {
+            reset_battle_for_test(engine);
+            DisplayEntity *atk = setup_battle_entity(engine, uid, 10U, 0U, 30, 6, 0U, 40U, 2U);
+            DisplayEntity *wg = setup_battle_entity(engine, 25U, 2U, 1U, 90, 6, 1U, 50U);
+            atk->ability_id = static_cast<u8>(aid);
+            atk->ability_frame = ability_def(aid)->impact_frame;
+            atk->ability_subtick = 0U;
+            atk->target_idx = 1U;
+            engine.abilities().step_active_ability(0U);
+            assert(wg->cur_hp == 50U);
+            assert(atk->ability_vfx == 0U && atk->ability_vfx_count == 0U);
+        }
+    }
+
+    /* 10. Weapon-immune Wight hit by +0 BerserkRush leaves zero VFX across dash & impact frames */
+    {
+        reset_battle_for_test(engine);
+        DisplayEntity *orc = setup_battle_entity(engine, 7U, 1U, 1U, 50, 6, 0U, 40U, 0U);
+        DisplayEntity *wight = setup_battle_entity(engine, 30U, 3U, 0U, 82, 6, 1U, 40U);
+        wight->ability_cd[0] = 20U;
+        const Unit *u_orc = orc->unit;
+        const Unit *u_wight = wight->unit;
+        engine.battle_sim().step_entities();
+        orc = find_entity_for_unit(engine, u_orc);
+        assert(orc != nullptr && orc->ability_id == static_cast<u8>(AbilityId::BerserkRush));
+        assert(orc->ability_vfx == 0U && orc->ability_vfx_count == 0U);
+        for (int t = 0; t < 8; t++) {
+            engine.battle_sim().step_entities();
+            orc = find_entity_for_unit(engine, u_orc);
+            assert(orc->ability_vfx == 0U && orc->ability_vfx_count == 0U);
+        }
+        wight = find_entity_for_unit(engine, u_wight);
+        assert(wight->cur_hp == 40U);
+    }
+
+    std::printf("  PASS test_hit_only_vfx_and_vfx_uid\n");
 }
 
 } // namespace
@@ -2935,6 +3523,7 @@ int main()
     test_wave2_beasts_flyers_34_to_43();
     test_wave2_high_tier_44_to_55();
     test_enemy_pacing_stagger_and_dire_wolf_balance();
+    test_hit_only_vfx_and_vfx_uid();
     std::printf("PASS\n");
     return 0;
 }

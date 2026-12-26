@@ -735,10 +735,11 @@ void test_battle_visual_fx_cues()
         }
     };
 
-    /* 1. Melee encounter via finish_attack(): non-lethal and lethal hits */
+    /* 1. Melee encounter via finish_attack(): non-lethal and lethal hits (classic RNG golden) */
     {
         GameEngine engine(fs, fatal, events, view);
         init_battle_engine(engine, 0x12345678U);
+        engine.config_mut().enhanced_combat = 0U;
 
         Unit *uf = engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);
         Unit *uo = engine.units().spawn(40, 20, 40, 20, 7U, 1U, 1U);
@@ -957,10 +958,11 @@ void test_battle_visual_fx_cues()
     }
 
     /* 4. step_entities() patches BattleFrameSnapshot immediately on hit tick,
-     *    decrements hit_flash/clash_spark/heal_glow down to 0, and preserves Rng. */
+     *    decrements hit_flash/clash_spark/heal_glow down to 0, and preserves classic Rng. */
     {
         GameEngine engine(fs, fatal, events, view);
         init_battle_engine(engine, 0x44556677U);
+        engine.config_mut().enhanced_combat = 0U;
 
         (void)engine.units().spawn(40, 20, 40, 20, 7U, 1U, 1U);
         (void)engine.units().spawn(40, 20, 40, 20, 0U, 1U, 0U);

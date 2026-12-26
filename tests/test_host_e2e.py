@@ -550,11 +550,6 @@ def test_scenario_5_new_game_sim() -> None:
     key enter
     wait 6
     key enter
-    wait 6
-    # Copy protection check (deterministic RNG picks idx 18: "opponents", prefilled "o")
-    type pponents
-    wait 4
-    key enter
     wait 8
     # Which new world: World 1 (seed 100 -> rng_seed(100) + world_new_game)
     key down
@@ -711,11 +706,6 @@ def test_scenario_6_sota_truecolor_3d() -> None:
     # Main Menu -> New Game -> Confirm "Yes"
     key enter
     wait 6
-    key enter
-    wait 6
-    # Copy protection check (deterministic RNG picks idx 18: "opponents", prefilled "o")
-    type pponents
-    wait 4
     key enter
     wait 8
     # Which new world: World 1 (seed 100 -> rng_seed(100) + world_new_game)

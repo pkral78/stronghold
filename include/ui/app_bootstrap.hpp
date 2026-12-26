@@ -2,7 +2,7 @@
 
 /*
  * app_bootstrap.hpp: Application bootstrap, directory setup, config loading,
- *                    manual copy-protection check, asset gfx init & demo loader.
+ *                    asset gfx init & demo loader.
  */
 
 #include "types.hpp"
@@ -36,11 +36,9 @@ public:
     void init();
     void alloc_world();
     void free_temp_buffers();
-    void check_manual();
     u8   load_demo_world();
     void init_gfx_ui();
 
-    u8          cp_passed = 0U;
     const char *argv0     = "";
     const char *argv1     = "";
 

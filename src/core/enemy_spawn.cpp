@@ -1,11 +1,13 @@
 /*
  * enemy_spawn.cpp: Enemy wave spawner, monster selector, and lord/lair creation.
  */
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 
+#include "adnd_rules.hpp"
 #include "game_engine.hpp"
 #include "data_tables.hpp"
 
@@ -252,7 +254,17 @@ u8 KingdomAI::create_enemy_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct
 
             if ((kUnitDefs[unit_id].flags3 & UDEF3_BOSS_MINDARK) == 0) {
                 if (world.enemy_wave < 2) {
-                    engine_.units().spawn(x, y, x, y, unit_id, reg->unit_size_cap, reg_idx);
+                    const u8 init_cnt = (engine_.config().enhanced_combat != 0U)
+                                            ? adnd::enemy_squad_cap(unit_id, world.monster_threat)
+                                            : reg->unit_size_cap;
+                    engine_.units().spawn(x, y, x, y, unit_id, init_cnt, reg_idx);
+                } else if (engine_.config().enhanced_combat != 0U) {
+                    const u16 squads = adnd::enemy_wave2_squads(unit_id, wave2_unit_count());
+                    const u8 squad_sz = adnd::enemy_squad_cap(
+                        unit_id, std::max<u8>(world.monster_threat, 6U));
+                    for (i16 k = 0; k < static_cast<i16>(squads); k++) {
+                        engine_.units().spawn(x, y, x, y, unit_id, squad_sz, reg_idx);
+                    }
                 } else {
                     for (i16 k = 0; k < static_cast<i16>(wave2_unit_count()); k++) {
                         engine_.units().spawn(x, y, x, y, unit_id, 10, reg_idx);
@@ -260,7 +272,10 @@ u8 KingdomAI::create_enemy_lord(u8 unit_id, i16 count, char mode, u8 scatter_pct
                 }
             } else {
                 engine_.units().spawn(x, y, x, y, unit_id, 1, reg_idx);
-                for (i16 k = 0; k < static_cast<i16>(wave2_unit_count()) * 2; k++) {
+                const u16 escorts = (engine_.config().enhanced_combat != 0U)
+                                        ? std::max<u16>(2U, wave2_unit_count())
+                                        : static_cast<u16>(wave2_unit_count() * 2U);
+                for (i16 k = 0; k < static_cast<i16>(escorts); k++) {
                     engine_.construction().spawn_wave_unit(reg_idx, x, y, 2);
                 }
             }

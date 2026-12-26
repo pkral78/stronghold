@@ -27,6 +27,7 @@
 #include "palette_fader.hpp"
 #include "asset_packer.hpp"
 #include "sota_terrain_3d.hpp"
+#include "battle_vfx_pool.hpp"
 #include "unit_fx_compositor.hpp"
 
 namespace stronghold {
@@ -199,6 +200,20 @@ public:
     void draw_sparkle(const BattleFrameSnapshot &snap);
 
 private:
+    struct EntityVfxTrack {
+        u32  track_key             = 0U;
+        u8   ability_vfx           = 0U;
+        u8   ability_vfx_timer     = 0U;
+        u8   hit_flash             = 0U;
+        u8   clash_spark           = 0U;
+        u8   prev_combat_cue       = 0U;
+        u8   prev_combat_cue_timer = 0U;
+        bool valid                 = false;
+    };
+
+    void reset_battle_vfx() noexcept;
+    void ingest_battle_vfx_events(const BattleFrameSnapshot &snap,
+                                  const std::array<bool, kMaxBattleEntities> &valid_mask) noexcept;
     void draw_fx_cmd(const BattleEntityDrawCmd &cmd, AnimTable *unit_tbl,
                      const AnimSpec *base_spr, RectBuf *clip);
     void draw_fx_cmd_sota(const BattleEntityDrawCmd &cmd, AnimTable *unit_tbl,
@@ -218,8 +233,10 @@ private:
     IVideo             &video_;
     Rng                &visual_rng_;
     SpriteBlitter      &blitter_;
-    UnitFxCompositor    fx_compositor_{};
-    std::vector<u32>    tc_view_save_{};
+    UnitFxCompositor                               fx_compositor_{};
+    BattleVfxPool                                  vfx_pool_{};
+    std::array<EntityVfxTrack, kMaxBattleEntities> prev_vfx_track_{};
+    std::vector<u32>                               tc_view_save_{};
     bool                tc_view_save_valid_ = false;
     u32                 anim_tick_ = 0U;
 };

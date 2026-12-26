@@ -859,6 +859,7 @@ void BattleSim::step_entities()
             ent_to_snap[static_cast<size_t>(i)] = static_cast<i8>(snap_idx);
             cmd = &snap.cmds[snap_idx];
             *cmd = BattleEntityDrawCmd{};
+            cmd->vfx_uid      = e->vfx_uid;
             cmd->unit_type    = e->unit_def->unit_id;
             cmd->anim_variant = e->anim_variant;
             cmd->frame_idx    = anim_id;
@@ -890,6 +891,8 @@ void BattleSim::step_entities()
                 cmd->ability_vfx_x[v] = e->ability_vfx_x[v];
                 cmd->ability_vfx_y[v] = e->ability_vfx_y[v];
             }
+            cmd->combat_cue        = e->combat_cue;
+            cmd->combat_cue_timer  = e->combat_cue_timer;
         }
 
         if ((e->status_flags & to_raw(EntStatus::Stoned)) != 0U) {
@@ -1116,6 +1119,10 @@ void BattleSim::step_entities()
                         cmd->ability_vfx_y[v] = e->ability_vfx_y[v];
                     }
                 }
+                if (e->combat_cue != 0U && e->combat_cue_timer >= cmd->combat_cue_timer) {
+                    cmd->combat_cue       = e->combat_cue;
+                    cmd->combat_cue_timer = e->combat_cue_timer;
+                }
             }
         }
         if (e->hit_flash > 0U) {
@@ -1131,6 +1138,14 @@ void BattleSim::step_entities()
             e->fx_spell_id = 0U;
         }
         if (cfg.enhanced_combat != 0U) {
+            if (e->combat_cue_timer > 0U) {
+                e->combat_cue_timer--;
+                if (e->combat_cue_timer == 0U) {
+                    e->combat_cue = 0U;
+                }
+            } else {
+                e->combat_cue = 0U;
+            }
             engine_.abilities().tick_entity_timers(static_cast<u8>(i));
         }
     }

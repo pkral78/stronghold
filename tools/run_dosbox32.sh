@@ -7,8 +7,8 @@
 #   tools/run_dosbox32.sh [--headless] [--audio] [--reset-save] [--time-limit SEC] [-- <dosbox-x args...>]
 #
 # Environment overrides:
-#   STRONG_RUN32_DIR  Staging directory (default: /tmp/strong_play32, or
-#                     /tmp/strong_play32_headless when --headless is set)
+#   STRONG_RUN32_DIR  Staging directory (default: ${XDG_DATA_HOME:-~/.local/share}/stronghold/play32,
+#                     or /tmp/strong_play32_headless when --headless is set)
 #   STRONG_EXE        Path to 32-bit STRONG.EXE (default: build/dos32/STRONG.EXE)
 #   STRONG_AIL32_DIR  Directory containing AIL/32 WR *.DLL and SAMPLE.OPL/AD files
 #                     (default: toolchain/ail32/drivers)
@@ -67,7 +67,7 @@ if [[ -n "${STRONG_RUN32_DIR:-}" ]]; then
 elif [[ "$HEADLESS" -eq 1 ]]; then
     STAGE="/tmp/strong_play32_headless"
 else
-    STAGE="/tmp/strong_play32"
+    STAGE="${XDG_DATA_HOME:-$HOME/.local/share}/stronghold/play32"
 fi
 
 if [[ ! -f "$EXE_PATH" ]]; then
@@ -127,6 +127,17 @@ if [[ "$RESET_SAVE" -eq 1 ]]; then
     rm -rf "$STAGE/STRONG.SAV"
     mkdir -p "$STAGE/STRONG.SAV"
 fi
+# One-time migration from legacy /tmp/strong_play32/STRONG.SAV so existing saves carry over
+LEGACY_SAV="/tmp/strong_play32/STRONG.SAV"
+if [[ "$HEADLESS" -eq 0 ]] && [[ "$RESET_SAVE" -eq 0 ]] && [[ "$STAGE/STRONG.SAV" != "$LEGACY_SAV" ]] && \
+   [[ ! -f "$STAGE/STRONG.SAV/GAME.CFG" ]] && [[ -d "$LEGACY_SAV" ]]; then
+    shopt -s nullglob
+    legacy_files=("$LEGACY_SAV"/*)
+    shopt -u nullglob
+    if [[ ${#legacy_files[@]} -gt 0 ]]; then
+        cp -a "${legacy_files[@]}" "$STAGE/STRONG.SAV/"
+    fi
+fi
 if [[ -d "$ROOT/original/STRONG.SAV" ]] && [[ ! -f "$STAGE/STRONG.SAV/GAME.CFG" ]]; then
     cp "$ROOT/original/STRONG.SAV/"* "$STAGE/STRONG.SAV/"
     # Enable Sound Blaster + OPL3 audio by default for interactive play
@@ -138,7 +149,9 @@ if [[ "$FORCE_AUDIO" -eq 1 ]]; then
 fi
 
 LOG_PATH="$STAGE/dosbox32.log"
+CRASH_LOG="$STAGE/CRASH.LOG"
 CONF="$STAGE/strong32.conf"
+rm -f "$CRASH_LOG"
 
 SDL_EXTRA=""
 RENDER_EXTRA=""
@@ -204,8 +217,32 @@ if [[ ${#EXTRA_ARGS[@]} -gt 0 ]]; then
     CMD+=("${EXTRA_ARGS[@]}")
 fi
 
+set +e
 if [[ "$HEADLESS" -eq 1 ]]; then
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "${CMD[@]}"
+    DOSBOX_RC=$?
 else
     "${CMD[@]}"
+    DOSBOX_RC=$?
 fi
+set -e
+
+if [[ -s "$CRASH_LOG" ]]; then
+    echo "" >&2
+    echo "=== STRONG.EXE CRASH.LOG ($CRASH_LOG) ===" >&2
+    cat "$CRASH_LOG" >&2
+    DBG_FILE="$ROOT/build/dos32/STRONG.DBG"
+    ADDR2LINE="$ROOT/toolchain/djgpp/bin/i586-pc-msdosdjgpp-addr2line"
+    if [[ -f "$DBG_FILE" ]] && [[ -x "$ADDR2LINE" ]]; then
+        ADDRS=()
+        while IFS= read -r addr; do
+            [[ -n "$addr" ]] && ADDRS+=("$addr")
+        done < <(grep -oE 'EIP=0x[0-9A-Fa-f]+|frame\[[0-9]+\]: 0x[0-9A-Fa-f]+' "$CRASH_LOG" | grep -oE '0x[0-9A-Fa-f]+')
+        if [[ ${#ADDRS[@]} -gt 0 ]]; then
+            echo "=== Symbolized backtrace ($DBG_FILE) ===" >&2
+            "$ADDR2LINE" -e "$DBG_FILE" -f -C -p "${ADDRS[@]}" >&2 || true
+        fi
+    fi
+fi
+
+exit "$DOSBOX_RC"

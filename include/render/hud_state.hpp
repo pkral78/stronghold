@@ -39,22 +39,6 @@ public:
         "Mouse error."
     };
 
-    static constexpr std::array<u8, 25> kCpPages = {
-         2,  3, 16, 20, 27,  5,  9, 10, 11, 12, 13, 14, 15,
-        16, 17, 18, 19, 21, 22, 26,  2,  4,  6,  6,  8
-    };
-    static constexpr std::array<u8, 25> kCpLines = {
-        1, 1, 2, 2, 1, 1, 2, 1, 2, 2, 1, 1, 2,
-        1, 1, 2, 2, 1, 1, 1, 2, 3, 1, 2, 1
-    };
-    static constexpr std::array<const char *, 25> kCpWords = {
-        "choose", "movement", "button", "gold", "plan",
-        "hit", "squares", "swamps", "would", "repair",
-        "controlling", "setting", "sage", "when", "home",
-        "needed", "screen", "spellcasting", "opponents", "expense",
-        "after", "dots", "longbow", "spells", "constructing"
-    };
-
     explicit HudState(AssetStore *assets = nullptr) noexcept
         : view_save_top(assets)
         , view_save_bot(assets)

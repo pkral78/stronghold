@@ -567,7 +567,7 @@ struct DisplayEntity {
     i16            clash_y;      /* visual-only melee clash midpoint screen Y */
     u8             fx_spell_id;  /* visual-only hitting spell_id for fx_id==11 color */
     u8             heal_glow;    /* visual-only SOTA heal aura countdown (0..4) */
-    u8             ability_id;        /* active Wave-1 AbilityId (0 = none, 1..27) */
+    u8             ability_id;        /* active AbilityId (0 = none, 1..55) */
     u8             ability_frame;     /* 0..3 animation frame inside 4-frame strip */
     u8             ability_subtick;   /* 0..1 tick counter per ability frame */
     u8             ability_cd[3];     /* per-slot cooldown ticks remaining */
@@ -583,6 +583,11 @@ struct DisplayEntity {
     u8             ability_vfx_count; /* active multi-target VFX endpoints (0..3) */
     i16            ability_vfx_x[3];  /* target screen X coordinates for VFX */
     i16            ability_vfx_y[3];  /* target screen Y coordinates for VFX */
+    u16            vfx_uid;           /* runtime monotonic entity ID (0 = unassigned) */
+    u8             morale_flags;      /* bit 0: first-casualty checked, bit 1: half-str/low-HP checked */
+    u8             start_count;       /* snapshot of unit->count on battle entry */
+    u8             combat_cue;        /* adnd::CombatCue (0=None, 1=Miss, 2=Block, 3=Crit, 4=MoraleBreak) */
+    u8             combat_cue_timer;  /* countdown ticks (0..4) for visual combat cue */
 
     const AnimSpec *anim_spec() const noexcept
     {

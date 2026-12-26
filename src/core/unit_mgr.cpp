@@ -503,6 +503,11 @@ u8 UnitManager::place_entity(DisplayEntity *ent, i16 dir, u8 keep_pos, u8 random
             }
             ent->sync_mark = 1U;
             std::memcpy(&battle.entities[ins_idx], ent, sizeof(DisplayEntity));
+            battle.entities[ins_idx].vfx_uid = battle.alloc_vfx_uid();
+            if (keep_pos == 0U || battle.entities[ins_idx].start_count == 0U) {
+                battle.entities[ins_idx].start_count =
+                    (ent->unit != nullptr) ? ent->unit->count : 1U;
+            }
             if (engine_.config().enhanced_combat != 0U) {
                 AbilitySystem::init_entity_cooldowns(&battle.entities[ins_idx], battle.entity_count);
             }
@@ -642,7 +647,12 @@ u8 UnitManager::roll_level_hp(const Unit *unit)
 /* Apply AD&D Prime Requisite +5% / +10% experience point bonus */
 u32 UnitManager::apply_prime_req_xp(const Unit *unit, u32 xp) const
 {
-    const Region *reg = engine_.world().regions[unit->region_idx].get();
+    const WorldState &world = engine_.world();
+    if (unit == nullptr || unit->region_idx >= world.regions.size() ||
+        world.regions[unit->region_idx] == nullptr) {
+        return xp;
+    }
+    const Region *reg = world.regions[unit->region_idx].get();
     u8 cls = static_cast<u8>(kUnitDefs[unit->unit_type].char_class);
     if (cls == 0xFFU) {
         cls = 0U;
