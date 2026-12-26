@@ -149,7 +149,9 @@ if [[ "$FORCE_AUDIO" -eq 1 ]]; then
 fi
 
 LOG_PATH="$STAGE/dosbox32.log"
+CRASH_LOG="$STAGE/CRASH.LOG"
 CONF="$STAGE/strong32.conf"
+rm -f "$CRASH_LOG"
 
 SDL_EXTRA=""
 RENDER_EXTRA=""
@@ -215,8 +217,32 @@ if [[ ${#EXTRA_ARGS[@]} -gt 0 ]]; then
     CMD+=("${EXTRA_ARGS[@]}")
 fi
 
+set +e
 if [[ "$HEADLESS" -eq 1 ]]; then
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "${CMD[@]}"
+    DOSBOX_RC=$?
 else
     "${CMD[@]}"
+    DOSBOX_RC=$?
 fi
+set -e
+
+if [[ -s "$CRASH_LOG" ]]; then
+    echo "" >&2
+    echo "=== STRONG.EXE CRASH.LOG ($CRASH_LOG) ===" >&2
+    cat "$CRASH_LOG" >&2
+    DBG_FILE="$ROOT/build/dos32/STRONG.DBG"
+    ADDR2LINE="$ROOT/toolchain/djgpp/bin/i586-pc-msdosdjgpp-addr2line"
+    if [[ -f "$DBG_FILE" ]] && [[ -x "$ADDR2LINE" ]]; then
+        ADDRS=()
+        while IFS= read -r addr; do
+            [[ -n "$addr" ]] && ADDRS+=("$addr")
+        done < <(grep -oE 'EIP=0x[0-9A-Fa-f]+|frame\[[0-9]+\]: 0x[0-9A-Fa-f]+' "$CRASH_LOG" | grep -oE '0x[0-9A-Fa-f]+')
+        if [[ ${#ADDRS[@]} -gt 0 ]]; then
+            echo "=== Symbolized backtrace ($DBG_FILE) ===" >&2
+            "$ADDR2LINE" -e "$DBG_FILE" -f -C -p "${ADDRS[@]}" >&2 || true
+        fi
+    fi
+fi
+
+exit "$DOSBOX_RC"

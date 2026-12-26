@@ -512,6 +512,32 @@ void Ail32Audio::shutdown()
     initialized_ = false;
 }
 
+void Ail32Audio::emergency_shutdown() noexcept
+{
+    if (!initialized_ && !ail_started_) {
+        return;
+    }
+
+    if (has_dig_ && dig_drvr_ >= 0) {
+        AIL_stop_digital_playback(dig_drvr_);
+    }
+    if (has_midi_ && midi_drvr_ >= 0 && midi_seq_ >= 0) {
+        AIL_stop_sequence(midi_drvr_, midi_seq_);
+        AIL_release_sequence_handle(midi_drvr_, midi_seq_);
+        midi_seq_ = -1;
+    }
+    if (ail_started_) {
+        AIL_shutdown(nullptr);
+        ail_started_ = false;
+    }
+
+    has_dig_     = false;
+    has_midi_    = false;
+    dig_drvr_    = -1;
+    midi_drvr_   = -1;
+    initialized_ = false;
+}
+
 bool Ail32Audio::has_dig() const
 {
     return has_dig_;

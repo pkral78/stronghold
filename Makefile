@@ -33,10 +33,11 @@ DOS_CXX             := toolchain/djgpp/bin/i586-pc-msdosdjgpp-g++
 DOS_CC              := toolchain/djgpp/bin/i586-pc-msdosdjgpp-gcc
 DOS_AR              := toolchain/djgpp/bin/i586-pc-msdosdjgpp-ar
 DOS_EXE2COFF        := toolchain/djgpp/bin/i586-pc-msdosdjgpp-exe2coff
+DOS_STRIP           := toolchain/djgpp/bin/i586-pc-msdosdjgpp-strip
 DOS_STUB            := toolchain/djgpp/share/cwsdpmi/bin/CWSDSTUB.EXE
 JWASM               ?= toolchain/jwasm/jwasm
 AIL32_DIR           := toolchain/ail32
-DOS_BASE_CXXFLAGS   := -std=c++26 -Wall -Wextra -Werror -O2 -march=i586
+DOS_BASE_CXXFLAGS   := -std=c++26 -Wall -Wextra -Werror -g -O2 -march=i586 -fno-omit-frame-pointer
 DOS_CORE_CXXFLAGS   := $(DOS_BASE_CXXFLAGS) $(CORE_CPPFLAGS)
 DOS_RENDER_CXXFLAGS := $(DOS_BASE_CXXFLAGS) $(RENDER_CPPFLAGS)
 DOS_UI_CXXFLAGS     := $(DOS_BASE_CXXFLAGS) $(UI_CPPFLAGS)
@@ -257,10 +258,14 @@ build/dos32/obj/src/plat/%.o: src/plat/%.cpp $(UI_HEADERS)
 
 build/dos32/STRONG.EXE: $(DOS_OBJS) $(DOS_CORE_LIB) $(DOS_STUB)
 	@mkdir -p $(dir $@)
-	$(DOS_CXX) $(DOS_APP_CXXFLAGS) -o build/dos32/strong_raw.exe $(DOS_OBJS) $(DOS_CORE_LIB) $(DOS_LDFLAGS)
+	$(DOS_CXX) $(DOS_APP_CXXFLAGS) -o build/dos32/strong_dbg.exe $(DOS_OBJS) $(DOS_CORE_LIB)
+	$(DOS_EXE2COFF) build/dos32/strong_dbg.exe
+	mv -f build/dos32/strong_dbg build/dos32/STRONG.DBG
+	cp -f build/dos32/strong_dbg.exe build/dos32/strong_raw.exe
+	$(DOS_STRIP) -s build/dos32/strong_raw.exe
 	$(DOS_EXE2COFF) build/dos32/strong_raw.exe
 	cat $(DOS_STUB) build/dos32/strong_raw > $@.tmp && mv -f $@.tmp $@
-	rm -f build/dos32/strong_raw.exe build/dos32/strong_raw
+	rm -f build/dos32/strong_dbg.exe build/dos32/strong_raw.exe build/dos32/strong_raw
 
 # --- Host C++26 unit tests ---
 
