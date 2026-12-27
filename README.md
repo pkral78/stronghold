@@ -8,7 +8,7 @@
 
 Open-source Modern C++26 (`-std=c++26`) reimplementation and expansion of Stormfront Studios / SSI's 1993 kingdom simulator *Stronghold* — running natively on **macOS, Windows, and Linux** as well as in **32-bit protected-mode MS-DOS** with VESA VBE 2.0 true-color graphics, full 1993 parity mode (`-classic` / `F9`), and upgraded AD&D / BECMI tactical combat.
 
-![1993 Classic 8-bit VGA vs Enhanced 32-bit True-Color 3D](docs/screenshots/classic_vs_enhanced.png)
+![1993 Classic 8-bit VGA vs Enhanced 32-bit True-Color 3D](assets/screenshots/classic_vs_enhanced.png)
 
 > [!IMPORTANT]
 > **Bring Your Own Assets (BYOA) — Original Game Data Not Included**
@@ -53,12 +53,12 @@ No DOSBox or DOSEMU required. Ready-to-run builds are published automatically vi
 - **Triangulated + Z-buffered 3D terrain (`SotaTerrain3D`)** across all three seasonal palettes (Spring, Autumn, Winter) with procedural elevation shading, rippled reflective water, shoreline foam, and horizon fog.
 - **Enhanced unit & battle rendering:** Directional sunlight and rim lighting, cast ground and altitude shadows, armor-tier visual highlights, RGBA32 mouse cursors, and organic shadow-casting hit-only battle VFX (`BattleVfxPool`) replacing uniform circular hit flashes.
 
-![Seasonal 3D True-Color Terrain: Spring, Autumn, Winter](docs/screenshots/seasons_3d.png)
+![Seasonal 3D True-Color Terrain: Spring, Autumn, Winter](assets/screenshots/seasons_3d.png)
 
 <details>
 <summary>2D Overhead Map with Live True-Color 3D Mini-Preview</summary>
 
-![2D Overhead Map and True-Color 3D Mini-Preview](docs/screenshots/map2d_preview.png)
+![2D Overhead Map and True-Color 3D Mini-Preview](assets/screenshots/map2d_preview.png)
 
 </details>
 
@@ -85,11 +85,11 @@ No DOSBox or DOSEMU required. Ready-to-run builds are published automatically vi
 ### 6. Missing & Extended Artwork (AI-Generated)
 - **13 Missing Creature Portraits (`assets/portraits/PORT*.TGA`):** Thirteen monsters in the 1993 release had no portrait when inspected with the eye cursor. High-resolution illustrations were generated to match the 1993 painterly dark-fantasy tone and downscaled to crisp `115×104` 32-bit RGBA `.TGA` portraits rendered directly inside the classic inspection card.
 
-![13 Missing Creature Portraits](docs/screenshots/generated_portraits.png)
+![13 Missing Creature Portraits](assets/screenshots/generated_portraits.png)
 
 - **55 Ability Animation Strips (`assets/anims/ANM01.TGA`–`ANM55.TGA`):** Custom 4-frame 32-bit RGBA pixel-art animation strips covering every hero class and monster archetype, matched to the proportions and visual weight of the original sprites.
 
-![Sample of 55 Newly Generated 4-Frame Pixel-Art Ability Strips](docs/screenshots/ability_animations.png)
+![Sample of 55 Newly Generated 4-Frame Pixel-Art Ability Strips](assets/screenshots/ability_animations.png)
 
 ---
 
