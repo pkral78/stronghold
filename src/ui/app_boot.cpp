@@ -174,6 +174,12 @@ void AppBootstrap::load_config()
             ui_.fatal_error(0x80);
         }
     }
+
+    if (cfg.force_audio_override) {
+        cfg.cfg_dig_char  = cfg.default_audio_enabled ? '5' : '3';
+        cfg.cfg_midi_char = cfg.default_audio_enabled ? '5' : '3';
+        cfg.cfg_irq_char  = cfg.default_audio_enabled ? '7' : '0';
+    }
 }
 
 /* Allocate core world/map/unit tables and build projection tables */

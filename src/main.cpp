@@ -271,7 +271,9 @@ int GameApp::run(int argc, char **argv)
         std::printf("\n\rError %d\n", err);
         std::printf("Error %d %d.  (Give Cathryn BOTH numbers.)\n",
                     static_cast<int>(engine.config().sub_err), err);
+#ifndef STRONGHOLD_NATIVE_SDL2
         (void)plat.input.getkey();
+#endif
     } else if (err_msg != nullptr) {
         std::printf("%s\n", err_msg);
     } else if (err != 0) {
