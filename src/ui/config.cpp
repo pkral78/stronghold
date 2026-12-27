@@ -175,6 +175,19 @@ void ConfigManager::detect_env()
     check_memory();
     (void)ui_.plat().fs.getcwd(orig_cwd, static_cast<u32>(sizeof(orig_cwd)));
 
+    if (skip_interactive_prompt) {
+        if (!find_or_prompt()) {
+            const char d = default_audio_enabled ? '5' : '3';
+            const char m = default_audio_enabled ? '5' : '3';
+            const char q = default_audio_enabled ? '7' : '0';
+            if (!write(d, m, q)) {
+                std::fprintf(stderr, "%s\n", HudState::kErrMsgs[3]);
+                throw GameExit{ 0x83 };
+            }
+        }
+        return;
+    }
+
     if (find_or_prompt()) {
         while (ui_.plat().input.kbhit()) {
             (void)ui_.plat().input.getkey();

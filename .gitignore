@@ -12,7 +12,8 @@ toolchain/
 *.OVR
 *.ovr
 
-# Reverse engineering tool projects / caches
+# Reverse engineering tool projects / local-only notes & plans
+docs/
 ghidra_proj/
 *.gpr
 *.rep/

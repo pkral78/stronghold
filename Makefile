@@ -13,6 +13,7 @@
 #   make verify32 -> run headless DOSBox-X 32-bit pixel/save/audio verification
 #   make verify   -> run full host + dos32 build, unit tests, host E2E, and DOSBox-X suite
 #   make play32   -> launch build/dos32/STRONG.EXE interactively in DOSBox-X
+#   make native   -> build native desktop SDL2 binary via CMake (build/native/stronghold)
 #   make clean    -> remove build/
 
 CORE_CPPFLAGS   := -Iinclude/core -Isrc/plat/fs
@@ -174,7 +175,7 @@ HOST_PLAT_OBJS   := $(patsubst %.cpp,build/host/obj/%.o,$(HOST_PLAT_SRCS))
 HOST_OBJS        := $(patsubst %.cpp,build/host/obj/%.o,$(HOST_SRCS))
 DOS_OBJS         := $(patsubst %.cpp,build/dos32/obj/%.o,$(DOS_SRCS)) $(DOS_AIL32_OBJS)
 
-.PHONY: all host dos32 test verify32 verify play32 clean
+.PHONY: all host dos32 native test verify32 verify play32 clean
 
 all: host dos32
 
@@ -401,6 +402,10 @@ build/tests/test_unit_fx: tests/test_unit_fx.cpp \
 		$(HOST_RENDER_OBJS) \
 		$(HOST_PLAT_OBJS) \
 		$(HOST_CORE_LIB)
+
+native:
+	cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+	cmake --build build/native
 
 clean:
 	rm -rf build

@@ -28,6 +28,11 @@ public:
     AudioConfig audio_config() const noexcept
     {
         AudioConfig cfg{};
+        if (force_audio_override) {
+            cfg.enable_dig  = default_audio_enabled;
+            cfg.enable_midi = default_audio_enabled;
+            return cfg;
+        }
         cfg.enable_dig  = (cfg_dig_char != '3' && cfg_dig_char != 'B' && cfg_dig_char != 'b');
         cfg.enable_midi = (cfg_midi_char != '1' && cfg_midi_char != '3' && cfg_midi_char != '4');
         return cfg;
@@ -48,6 +53,9 @@ public:
     char cfg_midi_char = 0;
     char cfg_dig_char  = 0;
     char orig_cwd[80]{};
+    bool skip_interactive_prompt = false;
+    bool default_audio_enabled   = true;
+    bool force_audio_override    = false;
 
 private:
     UiController &ui_;

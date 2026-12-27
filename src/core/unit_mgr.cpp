@@ -291,7 +291,7 @@ void UnitManager::promote(i16 unit_idx, u8 new_type, char region_idx)
     WorldState &world = engine_.world_mut();
     BattleScene &battle = engine_.battle_mut();
 
-    if (region_idx == -1) {
+    if (static_cast<u8>(region_idx) == 0xFFU) {
         return;
     }
 
