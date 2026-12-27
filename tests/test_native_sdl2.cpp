@@ -228,8 +228,10 @@ void test_sdl_audio_disabled_and_lifecycle()
 
 } // namespace
 
-int main()
+int main(int argc, char **argv)
 {
+    (void)argc;
+    (void)argv;
     test_sdl_filesystem();
     test_sdl_video_compositing();
     test_sdl_input_key_translation();
