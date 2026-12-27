@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+jobs:
+  host-sanitizers:
+    name: Host C++26 ASan+UBSan Unit Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Clang++ & libstdc++-14
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang g++-14
+
+      - name: Build & run asset-free ASan+UBSan core/render/balance tests
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          make -j$(nproc) host \
+            build/tests/test_plat \
+            build/tests/test_gfx_rng \
+            build/tests/test_cursor_sync \
+            build/tests/test_sota_worldgen \
+            build/tests/test_abilities \
+            build/tests/test_battle_balance \
+            build/tests/test_video_composite
+          build/tests/test_plat
+          build/tests/test_gfx_rng
+          build/tests/test_cursor_sync
+          build/tests/test_sota_worldgen
+          build/tests/test_abilities
+          build/tests/test_battle_balance
+          build/tests/test_video_composite
+
+  native-sdl2:
+    name: Native SDL2 (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS ARM64
+            os: macos-15
+            platform: macos-arm64
+          - name: Linux x86_64
+            os: ubuntu-latest
+            platform: linux-x86_64
+          - name: Linux ARM64
+            os: ubuntu-24.04-arm
+            platform: linux-arm64
+          - name: Windows AMD64
+            os: windows-latest
+            platform: windows-amd64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (macOS)
+        if: matrix.platform == 'macos-arm64'
+        run: brew install cmake ninja sdl2
+
+      - name: Install dependencies (Linux)
+        if: startsWith(matrix.platform, 'linux-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gcc-14 g++-14 libsdl2-dev pkg-config
+
+      - name: Setup MSYS2 UCRT64 (Windows)
+        if: matrix.platform == 'windows-amd64'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-pkgconf
+
+      - name: Configure, build & test (macOS)
+        if: matrix.platform == 'macos-arm64'
+        run: |
+          cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native
+          ctest --test-dir build/native --output-on-failure
+
+      - name: Configure, build & test (Linux)
+        if: startsWith(matrix.platform, 'linux-')
+        run: |
+          cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14
+          cmake --build build/native
+          ctest --test-dir build/native --output-on-failure
+
+      - name: Configure, build & test (Windows UCRT64)
+        if: matrix.platform == 'windows-amd64'
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native
+          ctest --test-dir build/native --output-on-failure
