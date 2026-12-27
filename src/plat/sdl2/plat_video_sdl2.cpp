@@ -155,7 +155,7 @@ void SdlVideo::toggle_fullscreen()
     state_.fullscreen = !state_.fullscreen;
     (void)SDL_SetWindowFullscreen(
         state_.window,
-        state_.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0U);
+        state_.fullscreen ? static_cast<Uint32>(SDL_WINDOW_FULLSCREEN_DESKTOP) : 0U);
     recompute_viewport();
     render_present();
 }
